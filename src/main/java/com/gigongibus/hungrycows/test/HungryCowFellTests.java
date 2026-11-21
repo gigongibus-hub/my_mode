@@ -316,6 +316,29 @@ public class HungryCowFellTests {
         });
     }
 
+    // Fij (21.11): «дерево, що падає на інше, з шансом 50% теж його валить» (у тесті шанс 100%): дуб валимо на схід, за 3 бл. — інший
+    @GameTest(template = "arena", batch = "fell_knock", timeoutTicks = 300)
+    public static void treeKnocksTree(GameTestHelper h) {
+        TestWorld.calm(h);
+        Wind.set(h.getLevel(), 0, true);
+        BlockPos a = new BlockPos(3, 2, 7), b = new BlockPos(7, 2, 7);
+        boolean g1 = growOak(h, a, 7), g2 = growOak(h, b, 11);
+        var lvl = h.getLevel();
+        double was = com.gigongibus.hungrycows.phys.PhysicsWorld.KNOCK_CHANCE;
+        com.gigongibus.hungrycows.phys.PhysicsWorld.KNOCK_CHANCE = 1;
+        Felling.fellAt(lvl, h.absolutePos(a), Direction.EAST);
+        h.runAfterDelay(160, () -> {
+            com.gigongibus.hungrycows.phys.PhysicsWorld.KNOCK_CHANCE = was;
+            boolean secondStanding = lvl.getBlockState(h.absolutePos(b).above()).is(Blocks.OAK_LOG);
+            var bodies = lvl.getEntitiesOfClass(com.gigongibus.hungrycows.phys.WoodBodyEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(b)).inflate(12));
+            LOG.info("[тест] treeKnocksTree: дуби {} {}, другий стоїть {}, тіл {}", g1, g2, secondStanding, bodies.size());
+            bodies.forEach(e -> e.discard());
+            clear(h, 0);
+            h.assertTrue(g1 && g2 && !secondStanding, "другий дуб не впав від удару першого");
+            h.succeed();
+        });
+    }
+
     static net.minecraftforge.common.util.FakePlayer axePlayer(GameTestHelper h) {
         var p = net.minecraftforge.common.util.FakePlayerFactory.get(h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("breaker".getBytes()), "break_tester"));
         p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_AXE));

@@ -29,6 +29,7 @@ public final class RigidBody {
     public boolean asleep;
     public boolean inWater;                             // хоч трохи у воді (рахує PhysicsWorld раз на тік)
     public int still, asleepTicks;
+    public boolean landed;                              // уже вдарилось об землю (далі не відскакує, м'якше виштовхує)
 
     // шарнір (дерево хилиться на пні): точка pivot (світ) нерухома, обертання лише довкола axis
     public boolean hinged;

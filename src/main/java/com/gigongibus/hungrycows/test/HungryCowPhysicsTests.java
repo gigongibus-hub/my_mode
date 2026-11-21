@@ -565,4 +565,22 @@ public class HungryCowPhysicsTests {
             h.succeed();
         });
     }
+
+    // 17. Fij (21.11): «дерево ламає дерев'яні блоки, але не всі разом — один-два»: колода (4 бл.) падає з висоти на дощаний поміст
+    @GameTest(template = "arena", batch = "phys", timeoutTicks = 120)
+    public static void logBreaksFewPlanks(GameTestHelper h) {
+        TestWorld.calm(h);
+        for (int x = 2; x <= 7; x++) for (int z = 10; z <= 12; z++) h.setBlock(new BlockPos(x, 3, z), Blocks.OAK_PLANKS);
+        var log = Physics.spawnLog(h.getLevel(), h.absolutePos(new BlockPos(3, 9, 11)), 0, 4);
+        h.runAfterDelay(60, () -> {
+            int left = 0;
+            for (int x = 2; x <= 7; x++) for (int z = 10; z <= 12; z++) if (h.getBlockState(new BlockPos(x, 3, z)).is(Blocks.OAK_PLANKS)) left++;
+            LOG.info("[тест] logBreaksFewPlanks: дощок лишилось {} з 18", left);
+            log.discard();
+            for (int x = 2; x <= 7; x++) for (int z = 10; z <= 12; z++) h.setBlock(new BlockPos(x, 3, z), Blocks.AIR);
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(left >= 14 && left <= 17, "дощок зламано не 1–4: лишилось " + left);
+            h.succeed();
+        });
+    }
 }

@@ -50,11 +50,24 @@ public final class PhysicsWorld {
     public static final int ITERATIONS = 10;          // проходи розрахунку ударів
     public static final double FRICTION = 0.6;        // дерево по землі
     public static final double LEAF_FRICTION = 0.9;   // крона чіпляється
-    public static final double RESTITUTION = 0.18;    // пружність удару (дерево трохи відскакує) …
-    public static final double RESTITUTION_FROM = 1.5;// … лише від удару швидше 1,5 бл./с
+    public static final double RESTITUTION = 0.1;     // пружність удару (дерево ледь відскакує; Fij «відскакує» — було 0,18) …
+    public static final double RESTITUTION_FROM = 3;  // … лише від удару швидше 3 бл./с (було 1,5)
+    // Fij (21.11): «дерево падає на інше — з шансом 50% теж повалить»; «ламає дерев'яні блоки, але не всі разом — один-два»
+    public static double KNOCK_CHANCE = 0.5;          // удар стовбура об стоячий стовбур — валить з таким шансом (раз на дерево; тест ставить 1)
+    public static final double KNOCK_SPEED = 2.0;     // … якщо вдарило швидше 2 бл./с …
+    public static final double KNOCK_MASS = 3;        // … і саме важке (дерево, не шматок) …
+    public static final double KNOCK_MASS_RATIO = 0.5;// … і не легше за половину колод того дерева (мала ялина велику не валить)
+    public static final double WOOD_BREAK_SPEED = 1.2;// дерев'яний блок ламає удар швидше 1,2 бл./с …
+    public static final double WOOD_BREAK_MASS = 2;   // … тіла від 2 колод …
+    public static final int WOOD_BREAK_MAX = 2;       // … не більше 2 блоків …
+    public static final int WOOD_BREAK_WINDOW = 10;   // … за пів секунди
+    public static final double WOOD_BREAK_KEEP = 0.4; // зламав — утрачає 40% швидкості в точці удару
     public static final double BAUMGARTE = 0.2;       // як швидко виштовхує з блока (частка за підкрок)
     public static final double SLOP = 0.005;          // таке занурення не виправляється (не тремтить)
-    public static final double MAX_BIAS = 3;          // виштовхує не швидше 3 бл./с
+    public static final double MAX_BIAS = 3.0;        // виштовхує з блока не швидше 3 бл./с (1,2 пробували — ялина застрягала стоячи)
+    public static final double LANDED_BIAS = 1.0;     // тіло, що вже вдарилось об землю, виштовхує не швидше 1 бл./с і не відскакує
+                                                      // (Fij, 21.11: «падає на щось, облягає — і тоді відскакує»)
+    public static final double LANDED_DEEP = 0.15;    // … хіба що застрягло глибше 0,15 бл. — тоді як завжди (інакше ялина зависала навскіс)
     public static final double AIR_DRAG = 0.02;       // опір повітря (за с)
     // ВОДА (Fij, 21.11: «дерево на воді не повинно тонути й лишатися завжди фізичним»)
     public static final double WOOD_DENSITY = 0.65;   // деревина легша за воду: пливе, занурена на ~2/3
@@ -232,6 +245,13 @@ public final class PhysicsWorld {
         double dt = 0.05 / sub;
         brokeThisTick.clear();
         for (int s = 0; s < sub; s++) substep(active, dt);
+        // повалені ударом дерева — після кроку (нові тіла не можна додавати посеред нього)
+        for (Object[] k : knocks) {
+            com.gigongibus.hungrycows.fell.TreeShape t = com.gigongibus.hungrycows.fell.TreeShape.scan(level, (BlockPos) k[0]);
+            // мале дерево велике не валить: удар — від тіла, важчого за половину того дерева
+            if (t != null && (double) k[2] >= t.logs.size() * LOG_MASS * KNOCK_MASS_RATIO) Felling.collapse(level, (BlockPos) k[0], (Vec3) k[1]);
+        }
+        knocks.clear();
         for (WoodBodyEntity e : active) {
             if (e.body.hinged) e.body.hingeTicks++;
             if (DEBUG && !e.body.asleep && e.body.mass > 3) {
@@ -528,13 +548,32 @@ public final class PhysicsWorld {
             double k2 = c.a.invMassAlong(c.ra, c.t2) + (c.b != null && !c.b.asleep ? c.b.invMassAlong(c.rb, c.t2) : 0);
             c.mt1 = k1 > 0 ? 1 / k1 : 0;
             c.mt2 = k2 > 0 ? 1 / k2 : 0;
-            c.bias = Math.min(MAX_BIAS, BAUMGARTE / dt * Math.max(0, c.depth - SLOP));
-            c.target = c.vn0 < -RESTITUTION_FROM ? -RESTITUTION * c.vn0 : 0;
+            boolean landed = c.a.landed && !c.a.hinged;
+            c.bias = Math.min(landed && c.depth < LANDED_DEEP ? LANDED_BIAS : MAX_BIAS, BAUMGARTE / dt * Math.max(0, c.depth - SLOP));
+            c.target = !landed && c.vn0 < -RESTITUTION_FROM ? -RESTITUTION * c.vn0 : 0;
             c.mu = c.leaf ? LEAF_FRICTION : FRICTION;
             c.cap = LEAF_HOLD * dt;
             if (c.block != null && broken.contains(c.block)) { c.dead = true; continue; }
             // листок від сильного удару ламається
             if (c.leaf && c.vn0 < -LEAF_SNAP) { crushLeaf(c.a, c.pa, c.p); c.dead = true; continue; }
+            // дерево вдарило стовбур іншого дерева — з шансом 50% повалить і його (раз на кожне дерево)
+            if (c.block != null && !c.leaf && c.vn0 < -KNOCK_SPEED && c.a.mass >= KNOCK_MASS) tryKnock(c);
+            // дерев'яний блок (дошки, паркан, двері…) — важке дерево ламає, але не всі разом: до 2 за удар (Fij, 21.11)
+            if (c.block != null && !c.leaf && c.vn0 < -0.5 && wooden(c.block)) {
+                boolean hard = c.vn0 < -WOOD_BREAK_SPEED && c.a.mass >= WOOD_BREAK_MASS;
+                double cost = cost(c.block);
+                if ((hard || cost >= 0 && 0.5 * c.mn * c.vn0 * c.vn0 > cost) && woodBudget(c.a)) {
+                    BlockState st = level.getBlockState(c.block);
+                    level.destroyBlock(c.block, true);
+                    shapes.remove(c.block.asLong());
+                    broken.add(c.block.immutable());
+                    c.a.impulse(new Vector3d(c.n).mul(-c.vn0 * WOOD_BREAK_KEEP * c.mn), c.p, ca);   // утратив частину швидкості
+                    c.dead = true;
+                    if (!st.isAir()) wakeNear(c.block);
+                }
+                if (c.vn0 < -THUD_SPEED && c.b == null) thud(c);
+                continue;
+            }
             // блок, який можна зламати, — ламає, якщо вистачає енергії удару
             if (c.block != null && !c.leaf && c.vn0 < -0.5) {
                 double cost = cost(c.block);
@@ -554,6 +593,44 @@ public final class PhysicsWorld {
             if (c.vn0 < -THUD_SPEED && c.b == null) thud(c);
         }
         for (Contact c : cs) if (c.block != null && broken.contains(c.block)) c.dead = true;
+    }
+
+    /** Дерев'яний блок, що його ламає падаюче дерево (не колода — інше дерево так не ламається) */
+    private boolean wooden(BlockPos pos) {
+        BlockState s = level.getBlockState(pos);
+        if (s.is(BlockTags.LOGS) || s.hasBlockEntity() || s.is(Felling.FELLING_CUT.get()) || s.getDestroySpeed(level, pos) < 0) return false;
+        return s.getSoundType() == net.minecraft.world.level.block.SoundType.WOOD || s.is(BlockTags.PLANKS) || s.is(BlockTags.WOODEN_FENCES)
+                || s.is(BlockTags.WOODEN_DOORS) || s.is(BlockTags.WOODEN_SLABS) || s.is(BlockTags.WOODEN_STAIRS) || s.is(BlockTags.WOODEN_TRAPDOORS);
+    }
+
+    private final Map<RigidBody, long[]> woodBroken = new WeakHashMap<>();
+
+    /** Скільки дерев'яних блоків тіло ще може зламати в цьому ударі (до 2 за пів секунди) */
+    private boolean woodBudget(RigidBody b) {
+        long now = level.getGameTime();
+        long[] w = woodBroken.computeIfAbsent(b, k -> new long[]{ now, 0 });
+        if (now - w[0] > WOOD_BREAK_WINDOW) { w[0] = now; w[1] = 0; }
+        if (w[1] >= WOOD_BREAK_MAX) return false;
+        w[1]++;
+        return true;
+    }
+
+    private final Map<RigidBody, Set<Long>> knockTried = new WeakHashMap<>();
+    private final List<Object[]> knocks = new ArrayList<>();
+
+    /** Удар у колоду: якщо це стовбур стоячого дерева — раз на дерево кидок 50%, повалити (після кроку фізики) */
+    private void tryKnock(Contact c) {
+        BlockState s = level.getBlockState(c.block);
+        if (!s.is(BlockTags.LOGS) || !s.hasProperty(net.minecraft.world.level.block.RotatedPillarBlock.AXIS)
+                || s.getValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS) != net.minecraft.core.Direction.Axis.Y) return;
+        BlockPos base = c.block;
+        for (int i = 0; i < 40 && level.getBlockState(base.below()).is(BlockTags.LOGS); i++) base = base.below();
+        if (FallenLogs.get(level).isFallen(level, base)) return;
+        Set<Long> tried = knockTried.computeIfAbsent(c.a, k -> new HashSet<>());
+        if (!tried.add(base.asLong())) return;
+        if (level.random.nextDouble() >= KNOCK_CHANCE) return;
+        Vector3d v = c.a.velAt(c.p, c.a.comWorld(new Vector3d()), new Vector3d());
+        knocks.add(new Object[]{ base.below(), new Vec3(v.x, 0, v.z), c.a.mass });
     }
 
     private void solve(Contact c) {
@@ -780,6 +857,7 @@ public final class PhysicsWorld {
     // ---------- гупання ----------
 
     private void thud(Contact c) {
+        if (!c.a.hinged) c.a.landed = true;
         WoodBodyEntity e = entityOf(c.a);
         if (e == null) return;
         double energy = -c.vn0 * c.a.mass;

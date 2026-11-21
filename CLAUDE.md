@@ -843,6 +843,14 @@
   (`client/RopeClient` → `RopeUntiePacket`; порожня рука в повітря пакета не шле). Тести: jumpOnFloatingLog (камінь 1,25 /
   колода 1,26), logBreaksThroughLeaves (листя 30/50, підскок 0,09), breakUnderTreeFalls (партія "fell_break"), horseDragsLog
   (кінь 0 шкоди, колода ≤ 1,6 бл./с, мотузка ≤ 3,71). 26/26.
+  Fij (21.11): 1) «облягає — і відскакує»: тіло, що вже вдарилось об землю (`RigidBody.landed`, з `thud`, не на шарнірі), не
+  відскакує (пружність 0) і виштовхується з блока не швидше `LANDED_BIAS` 1 бл./с (глибше `LANDED_DEEP` 0,15 — як завжди, 3 бл./с;
+  інакше велика ялина зависала навскіс); пружність тепер 0,1 і лише від 3 бл./с. 2) ДЕРЕВО ВАЛИТЬ ДЕРЕВО: колода тіла (від 3 колод)
+  вдарила стоячий стовбур швидше 2 бл./с (`tryKnock`) — раз на дерево кидок 50% (`KNOCK_CHANCE`); повалить, якщо маса тіла ≥ ½ маси
+  того дерева (`KNOCK_MASS_RATIO`) → `Felling.collapse` після кроку. 3) ДЕРЕВ'ЯНІ БЛОКИ (дошки, паркани, двері, півблоки, сходи, люки;
+  не колоди, не блоки з BE): ламає удар швидше 1,2 бл./с тіла від 2 колод (або енергії вистачає), але НЕ БІЛЬШЕ 2 за пів секунди
+  (`WOOD_BREAK_MAX`/`WINDOW`), кожен зламаний гасить 40% швидкості в точці удару; решта тримає. Мотузка: зсув коня > 1 бл. за тік
+  (телепорт) — не тягне (`Rope.TELEPORT`). Тести treeKnocksTree (партія "fell_knock"), logBreaksFewPlanks (16 з 18 дощок). 28/28.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

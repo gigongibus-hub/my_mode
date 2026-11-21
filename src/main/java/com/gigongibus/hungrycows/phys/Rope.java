@@ -43,6 +43,7 @@ public final class Rope {
     public static final double PULL_BIAS = 2.0;        // розтяг на 1 бл. — додатково 2 бл./с до коня …
     public static final double MAX_PULL_SPEED = 1.5;   // … але не більше 1,5 бл./с понад швидкість коня
     public static final double HORSE_PULL = 6;         // «сила» коня в колодах: сповільнення = маса / (маса + 6) …
+    public static final double TELEPORT = 1.0;         // кінь зсунувся за тік більше 1 бл. — це телепорт, не біг
     public static final double MAX_SLOW = 0.85;        // … не більше 85% (ціле дерево — кінь ледь іде)
     public static final double REACH = 5;              // клацнути по колоді можна з 5 бл.
     public static final double LED_RANGE = 10;         // кінь, якого ведеш на повідці, — до 10 бл. від тебе
@@ -152,7 +153,9 @@ public final class Rope {
     static Vector3d horseVelocity(ServerLevel level, WoodBodyEntity body) {
         Entity h = body.ropeHorse == null ? null : level.getEntity(body.ropeHorse);
         if (h == null) return new Vector3d();
-        return new Vector3d(h.getX() - h.xo, h.getY() - h.yo, h.getZ() - h.zo).mul(20);
+        Vector3d d = new Vector3d(h.getX() - h.xo, h.getY() - h.yo, h.getZ() - h.zo);
+        if (d.length() > TELEPORT) return new Vector3d();               // телепорт, а не біг — колоду за ним не смикати
+        return d.mul(20);
     }
 
     /** Де мотузка тримається за коня: позаду сідла, на висоті ~0,7 зросту */
