@@ -47,6 +47,7 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
             pose.popPose();
         }
         rope(e, partial, pose, buf, q, origin);
+        ties(e, partial, pose, buf, q, origin);
         super.render(e, yaw, partial, pose, buf, light);
     }
 
@@ -65,23 +66,50 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
         net.minecraft.world.phys.Vec3 hp = h.getPosition(partial);
         float tx = (float) (hp.x + Math.sin(yaw) * h.getBbWidth() * 0.6 - origin.x), ty = (float) (hp.y + h.getBbHeight() * 0.7 - origin.y),
                 tz = (float) (hp.z - Math.cos(yaw) * h.getBbWidth() * 0.6 - origin.z);
+        line(e, pose, buf, origin, k, tx, ty, tz, (float) com.gigongibus.hungrycows.phys.Rope.LENGTH, ROPE_W, 0.5F, 0.4F, 0.3F);
+    }
+
+    // нитки до інших колод і парканів (Fij, 21.11) — тонші й світлі
+    private static final float STRING_W = 0.022F;
+
+    private static void ties(WoodBodyEntity e, float partial, PoseStack pose, MultiBufferSource buf, Quaternionf q, net.minecraft.world.phys.Vec3 origin) {
+        for (net.minecraft.nbt.Tag tag : e.clientTies().getList("T", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+            net.minecraft.nbt.CompoundTag c = (net.minecraft.nbt.CompoundTag) tag;
+            Vector3f k = q.transform(new Vector3f((float) c.getDouble("AX"), (float) c.getDouble("AY"), (float) c.getDouble("AZ")));
+            int o = c.getInt("O");
+            Vector3f b = new Vector3f((float) c.getDouble("BX"), (float) c.getDouble("BY"), (float) c.getDouble("BZ"));
+            float tx, ty, tz;
+            if (o < 0) { tx = (float) (b.x - origin.x); ty = (float) (b.y - origin.y); tz = (float) (b.z - origin.z); }
+            else {
+                if (!(e.level().getEntity(o) instanceof WoodBodyEntity other)) continue;
+                Quaternionf oq = new Quaternionf(other.prevQ).slerp(other.curQ, partial);
+                Vector3f ob = oq.transform(b);
+                var op = other.getPosition(partial);
+                tx = (float) (op.x + ob.x - origin.x); ty = (float) (op.y + ob.y - origin.y); tz = (float) (op.z + ob.z - origin.z);
+            }
+            line(e, pose, buf, origin, k, tx, ty, tz, (float) com.gigongibus.hungrycows.phys.Tether.LENGTH, STRING_W, 0.9F, 0.88F, 0.82F);
+        }
+    }
+
+    /** Мотузка/нитка від k до t (обидва — від початку тіла): дві перехрещені смужки з провисанням */
+    private static void line(WoodBodyEntity e, PoseStack pose, MultiBufferSource buf, net.minecraft.world.phys.Vec3 origin, Vector3f k,
+                             float tx, float ty, float tz, float length, float w, float cr, float cg, float cb) {
         float dx = tx - k.x, dy = ty - k.y, dz = tz - k.z;
         float len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-        float sag = len < com.gigongibus.hungrycows.phys.Rope.LENGTH ? (float) Math.sqrt(com.gigongibus.hungrycows.phys.Rope.LENGTH * com.gigongibus.hungrycows.phys.Rope.LENGTH - len * len) / 2 : 0.04F;
+        float sag = len < length ? (float) Math.sqrt(length * length - len * len) / 2 : 0.02F;
         float hl = (float) Math.sqrt(dx * dx + dz * dz);
-        float sx = hl < 1e-4 ? ROPE_W : dz / hl * ROPE_W, sz = hl < 1e-4 ? 0 : -dx / hl * ROPE_W;
+        float sx = hl < 1e-4 ? w : dz / hl * w, sz = hl < 1e-4 ? 0 : -dx / hl * w;
         int l = LevelRenderer.getLightColor(e.level(), BlockPos.containing(origin.x + k.x + dx / 2, origin.y + k.y + dy / 2, origin.z + k.z + dz / 2));
         var vc = buf.getBuffer(RenderType.leash());
         var m = pose.last().pose();
         for (int strip = 0; strip < 2; strip++) {
-            float ox = strip == 0 ? sx : 0, oy = strip == 0 ? 0 : ROPE_W, oz = strip == 0 ? sz : 0;
+            float ox = strip == 0 ? sx : 0, oy = strip == 0 ? 0 : w, oz = strip == 0 ? sz : 0;
             for (int i = 0; i <= ROPE_SEGS; i++) {
                 float t = i / (float) ROPE_SEGS;
                 float x = k.x + dx * t, y = k.y + dy * t - sag * (float) Math.sin(Math.PI * t), z = k.z + dz * t;
                 float c = i % 2 == (strip == 0 ? 0 : 1) ? 0.7F : 1F;
-                float r = 0.5F * c, g = 0.4F * c, bl = 0.3F * c;
-                vc.vertex(m, x - ox, y - oy, z - oz).color(r, g, bl, 1F).uv2(l).endVertex();
-                vc.vertex(m, x + ox, y + oy, z + oz).color(r, g, bl, 1F).uv2(l).endVertex();
+                vc.vertex(m, x - ox, y - oy, z - oz).color(cr * c, cg * c, cb * c, 1F).uv2(l).endVertex();
+                vc.vertex(m, x + ox, y + oy, z + oz).color(cr * c, cg * c, cb * c, 1F).uv2(l).endVertex();
             }
         }
     }

@@ -20,11 +20,19 @@ public record RopeUntiePacket(int entity) {
         ServerPlayer p = ctx.get().getSender();
         ctx.get().enqueueWork(() -> {
             if (p == null || !p.isShiftKeyDown() || !p.getMainHandItem().isEmpty()) return;
-            if (p.level().getEntity(m.entity) instanceof WoodBodyEntity e && e.ropeHorse != null
-                    && e.body.comWorld(new org.joml.Vector3d()).distance(p.getX(), p.getY(), p.getZ()) < Rope.REACH + e.body.radius) {
-                Rope.untie(e, p);
-                p.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
+            if (!(p.level().getEntity(m.entity) instanceof WoodBodyEntity e)
+                    || e.body.comWorld(new org.joml.Vector3d()).distance(p.getX(), p.getY(), p.getZ()) > Rope.REACH + e.body.radius) return;
+            if (e.ropeHorse != null) Rope.untie(e, p);
+            else {                                                             // нитка — та, чий вузол ближче до місця, куди дивишся
+                var eye = p.getEyePosition();
+                var look = p.getLookAngle();
+                int[] h = BodyChop.pick(e.body, eye, look, Rope.REACH + 1);
+                double d = h == null ? 0 : h[2] / 1000.0;
+                org.joml.Vector3d at = h == null ? e.body.comWorld(new org.joml.Vector3d())
+                        : new org.joml.Vector3d(eye.x + look.x * d, eye.y + look.y * d, eye.z + look.z * d);
+                if (!Tether.untieAny((net.minecraft.server.level.ServerLevel) p.level(), e, at, p)) return;
             }
+            p.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
         });
         ctx.get().setPacketHandled(true);
     }

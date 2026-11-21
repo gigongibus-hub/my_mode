@@ -209,6 +209,7 @@ public final class PhysicsWorld {
 
     private final Set<RigidBody> brokeThisTick = new HashSet<>();
     private final Map<RigidBody, Vector3d[]> ropes = new HashMap<>();
+    private List<Tether.Link> tethers = List.of();
 
     public void tick() {
         shapes.clear();
@@ -232,14 +233,30 @@ public final class PhysicsWorld {
             RigidBody b = e.body;
             if (!b.asleep) maxSpeed = Math.max(maxSpeed, b.v.length() + b.w.length() * b.radius + GRAVITY * 0.05);
         }
-        // мотузки до коней (`Rope`): де кінь цього тіку
+        // нитки між колодами й до парканів (`Tether`)
+        Map<WoodBodyEntity, List<WoodBodyEntity>> adj = new HashMap<>();
+        Set<WoodBodyEntity> fenced = new HashSet<>();
+        tethers = Tether.prepare(level, bodies, new HashSet<>(active), adj, fenced);
+        // мотузки до коней (`Rope`): де кінь цього тіку; кінь тим повільніший, що важча вся купа пов'язаних колод
         ropes.clear();
+        Map<net.minecraft.world.entity.animal.horse.AbstractHorse, Set<WoodBodyEntity>> pulled = new HashMap<>();
+        Map<net.minecraft.world.entity.animal.horse.AbstractHorse, Boolean> pulledFenced = new HashMap<>();
         for (WoodBodyEntity e : active) {
             Vector3d to = Rope.anchor(level, e);
             if (to == null) continue;
+            if (level.getEntity(e.ropeHorse) instanceof net.minecraft.world.entity.animal.horse.AbstractHorse horse) {
+                boolean[] f = { false };
+                pulled.computeIfAbsent(horse, k -> new HashSet<>()).addAll(Tether.group(e, adj, fenced, f));
+                if (f[0]) pulledFenced.put(horse, true);
+            }
             ropes.put(e.body, new Vector3d[]{ new Vector3d(e.ropeLocal), to, Rope.horseVelocity(level, e) });
             Vector3d knot = e.body.toWorld(e.ropeLocal.x, e.ropeLocal.y, e.ropeLocal.z, new Vector3d());
             if (knot.distance(to) > Rope.LENGTH) { e.body.asleep = false; e.body.still = 0; }
+        }
+        for (var en : pulled.entrySet()) {
+            double m = 0;
+            for (WoodBodyEntity e : en.getValue()) m += e.body.mass;
+            Rope.slow(en.getKey(), pulledFenced.containsKey(en.getKey()) ? Rope.MAX_SLOW : Math.min(Rope.MAX_SLOW, m / (m + Rope.HORSE_PULL)));
         }
         int sub = (int) Math.max(MIN_SUBSTEPS, Math.min(MAX_SUBSTEPS, Math.ceil(maxSpeed * 0.05 / MAX_MOVE)));
         double dt = 0.05 / sub;
@@ -263,7 +280,7 @@ public final class PhysicsWorld {
         }
         if (bodies.size() > MAX_BODIES) {
             WoodBodyEntity oldest = null;
-            for (WoodBodyEntity e : bodies) if (e.body.asleep && !e.body.inWater && (oldest == null || e.tickCount > oldest.tickCount)) oldest = e;
+            for (WoodBodyEntity e : bodies) if (e.body.asleep && !e.body.inWater && !e.tethered && e.ropeHorse == null && (oldest == null || e.tickCount > oldest.tickCount)) oldest = e;
             if (oldest != null) oldest.toBlocks();
         }
     }
@@ -380,6 +397,7 @@ public final class PhysicsWorld {
             for (Contact c : cs) if (!c.dead) solve(c);
             // мотузка до коня — разом з дотиками (як і вони): інакше тертя об землю щоразу гасило натяг і колода лишалась позаду
             for (RigidBody b : moving) { Vector3d[] rope = ropes.get(b); if (rope != null) Rope.pull(b, rope[0], rope[1], rope[2], dt); }
+            for (Tether.Link l : tethers) Tether.solve(l);                 // нитки між колодами — теж разом із дотиками
         }
         if (DEBUG) for (Contact c : cs) if (c.jn > 0.3 && c.a.mass > 3)
             System.out.printf("[фізика]   удар jn %.2f vn0 %.2f глиб %.2f n (%.2f %.2f %.2f) лист %s блок %s част %d %s%n", c.jn, c.vn0, c.depth, c.n.x, c.n.y, c.n.z, c.leaf,

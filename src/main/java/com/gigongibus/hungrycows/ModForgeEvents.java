@@ -132,6 +132,8 @@ public class ModForgeEvents {
                                 }))))
                 // мотузка (Fij, кінь тягне колоду): /hungrycows rope — найближча фізична колода до найближчого коня (до 16 бл.)
                 .then(Commands.literal("rope").executes(c -> ropeNearest(c.getSource())))
+                // нитка (Fij, 21.11): /hungrycows tie — дві найближчі фізичні колоди одна до одної, а є паркан до 6 бл. — і до нього
+                .then(Commands.literal("tie").executes(c -> tieNearest(c.getSource())))
                 // фізична колода для перевірки (Fij, фізика): /hungrycows log <де> <поворот°> [довжина]
                 .then(Commands.literal("log").then(Commands.argument("де", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos())
                         .then(Commands.argument("кут", com.mojang.brigadier.arguments.IntegerArgumentType.integer(-180, 180))
@@ -416,6 +418,46 @@ public class ModForgeEvents {
         com.gigongibus.hungrycows.phys.Rope.tie(log, horse, best, p != null ? p : net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(level),
                 new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.LEAD));
         return 1;
+    }
+
+    private static int tieNearest(net.minecraft.commands.CommandSourceStack src) {
+        ServerLevel level = src.getLevel();
+        var at = src.getPosition();
+        var logs = new java.util.ArrayList<>(com.gigongibus.hungrycows.phys.BodyCollision.near(level, new net.minecraft.world.phys.AABB(at, at).inflate(16)));
+        logs.sort(java.util.Comparator.comparingDouble(e -> e.body.comWorld(new org.joml.Vector3d()).distanceSquared(at.x, at.y, at.z)));
+        if (logs.isEmpty()) { src.sendFailure(Component.literal("Немає фізичної колоди поруч")); return 0; }
+        var a = logs.get(0);
+        int made = 0;
+        if (logs.size() > 1) {
+            var b = logs.get(1);
+            org.joml.Vector3d wa = null, wb = null;
+            double bd = Double.MAX_VALUE;
+            for (var pa : a.body.parts) for (var pb : b.body.parts) {
+                if (pa.gone || pa.leaf || pb.gone || pb.leaf) continue;
+                var x = a.body.toWorld(pa.c.x, pa.c.y, pa.c.z, new org.joml.Vector3d());
+                var y = b.body.toWorld(pb.c.x, pb.c.y, pb.c.z, new org.joml.Vector3d());
+                if (x.distanceSquared(y) < bd) { bd = x.distanceSquared(y); wa = x; wb = y; }
+            }
+            if (wa != null) {
+                var dir = new org.joml.Vector3d(wb).sub(wa).normalize();
+                com.gigongibus.hungrycows.phys.Tether.tie(a, a.body.toLocal(new org.joml.Vector3d(wa).fma(0.5, dir), new org.joml.Vector3d()),
+                        b, b.body.toLocal(new org.joml.Vector3d(wb).fma(-0.5, dir), new org.joml.Vector3d()), null, null, null);
+                made++;
+            }
+        }
+        var c = a.body.comWorld(new org.joml.Vector3d());
+        BlockPos fence = null;
+        double fd = 36;
+        for (BlockPos p : BlockPos.betweenClosed(BlockPos.containing(c.x - 6, c.y - 3, c.z - 6), BlockPos.containing(c.x + 6, c.y + 3, c.z + 6)))
+            if (level.getBlockState(p).is(net.minecraft.tags.BlockTags.FENCES) && p.distToCenterSqr(c.x, c.y, c.z) < fd) { fd = p.distToCenterSqr(c.x, c.y, c.z); fence = p.immutable(); }
+        if (fence != null) {
+            var dir = new org.joml.Vector3d(fence.getX() + 0.5, c.y, fence.getZ() + 0.5).sub(c).normalize();
+            com.gigongibus.hungrycows.phys.Tether.tie(a, a.body.toLocal(new org.joml.Vector3d(c).fma(0.5, dir), new org.joml.Vector3d()), null, null, fence, null, null);
+            made++;
+        }
+        int n = made;
+        src.sendSuccess(() -> Component.literal("Ниток: " + n), false);
+        return made;
     }
 
     private static int spawnLog(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> c, int len) throws com.mojang.brigadier.exceptions.CommandSyntaxException {

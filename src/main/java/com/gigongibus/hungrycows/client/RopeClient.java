@@ -17,7 +17,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Vector3d;
 
-/** Присів + ПКМ порожньою рукою по колоді, прив'язаній до коня, — відв'язати (Fij, 21.11). Гра гравця бачить, куди дивишся. */
+/** Присів + ПКМ порожньою рукою по колоді, прив'язаній до коня (або ниткою), — відв'язати (Fij, 21.11). Гра гравця бачить, куди дивишся. */
 @Mod.EventBusSubscriber(modid = HungryCowsMod.MODID, value = Dist.CLIENT)
 public final class RopeClient {
     private RopeClient() {}
@@ -32,7 +32,7 @@ public final class RopeClient {
         if (mc.hitResult instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK) limit = Math.min(limit, bh.getLocation().distanceTo(eye));
         WoodBodyEntity best = null;
         for (WoodBodyEntity b : BodyCollision.near(mc.level, mc.player.getBoundingBox().inflate(Rope.REACH))) {
-            if (b.ropeHorseClient(new Vector3d()) < 0) continue;
+            if (b.ropeHorseClient(new Vector3d()) < 0 && !com.gigongibus.hungrycows.phys.Tether.clientTied(mc.level, b)) continue;
             int[] h = BodyChop.pick(b.body, eye, look, limit);
             if (h == null) continue;
             limit = h[2] / 1000.0;

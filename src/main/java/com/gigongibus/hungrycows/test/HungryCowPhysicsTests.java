@@ -583,4 +583,74 @@ public class HungryCowPhysicsTests {
             h.succeed();
         });
     }
+
+    // 20. Fij (21.11): «ниткою об'єднати фізичні дерева, як повідцем, — і тоді вони не стануть блоками; прив'язувати до парканів;
+    //     кінь тягає купу пов'язаних колод, і що більше — то важче; відчіпляти, як повідець»
+    @GameTest(template = "arena", batch = "phys_tether", timeoutTicks = 760)
+    public static void tetherLogs(GameTestHelper h) {
+        TestWorld.calm(h);
+        var lvl = h.getLevel();
+        var p = net.minecraftforge.common.util.FakePlayerFactory.get(lvl, new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("tether".getBytes()), "tether_tester"));
+        ItemStack str = new ItemStack(Items.STRING, 8);
+        // 1) дві колоди за 2 бл. одна від одної — нитка між боками
+        var a = Physics.spawnLog(lvl, h.absolutePos(new BlockPos(2, 2, 2)), 0, 3);
+        var b = Physics.spawnLog(lvl, h.absolutePos(new BlockPos(2, 2, 5)), 0, 3);
+        // 2) колода за 2 бл. від паркану
+        BlockPos fence = new BlockPos(11, 2, 2);
+        h.setBlock(fence, Blocks.OAK_FENCE);
+        var c = Physics.spawnLog(lvl, h.absolutePos(new BlockPos(7, 2, 2)), 0, 2);
+        // 3) кінь тягне колоду d, до неї ниткою — колода e
+        var d = Physics.spawnLog(lvl, h.absolutePos(new BlockPos(2, 2, 10)), 0, 2);
+        var e = Physics.spawnLog(lvl, h.absolutePos(new BlockPos(2, 2, 12)), 0, 2);
+        var horse = h.spawn(net.minecraft.world.entity.EntityType.HORSE, new BlockPos(6, 2, 10));
+        horse.setNoAi(true);
+        double base = horse.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+        double[] slowed = { 0 }, eStart = { 0 };
+        h.runAfterDelay(5, () -> {
+            Vector3d ac = a.body.comWorld(new Vector3d()), bc = b.body.comWorld(new Vector3d());
+            com.gigongibus.hungrycows.phys.Tether.tie(a, a.body.toLocal(new Vector3d(ac).add(0, 0, 0.5), new Vector3d()),
+                    b, b.body.toLocal(new Vector3d(bc).add(0, 0, -0.5), new Vector3d()), null, p, str);
+            Vector3d cc = c.body.comWorld(new Vector3d());
+            com.gigongibus.hungrycows.phys.Tether.tie(c, c.body.toLocal(new Vector3d(cc).add(1, 0, 0), new Vector3d()), null, null, h.absolutePos(fence), p, str);
+            Vector3d dc = d.body.comWorld(new Vector3d()), ec = e.body.comWorld(new Vector3d());
+            com.gigongibus.hungrycows.phys.Tether.tie(d, d.body.toLocal(new Vector3d(dc).add(0, 0, 0.5), new Vector3d()),
+                    e, e.body.toLocal(new Vector3d(ec).add(0, 0, -0.5), new Vector3d()), null, p, str);
+            com.gigongibus.hungrycows.phys.Rope.tie(d, horse, d.body.toLocal(new Vector3d(dc).add(1, 0, 0), new Vector3d()), p, new ItemStack(Items.LEAD));
+            eStart[0] = e.body.comWorld(new Vector3d()).x;
+        });
+        for (int t = 10; t < 90; t++) {
+            final int k = t;
+            h.runAfterDelay(t, () -> {
+                horse.setPos(horse.getX() + 0.06, horse.getY(), horse.getZ());       // кінь іде 1,2 бл./с
+                if (k == 60) slowed[0] = horse.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+            });
+        }
+        // довше, ніж колода лежить до блоків (20 с)
+        h.runAfterDelay(740, () -> {
+            Vector3d ac = a.body.comWorld(new Vector3d()), bc = b.body.comWorld(new Vector3d());
+            double gapAB = Math.abs(bc.z - ac.z) - 1;
+            Vector3d cKnot = c.body.toWorld(c.ties.isEmpty() ? 0 : c.ties.get(0).la.x, c.ties.isEmpty() ? 0 : c.ties.get(0).la.y, c.ties.isEmpty() ? 0 : c.ties.get(0).la.z, new Vector3d());
+            BlockPos fa = h.absolutePos(fence);
+            double cGap = cKnot.distance(fa.getX() + 0.5, fa.getY() + 0.75, fa.getZ() + 0.5);
+            double eMoved = e.body.comWorld(new Vector3d()).x - eStart[0];
+            boolean physical = !a.isRemoved() && !b.isRemoved() && !c.isRemoved() && !d.isRemoved() && !e.isRemoved();
+            // відв'язати, як повідець — нитка назад
+            p.getInventory().clearContent();
+            boolean untied = com.gigongibus.hungrycows.phys.Tether.untieAny(lvl, b, bc, p);
+            boolean gotString = p.getInventory().countItem(Items.STRING) == 1;
+            double expectSlow = 4.0 / (4.0 + com.gigongibus.hungrycows.phys.Rope.HORSE_PULL);
+            LOG.info("[тест] tetherLogs: щілина між колодами {} (нитка {}), колода біля паркану {} бл., кінь {} → {} (чекали ×{}), друга колода проїхала {} бл., фізичні {}, відв'язав {} нитка {}, ниток витрачено {}",
+                    gapAB, com.gigongibus.hungrycows.phys.Tether.LENGTH, cGap, base, slowed[0], 1 - expectSlow, eMoved, physical, untied, gotString, 8 - str.getCount());
+            lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(h.absolutePos(new BlockPos(0, 0, 0)), h.absolutePos(new BlockPos(14, 8, 14)))).forEach(x -> x.discard());
+            horse.discard();
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(physical, "пов'язані колоди стали блоками");
+            h.assertTrue(gapAB < 1.0, "колоди не стягнулись: щілина " + gapAB);
+            h.assertTrue(cGap < 1.0, "колода не підтягнулась до паркану: " + cGap);
+            h.assertTrue(Math.abs(slowed[0] - base * (1 - expectSlow)) < 0.01, "кінь сповільнений не за купою: " + slowed[0]);
+            h.assertTrue(eMoved > 2.5, "пов'язана колода не їде за конем: " + eMoved);
+            h.assertTrue(untied && gotString && str.getCount() == 5, "нитка не відв'язалась / не повернулась");
+            h.succeed();
+        });
+    }
 }

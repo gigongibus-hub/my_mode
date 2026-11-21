@@ -145,7 +145,7 @@ public final class Rope {
             return null;
         }
         if (body.ropeHorseId != h.getId()) { body.ropeHorseId = h.getId(); body.syncRope(); }
-        slow(horse, Math.min(MAX_SLOW, body.body.mass / (body.body.mass + HORSE_PULL)));
+        // сповільнення — за всією купою пов'язаних ниткою колод (`PhysicsWorld.tick`)
         return hitch(horse, new Vector3d());
     }
 
@@ -184,7 +184,7 @@ public final class Rope {
     }
 
     /** Кінь з колодою повільніший (і верхи — швидкість коня рахує гра гравця, тож лише через властивість швидкості) */
-    static void slow(AbstractHorse h, double amount) {
+    public static void slow(AbstractHorse h, double amount) {
         AttributeInstance a = h.getAttribute(Attributes.MOVEMENT_SPEED);
         if (a == null) return;
         AttributeModifier m = a.getModifier(SLOW_ID);

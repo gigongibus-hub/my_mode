@@ -132,6 +132,7 @@ public final class BodyChop {
         Vector3d axisW = old.rot.transform(new Vector3d(axis == Direction.Axis.X ? 1 : 0, axis == Direction.Axis.Y ? 1 : 0, axis == Direction.Axis.Z ? 1 : 0));
         Vector3d cutW = old.toWorld(cell.x + 0.5, cell.y + 0.5, cell.z + 0.5, new Vector3d());
         boolean apart = groups.size() > 1;
+        List<WoodBodyEntity> fresh = new ArrayList<>();
         for (List<Integer> g : groups.values()) {
             boolean solid = false;
             for (int i : g) if (!parts.get(i).leaf) { solid = true; break; }
@@ -157,7 +158,9 @@ public final class BodyChop {
             }
             WoodBodyEntity ne = new WoodBodyEntity(level, nb, logs ? WoodBodyEntity.TREE : WoodBodyEntity.PIECE);
             level.addFreshEntity(ne);
+            fresh.add(ne);
         }
+        Tether.reattach(level, e, fresh);                                    // нитки — на ту частину, де був вузол
         e.discard();
     }
 

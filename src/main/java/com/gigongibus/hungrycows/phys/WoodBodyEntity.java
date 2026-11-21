@@ -70,6 +70,10 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     public java.util.UUID ropeHorse;                   // сервер: до якого коня прив'язана
     public int ropeHorseId = -1;
     public final Vector3d ropeLocal = new Vector3d();  // вузол на колоді (система тіла)
+    // нитки до інших колод і парканів (`Tether`); пов'язана колода не стає блоками
+    public final java.util.List<Tether.Tie> ties = new java.util.ArrayList<>();
+    public boolean tethered;
+    private static final EntityDataAccessor<CompoundTag> DATA_TIES = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);
 
     public RigidBody body = new RigidBody();
     public byte kind = TREE;
@@ -105,6 +109,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         entityData.define(DATA_GONE, new CompoundTag());
         entityData.define(DATA_THUD, 0);
         entityData.define(DATA_ROPE, new CompoundTag());
+        entityData.define(DATA_TIES, new CompoundTag());
     }
 
     private void syncQ() {
@@ -118,6 +123,15 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         t.putDouble("Y", ropeLocal.y);
         t.putDouble("Z", ropeLocal.z);
         entityData.set(DATA_ROPE, t);
+    }
+
+    void syncTies() {
+        entityData.set(DATA_TIES, Tether.clientTag(ties));
+    }
+
+    /** Гравцю: нитки цієї колоди (`Tether.clientTag`) */
+    public CompoundTag clientTies() {
+        return entityData.get(DATA_TIES);
     }
 
     /** Гравцю: id коня, до якого прив'язана (−1 — ні), і вузол */
@@ -153,6 +167,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     @Override
     public void onRemovedFromWorld() {
         super.onRemovedFromWorld();
+        // зникла назавжди (стала блоками, розсипалась) — її нитки падають на землю; вивантаження чанка — ні
+        if (!level().isClientSide && !ties.isEmpty() && getRemovalReason() != null && getRemovalReason().shouldDestroy()) Tether.dropAll(this);
         BodyCollision.remove(this);
         if (level() instanceof ServerLevel sl) PhysicsWorld.of(sl).remove(this);
     }
@@ -200,7 +216,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         world.entities(this);
         b.asleepTicks = b.asleep ? b.asleepTicks + 1 : 0;
         // на воді — завжди фізичне (Fij, 21.11): пливе, гойдається, тече за водою; блоками не стає
-        if (!b.inWater && ropeHorse == null && (b.asleepTicks >= (kind == TREE ? TREE_REST_TICKS : PIECE_REST_TICKS) || tickCount > MAX_AGE)) { toBlocks(); return; }
+        if (!b.inWater && ropeHorse == null && !tethered && (b.asleepTicks >= (kind == TREE ? TREE_REST_TICKS : PIECE_REST_TICKS) || tickCount > MAX_AGE)) { toBlocks(); return; }
         if (b.pos.y < level.getMinBuildHeight() - 32) { discard(); return; }
         setPos(b.pos.x, b.pos.y, b.pos.z);
         syncQ();
@@ -451,6 +467,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             tag.putUUID("RopeHorse", ropeHorse);
             putD(tag, "RopeKnot", new double[]{ ropeLocal.x, ropeLocal.y, ropeLocal.z });
         }
+        if (!ties.isEmpty()) tag.put("Ties", Tether.save(ties));
         tag.putInt("AsleepTicks", b.asleepTicks);
     }
 
@@ -495,6 +512,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             double[] k = getD(tag, "RopeKnot");
             if (k.length == 3) ropeLocal.set(k[0], k[1], k[2]);
         }
+        Tether.load(tag.getList("Ties", Tag.TAG_COMPOUND), ties);
+        tethered = !ties.isEmpty();
         b.asleepTicks = tag.getInt("AsleepTicks");
         b.recompute();
         body = b;
