@@ -373,6 +373,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     @Override
     public boolean hurt(DamageSource src, float amount) {
         if (level().isClientSide || !isPiece()) return false;
+        if (src.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION)) return false;   // вибух штовхає сам (`Blast`), не як удар гравця
         if (src.getEntity() instanceof Player pl && Chopping.holdsAxe(pl) && !pl.isShiftKeyDown()) {
             // Fij (20.11: «фізичні частинки не можна розрубити»): сокирою — шматок одразу лягає купою, і його рубаєш як завжди
             toBlocks();

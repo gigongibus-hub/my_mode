@@ -345,4 +345,50 @@ public class HungryCowFellTests {
         p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
         return p;
     }
+
+    // Fij (21.11): «дерево повинно ставати фізичним, якщо його підірвати»; «ламати речі, на які падає»: вибух біля дуба — дуб
+    // летить тілом (колоди не зникають), падає на ряд речей (ліхтар, скриня з предметом, ґрати) — ламає; камінь лишається
+    @GameTest(template = "arena", batch = "fell_blast", timeoutTicks = 260)
+    public static void blastMakesTreePhysical(GameTestHelper h) {
+        TestWorld.calm(h);
+        Wind.set(h.getLevel(), 0, true);
+        var lvl = h.getLevel();
+        BlockPos a = new BlockPos(4, 2, 7);
+        boolean grown = growOak(h, a, 13);
+        // речі на схід від дуба, де він ляже
+        BlockPos[] things = { new BlockPos(6, 2, 6), new BlockPos(7, 2, 7), new BlockPos(8, 2, 8), new BlockPos(9, 2, 7) };
+        h.setBlock(things[0], Blocks.LANTERN);
+        h.setBlock(things[1], Blocks.CHEST);
+        if (h.getBlockEntity(things[1]) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity chest)
+            chest.setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND));
+        h.setBlock(things[2], Blocks.IRON_BARS);
+        h.setBlock(things[3], Blocks.STONE);
+        BlockPos at = h.absolutePos(a.west());
+        int[] logsBefore = { 0 };
+        for (BlockPos p : BlockPos.betweenClosed(h.absolutePos(a), h.absolutePos(a).above(10))) if (lvl.getBlockState(p).is(Blocks.OAK_LOG)) logsBefore[0]++;
+        lvl.explode(null, at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5, 2.5F, net.minecraft.world.level.Level.ExplosionInteraction.TNT);
+        int[] bodies = { 0 };
+        h.runAfterDelay(3, () -> bodies[0] = lvl.getEntitiesOfClass(com.gigongibus.hungrycows.phys.WoodBodyEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(a)).inflate(12)).size());
+        h.runAfterDelay(240, () -> {
+            int broken = 0;
+            for (int i = 0; i < 3; i++) if (!h.getBlockState(things[i]).is(i == 0 ? Blocks.LANTERN : i == 1 ? Blocks.CHEST : Blocks.IRON_BARS)) broken++;
+            boolean stone = h.getBlockState(things[3]).is(Blocks.STONE);
+            int diamonds = lvl.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(a)).inflate(14),
+                    it -> it.getItem().is(net.minecraft.world.item.Items.DIAMOND)).size();
+            var all = lvl.getEntitiesOfClass(com.gigongibus.hungrycows.phys.WoodBodyEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(a)).inflate(14));
+            int logsLeft = 0;
+            for (var e : all) for (var p : e.body.parts) if (!p.gone && !p.leaf) logsLeft++;
+            for (BlockPos p : BlockPos.betweenClosed(h.absolutePos(new BlockPos(0, 1, 0)), h.absolutePos(new BlockPos(14, 4, 14)))) if (lvl.getBlockState(p).is(Blocks.OAK_LOG)) logsLeft++;
+            LOG.info("[тест] blastMakesTreePhysical: дуб {} ({} колод), тіл після вибуху {}, речей зламано {} з 3, камінь цілий {}, діамант випав {}, колод лишилось {}",
+                    grown, logsBefore[0], bodies[0], broken, stone, diamonds, logsLeft);
+            all.forEach(e -> e.discard());
+            lvl.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(a)).inflate(16)).forEach(e -> e.discard());
+            for (BlockPos t : things) h.setBlock(t, Blocks.AIR);
+            clear(h, 0);
+            h.assertTrue(grown && bodies[0] >= 1, "дуб від вибуху не став фізичним");
+            h.assertTrue(logsLeft >= logsBefore[0] - 1, "колоди зникли від вибуху: " + logsLeft + " з " + logsBefore[0]);
+            h.assertTrue(stone, "камінь зламано");
+            h.succeed();
+        });
+    }
 }

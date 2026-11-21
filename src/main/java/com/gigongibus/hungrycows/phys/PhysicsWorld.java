@@ -165,9 +165,14 @@ public final class PhysicsWorld {
     double cost(BlockPos pos) {
         BlockState s = level.getBlockState(pos);
         float hard = s.getDestroySpeed(level, pos);
-        if (hard < 0 || s.requiresCorrectToolForDrops() || s.hasBlockEntity() || s.is(Felling.FELLING_CUT.get())) return -1;
+        // Fij (21.11: «дерево має ламати речі, на які падає, не лише траву»): ламає все, на що вистачить удару (ліхтарі, ланцюги, ґрати,
+        // скрині — з умістом, ліжка, таблички, стінки…), крім самої землі й природного каменю (на них лягає) та своїх пня й купи дров
+        if (hard < 0 || s.is(Felling.FELLING_CUT.get()) || s.is(com.gigongibus.hungrycows.chop.Chopping.WOOD_PILE.get())) return -1;
         if (s.is(BlockTags.DIRT) || s.is(BlockTags.SAND) || s.is(Blocks.GRAVEL) || s.is(Blocks.CLAY) || s.is(Blocks.FARMLAND)
                 || s.is(Blocks.DIRT_PATH) || s.is(BlockTags.SNOW) || s.is(BlockTags.ICE)) return -1;
+        if (s.is(BlockTags.BASE_STONE_OVERWORLD) || s.is(BlockTags.BASE_STONE_NETHER) || s.is(net.minecraftforge.common.Tags.Blocks.ORES)
+                || s.is(Blocks.OBSIDIAN) || s.is(Blocks.CRYING_OBSIDIAN) || s.is(BlockTags.TERRACOTTA) || s.is(Blocks.SANDSTONE)
+                || s.is(Blocks.RED_SANDSTONE) || s.is(Blocks.CALCITE) || s.is(Blocks.DRIPSTONE_BLOCK)) return -1;
         if (s.is(BlockTags.LOGS)) return -1;                  // інше дерево не ламає — зачіпається за нього
         return BREAK_BASE + BREAK_PER_HARDNESS * hard;
     }
@@ -981,7 +986,7 @@ public final class PhysicsWorld {
                     b.v.mul(LEAF_BRAKE);
                     b.w.mul(LEAF_BRAKE);
                     n++;
-                } else if (s.canBeReplaced() || s.getCollisionShape(level, pos).isEmpty() && s.getDestroySpeed(level, pos) >= 0 && !s.hasBlockEntity()) {
+                } else if (s.canBeReplaced() || s.getCollisionShape(level, pos).isEmpty() && s.getDestroySpeed(level, pos) >= 0) {   // і таблички, прапори (Fij «ламати речі»)
                     level.destroyBlock(pos, true);
                     n++;
                 }
