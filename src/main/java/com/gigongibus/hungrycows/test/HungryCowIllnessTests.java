@@ -1,0 +1,115 @@
+package com.gigongibus.hungrycows.test;
+
+import com.gigongibus.hungrycows.CowInfection;
+import com.gigongibus.hungrycows.HungryCow;
+import com.gigongibus.hungrycows.HungryCowsMod;
+import com.mojang.logging.LogUtils;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+
+/** Ящур і вузликова хвороба (Fij, 22.11): як передаються, догляд і шанс смерті, молоко після одужання */
+@GameTestHolder(HungryCowsMod.MODID)
+@PrefixGameTestTemplate(false)
+public class HungryCowIllnessTests {
+    private static final org.slf4j.Logger LOG = LogUtils.getLogger();
+
+    // 1. Ящур: від сусідки поруч, через руки гравця (торкнувся хворої — заніс далекій), через спільне сіно/воду
+    @GameTest(template = "arena", batch = "illness", timeoutTicks = 1400)
+    public static void fmdSpreads(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        CowInfection.TEST_SPREAD = 5;
+        HungryCow sick = TestWorld.cow(h, new BlockPos(3, 2, 3));
+        HungryCow near = TestWorld.cow(h, new BlockPos(4, 2, 3));
+        HungryCow handCow = TestWorld.cow(h, new BlockPos(12, 2, 12));
+        HungryCow spotCow = TestWorld.cow(h, new BlockPos(12, 2, 3));
+        for (HungryCow c : new HungryCow[]{ sick, near, handCow, spotCow }) { c.setAge(0); c.setNoAi(true); }
+        double speed = sick.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+        sick.infection.startIll(CowInfection.Kind.FMD);
+        var p = net.minecraftforge.common.util.FakePlayerFactory.get(h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("vet".getBytes()), "vet_tester"));
+        boolean[] hand = { false }, spot = { false };
+        double[] slow = { 0 }, milk = { 0 };
+        h.runAfterDelay(5, () -> {
+            // руки: торкнувся хворої, потім далекої здорової
+            sick.mobInteract(p, InteractionHand.MAIN_HAND);
+            handCow.mobInteract(p, InteractionHand.MAIN_HAND);
+            hand[0] = handCow.infection.has(CowInfection.Kind.FMD);
+            // спільне місце: хвора їла тут; здорова підходить і їсть там же (одразу відходить)
+            sick.infection.atSharedSpot(false);
+            BlockPos back = spotCow.blockPosition();
+            spotCow.moveTo(sick.getX() + 1.5, sick.getY(), sick.getZ() + 1.5);
+            spotCow.infection.atSharedSpot(false);
+            spotCow.moveTo(back.getX() + 0.5, back.getY(), back.getZ() + 0.5);
+            spot[0] = spotCow.infection.has(CowInfection.Kind.FMD);
+            slow[0] = sick.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+            milk[0] = sick.infection.milkFactor();
+        });
+        h.runAfterDelay(1390, () -> {
+            CowInfection.TEST_SPREAD = 1;
+            boolean nearInf = near.infection.has(CowInfection.Kind.FMD);
+            LOG.info("[тест] fmdSpreads: сусідка {}, руками {}, спільне сіно {}, швидкість {} → {}, молоко ×{}, жар {}, рядок «{}»",
+                    nearInf, hand[0], spot[0], speed, slow[0], milk[0], sick.infection.fever(), sick.infection.line());
+            for (HungryCow c : new HungryCow[]{ sick, near, handCow, spotCow }) c.discard();
+            h.assertTrue(nearInf, "сусідка поруч не заразилась за 70 с");
+            h.assertTrue(hand[0], "гравець не заніс ящур на руках");
+            h.assertTrue(spot[0], "не заразилась зі спільного сіна");
+            h.assertTrue(slow[0] < speed * 0.8 && milk[0] == 0.5 && sick.infection.fever() > 0, "хвора не кульгає / молоко / жар");
+            h.succeed();
+        });
+    }
+
+    // 2. Шанс смерті за таблицею Fij і догляд; одужала — молоко ×0,5 ще 10 діб і більше не хворіє вузликовою
+    @GameTest(template = "arena", batch = "illness", timeoutTicks = 200)
+    public static void deathTableAndRecovery(GameTestHelper h) {
+        TestWorld.calm(h);
+        double vet = CowInfection.deathChance(CowInfection.Kind.FMD, 1, true, 0), good = CowInfection.deathChance(CowInfection.Kind.FMD, 1, false, 1),
+                bad = CowInfection.deathChance(CowInfection.Kind.FMD, 1, false, 0), calfLsdBad = CowInfection.deathChance(CowInfection.Kind.LSD, 0, false, 0),
+                oldLsdHalf = CowInfection.deathChance(CowInfection.Kind.LSD, 2, false, 0.5);
+        HungryCow c = TestWorld.cow(h, new BlockPos(7, 2, 7));
+        c.setAge(0);
+        c.setNoAi(true);
+        CowInfection.TEST_DEATH = 0;
+        c.infection.startIll(CowInfection.Kind.LSD);
+        boolean wasIll = c.infection.ill();
+        c.infection.finishSoon();
+        h.runAfterDelay(60, () -> {
+            CowInfection.TEST_DEATH = -1;
+            boolean recovered = c.isAlive() && !c.infection.ill();
+            double milk = c.infection.milkFactor();
+            boolean again = c.infection.infect(CowInfection.Kind.LSD);
+            LOG.info("[тест] deathTableAndRecovery: ящур доросла лікар {} / добрий {} / поганий {}, теля вузликова погано {}, стара догляд 50% {}; хворіла {}, одужала {}, молоко ×{}, знову заразилась {}",
+                    vet, good, bad, calfLsdBad, oldLsdHalf, wasIll, recovered, milk, again);
+            c.discard();
+            h.assertTrue(vet == 0.05 && good == 0.07 && bad == 0.14 && calfLsdBad == 0.25 && Math.abs(oldLsdHalf - 0.18) < 1e-9, "таблиця смерті не та");
+            h.assertTrue(wasIll && recovered && milk == 0.5 && !again, "не одужала як треба");
+            h.succeed();
+        });
+    }
+
+    // 3. Вузликова: комахи переносять на 10 бл. (тепло, без дощу)
+    @GameTest(template = "arena", batch = "illness_lsd", timeoutTicks = 1400)
+    public static void lsdInsectsSpread(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        CowInfection.TEST_SPREAD = 8;
+        HungryCow sick = TestWorld.cow(h, new BlockPos(2, 2, 7));
+        HungryCow far = TestWorld.cow(h, new BlockPos(12, 2, 7));
+        for (HungryCow c : new HungryCow[]{ sick, far }) { c.setAge(0); c.setNoAi(true); }
+        sick.infection.startIll(CowInfection.Kind.LSD);
+        boolean warm = CowInfection.insectsActive(h.getLevel(), sick.blockPosition());
+        h.runAfterDelay(1390, () -> {
+            CowInfection.TEST_SPREAD = 1;
+            boolean got = far.infection.has(CowInfection.Kind.LSD);
+            LOG.info("[тест] lsdInsectsSpread: тепло {}, далека корова (10 бл.) заразилась {}", warm, got);
+            sick.discard();
+            far.discard();
+            h.assertTrue(warm && got, "комахи не перенесли вузликову");
+            h.succeed();
+        });
+    }
+}

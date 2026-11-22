@@ -117,7 +117,10 @@ public class ModForgeEvents {
                         .then(Commands.literal("off").executes(c -> setBrain(c.getSource(), false))))
                 .then(Commands.literal("path").executes(c -> pathTest(c.getSource())))
                 .then(Commands.literal("old").executes(c -> spawnOld(c.getSource())))
-                .then(Commands.literal("sick").executes(c -> spawnSick(c.getSource())))
+                .then(Commands.literal("sick").executes(c -> spawnSick(c.getSource(), null))
+                        // Fij (22.11): /hungrycows sick fmd|lsd — корова, що вже хворіє ящуром / вузликовою (без тихого часу)
+                        .then(Commands.literal("fmd").executes(c -> spawnSick(c.getSource(), CowInfection.Kind.FMD)))
+                        .then(Commands.literal("lsd").executes(c -> spawnSick(c.getSource(), CowInfection.Kind.LSD))))
                 .then(Commands.literal("hay").executes(c -> hayChests(c.getSource())))
                 // звалити дерево (Fij, падіння дуба): /hungrycows fell <де стовбур> <куди: north|south|east|west>
                 .then(Commands.literal("fell").then(Commands.argument("де", net.minecraft.commands.arguments.coordinates.BlockPosArgument.blockPos())
@@ -268,15 +271,16 @@ public class ModForgeEvents {
         return 1;
     }
 
-    private static int spawnSick(CommandSourceStack source) {
+    private static int spawnSick(CommandSourceStack source, CowInfection.Kind kind) {
         ServerLevel level = source.getLevel();
         HungryCow cow = ModEntities.HUNGRY_COW.get().create(level);
         if (cow == null) return 0;
         net.minecraft.world.phys.Vec3 p = source.getPosition();
         cow.moveTo(p.x, p.y, p.z, 0, 0);
         level.addFreshEntity(cow);
-        cow.disease.infect();
-        source.sendSuccess(() -> Component.literal(cow.family.name + ": " + cow.disease.line()), true);
+        if (kind == null) cow.disease.infect();
+        else cow.infection.startIll(kind);
+        source.sendSuccess(() -> Component.literal(cow.family.name + ": " + (kind == null ? cow.disease.line() : cow.infection.line())), true);
         return 1;
     }
 

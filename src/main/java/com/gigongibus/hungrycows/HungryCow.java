@@ -324,6 +324,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         if (psyche.helpless > 0.5) return "Пригнічена";
         if (limping()) return "Кульгає";
         if (disease.sick()) return "Хворіє";
+        if (infection.ill()) return "Млява";                // що саме — видно лише лупою
         if (chem.fearFelt() >= scaredAt()) return "Боїться";
         if (CowBrain.enabled) {
             CowBrain.Action a = brain.current();
@@ -433,6 +434,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public final CowGate gate = new CowGate(this);
     public final CowInbreeding inbreeding = new CowInbreeding(this);
     public final CowAging aging = new CowAging(this);                 // вік і старість (~1000 діб)
+    public final CowInfection infection = new CowInfection(this);     // ящур, вузликова (Fij, 22.11)
     public final CowDisease disease = new CowDisease(this);           // хвороба «кашель» (ідея 14, для проби)
     public com.gigongibus.hungrycows.ai.ConfrontGoal confront;         // протистояння з гравцем (бодає, бик попереджає)
     public boolean headDown = false;                                    // бик опустив голову (гра не скидає нахил)  // спорідненість батьків і вади (ідеї 14–15)                    // черга біля входу: по одній, ватажок перша
@@ -557,6 +559,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public void drinkWater() {
         episodes.visit(CowEpisodes.Place.WATER, this.blockPosition());   // запам'ятати, де вода
         thirst = Math.max(0, thirst - DRINK_AMOUNT);
+        infection.atSharedSpot(true);                       // ящур: спільна вода
         tell(family.name + " попила води (спрага " + thirst + ")");
     }
 
@@ -1267,6 +1270,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
             if (!this.isAlive()) return;
             disease.secondTick();
             if (!this.isAlive()) return;
+            infection.secondTick();
+            if (!this.isAlive()) return;
             updateBarnUnrest();
             if (second % FIRE_CHECK_SECONDS == 0 && fireNearby()) {
                 experience(Experience.FIRE, FIRE_EXPERIENCE_COOLDOWN);
@@ -1687,6 +1692,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         ItemStack stack = player.getItemInHand(hand);
         Item item = stack.getItem();
         boolean server = !this.level().isClientSide;
+        if (server && hand == InteractionHand.MAIN_HAND) infection.touchedBy(player);   // ящур на руках гравця
 
         // книга «Корововедення»: ПКМ по корові відкриває сторінки про неї
         // палиця налагодження: що корова зараз вирішила і з якими шансами (над хотбаром)
@@ -1809,6 +1815,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     // Їжа з таблиці CowFood: з руки гравця або з землі
     // Сіно мода: поживність і ефекти за стадією й станом (таблиця Fij у CowHayBlock)
     public void eatHay(net.minecraft.world.level.block.state.BlockState s) {
+        infection.atSharedSpot(false);                      // ящур: спільне сіно
         onAte();
         CowHayBlock.Cond c = s.getValue(CowHayBlock.COND);
         hunger = Math.max(0, hunger - (int) Math.round(CowHayBlock.nutrition(s) * gene(CowGenes.Gene.GRASS_DIGEST)));
@@ -2353,6 +2360,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         inbreeding.save(tag);
         aging.save(tag);
         disease.save(tag);
+        infection.save(tag);
     }
 
     @Override
@@ -2396,6 +2404,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         inbreeding.load(tag);
         aging.load(tag);
         disease.load(tag);
+        infection.load(tag);
         setUnconsciousVisual(heat.unconscious);
         onGenesChanged();
         refreshBullModel();

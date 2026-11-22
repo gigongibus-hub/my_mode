@@ -89,6 +89,7 @@ public final class CowBook {
             out.add("Під ногами: " + what + ", зручність " + CowHayBlock.comfort(cow.level(), floor));
         }
         out.add(cow.disease.line());
+        if (cow.infection.line() != null) out.add(cow.infection.line());
         if (cow.choking) out.add("ПОДАВИЛАСЯ! Вдар її, щоб урятувати");
         if (cow.isBaby()) out.add("Теля п'є лише молоко");
 

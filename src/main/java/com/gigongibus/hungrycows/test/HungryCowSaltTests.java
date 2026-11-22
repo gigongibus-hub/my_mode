@@ -276,6 +276,7 @@ public class HungryCowSaltTests {
         h.setBlock(tub, Salt.TUB.get().defaultBlockState().setValue(com.gigongibus.hungrycows.salt.TubBlock.LEVEL, 5));
         var chicken = h.spawn(net.minecraft.world.entity.EntityType.CHICKEN, new net.minecraft.world.phys.Vec3(4.5, 3.6, 10.5));
         chicken.setRemainingFireTicks(200);
+        chicken.goalSelector.removeAllGoals(g -> true);   // горить — панікувала й часом вистрибувала з діжки (тест не про біганину курки)
         h.setBlock(basket, Salt.SALT_BASKET.get());
         var bb = (com.gigongibus.hungrycows.salt.SaltBasketBlockEntity) h.getBlockEntity(basket);
         var menu = (com.gigongibus.hungrycows.salt.SaltBasketMenu) bb.createMenu(1, new net.minecraft.world.entity.player.Inventory(
