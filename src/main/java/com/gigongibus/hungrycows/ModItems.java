@@ -21,6 +21,10 @@ public class ModItems {
     public static final RegistryObject<Item> CALF_TICKET =
             HungryCowsMod.ITEMS.register("calf_ticket", () -> new CalfTicketItem(new Item.Properties().stacksTo(1)));
 
+    // Аметистова лупа (Fij, 22.11; модель і текстура Fij, лінзи напівпрозорі): ПКМ по корові — що видно на тій частині тіла
+    public static final RegistryObject<Item> AMETHYST_LOUPE =
+            HungryCowsMod.ITEMS.register("amethyst_loupe", () -> new Item(new Item.Properties().stacksTo(1)));
+
     // Духовний документ (ідея Fij), крок 1: голка (3 залізні самородки) і голка з кров'ю корови
     public static final RegistryObject<Item> NEEDLE =
             HungryCowsMod.ITEMS.register("needle", () -> new Item(new Item.Properties().stacksTo(1)));

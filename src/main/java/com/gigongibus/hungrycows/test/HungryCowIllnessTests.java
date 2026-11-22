@@ -112,4 +112,30 @@ public class HungryCowIllnessTests {
             h.succeed();
         });
     }
+
+    // 4. Лупа (Fij): клацнув у рот / копита / вим'я / бік — своя фраза; хвора ящуром — пухирі, здорова — «усе гаразд»
+    @GameTest(template = "arena", batch = "illness", timeoutTicks = 40)
+    public static void loupeShowsParts(GameTestHelper h) {
+        TestWorld.calm(h);
+        HungryCow sick = TestWorld.cow(h, new BlockPos(4, 2, 7)), well = TestWorld.cow(h, new BlockPos(10, 2, 7));
+        for (HungryCow c : new HungryCow[]{ sick, well }) { c.setAge(0); c.setNoAi(true); c.setYRot(0); c.yBodyRot = 0; }
+        sick.infection.startIll(CowInfection.Kind.FMD);
+        java.util.function.BiFunction<HungryCow, double[], com.gigongibus.hungrycows.CowInspect.Part> at = (c, d) ->
+                com.gigongibus.hungrycows.CowInspect.partAt(c, c.position().add(0, c.getBbHeight() * d[1], d[0]));   // yaw 0 — уперед = +z
+        var mouth = at.apply(sick, new double[]{ 0.6, 0.6 });
+        var eyes = at.apply(sick, new double[]{ 0.6, 0.9 });
+        var hooves = at.apply(sick, new double[]{ 0.1, 0.1 });
+        var udder = at.apply(sick, new double[]{ -0.3, 0.3 });
+        var skin = at.apply(sick, new double[]{ 0, 0.7 });
+        String sMouth = com.gigongibus.hungrycows.CowInspect.look(sick, mouth), wMouth = com.gigongibus.hungrycows.CowInspect.look(well, mouth),
+                sSkin = com.gigongibus.hungrycows.CowInspect.look(sick, skin);
+        LOG.info("[тест] loupeShowsParts: {} {} {} {} {}; хвора: «{}», здорова: «{}», шкіра хворої: «{}»", mouth, eyes, hooves, udder, skin, sMouth, wMouth, sSkin);
+        sick.discard();
+        well.discard();
+        h.assertTrue(mouth == com.gigongibus.hungrycows.CowInspect.Part.MOUTH && eyes == com.gigongibus.hungrycows.CowInspect.Part.EYES
+                && hooves == com.gigongibus.hungrycows.CowInspect.Part.HOOVES && udder == com.gigongibus.hungrycows.CowInspect.Part.UDDER
+                && skin == com.gigongibus.hungrycows.CowInspect.Part.SKIN, "частини тіла не ті");
+        h.assertTrue(sMouth.contains("Пухирі") && !wMouth.contains("Пухирі"), "лупа не показує пухирі");
+        h.succeed();
+    }
 }

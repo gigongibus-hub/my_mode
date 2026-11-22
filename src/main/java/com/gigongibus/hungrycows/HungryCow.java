@@ -1693,6 +1693,10 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         Item item = stack.getItem();
         boolean server = !this.level().isClientSide;
         if (server && hand == InteractionHand.MAIN_HAND) infection.touchedBy(player);   // ящур на руках гравця
+        if (stack.is(ModItems.AMETHYST_LOUPE.get())) {                                  // лупа: що видно на тій частині тіла
+            if (server) CowInspect.useLoupe(this, player);
+            return InteractionResult.sidedSuccess(this.level().isClientSide);
+        }
 
         // книга «Корововедення»: ПКМ по корові відкриває сторінки про неї
         // палиця налагодження: що корова зараз вирішила і з якими шансами (над хотбаром)
