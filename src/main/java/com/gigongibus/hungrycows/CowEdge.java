@@ -25,6 +25,7 @@ public final class CowEdge {
     // Fij (28.11: «залазить на блок — і падає з нього»): передні вже на блоці, задні ще над землею на блок нижче — це СХОДИНКА, не
     // обрив; задні копита тримає земля до 1,1 бл. нижче (обрив 2+ бл. — як було, зісковзує)
     public static final double HIND_STEP_DEPTH = 1.1;
+    public static final double WATER_BELOW = 1.6;    // Fij (28.11, коліна): передні копита над водою до 1,6 бл. нижче — берег, не обрив
     public static final double HOOF = 0.06;          // копито — квадратик 0,12 × 0,12 бл.
     public static final int HANG_TICKS = 6;          // так 0,3 с поспіль (не чіпати корову, що просто переступає край по дорозі) …
     public static final int GRID = 6;                // опору під квадратом шукаємо в 6 × 6 точках (і по краях)
@@ -57,7 +58,8 @@ public final class CowEdge {
         for (int i = 0; i < 4; i++) {
             double along = i < 2 ? front : -hind, across = (i % 2 == 0 ? 1 : -1) * side;
             double x = p.x + fx * along + rx * across, z = p.z + fz * along + rz * across;
-            held[i] = !level.noCollision(cow, new AABB(x - HOOF, p.y - DEPTH, z - HOOF, x + HOOF, p.y - 0.001, z + HOOF));
+            held[i] = !level.noCollision(cow, new AABB(x - HOOF, p.y - DEPTH, z - HOOF, x + HOOF, p.y - 0.001, z + HOOF))
+                    || waterBelow(level, x, p.y, z);   // над водою (п'є з берега на колінах) — не зісковзує в неї
             if (!held[i]) { ax += x - p.x; az += z - p.z; loose++; } else { hx += x - p.x; hz += z - p.z; hold++; }
         }
         boolean stable = (held[0] || held[1]) && (held[2] || held[3]) && (held[0] || held[2]) && (held[1] || held[3]);
@@ -93,6 +95,14 @@ public final class CowEdge {
         Vec3 v = cow.getDeltaMovement();
         cow.setDeltaMovement(v.x + dx / len * SLIDE, v.y, v.z + dz / len * SLIDE);
         cow.hasImpulse = true;
+    }
+
+    /** Під точкою вода не глибше WATER_BELOW (стоїть на березі, перед — над водою) */
+    static boolean waterBelow(Level level, double x, double y, double z) {
+        for (double d = 0.1; d <= WATER_BELOW; d += 0.5) {
+            if (level.getFluidState(BlockPos.containing(x, y - d, z)).is(net.minecraft.tags.FluidTags.WATER)) return true;
+        }
+        return false;
     }
 
     /** Точка всередині твердого блока (за формою зіткнення) */

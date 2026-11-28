@@ -163,6 +163,33 @@ public class HungryCowIllnessTests {
         });
     }
 
+    /** Fij (28.11): вода на блок нижче берега — п'є на колінах; вода врівень — лише нахиляється */
+    @GameTest(template = "arena", batch = "graze", timeoutTicks = 400)
+    public static void kneelsToLowWater(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        // ліворуч: вода на y 0 (на блок нижче берега, над нею повітря); праворуч: вода на y 1 (врівень із землею)
+        for (int z = 1; z <= 13; z++) h.setBlock(new BlockPos(7, 1, z), Blocks.STONE);
+        for (int z = 4; z <= 6; z++) { h.setBlock(new BlockPos(3, 1, z), Blocks.AIR); h.setBlock(new BlockPos(3, 0, z), Blocks.WATER); }
+        for (int z = 8; z <= 10; z++) h.setBlock(new BlockPos(11, 1, z), Blocks.WATER);
+        HungryCow low = TestWorld.cow(h, new BlockPos(5, 2, 5)), level = TestWorld.cow(h, new BlockPos(9, 2, 9));
+        boolean[] kneel = new boolean[2], bow = new boolean[2];
+        for (HungryCow c : new HungryCow[] { low, level }) { c.setAge(0); c.thirst = 90; c.hunger = 0; }
+        h.onEachTick(() -> {
+            kneel[0] |= low.face(HungryCow.FACE_KNEEL); bow[0] |= low.face(HungryCow.FACE_BOW);
+            kneel[1] |= level.face(HungryCow.FACE_KNEEL); bow[1] |= level.face(HungryCow.FACE_BOW);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(kneel[0] && (bow[1] || kneel[1]), "ще не пили: низька вода коліна " + kneel[0] + ", врівень нахил " + bow[1]);
+            LOG.info("[тест] kneelsToLowWater: низька — на колінах {} (нахил {}), врівень — на колінах {}, нахил {}", kneel[0], bow[0], kneel[1], bow[1]);
+            h.assertTrue(!kneel[1], "біля води врівень стала на коліна");
+            low.discard(); level.discard();
+            for (int z = 1; z <= 13; z++) h.setBlock(new BlockPos(7, 1, z), Blocks.STONE);
+            for (int z = 4; z <= 6; z++) { h.setBlock(new BlockPos(3, 1, z), Blocks.STONE); h.setBlock(new BlockPos(3, 0, z), Blocks.STONE); }
+            for (int z = 8; z <= 10; z++) h.setBlock(new BlockPos(11, 1, z), Blocks.STONE);
+        });
+    }
+
     /** Fij (28.11): корова центром ваги над порожнечею не висить, а зісковзує й падає; центр над блоком — стоїть */
     @GameTest(template = "arena", batch = "graze", timeoutTicks = 200)
     public static void cowSlidesOffEdge(GameTestHelper h) {

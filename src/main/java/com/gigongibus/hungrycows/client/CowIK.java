@@ -42,6 +42,11 @@ public final class CowIK {
     public static final float FALL_TILT = 160F;        // градусів на 1 бл./тік руху вбік …
     public static final float FALL_MAX = 35F;          // … але не більше 35°
     public static final float FALL_SMOOTH = 0.12F;     // плавно (12% за кадр)
+    // НА КОЛІНА (Fij, 28.11): вода/їжа низько — передні ноги згинаються в зап'ястях, перед тулуба опускається на нижню
+    // половину ноги; звичайна трава — лише трохи нахиляє перед (передні коліна злегка згинаються)
+    public static final float KNEEL_DROP = 0.5F;       // на колінах перед нижче на половину довжини ноги
+    public static final float BOW_DROP = 0.1F;         // нахилилась — перед нижче на 10% ноги
+    public static final float KNEEL_SPEED = 0.06F;     // опускається на коліна поволі (~0,8 с), так само встає
     public static final float WALKING = 0.12F;         // іде (швидкість ніг більша) — без перебирання, ноги як раніше, плавно
 
     private CowIK() {}
@@ -54,6 +59,7 @@ public final class CowIK {
         public final float[] lift = new float[4];
         final float[] planted = new float[4];
         final boolean[] down = new boolean[4];          // крок униз
+        public float kneel, bow;        // 0…1: на колінах / трохи нахилилась (плавно)
         public float fallPitch, fallRoll;               // нахил у польоті (падає з краю), градуси          // де копито стоїть зараз (висота землі відносно ніг, бл.)      // піднято копито (0 — стоїть, 1 — найвище в кроці)
         final float[] from = new float[4], to = new float[4], amp = new float[4];
         final float[] step = { -1, -1, -1, -1 };        // хід кроку 0…1; −1 — нога стоїть
@@ -116,6 +122,9 @@ public final class CowIK {
         float dt = s.lastT < 0 ? 0 : (float) Mth.clamp(t - s.lastT, 0, 5);
         s.lastT = t;
         boolean walking = off || cow.walkAnimation.speed(partial) > WALKING;
+        float kk = !walking && cow.kneelingVisual() ? 1 : 0, bb = !walking && cow.bowingVisual() ? 1 : 0;
+        s.kneel += Mth.clamp(kk - s.kneel, -KNEEL_SPEED * Math.max(dt, 0.3F), KNEEL_SPEED * Math.max(dt, 0.3F));
+        s.bow += Mth.clamp(bb - s.bow, -KNEEL_SPEED * Math.max(dt, 0.3F), KNEEL_SPEED * Math.max(dt, 0.3F));
         if (walking) {                                        // іде — копита одразу за землею (крок і так іде анімацією ходи)
             for (int i = 0; i < 4; i++) {
                 s.planted[i] += ((float) dy[i] - s.planted[i]) * SMOOTH;
@@ -173,6 +182,12 @@ public final class CowIK {
         // тіло опускається лише настільки, щоб ноги на ВИЩІЙ землі стояли рівно (не згинались), а на нижчій — тяглися до неї
         double half = len / 2 * Math.sin(Math.toRadians(tPitch));
         double tDrop = Mth.clamp(Math.max(f - half, h + half), -MAX_DROP, MAX_RISE);
+        // на коліна / нахилилась: перед нижче на D, зад на місці (довкола задніх копит)
+        double dKneel = (s.kneel * KNEEL_DROP + s.bow * BOW_DROP) * leg;
+        if (dKneel > 1e-4) {
+            tPitch -= Math.toDegrees(Math.atan2(dKneel, len));
+            tDrop -= dKneel / 2;
+        }
         s.pitch += ((float) tPitch - s.pitch) * SMOOTH;
         s.drop += ((float) tDrop - s.drop) * SMOOTH;
         double sin = Math.sin(Math.toRadians(s.pitch));

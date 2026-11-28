@@ -24,7 +24,9 @@ public class BullModel extends GeoModel<HungryCow> {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final float DRINK_PITCH = 50F;   // п'є — голова (не шия) донизу на 50° (в анімації пиття голова не рухається)
     public static final float HEAD_SMOOTH = 0.15F; // голова повертається плавно (15% за кадр), а не стрибком
-    public static final float LOOK_PITCH_MAX = 30F; // головою вгору/вниз не більше 30°
+    public static final float LOOK_PITCH_MAX = 30F;
+    public static final float KNEEL_KNEE = 1.6F;   // на колінах: нижня половина передньої ноги складена назад (~92°) …
+    public static final float KNEEL_HIP = -0.12F;  // … верхня трохи вперед (знак як у ванільній моделі: мінус — низ уперед) // головою вгору/вниз не більше 30°
     // IK ніг (`CowIK`): де копита моделі Fij (блоки, до масштабу) і кістки ніг (шарнір — угорі ноги)
     public static final double FRONT = 16 / 16.0, HIND = 15 / 16.0, SIDE = 8 / 16.0, LEG = 16 / 16.0;
     // корова Fij (28.11): копита 16 пікс. уперед і 14 назад, 6,5 убік, нога 17 пікс.
@@ -56,7 +58,7 @@ public class BullModel extends GeoModel<HungryCow> {
 
     @Override
     public ResourceLocation getTextureResource(HungryCow cow) {
-        return TEXTURE;
+        return CowCoat.texture(cow, !cowModel, TEXTURE);   // масть саме цієї корови (Fij: порода, кожна трохи інша)
     }
 
     @Override
@@ -82,6 +84,13 @@ public class BullModel extends GeoModel<HungryCow> {
             // Fij (28.11): коротша нога — згинається в коліні (кістка `…_kolino`), довша — трохи видовжується; підняла копито — коліно
             float len = 1 + ik.stretch[i] - CowIK.LIFT_UP * ik.lift[i];
             float[] b = ik.bending(i) ? HungryCowModel.bend(len, i < 2) : new float[] { 0, 0, len - 1 };   // згин лише кроком униз
+            if (i < 2 && (ik.kneel > 0.01F || ik.bow > 0.01F)) {
+                // перед опущено (CowIK): нахилилась — коліна злегка згинаються до землі; на колінах — нижня половина ноги
+                // складається назад (лягає на землю), верхня — майже прямовисна, коліно (зап'ястя) на землі
+                float[] bw = HungryCowModel.bend(Math.min(1, len), true);
+                float k = ik.kneel;
+                b = new float[] { bw[0] * (1 - k) + KNEEL_HIP * k, bw[1] * (1 - k) + KNEEL_KNEE * k, bw[2] * (1 - k) };
+            }
             leg.setScaleY(1 + b[2]);
             CoreGeoBone knee = getAnimationProcessor().getBone(LEGS[i] + "_kolino");
             if (knee != null) knee.setRotX(knee.getInitialSnapshot().getRotX() - b[1]);   // у GeckoLib кут навпаки

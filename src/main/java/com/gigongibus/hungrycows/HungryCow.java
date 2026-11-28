@@ -807,6 +807,27 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         return this.entityData.get(DATA_COAT);
     }
 
+    // МАСТЬ ПОРОДИ (Fij, 28.11, «Древенська-степова»): гравцеві — ген масті 0–100 (відтінок), ген візерунка 0–100 (підпалини) і
+    // сивина 0–3 (з 85% життя) → `client/CowCoat` малює текстуру саме цієї корови
+    private static final EntityDataAccessor<Integer> DATA_LOOKS =
+            SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.INT);
+
+    public int looks() {
+        return this.entityData.get(DATA_LOOKS);
+    }
+
+    /** Сивина 0–3: з 85% життя (стара) — 1, далі сивішає до 3 на кінці життя */
+    public int greyLevel() {
+        double f = aging.ageDays() / Math.max(1, aging.lifespanDays());
+        if (f < CowAging.OLD_FRACTION) return 0;
+        return (int) Math.min(3, 1 + (f - CowAging.OLD_FRACTION) / ((1 - CowAging.OLD_FRACTION) / 2));
+    }
+
+    void updateLooks() {
+        int v = genes.value(CowGenes.Gene.COAT_COLOR) | genes.value(CowGenes.Gene.COAT_PATTERN) << 7 | greyLevel() << 14 | (repro.isFemale() ? 0 : 1) << 16;
+        if (this.entityData.get(DATA_LOOKS) != v) this.entityData.set(DATA_LOOKS, v);
+    }
+
     // ===================== МОДЕЛЬ БИКА (GeckoLib, Fij) =====================
     // Що зараз робить бик — для анімації (сервер ставить, гра гравця програє)
     public enum Anim { NONE, CHEW, DRINK, PREPARE, ATTACK, GRAZE }
@@ -879,7 +900,28 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         if (food == null) return;
         grazeAt = net.minecraft.world.phys.Vec3.atBottomCenterOf(food).add(0, 0.9, 0);
         grazeUntil = this.tickCount + GRAZE_TICKS;
+        // де верх їжі: рослина (без форми зіткнення) — низ її блока, трав'яний блок / сіно — верх блока
+        boolean plant = this.level().getBlockState(food).getCollisionShape(this.level(), food).isEmpty();
+        reachDown(food.getY() + (plant ? 0 : 1), Math.sqrt(Math.pow(food.getX() + 0.5 - getX(), 2) + Math.pow(food.getZ() + 0.5 - getZ(), 2)), GRAZE_TICKS);
     }
+
+    // НА КОЛІНА (Fij, 28.11: «нагиналась передніми копитами, як справжня корова, якщо вода доволі низько, і так само з травою»;
+    // «за простою травою — трохи нагнутись»): їжа чи вода нижче ніг або далеко (під парканом) — стає на передні коліна (зап'ястя),
+    // інакше лише трохи нахиляє перед. Вигляд — `client/CowIK` і `BullModel` (біти FACE_KNEEL / FACE_BOW).
+    public static final double KNEEL_BELOW = 0.6;    // верх їжі/води нижче ніг на 0,6+ бл. (ямка, вода на блок нижче берега) — на коліна
+    public static final double KNEEL_FAR = 1.8;      // або далі 1,8 бл. від середини тіла (тягнеться під паркан) — на коліна
+    private int kneelUntil, bowUntil;
+
+    /** Тягнеться мордою до точки на висоті topY за hdist бл. по горизонталі — на коліна чи лише нахилитись (на hold тіків) */
+    public void reachDown(double topY, double hdist, int hold) {
+        double below = getY() - topY;
+        double far = hdist / sizeScale() / (isBaby() ? 0.5 : 1);
+        if (below >= KNEEL_BELOW || far >= KNEEL_FAR) kneelUntil = this.tickCount + hold;
+        else bowUntil = this.tickCount + hold;
+    }
+
+    public boolean kneelingVisual() { return face(FACE_KNEEL); }
+    public boolean bowingVisual() { return face(FACE_BOW); }
 
     public boolean grazing() {
         return grazeAt != null && this.tickCount < grazeUntil;
@@ -947,7 +989,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<org.joml.Vector3f> DATA_LOOK =
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.VECTOR3);
-    public static final int FACE_SLEEP = 1, FACE_SNIFF = 2, FACE_TIRED = 4, FACE_SICK = 8, FACE_SCARED = 16, FACE_ANGRY = 32, FACE_BLIND = 64;
+    public static final int FACE_SLEEP = 1, FACE_SNIFF = 2, FACE_TIRED = 4, FACE_SICK = 8, FACE_SCARED = 16, FACE_ANGRY = 32, FACE_BLIND = 64, FACE_KNEEL = 128, FACE_BOW = 256;
     // ================= ТАБЛИЦЯ ЧИСЕЛ (обличчя, сервер) =================
     public static final int SNIFF_TICKS = 40;          // почула запах — нюхає 2 с
     public static final int TIRED_FROM = 70;           // сонна (шкала сну) чи втома від 70 — очі напівзакриті
@@ -984,6 +1026,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         HungryCow.Anim a = animNow();
         if (a == Anim.ATTACK || a == Anim.PREPARE || raging()) f |= FACE_ANGRY;
         if (inbreeding.blind) f |= FACE_BLIND;
+        if (this.tickCount < kneelUntil) f |= FACE_KNEEL;
+        else if (this.tickCount < bowUntil) f |= FACE_BOW;
         if (this.entityData.get(DATA_FACE) != f) this.entityData.set(DATA_FACE, f);
         if (this.tickCount % 2 == 0) {
             org.joml.Vector3f look;
@@ -1029,6 +1073,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         this.entityData.define(DATA_SIZE, 1.0F);
         this.entityData.define(DATA_UNCONSCIOUS, false);
         this.entityData.define(DATA_COAT, 0);
+        this.entityData.define(DATA_LOOKS, 50 | 50 << 7);
         this.entityData.define(DATA_GLOW, 0);
         this.entityData.define(DATA_BEND, 0F);
         this.entityData.define(DATA_FACE, 0);
@@ -1103,6 +1148,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         float size = SIZE_MIN + (SIZE_MAX - SIZE_MIN) * genes.value(CowGenes.Gene.SIZE) / 100.0F;
         this.entityData.set(DATA_SIZE, size);
         this.entityData.set(DATA_COAT, genes.coatColor() * CowGenes.COAT_PATTERNS + genes.coatPattern());
+        updateLooks();
         refreshBullModel();
 
         double health = gene(CowGenes.Gene.HEALTH) * (1.0 + (size - 1.0) * SIZE_HEALTH) * inbreeding.healthFactor();
@@ -1440,6 +1486,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
             updateBullSpeed();
             updatePainSpeed();
             aging.secondTick();
+            updateLooks();
             if (!this.isAlive()) return;
             disease.secondTick();
             if (!this.isAlive()) return;
