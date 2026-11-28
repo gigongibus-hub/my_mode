@@ -59,6 +59,12 @@ public class CowNavigation extends GroundPathNavigation {
     // Крок убік лише туди, де вільно
     public static final double SIDESTEP_CHECK = 0.6;  // рамку корови зсуває на 0,6 бл. у бік кроку й дивиться, чи там вільно
 
+    // Fij (28.11): у тісний глухий кут (1 блок, далі не пройти), де нічого немає (ні їжі, ні води, ні солі), корова не йде —
+    // лише інколи (шанс, рішення про кожне місце — на 1 хв); там і може застрягти (`CowBody.STUCK_CHANCE`, напис «Застрягла»)
+    public static final float DEAD_END_CHANCE = 0.1F;
+    public static final int DEAD_END_MEMORY = 20 * 60;
+    private final java.util.Map<Long, long[]> deadEnds = new java.util.HashMap<>();   // місце → {до якого тіку, 1 — можна, 0 — ні}
+
     private int nextCheck = 0;
     private int waitStart = -1;
     private int stuckNode = -1;        // до якої точки шляху корова зараз іде (для запасного виходу)
@@ -76,6 +82,55 @@ public class CowNavigation extends GroundPathNavigation {
         this.nodeEvaluator = new CowNodeEvaluator();
         this.nodeEvaluator.setCanPassDoors(true);
         return new PathFinder(this.nodeEvaluator, maxVisitedNodes);
+    }
+
+    @Override
+    public Path createPath(BlockPos pos, int accuracy) {
+        Path p = super.createPath(pos, accuracy);
+        if (p == null || !(this.mob instanceof com.gigongibus.hungrycows.HungryCow cow) || !com.gigongibus.hungrycows.CowBody.ENABLED) return p;
+        net.minecraft.world.level.pathfinder.Node end = p.getEndNode();
+        if (end == null) return p;
+        BlockPos at = end.asBlockPos();
+        if (!deadEnd(cow, at) || worthIt(cow.level(), at)) return p;
+        long key = at.asLong();
+        long[] d = deadEnds.get(key);
+        if (d == null || d[0] < now()) {
+            d = new long[] { now() + DEAD_END_MEMORY, cow.getRandom().nextFloat() < DEAD_END_CHANCE ? 1 : 0 };
+            deadEnds.put(key, d);
+            if (deadEnds.size() > 64) deadEnds.values().removeIf(v -> v[0] < now());
+        }
+        return d[1] == 1 ? p : null;
+    }
+
+    /** Для тестів: забути рішення про глухі кути */
+    public void forgetDeadEnds() { deadEnds.clear(); }
+
+    /** Тісний глухий кут: тут не розвернутися, а пройти далі можна лише в один бік */
+    public static boolean deadEnd(com.gigongibus.hungrycows.HungryCow cow, BlockPos at) {
+        Level level = cow.level();
+        if (com.gigongibus.hungrycows.CowBody.roomToTurn(level, cow, at.getX() + 0.5, at.getY(), at.getZ() + 0.5)) return false;
+        int ways = 0;
+        for (net.minecraft.core.Direction dir : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            BlockPos n = at.relative(dir);
+            for (int dy = -1; dy <= 1; dy++)
+                if (net.minecraft.world.level.pathfinder.WalkNodeEvaluator.getBlockPathTypeStatic(level, n.above(dy).mutable()) == net.minecraft.world.level.pathfinder.BlockPathTypes.WALKABLE) { ways++; break; }
+        }
+        return ways <= 1;
+    }
+
+    /** Чи є біля місця щось, по що варто туди лізти: їжа, вода, сіль */
+    static boolean worthIt(Level level, BlockPos at) {
+        for (BlockPos q : BlockPos.betweenClosed(at.offset(-1, -1, -1), at.offset(1, 1, 1))) {
+            net.minecraft.world.level.block.state.BlockState st = level.getBlockState(q);
+            if (!st.getFluidState().isEmpty() || st.is(net.minecraft.world.level.block.Blocks.WATER_CAULDRON)
+                    || st.is(net.minecraft.world.level.block.Blocks.GRASS_BLOCK) || st.is(net.minecraft.world.level.block.Blocks.GRASS)
+                    || st.is(net.minecraft.world.level.block.Blocks.TALL_GRASS) || st.is(net.minecraft.world.level.block.Blocks.FERN)
+                    || st.is(net.minecraft.world.level.block.Blocks.MOSS_BLOCK) || st.is(net.minecraft.world.level.block.Blocks.HAY_BLOCK)
+                    || st.getBlock() instanceof com.gigongibus.hungrycows.CowHayBlock
+                    || st.getBlock() instanceof net.minecraft.world.level.block.StemGrownBlock
+                    || st.is(com.gigongibus.hungrycows.salt.Salt.SALT_LICKS)) return true;
+        }
+        return false;
     }
 
     int now() {

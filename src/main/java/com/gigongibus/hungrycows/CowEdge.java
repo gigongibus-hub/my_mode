@@ -82,7 +82,7 @@ public final class CowEdge {
     }
 
     /** Точка всередині твердого блока (за формою зіткнення) */
-    static boolean inBlock(Level level, double x, double y, double z) {
+    static boolean inBlock(net.minecraft.world.level.BlockGetter level, double x, double y, double z) {
         BlockPos bp = BlockPos.containing(x, y, z);
         VoxelShape s = level.getBlockState(bp).getCollisionShape(level, bp);
         if (s.isEmpty()) return false;

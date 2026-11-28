@@ -301,6 +301,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public final java.util.Map<BlockPos, Integer> smellIgnore = new java.util.HashMap<>();   // їжа на запах, до якої не дійти (до якого тіку не йти)
     public int foodNotSeenTick = -100000;                               // коли востаннє не побачила жодної їжі (SearchFoodGoal)
     // Напис над головою (етап 11): що зараз робить чи відчуває — показується 5 с
+    public int stuckUntil = 0;   // справді застрягла (CowBody, рідко) — до якого тіку
     public String statusText = "";
     public int statusUntil = 0;
 

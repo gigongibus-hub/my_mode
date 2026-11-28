@@ -19,6 +19,11 @@ import net.minecraft.core.Direction;
 public class CowNodeEvaluator extends WalkNodeEvaluator {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final float WALL_MALUS = 2.0F;   // «ціна» клітинки біля стіни (як 2 зайві блоки дороги)
+    // СВОЯ РАМКА, КРОК 4 (Fij, 28.11): клітинка, де довге тіло корови не розвернеться (прохід в 1 блок, тісний кут), — ще дорожча:
+    // дорога йде просторішими місцями, а тісними — лише коли інакше ніяк або обхід набагато довший (бик — так само, Fij «так, конечно»)
+    public static final float TIGHT_MALUS = 4.0F;
+
+    private final Long2BooleanOpenHashMap tight = new Long2BooleanOpenHashMap();
 
     private final Long2BooleanOpenHashMap nearWall = new Long2BooleanOpenHashMap();
 
@@ -26,12 +31,14 @@ public class CowNodeEvaluator extends WalkNodeEvaluator {
     public void prepare(PathNavigationRegion region, Mob mob) {
         super.prepare(region, mob);
         nearWall.clear();
+        tight.clear();
     }
 
     @Override
     public void done() {
         super.done();
         nearWall.clear();
+        tight.clear();
     }
 
     @Override
@@ -40,8 +47,19 @@ public class CowNodeEvaluator extends WalkNodeEvaluator {
         Node node = super.findAcceptedNode(x, y, z, verticalDeltaLimit, nodeFloorLevel, direction, pathType);
         if (node != null && node.costMalus >= 0 && node.type == BlockPathTypes.WALKABLE && isNearWall(node.x, node.y, node.z)) {
             node.costMalus = Math.max(node.costMalus, WALL_MALUS);
+            if (isTight(node.x, node.y, node.z)) node.costMalus = Math.max(node.costMalus, TIGHT_MALUS);
         }
         return node;
+    }
+
+    /** Чи тісно тут довгому тілу (не розвернеться) */
+    public boolean isTight(int x, int y, int z) {
+        if (!(this.mob instanceof com.gigongibus.hungrycows.HungryCow cow) || !com.gigongibus.hungrycows.CowBody.ENABLED) return false;
+        long key = BlockPos.asLong(x, y, z);
+        if (tight.containsKey(key)) return tight.get(key);
+        boolean t = !com.gigongibus.hungrycows.CowBody.roomToTurn(this.level, cow, x + 0.5, y, z + 0.5);
+        tight.put(key, t);
+        return t;
     }
 
     // Чи є поруч (8 сусідніх клітинок) блок, у який не пройти, на рівні ніг або голови

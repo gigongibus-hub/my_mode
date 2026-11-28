@@ -27,11 +27,21 @@ public final class CowBody {
     public static final int GHOST_FOR = 20 * 3;               // … тоді 3 с тіло «м'яке»
     public static final float TURN_CHECK_DEG = 20F;           // «чи можна тут розвернутися» — перевіряти кожні 20° повороту
     public static final float HEAD_STEP = 5F;                 // голова в стіні — назад до тулуба кроками по 5°
+    // КРОК 4 (пошук шляху): у клітинці «можна розвернутися» = тіло влазить при кожному повороті через 45° (з відступом до TURN_SHIFT)
+    public static final int ROOM_YAWS = 8;
+    // Fij: «лише в деяких випадках і з малим шансом корова може застрягти — це буде написано над коровою»
+    public static final float STUCK_CHANCE = 0.3F;            // не може вибратись 10 с — у 30% справді застрягла …
+    public static final int STUCK_FOR = 20 * 60;              // … на 1 хв (напис «Застрягла»), потім тіло «м'яке», як завжди
 
     private CowBody() {}
 
     /** Скільки точок тіла в блоках, якщо корова стоїть у (x, z) і повернута на yaw */
     public static int overlap(HungryCow cow, float yawDeg, double x, double y, double z) {
+        return overlap(cow.level(), cow, yawDeg, x, y, z);
+    }
+
+    /** Те саме для пошуку шляху (блоки беруться з його кешу, без завантаження чанків) */
+    public static int overlap(net.minecraft.world.level.BlockGetter level, HungryCow cow, float yawDeg, double x, double y, double z) {
         double k = cow.sizeScale() * (cow.isBaby() ? 0.5 : 1);
         boolean bull = cow.bullModel();
         double nose = (bull ? BULL_NOSE : COW_NOSE) * k, headW = (bull ? BULL_HEAD_W : COW_HEAD_W) * k;
@@ -39,7 +49,6 @@ public final class CowBody {
         double yaw = Math.toRadians(yawDeg), fx = -Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;
         double h = cow.getBbHeight();
         double[][] pts = { { nose, 0 }, { nose, headW }, { nose, -headW }, { -rear, 0 }, { -rear, bodyW }, { -rear, -bodyW } };
-        Level level = cow.level();
         int n = 0;
         for (double[] p : pts) for (double hf : HEIGHTS)
             if (CowEdge.inBlock(level, x + fx * p[0] + rx * p[1], y + h * hf, z + fz * p[0] + rz * p[1])) n++;
@@ -84,8 +93,12 @@ public final class CowBody {
             } else stuck = true;
         }
         cow.bodyBlocked = stuck ? cow.bodyBlocked + 1 : Math.max(0, cow.bodyBlocked - 2);
-        if (cow.bodyBlocked >= GHOST_AFTER) {   // 3) не може ні розвернутися, ні вийти — на мить «м'яка»
-            cow.ghostUntil = cow.tickCount + GHOST_FOR;
+        if (cow.tickCount < cow.stuckUntil) {   // справді застрягла (рідко) — стоїть, напис над головою
+            cow.status("Застрягла");
+            if (cow.tickCount + 1 >= cow.stuckUntil) { cow.ghostUntil = cow.tickCount + GHOST_FOR; cow.bodyBlocked = 0; }
+        } else if (cow.bodyBlocked >= GHOST_AFTER) {   // 3) не може ні розвернутися, ні вийти — на мить «м'яка»
+            if (cow.getRandom().nextFloat() < STUCK_CHANCE) cow.stuckUntil = cow.tickCount + STUCK_FOR;
+            else cow.ghostUntil = cow.tickCount + GHOST_FOR;
             cow.bodyBlocked = 0;
         }
         cow.bodyYaw = yaw;
@@ -105,6 +118,22 @@ public final class CowBody {
             if (ok) return true;
         }
         return false;
+    }
+
+    /** Чи може корова розвернутися на місці (x, y, z) — для пошуку шляху: при кожному з ROOM_YAWS поворотів тіло влазить,
+     *  на місці чи відступивши (уздовж тіла, убік) до TURN_SHIFT */
+    public static boolean roomToTurn(net.minecraft.world.level.BlockGetter level, HungryCow cow, double x, double y, double z) {
+        for (int i = 0; i < ROOM_YAWS; i++) {
+            float yaw = i * 360F / ROOM_YAWS;
+            if (overlap(level, cow, yaw, x, y, z) == 0) continue;
+            double a = Math.toRadians(yaw), fx = -Math.sin(a), fz = Math.cos(a), rx = -fz, rz = fx;
+            double[][] dirs = { { fx, fz }, { -fx, -fz }, { rx, rz }, { -rx, -rz } };
+            boolean ok = false;
+            for (double d = STEP * 2; d <= TURN_SHIFT + 1e-6 && !ok; d += STEP * 2)
+                for (double[] dir : dirs) if (overlap(level, cow, yaw, x + dir[0] * d, y, z + dir[1] * d) == 0) { ok = true; break; }
+            if (!ok) return false;
+        }
+        return true;
     }
 
     /** Fij (28.11: «між стінами дивно повертає багато разів голову»): голова не повертається в стіну — морда, повернута за

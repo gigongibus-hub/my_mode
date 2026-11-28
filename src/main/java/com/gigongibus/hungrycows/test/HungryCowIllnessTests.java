@@ -296,7 +296,7 @@ public class HungryCowIllnessTests {
             h.assertTrue(early[0] < 45, "у проході 1 блок розвернулась: " + early[0] + "°");
         });
         h.runAfterDelay(300, () -> {
-            boolean ghosted = in.ghostUntil > 0;
+            boolean ghosted = in.ghostUntil > 0 || in.stuckUntil > 0;   // або «м'яке», або (рідко) «Застрягла»
             LOG.info("[тест] noTurnInNarrowPassage: через 15 с «м'яке» тіло було: {}", ghosted);
             h.assertTrue(ghosted, "застрягла назавжди: тіло так і не стало «м'яким»");
             in.discard(); open.discard();
@@ -340,5 +340,79 @@ public class HungryCowIllnessTests {
         h.runAfterDelay(490, () -> h.fail("не дійшла задом: відстань " + c.position().distanceTo(goal) + ", поворот " + maxTurn[0] + "°, удари " + bumps[0]
                 + ", м'яке тіло " + (c.ghostUntil > 0) + ", шляхів " + sent[0] + ", де " + h.relativeVec(c.position()) + ", шлях " + c.getNavigation().getPath()
                 + ", задом " + ((com.gigongibus.hungrycows.nav.CowMoveControl) c.getMoveControl()).isReversing()));
+    }
+
+    /** Крок 4 (Fij, 28.11): дорога йде просторим місцем, а не тісним тунелем в 1 блок, де довге тіло не розвернеться */
+    @GameTest(template = "arena", batch = "body_path", timeoutTicks = 60)
+    public static void pathPrefersRoomyWay(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        // стіна поперек z 5..9 (x 1..13), тунель в 1 блок на x 4, широкий прохід 3 бл. на x 9..11
+        for (int x = 1; x <= 13; x++) for (int z = 5; z <= 9; z++) for (int y = 2; y <= 3; y++)
+            if (x != 4 && (x < 9 || x > 11)) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        HungryCow c = TestWorld.cow(h, new BlockPos(4, 2, 2));
+        c.setAge(0); c.goalSelector.removeAllGoals(g -> true);
+        h.runAfterDelay(5, () -> {
+            net.minecraft.world.level.pathfinder.Path p = c.getNavigation().createPath(h.absolutePos(new BlockPos(4, 2, 12)), 0);
+            h.assertTrue(p != null, "шляху немає");
+            boolean tunnel = false, wide = false;
+            for (int i = 0; i < p.getNodeCount(); i++) {
+                BlockPos r = h.relativePos(p.getNode(i).asBlockPos());
+                BlockPos a = p.getNode(i).asBlockPos();
+                BlockPos t = h.absolutePos(new BlockPos(4, 2, 7)), w0 = h.absolutePos(new BlockPos(9, 2, 7)), w1 = h.absolutePos(new BlockPos(11, 2, 7));
+                if (a.equals(t)) tunnel = true;
+                if (a.getY() == w0.getY() && Math.min(w0.getX(), w1.getX()) <= a.getX() && a.getX() <= Math.max(w0.getX(), w1.getX())
+                        && Math.min(w0.getZ(), w1.getZ()) <= a.getZ() && a.getZ() <= Math.max(w0.getZ(), w1.getZ())) wide = true;
+            }
+            boolean tightInTunnel = CowBodyPathCheck.tight(c, h.absolutePos(new BlockPos(4, 2, 7)));
+            LOG.info("[тест] pathPrefersRoomyWay: тунель {}, широкий прохід {}, точок {}, у тунелі «тісно» {}", tunnel, wide, p.getNodeCount(), tightInTunnel);
+            h.assertTrue(tightInTunnel, "у тунелі в 1 блок «не тісно»");
+            h.assertTrue(wide && !tunnel, "пішла тунелем, а не просторим проходом");
+            c.discard();
+            for (int x = 1; x <= 13; x++) for (int z = 5; z <= 9; z++) for (int y = 2; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+            h.succeed();
+        });
+    }
+
+    /** Fij: у тісний глухий кут, де нічого немає, корова майже не йде (шанс 10%); є трава — іде */
+    @GameTest(template = "arena", batch = "body_path", timeoutTicks = 60)
+    public static void avoidsEmptyDeadEnd(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        // глухий кут: коридор в 1 блок x 7, z 6..10 (стіни x 6 і 8, торець z 11)
+        for (int z = 6; z <= 11; z++) for (int y = 2; y <= 3; y++) {
+            h.setBlock(new BlockPos(6, y, z), Blocks.STONE); h.setBlock(new BlockPos(8, y, z), Blocks.STONE);
+            if (z == 11) h.setBlock(new BlockPos(7, y, z), Blocks.STONE);
+        }
+        java.util.List<HungryCow> cows = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            HungryCow c = TestWorld.cow(h, new BlockPos(3 + i % 3, 2, 2 + i / 7));
+            c.goalSelector.removeAllGoals(g -> true); c.setNoAi(false);
+            cows.add(c);
+        }
+        h.runAfterDelay(5, () -> {
+            BlockPos end = h.absolutePos(new BlockPos(7, 2, 10));
+            int empty = 0;
+            for (HungryCow c : cows) if (c.getNavigation().createPath(end, 0) != null) empty++;
+            h.setBlock(new BlockPos(7, 1, 10), Blocks.GRASS_BLOCK);
+            int grass = 0;
+            for (HungryCow c : cows) {
+                ((com.gigongibus.hungrycows.nav.CowNavigation) c.getNavigation()).forgetDeadEnds();
+                if (c.getNavigation().createPath(end, 0) != null) grass++;
+            }
+            LOG.info("[тест] avoidsEmptyDeadEnd: у порожній глухий кут пішли б {} з 20, з травою {} з 20", empty, grass);
+            h.assertTrue(empty <= 7, "у порожній глухий кут ідуть " + empty + " з 20");
+            h.assertTrue(grass >= 18, "до трави в глухому куті не йдуть: " + grass + " з 20");
+            for (HungryCow c : cows) c.discard();
+            for (int z = 6; z <= 11; z++) for (int y = 2; y <= 3; y++) for (int x = 6; x <= 8; x++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+            h.setBlock(new BlockPos(7, 1, 10), Blocks.STONE);
+            h.succeed();
+        });
+    }
+
+    static final class CowBodyPathCheck {
+        static boolean tight(HungryCow c, BlockPos at) {
+            return !com.gigongibus.hungrycows.CowBody.roomToTurn(c.level(), c, at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+        }
     }
 }
