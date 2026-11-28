@@ -499,4 +499,31 @@ public class HungryCowIllnessTests {
             h.succeed();
         });
     }
+
+    /** Fij (28.11): корова залазить на блок — передні копита на блоці, задні над землею на блок нижче — не падає;
+     *  над обривом у 2 блоки (задні в повітрі) — зісковзує, як було */
+    @GameTest(template = "arena", batch = "graze", timeoutTicks = 100)
+    public static void climbingStepNoSlide(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        // сходинка: блок 1 бл. заввишки (корова на ньому, задом до краю); обрив: стовпчик 2 бл.
+        BlockPos s1 = new BlockPos(4, 2, 7), s2 = new BlockPos(10, 2, 7);
+        for (int z = 7; z <= 11; z++) { h.setBlock(new BlockPos(4, 2, z), Blocks.STONE); h.setBlock(new BlockPos(10, 2, z), Blocks.STONE); h.setBlock(new BlockPos(10, 3, z), Blocks.STONE); }
+        HungryCow step = TestWorld.cow(h, s1.above()), cliff = TestWorld.cow(h, s2.above(2));
+        for (HungryCow c : new HungryCow[] { step, cliff }) { c.goalSelector.removeAllGoals(g -> true); c.setYRot(0); c.yBodyRot = 0; c.yBodyRotO = 0; c.bodyYaw = 0; }
+        // дивиться на +z (на блок), центр 0,3 бл. від краю: передні копита на блоці, задні (−0,74) над нижчим
+        Vec3 a = step.position(), b = cliff.position();
+        step.setPos(a.x, a.y, a.z - 0.2);
+        cliff.setPos(b.x, b.y, b.z - 0.2);
+        double y1 = step.getY(), y2 = cliff.getY();
+        h.runAfterDelay(60, () -> {
+            double fell1 = y1 - step.getY(), fell2 = y2 - cliff.getY();
+            LOG.info("[тест] climbingStepNoSlide: на сходинці впала на {}, над обривом 2 бл. — на {}", fell1, fell2);
+            h.assertTrue(fell1 < 0.1, "корова на сходинці впала: " + fell1);
+            h.assertTrue(fell2 > 0.9, "корова над обривом не впала: " + fell2);
+            step.discard(); cliff.discard();
+            for (int z = 7; z <= 11; z++) { h.setBlock(new BlockPos(4, 2, z), Blocks.AIR); h.setBlock(new BlockPos(10, 2, z), Blocks.AIR); h.setBlock(new BlockPos(10, 3, z), Blocks.AIR); }
+            h.succeed();
+        });
+    }
 }

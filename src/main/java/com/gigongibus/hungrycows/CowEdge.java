@@ -22,6 +22,9 @@ public final class CowEdge {
     public static final double COW_FRONT = 0.85, COW_HIND = 0.74, COW_SIDE = 0.35;
     public static final double BULL_FRONT = 0.95, BULL_HIND = 0.9, BULL_SIDE = 0.47;
     public static final double DEPTH = 0.6;          // під копитом до 0,6 бл. нічого (глибше за півблок/сходинку) — копито «в повітрі»
+    // Fij (28.11: «залазить на блок — і падає з нього»): передні вже на блоці, задні ще над землею на блок нижче — це СХОДИНКА, не
+    // обрив; задні копита тримає земля до 1,1 бл. нижче (обрив 2+ бл. — як було, зісковзує)
+    public static final double HIND_STEP_DEPTH = 1.1;
     public static final double HOOF = 0.06;          // копито — квадратик 0,12 × 0,12 бл.
     public static final int HANG_TICKS = 6;          // так 0,3 с поспіль (не чіпати корову, що просто переступає край по дорозі) …
     public static final int GRID = 6;                // опору під квадратом шукаємо в 6 × 6 точках (і по краях)
@@ -58,6 +61,16 @@ public final class CowEdge {
             if (!held[i]) { ax += x - p.x; az += z - p.z; loose++; } else { hx += x - p.x; hz += z - p.z; hold++; }
         }
         boolean stable = (held[0] || held[1]) && (held[2] || held[3]) && (held[0] || held[2]) && (held[1] || held[3]);
+        // залазить на блок: обидва передні на блоці, обидва задні — над землею на сходинку нижче → стоїть (не обрив)
+        if (!stable && held[0] && held[1] && !held[2] && !held[3]) {
+            boolean step = true;
+            for (int i = 2; i < 4 && step; i++) {
+                double across = (i % 2 == 0 ? 1 : -1) * side;
+                double x = p.x - fx * hind + rx * across, z = p.z - fz * hind + rz * across;
+                step = !level.noCollision(cow, new AABB(x - HOOF, p.y - HIND_STEP_DEPTH, z - HOOF, x + HOOF, p.y - 0.001, z + HOOF));
+            }
+            stable = step;
+        }
         if (stable || loose == 0) { cow.hangTicks = 0; return; }
         if (++cow.hangTicks < HANG_TICKS) return;
         // штовхати від опори до порожнечі: від копит, що стоять, до повислих; усі повисли (тримає край рамки) — від того, що під рамкою
