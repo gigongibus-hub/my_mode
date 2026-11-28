@@ -1,0 +1,115 @@
+package com.gigongibus.hungrycows;
+
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * СВОЯ РАМКА, КРОК 2 (Fij, 28.11: «як справжня корова», «і бику»): зіткнення ДОВГОГО ТІЛА з блоками. Квадрат гри лишається
+ * (ним корова ходить і ним гра шукає шлях), а голова й зад, що виступають за нього, тепер теж тверді:
+ * 1) поворот, після якого морда чи зад залізли б у блок, — не відбувається (корова лишається, як стояла);
+ * 2) морда чи зад уже в блоці (дійшла до стіни, штовхнули) — корову відсуває на стільки, щоб вийшли, там, де під ногами є опора;
+ * 3) не може ні розвернутися, ні вийти 10 с поспіль — тіло на 3 с «м'яке» (розвертається крізь стіну), щоб не застрягла назавжди.
+ * Тож у проході в 1 блок корова йде вздовж і розвертається лише там, де є місце (здавати назад — крок 3).
+ */
+public final class CowBody {
+    // ================= ТАБЛИЦЯ ЧИСЕЛ =================
+    // точки тіла (бл. від середини, до гена розміру; теля — половина): морда попереду, ширина голови, зад, ширина тулуба
+    public static final double COW_NOSE = 0.8, COW_HEAD_W = 0.25, COW_REAR = 0.6, COW_BODY_W = 0.33;
+    public static final double BULL_NOSE = 1.5, BULL_HEAD_W = 0.35, BULL_REAR = 1.0, BULL_BODY_W = 0.5;   // морда трохи коротша: рот дістає сіно
+    public static final double[] HEIGHTS = { 0.35, 0.75 };   // на яких висотах (частка висоти рамки) перевіряти
+    public static final double STEP = 0.05;                   // відсунути з кроком 0,05 бл. …
+    public static final double MAX_SHIFT = 0.6;               // … не далі 0,6 бл. за тік
+    public static final double TURN_SHIFT = 0.3;              // повертаючись біля стіни, може відступити до 0,3 бл. …
+    public static final double[] TURN_PARTS = { 1, 0.75, 0.5, 0.25 };   // … а не вміщається — повернути на ¾, ½, ¼
+    public static final int GHOST_AFTER = 20 * 10;            // 10 с не може ні розвернутися, ні вийти …
+    public static final int GHOST_FOR = 20 * 3;               // … тоді 3 с тіло «м'яке»
+
+    private CowBody() {}
+
+    /** Скільки точок тіла в блоках, якщо корова стоїть у (x, z) і повернута на yaw */
+    public static int overlap(HungryCow cow, float yawDeg, double x, double y, double z) {
+        double k = cow.sizeScale() * (cow.isBaby() ? 0.5 : 1);
+        boolean bull = cow.bullModel();
+        double nose = (bull ? BULL_NOSE : COW_NOSE) * k, headW = (bull ? BULL_HEAD_W : COW_HEAD_W) * k;
+        double rear = (bull ? BULL_REAR : COW_REAR) * k, bodyW = (bull ? BULL_BODY_W : COW_BODY_W) * k;
+        double yaw = Math.toRadians(yawDeg), fx = -Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;
+        double h = cow.getBbHeight();
+        double[][] pts = { { nose, 0 }, { nose, headW }, { nose, -headW }, { -rear, 0 }, { -rear, bodyW }, { -rear, -bodyW } };
+        Level level = cow.level();
+        int n = 0;
+        for (double[] p : pts) for (double hf : HEIGHTS)
+            if (CowEdge.inBlock(level, x + fx * p[0] + rx * p[1], y + h * hf, z + fz * p[0] + rz * p[1])) n++;
+        return n;
+    }
+
+    /** Щотіку на сервері, після руху (з `HungryCow.aiStep`) */
+    public static boolean ENABLED = true;   // вимикач (для порівняння в тестах)
+
+    public static void tick(HungryCow cow) {
+        if (!ENABLED) return;
+        float yaw = cow.yBodyRot;
+        if (cow.tickCount <= 2 || cow.isPassenger() || cow.isNoAi() || cow.isUnconsciousVisual() || cow.isInWater() || cow.tickCount < cow.ghostUntil) {
+            cow.bodyYaw = yaw; cow.bodyBlocked = 0;
+            return;
+        }
+        double x = cow.getX(), y = cow.getY(), z = cow.getZ();
+        int now = overlap(cow, yaw, x, y, z);
+        boolean stuck = false;
+        if (now > 0) {
+            Vec3 at = null;
+            if (cow.bodyYaw != yaw) {
+                // 1) поворот загнав морду чи зад у блок: спершу повернути, трохи відступивши (як справжня корова біля кінця стінки);
+                //    не вміщається — повернути частково; і так ні — лишитися, як стояла
+                float prev = cow.bodyYaw, delta = Mth.wrapDegrees(yaw - prev);
+                for (double f : TURN_PARTS) {
+                    float ya = prev + (float) (delta * f);
+                    at = fit(cow, ya, x, y, z, TURN_SHIFT);
+                    if (at != null) { yaw = ya; break; }
+                }
+                if (at == null) { yaw = prev; stuck = true; }
+                if (yaw != cow.yBodyRot) { cow.setYRot(yaw); cow.yBodyRot = yaw; cow.yBodyRotO = yaw; }
+            }
+            // 2) уже в блоці — найменший зсув (уздовж тіла, потім убік), після якого вільно й під ногами є опора
+            if (at == null) at = fit(cow, yaw, x, y, z, MAX_SHIFT);
+            if (at != null) {
+                if (at.x != x || at.z != z) {
+                    cow.setPos(at.x, at.y, at.z);
+                    if (cow.isInWall()) cow.setPos(x, y, z);   // запобіжник: голова опинилась у блоці — зсув скасувати
+                    else cow.frontBlockedTick = cow.tickCount;
+                }
+            } else stuck = true;
+        }
+        cow.bodyBlocked = stuck ? cow.bodyBlocked + 1 : Math.max(0, cow.bodyBlocked - 2);
+        if (cow.bodyBlocked >= GHOST_AFTER) {   // 3) не може ні розвернутися, ні вийти — на мить «м'яка»
+            cow.ghostUntil = cow.tickCount + GHOST_FOR;
+            cow.bodyBlocked = 0;
+        }
+        cow.bodyYaw = yaw;
+    }
+
+    /** Де корові з поворотом yaw стати, щоб жодна точка тіла не була в блоці: на місці або зсунувшись (уздовж тіла, потім
+     *  убік) не далі maxShift, рамка вільна й під ногами є опора; не вийшло — null */
+    static Vec3 fit(HungryCow cow, float yaw, double x, double y, double z, double maxShift) {
+        if (overlap(cow, yaw, x, y, z) == 0) return new Vec3(x, y, z);
+        double a = Math.toRadians(yaw), fx = -Math.sin(a), fz = Math.cos(a), rx = -fz, rz = fx;
+        double[][] dirs = { { fx, fz }, { -fx, -fz }, { rx, rz }, { -rx, -rz } };
+        for (double d = STEP; d <= maxShift + 1e-6; d += STEP) for (double[] dir : dirs) {
+            double nx = x + dir[0] * d, nz = z + dir[1] * d;
+            if (overlap(cow, yaw, nx, y, nz) > 0) continue;
+            AABB box = cow.getBoundingBox().move(nx - x, 0, nz - z);
+            if (!cow.level().noCollision(cow, box)) continue;
+            if (cow.onGround() && cow.level().noCollision(cow, box.move(0, -0.6, 0))) continue;   // не зіштовхувати з краю
+            return new Vec3(nx, y, nz);
+        }
+        return null;
+    }
+
+    /** Чи щойно морду/зад відсунуло від блока (для ходіння за шляхом: точка біля стіни вважається пройденою) */
+    public static boolean justBlocked(HungryCow cow) {
+        return cow.tickCount - cow.frontBlockedTick <= 2;
+    }
+
+    static float wrap(float a) { return Mth.wrapDegrees(a); }
+}

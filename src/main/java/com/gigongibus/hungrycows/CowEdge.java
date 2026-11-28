@@ -23,6 +23,7 @@ public final class CowEdge {
     public static final double DEPTH = 0.6;          // під копитом до 0,6 бл. нічого (глибше за півблок/сходинку) — копито «в повітрі»
     public static final double HOOF = 0.06;          // копито — квадратик 0,12 × 0,12 бл.
     public static final int HANG_TICKS = 6;          // так 0,3 с поспіль (не чіпати корову, що просто переступає край по дорозі) …
+    public static final int GRID = 6;                // опору під квадратом шукаємо в 6 × 6 точках (і по краях)
     public static final double SLIDE = 0.06;         // … тоді щотіку штовхає на 0,06 бл./тік у бік порожнечі (зісковзує за ~0,5 с)
     // тіло: морда попереду, зад позаду (бл. від середини, до гена розміру) і на якій висоті (частка висоти рамки)
     public static final double COW_NOSE = 0.85, COW_REAR = 0.6;
@@ -42,18 +43,7 @@ public final class CowEdge {
         double rx = -fz, rz = fx;                          // праворуч
         Vec3 p = cow.position();
         Level level = cow.level();
-        // ---- 2) м'який поштовх: морда / груди / зад у блоці ----
-        double nose = (bull ? BULL_NOSE : COW_NOSE) * k, rear = (bull ? BULL_REAR : COW_REAR) * k, h = cow.getBbHeight();
-        double push = 0;
-        if (inBlock(level, p.x + fx * nose, p.y + h * NOSE_H, p.z + fz * nose)) push -= PUSH;
-        if (inBlock(level, p.x + fx * nose * 0.6, p.y + h * CHEST_H, p.z + fz * nose * 0.6)) push -= PUSH;
-        if (inBlock(level, p.x - fx * rear, p.y + h * REAR_H, p.z - fz * rear)) push += PUSH;
-        // лише коли стоїть: на повороті у вузькому проході морда на мить упирається в стіну — поштовх тягнув назад проти дороги
-        if (push != 0 && cow.getNavigation().isDone()) {
-            Vec3 v = cow.getDeltaMovement();
-            cow.setDeltaMovement(v.x + fx * push, v.y, v.z + fz * push);
-            cow.hasImpulse = true;
-        }
+        // (м'який поштовх морди й заду тепер робить `CowBody` — справжнє зіткнення тіла з блоками)
         // ---- 1) край: копита над порожнечею ----
         if (!cow.onGround() || cow.isInWater() || cow.isLeashed()) { cow.hangTicks = 0; return; }
         double front = (bull ? BULL_FRONT : COW_FRONT) * k, hind = (bull ? BULL_HIND : COW_HIND) * k, side = (bull ? BULL_SIDE : COW_SIDE) * k;
@@ -76,8 +66,9 @@ public final class CowEdge {
             AABB box = cow.getBoundingBox();
             double sx = 0, sz = 0;
             int n = 0;
-            for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) {
-                double x = box.minX + (box.maxX - box.minX) * (i + 0.5) / 4, z = box.minZ + (box.maxZ - box.minZ) * (j + 0.5) / 4;
+            // і по самих краях квадрата: висить на вузенькому краї (0,02 бл.) — точки всередині його не бачили, і корова висіла
+            for (int i = 0; i < GRID; i++) for (int j = 0; j < GRID; j++) {
+                double x = box.minX + 0.001 + (box.maxX - box.minX - 0.002) * i / (GRID - 1), z = box.minZ + 0.001 + (box.maxZ - box.minZ - 0.002) * j / (GRID - 1);
                 if (!level.noCollision(cow, new AABB(x - 0.02, p.y - 0.1, z - 0.02, x + 0.02, p.y - 0.001, z + 0.02))) { sx += x; sz += z; n++; }
             }
             if (n == 0) return;

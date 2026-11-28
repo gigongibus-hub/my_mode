@@ -36,6 +36,7 @@ public class CowNavigation extends GroundPathNavigation {
     public static final double SIDESTEP_PUSH = 0.03;  // сила кроку вбік (раз на 4 тіки)
     public static final double NEAR_GOAL = 2.5;       // ціль ближче 2,5 бл. (підходить їсти поруч з іншою) — не обходить
     // Ходіння за шляхом (followThePath): не зрізати кути
+    public static final double BODY_REACH = 1.0;      // морду/зад відсунуло від стіни, а точка ближче 1 бл. — вважати пройденою
     public static final double WAYPOINT_REACH = 0.35; // точку пройдено, коли центр корови ближче 0,35 бл. до центру точки (по X і по Z)
     // Fij «бики намотують кола»: бик за тік пробігає більше, ніж «віконце» ±0,35, — перескакував точку, вона опинялась позаду,
     // і він розвертався до неї петлею (повільний поворот), аж поки за 3 с не спрацьовував запасний вихід. Тепер точка пройдена й тоді:
@@ -113,6 +114,9 @@ public class CowNavigation extends GroundPathNavigation {
         double dy = Math.abs(this.mob.getY() - this.path.getNodePos(i).getY());
         boolean reached = dx < WAYPOINT_REACH && dz < WAYPOINT_REACH && dy < WAYPOINT_DY;
         if (!reached && dy < WAYPOINT_DY) reached = passedThrough(at) || (i + 1 < this.path.getNodeCount() && behind(at));
+        // довге тіло (`CowBody`): морда вперлась у стіну біля точки — далі не підійде, точку вважати пройденою
+        if (!reached && dy < WAYPOINT_DY && this.mob instanceof com.gigongibus.hungrycows.HungryCow c
+                && com.gigongibus.hungrycows.CowBody.justBlocked(c) && dx < BODY_REACH && dz < BODY_REACH) reached = true;
         prevX = this.mob.getX();
         prevZ = this.mob.getZ();
         // запасний вихід: точка та сама, а корова 1 с не наближається — раз ванільне правило

@@ -814,6 +814,9 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public static final float[] COW_HEAD = { 0.65F, 0.95F, 0.5F, 0.55F }, COW_REAR = { -0.5F, 0.45F, 0.4F, 0.7F };
     public static final float[] BULL_HEAD = { 1.35F, 1.3F, 0.8F, 0.7F }, BULL_REAR = { -0.85F, 0.9F, 0.6F, 1.0F };
     public CowPart[] parts;
+    public float bodyYaw;                 // поворот тіла минулого тіку (`CowBody`: поворот у стіну — скасувати)
+    public int bodyBlocked, ghostUntil;   // скільки тіків не може ні розвернутися, ні вийти; до якого тіку тіло «м'яке»
+    public int frontBlockedTick = -100;   // коли морду/зад востаннє відсунуло від блока
 
     @Override
     public boolean isMultipartEntity() {
@@ -1290,6 +1293,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         if (!this.level().isClientSide && this.tickCount < chewUntil) anim(Anim.CHEW);
         if (!this.level().isClientSide) unstickPath();
         if (!this.level().isClientSide) CowEdge.tick(this);   // центр ваги над порожнечею — зісковзує з краю (Fij)
+        if (!this.level().isClientSide) CowBody.tick(this);   // довге тіло: морда й зад не заходять у блоки (своя рамка, крок 2)
         placeParts();   // голова й зад для кліків і ударів (і в гравця)
         if (!this.level().isClientSide) updateStarLight();
         if (!this.level().isClientSide) updateAnimState();

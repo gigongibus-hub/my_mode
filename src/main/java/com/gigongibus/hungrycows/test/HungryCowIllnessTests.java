@@ -192,7 +192,8 @@ public class HungryCowIllnessTests {
             h.assertTrue(frontFell > 0.9, "корова з передніми копитами в повітрі не впала: " + frontFell);
             front.discard();
             h.setBlock(w, Blocks.AIR);
-            h.assertTrue(fell > 0.9, "корова над порожнечею не впала: " + fell);
+            h.assertTrue(fell > 0.9, "корова над порожнечею не впала: " + fell + String.format(" (на землі %s, поворот %.0f, висить %d, відносно %s, ціль %s, без ШІ %s, повідок %s)",
+                    hang.onGround(), hang.yBodyRot, hang.hangTicks, h.relativeVec(hang.position()), hang.getNavigation().isDone(), hang.isNoAi(), hang.isLeashed()));
             h.assertTrue(stay < 0.1, "корова над блоком упала: " + stay);
             hang.discard();
             ok.discard();
@@ -251,6 +252,51 @@ public class HungryCowIllnessTests {
             h.assertTrue(found, "гра не знаходить частини за номером");
             h.assertTrue(c.getHealth() < hp, "удар у голову не поранив корову");
             c.discard();
+            h.succeed();
+        });
+    }
+
+    /** Fij (28.11, крок 2 «своєї рамки», «як справжня корова»): у проході в 1 блок корова не розвертається (морда/зад у стіні),
+     *  у полі — так; не може 10 с — тіло на мить «м'яке», і розвертається */
+    @GameTest(template = "arena", batch = "graze", timeoutTicks = 400)
+    public static void noTurnInNarrowPassage(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        // прохід уздовж x шириною 1 (стіни на z 6 і z 8), корова посередині на z 7
+        for (int x = 2; x <= 12; x++) for (int y = 2; y <= 3; y++) { h.setBlock(new BlockPos(x, y, 6), Blocks.STONE); h.setBlock(new BlockPos(x, y, 8), Blocks.STONE); }
+        HungryCow in = TestWorld.cow(h, new BlockPos(7, 2, 7));
+        HungryCow open = TestWorld.cow(h, new BlockPos(7, 2, 12));
+        for (HungryCow c : new HungryCow[] { in, open }) { c.setAge(0); c.goalSelector.removeAllGoals(g -> true); }
+        float[] start = new float[2];
+        int[] t = { 0 };
+        float[] early = new float[2];
+        h.onEachTick(() -> {
+            t[0]++;
+            if (t[0] < 10) {   // вирівняти вздовж проходу (уздовж осі x у світі) — знайти, куди x у світі
+                Vec3 a = h.absoluteVec(new Vec3(7.5, 2, 7.5)), b = h.absoluteVec(new Vec3(8.5, 2, 7.5));
+                float along = (float) Math.toDegrees(Math.atan2(-(b.x - a.x), b.z - a.z));
+                for (HungryCow c : new HungryCow[] { in, open }) { c.setYRot(along); c.yBodyRot = along; c.yBodyRotO = along; c.setYHeadRot(along); c.bodyYaw = along; }
+                start[0] = start[1] = along;
+                return;
+            }
+            for (HungryCow c : new HungryCow[] { in, open }) {   // «хоче» розвернутись: +12° щотіку
+                float y = c.yBodyRot + 12;
+                c.setYRot(y); c.yBodyRot = y; c.setYHeadRot(y);
+            }
+            if (t[0] == 70) { early[0] = Math.abs(net.minecraft.util.Mth.wrapDegrees(in.yBodyRot - start[0]));
+                              early[1] = in.ghostUntil > in.tickCount ? 1 : 0; }
+        });
+        h.runAfterDelay(70, () -> {
+            float turnedOpen = Math.abs(net.minecraft.util.Mth.wrapDegrees(open.yBodyRot - start[1]));
+            LOG.info("[тест] noTurnInNarrowPassage: за 3 с у проході повернулась на {}°, у полі на {}° (крутиться)", early[0], turnedOpen);
+            h.assertTrue(early[0] < 45, "у проході 1 блок розвернулась: " + early[0] + "°");
+        });
+        h.runAfterDelay(300, () -> {
+            boolean ghosted = in.ghostUntil > 0;
+            LOG.info("[тест] noTurnInNarrowPassage: через 15 с «м'яке» тіло було: {}", ghosted);
+            h.assertTrue(ghosted, "застрягла назавжди: тіло так і не стало «м'яким»");
+            in.discard(); open.discard();
+            for (int x = 2; x <= 12; x++) for (int y = 2; y <= 3; y++) { h.setBlock(new BlockPos(x, y, 6), Blocks.AIR); h.setBlock(new BlockPos(x, y, 8), Blocks.AIR); }
             h.succeed();
         });
     }

@@ -189,7 +189,8 @@ public class HungryCowBullTests {
         HungryCow bull = bulls.get(0);
         bull.goalSelector.removeAllGoals(g -> true);
         // повороти по черзі вліво-вправо: маршрут, що весь повертає в один бік, сам набирав «300° за 4 с» без жодної петлі
-        BlockPos[] pts = { new BlockPos(11, 2, 3), new BlockPos(4, 2, 6), new BlockPos(11, 2, 9), new BlockPos(4, 2, 12), new BlockPos(11, 2, 12) };
+        // точки не ближче 2,5 бл. до скляних стін: довгий бик (своя рамка, крок 2) розвертається лише там, де є місце
+        BlockPos[] pts = { new BlockPos(11, 2, 3), new BlockPos(4, 2, 6), new BlockPos(11, 2, 8), new BlockPos(4, 2, 11), new BlockPos(11, 2, 11) };
         int[] next = { 0 }, loops = { 0 };
         java.util.ArrayDeque<Float> turns = new java.util.ArrayDeque<>();
         float[] lastYaw = { bull.getYRot() };
