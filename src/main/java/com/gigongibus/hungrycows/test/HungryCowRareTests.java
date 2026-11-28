@@ -72,4 +72,29 @@ public class HungryCowRareTests {
         h.assertTrue(ok, "теля не з'явилось або не вважає гравця мамою");
         h.succeed();
     }
+
+    /** Fij (28.11): з яйця самці з'являються набагато частіше — має бути 50 на 50 */
+    @GameTest(template = "platform", batch = "rare", timeoutTicks = 60)
+    public static void sexIsHalfHalf(GameTestHelper h) {
+        int females = 0, bulls = 0, babies = 0, n = 400;
+        java.util.List<HungryCow> all = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            HungryCow c = com.gigongibus.hungrycows.ModEntities.HUNGRY_COW.get().spawn(h.getLevel(), h.absolutePos(new net.minecraft.core.BlockPos(4, 2, 4)),
+                    net.minecraft.world.entity.MobSpawnType.SPAWN_EGG);
+            if (c == null) continue;
+            all.add(c);
+            if (c.repro.isFemale()) females++;
+            if (c.isBaby()) babies++;
+        }
+        int[] late = { 0 };
+        h.runAfterDelay(5, () -> {
+            for (HungryCow c : all) if (c.bullModel()) late[0]++;
+            int f = 0; for (HungryCow c : all) if (c.repro.isFemale()) f++;
+            LOG.info("[тест] sexIsHalfHalf: одразу самок {}, через 5 тіків самок {}, биків (модель) {}, телят {} з {}", 0, f, late[0], 0, all.size());
+            for (HungryCow c : all) c.discard();
+            h.assertTrue(f > all.size() * 0.4 && f < all.size() * 0.6, "самок " + f + " з " + all.size());
+            h.succeed();
+        });
+        LOG.info("[тест] sexIsHalfHalf: одразу самок {}, телят {} з {}", females, babies, n);
+    }
 }

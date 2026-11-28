@@ -1149,6 +1149,8 @@ Ruminate, Investigate, MotherCalf працюють лише з мозком.
   задоволеність (потрібна доба гри) тестом не перевірені.
 - `test/HungryCowRareTests` (партія "rare"): noVanillaCows, villageGetsCows (1–6, усі знайдено), traderCalf (теля з «мамою»-гравцем).
   calfCallsMotherComes тепер вимагає лише, щоб мати опинилась біля теляти (не обов'язково саме через клич).
+- `HungryCowRareTests.sexIsHalfHalf` (Fij, 28.11: «з яйця самці частіше»): 400 корів з яйця — самок 206, биків (модель) 194; стать уже 50/50
+  (`CowReproduction`: `nextBoolean`), причину, чому Fij бачить більше биків, не знайдено — спитано, як він рахує.
 - `HungryCowPsycheTests.labelOverHead`: «Тужить за Ромашка», «Нюхає повітря». `villageGetsCows` бере корів зі списку, який повертає
   `VillageCows.spawnCows` (пошук по області в тому самому тіку їх часом не бачив).
 - Нестабільні (не від зору): walksThroughOneBlockDoorWithTurns (4 дотики при межі 3, 2 з ~6), coughSpreadsToNeighbours (2 з ~8).
