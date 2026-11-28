@@ -26,7 +26,7 @@ LEGS = ['prawa_perednr_kopyto', 'liwa_peredne_kopyto', 'prawa_zadne_kopyto', 'li
 HOOVES = {'prawa_perednr_kopyto': 'bone5', 'liwa_peredne_kopyto': 'bone2', 'prawa_zadne_kopyto': 'bone9', 'liwe_zadne_kopyto': 'bone7'}
 
 # Fij (28.11): «голова ×1,25 (у коді, `BullModel.HEAD_SCALE`) + очі на боки голови + голову на 2–3 пікс. нижче спини»
-HEAD_DROP = 2.5             # уся голова з шиєю (`golowa`) нижче на 2,5 пікс. …
+HEAD_DROP = 1.5             # уся голова з шиєю (`golowa`) нижче на 1,5 пікс. (Fij: спершу 2,5, потім «підійми все на піксель») …
 NECK_RAISE = 1.0            # … а шия (`sija`) — на 1 пікс. вище за голову (Fij: «у шиї… підійми її на піксель»)
 # ---- очі (у пікселях моделі, до опускання): морда — куб [-4,22,-27] 8×8×9; очі НА БОКАХ (x = ±4), ближче до потилиці
 # (Fij спершу попросив очі на боки, потім: «ні, очі залиш, які були» — лишились на лиці)
