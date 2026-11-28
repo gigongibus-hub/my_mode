@@ -229,4 +229,29 @@ public class HungryCowIllnessTests {
             h.succeed();
         });
     }
+
+    /** Fij (28.11, крок 1 «своєї рамки»): голова й зад — частини тіла; удар у голову ранить корову, гра знаходить частину за номером */
+    @GameTest(template = "arena", batch = "graze", timeoutTicks = 100)
+    public static void cowHeadPart(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        HungryCow c = TestWorld.cow(h, new BlockPos(7, 2, 7));
+        c.setAge(0);
+        c.goalSelector.removeAllGoals(g -> true);
+        c.setYRot(0); c.yBodyRot = 0; c.yBodyRotO = 0; c.setYHeadRot(0);   // дивиться на +z світу
+        h.runAfterDelay(5, () -> {
+            com.gigongibus.hungrycows.CowPart head = c.parts[0], rear = c.parts[1];
+            double ahead = head.getZ() - c.getZ(), behind = rear.getZ() - c.getZ();
+            boolean found = h.getLevel().getEntityOrPart(head.getId()) == head && h.getLevel().getEntityOrPart(rear.getId()) == rear;
+            float hp = c.getHealth();
+            head.hurt(h.getLevel().damageSources().generic(), 2);
+            LOG.info("[тест] cowHeadPart: голова на {} попереду, зад на {} позаду, знайдено за номером {}, здоров'я {} → {}",
+                    ahead, behind, found, hp, c.getHealth());
+            h.assertTrue(ahead > 0.5 && behind < -0.3, "частини не там: голова " + ahead + ", зад " + behind);
+            h.assertTrue(found, "гра не знаходить частини за номером");
+            h.assertTrue(c.getHealth() < hp, "удар у голову не поранив корову");
+            c.discard();
+            h.succeed();
+        });
+    }
 }

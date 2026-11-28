@@ -60,7 +60,17 @@ public final class CowInspect {
     /** ПКМ лупою по корові (з `HungryCow.mobInteract`, на сервері) */
     public static void useLoupe(HungryCow cow, Player p) {
         Vec3 eye = p.getEyePosition(), end = eye.add(p.getLookAngle().scale(LOUPE_REACH));
-        Vec3 hit = cow.getBoundingBox().inflate(0.3).clip(eye, end).orElse(cow.position().add(0, cow.getBbHeight() * 0.5, 0));
+        // куди влучив промінь: у саму корову або в її голову чи зад (частини тіла), найближче
+        Vec3 hit = null;
+        double best = Double.MAX_VALUE;
+        java.util.List<net.minecraft.world.phys.AABB> boxes = new java.util.ArrayList<>();
+        boxes.add(cow.getBoundingBox());
+        if (cow.parts != null) for (CowPart part : cow.parts) boxes.add(part.getBoundingBox());
+        for (net.minecraft.world.phys.AABB b : boxes) {
+            java.util.Optional<Vec3> h = b.inflate(0.1).clip(eye, end);
+            if (h.isPresent() && h.get().distanceToSqr(eye) < best) { best = h.get().distanceToSqr(eye); hit = h.get(); }
+        }
+        if (hit == null) hit = cow.position().add(0, cow.getBbHeight() * 0.5, 0);
         p.displayClientMessage(Component.literal(look(cow, partAt(cow, hit))), true);
     }
 

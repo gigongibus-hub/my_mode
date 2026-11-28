@@ -465,6 +465,9 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     public HungryCow(EntityType<? extends Cow> type, Level level) {
         super(type, level);
+        // частини тіла для кліків і ударів (голова, зад) — номери одразу після корови, як у дракона: у гравця вони мають збігатись
+        this.parts = new CowPart[] { new CowPart(this, "head", 0.5F, 0.55F), new CowPart(this, "rear", 0.4F, 0.7F) };
+        this.setId(ENTITY_COUNTER.getAndAdd(parts.length + 1) + 1);
         // погляд: коли бик опустив голову перед нападом, гра не повертає голову рівно щотіку
         this.moveControl = new com.gigongibus.hungrycows.nav.CowMoveControl(this);   // бик повертається повільніше, біжить швидше
         this.lookControl = new net.minecraft.world.entity.ai.control.LookControl(this) {
@@ -806,6 +809,46 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public boolean animMoving = false, animRunning = false;   // лише в грі гравця: іде / біжить (з запасом)
     public float animSpeed = 1.0F;
     public int hangTicks;   // скільки тіків центр ваги над порожнечею (`CowEdge`)
+    // ================= ЧАСТИНИ ТІЛА (Fij, 28.11, крок 1 «своєї рамки») =================
+    // де голова й зад (бл. від середини, до гена розміру; теля — половина): центр уперед/назад, висота низу, ширина, висота
+    public static final float[] COW_HEAD = { 0.65F, 0.95F, 0.5F, 0.55F }, COW_REAR = { -0.5F, 0.45F, 0.4F, 0.7F };
+    public static final float[] BULL_HEAD = { 1.35F, 1.3F, 0.8F, 0.7F }, BULL_REAR = { -0.85F, 0.9F, 0.6F, 1.0F };
+    public CowPart[] parts;
+
+    @Override
+    public boolean isMultipartEntity() {
+        return true;
+    }
+
+    @Override
+    public net.minecraftforge.entity.PartEntity<?>[] getParts() {
+        return parts;
+    }
+
+    @Override
+    public void setId(int id) {
+        super.setId(id);
+        if (parts != null) for (int i = 0; i < parts.length; i++) parts[i].setId(id + i + 1);
+    }
+
+    /** Поставити голову й зад за поворотом тіла (щотіку, і на сервері, і в гравця) */
+    void placeParts() {
+        if (parts == null) return;
+        boolean bull = bullModel();
+        double k = sizeScale() * (isBaby() ? 0.5 : 1);
+        double yaw = Math.toRadians(yBodyRot), fx = -Math.sin(yaw), fz = Math.cos(yaw);
+        float[][] at = bull ? new float[][] { BULL_HEAD, BULL_REAR } : new float[][] { COW_HEAD, COW_REAR };
+        for (int i = 0; i < parts.length; i++) {
+            float[] a = at[i];
+            CowPart part = parts[i];
+            part.resize((float) (a[2] * k), (float) (a[3] * k));
+            double x = getX() + fx * a[0] * k, y = getY() + a[1] * k, z = getZ() + fz * a[0] * k;
+            part.xo = part.getX(); part.yo = part.getY(); part.zo = part.getZ();
+            part.xOld = part.getX(); part.yOld = part.getY(); part.zOld = part.getZ();
+            part.setPos(x, y, z);
+        }
+    }
+
     public final com.gigongibus.hungrycows.client.CowIK.State ik = new com.gigongibus.hungrycows.client.CowIK.State();   // лише в грі гравця: ноги до землі
     public float headYawNow = 0, headPitchNow = 0;       // лише в грі гравця: плавний поворот голови                       // лише в грі гравця: плавна швидкість програвання
     private final software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache geoCache =
@@ -1247,6 +1290,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         if (!this.level().isClientSide && this.tickCount < chewUntil) anim(Anim.CHEW);
         if (!this.level().isClientSide) unstickPath();
         if (!this.level().isClientSide) CowEdge.tick(this);   // центр ваги над порожнечею — зісковзує з краю (Fij)
+        placeParts();   // голова й зад для кліків і ударів (і в гравця)
         if (!this.level().isClientSide) updateStarLight();
         if (!this.level().isClientSide) updateAnimState();
         if (!this.level().isClientSide && this.tickCount % 20 == 0) {
