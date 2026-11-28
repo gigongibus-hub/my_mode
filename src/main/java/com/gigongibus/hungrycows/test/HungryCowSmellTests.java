@@ -125,8 +125,8 @@ public class HungryCowSmellTests {
             h.setBlock(new BlockPos(i, y, 10), Blocks.OAK_PLANKS);
             h.setBlock(new BlockPos(10, y, i), Blocks.OAK_PLANKS);
         }
-        h.setBlock(new BlockPos(10, 2, 13), Blocks.AIR);   // вузький прохід у куток
-        h.setBlock(new BlockPos(10, 3, 13), Blocks.AIR);
+        // прохід у куток шириною 2 (своя рамка, крок 2: довга корова в отвір 1 блок біля скла з поворотом майже не пролазить)
+        for (int z = 12; z <= 13; z++) for (int y = 2; y <= 4; y++) h.setBlock(new BlockPos(10, y, z), Blocks.AIR);
         HungryCow cow = TestWorld.cow(h, new BlockPos(3, 2, 3));
         cow.setAge(0);
         int[] smelledAt = { -1 };
@@ -163,7 +163,8 @@ public class HungryCowSmellTests {
         Wind.set(h.getLevel(), 0, true);   // штиль: чує на 16 бл.
         BlockPos hay = new BlockPos(7, 2, 3);   // 2 бл. від корови, але за стінкою (було: «дійшла» по прямій і спам)
         h.setBlock(hay, Blocks.HAY_BLOCK);
-        for (int z = 1; z <= 12; z++) for (int y = 2; y <= 4; y++) h.setBlock(new BlockPos(6, y, z), Blocks.OAK_PLANKS);   // прохід при z 13
+        // прохід при z 12–13 (2 бл.: розворот довгої корови навколо кінця стінки в щілині 1 блок майже неможливий — своя рамка, крок 2)
+        for (int z = 1; z <= 11; z++) for (int y = 2; y <= 4; y++) h.setBlock(new BlockPos(6, y, z), Blocks.OAK_PLANKS);
         HungryCow cow = TestWorld.cow(h, new BlockPos(5, 2, 3));
         cow.setAge(0);
         int[] starts = { 0 };

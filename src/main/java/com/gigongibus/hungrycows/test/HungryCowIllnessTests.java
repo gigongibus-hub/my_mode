@@ -262,11 +262,15 @@ public class HungryCowIllnessTests {
     public static void noTurnInNarrowPassage(GameTestHelper h) {
         h.getLevel().setDayTime(6000);
         TestWorld.calm(h);
-        // прохід уздовж x шириною 1 (стіни на z 6 і z 8), корова посередині на z 7
-        for (int x = 2; x <= 12; x++) for (int y = 2; y <= 3; y++) { h.setBlock(new BlockPos(x, y, 6), Blocks.STONE); h.setBlock(new BlockPos(x, y, 8), Blocks.STONE); }
         HungryCow in = TestWorld.cow(h, new BlockPos(7, 2, 7));
         HungryCow open = TestWorld.cow(h, new BlockPos(7, 2, 12));
-        for (HungryCow c : new HungryCow[] { in, open }) { c.setAge(0); c.goalSelector.removeAllGoals(g -> true); }
+        for (HungryCow c : new HungryCow[] { in, open }) {
+            c.setAge(0); c.goalSelector.removeAllGoals(g -> true);
+            c.genes.set(com.gigongibus.hungrycows.CowGenes.Gene.SIZE, 30);   // велика корова (ген до ×1,15) ширша за прохід в 1 блок —
+            c.onGenesChanged();                                              // з'являлась уже в стіні й задихалась
+        }
+        // прохід уздовж x шириною 1 (стіни на z 6 і z 8), корова посередині на z 7 — стіни вже після того, як корова зменшилась
+        for (int x = 2; x <= 12; x++) for (int y = 2; y <= 3; y++) { h.setBlock(new BlockPos(x, y, 6), Blocks.STONE); h.setBlock(new BlockPos(x, y, 8), Blocks.STONE); }
         float[] start = new float[2];
         int[] t = { 0 };
         float[] early = new float[2];
