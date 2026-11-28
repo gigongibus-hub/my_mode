@@ -358,6 +358,7 @@ public class CowSmell {
             int cap = Math.max(0, cow.scaredAt() - FEAR_BELOW_FLEE);
             if (cow.fear < cap) cow.fear = Math.min(cap, cow.fear + (int) Math.round(fearGain));
             // повертає голову туди, звідки пахне (зір допоможе побачити)
+            cow.sniff();   // страшний запах — принюхується (вигляд)
             if (scary.entity instanceof LivingEntity le) cow.vision.alertTo(le);
             else cow.getLookControl().setLookAt(scary.pos.x, scary.pos.y + 1, scary.pos.z);
         }

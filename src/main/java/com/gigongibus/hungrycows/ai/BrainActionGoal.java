@@ -104,6 +104,7 @@ public class BrainActionGoal extends Goal {
         switch (doing) {
             case SNIFF -> {
                 cow.getNavigation().stop();
+                cow.sniff();
                 // піднімає й крутить голову, ніби нюхає вітер
                 double a = ticks * 0.15;
                 cow.getLookControl().setLookAt(cow.getX() + Math.cos(a) * 3, cow.getEyeY() + 0.6, cow.getZ() + Math.sin(a) * 3);

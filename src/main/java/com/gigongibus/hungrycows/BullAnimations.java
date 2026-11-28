@@ -25,13 +25,20 @@ public final class BullAnimations {
     public static final int IDLE_LENGTH_TICKS = 80;        // спокій 1 триває 4 с ...
     public static final int IDLE_PAUSE_MIN = 200, IDLE_PAUSE_MAX = 500;   // ... і повторюється раз на 10–25 с, поки стоїть
 
-    private static final RawAnimation WALK = RawAnimation.begin().thenLoop("jty");
-    private static final RawAnimation RUN = RawAnimation.begin().thenLoop("bigh");
-    private static final RawAnimation PREPARE = RawAnimation.begin().thenLoop("pidhutovka_atak");
-    private static final RawAnimation ATTACK = RawAnimation.begin().thenLoop("atac");
-    private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("is_standing");
-    private static final RawAnimation CHEW = RawAnimation.begin().thenLoop("is_standing2");
-    private static final RawAnimation DRINK = RawAnimation.begin().thenLoop("is_standing3");
+    // бик (файли Fij «bull») і корова (файли Fij «cow», 28.11: ті самі дії, назви з номерами + сон)
+    private static final RawAnimation[] BULL = set("jty", "bigh", "pidhutovka_atak", "atac", "is_standing", "is_standing2", "is_standing3");
+    private static final RawAnimation[] COW = set("jty_2", "bigh_2", "pidhutovka_atak_4", "atac_2", "is_standing_1", "is_standing_2", "is_standing_3");
+    private static final int WALK = 0, RUN = 1, PREPARE = 2, ATTACK = 3, IDLE = 4, CHEW = 5, DRINK = 6;
+    // корова спить — лягає (анімація Fij «сон»: лягає, голова вниз) і так лишається до пробудження
+    private static final RawAnimation COW_SLEEP = RawAnimation.begin().thenPlayAndHold("slepp_2");
+
+    static final boolean SLEEP_DEBUG = System.getenv("HC_SLEEP_DEBUG") != null;   // налагодження: усі корови лежать
+
+    private static RawAnimation[] set(String... names) {
+        RawAnimation[] a = new RawAnimation[names.length];
+        for (int i = 0; i < names.length; i++) a[i] = RawAnimation.begin().thenLoop(names[i]);
+        return a;
+    }
 
     private BullAnimations() {
     }
@@ -44,22 +51,24 @@ public final class BullAnimations {
 
     public static PlayState predicate(AnimationState<HungryCow> state) {
         HungryCow cow = state.getAnimatable();
+        RawAnimation[] A = cow.bullModel() ? BULL : COW;
+        if (!cow.bullModel() && (cow.sleepingVisual() || SLEEP_DEBUG)) return play(state, cow, COW_SLEEP, 1.0F);
         float legs = Math.abs(state.getLimbSwingAmount());
         // іде / біжить — з запасом (гістерезис)
         cow.animMoving = cow.animMoving ? legs > WALK_STOP : legs > WALK_START;
         cow.animRunning = cow.animMoving && (cow.animRunning ? legs > RUN_STOP : legs > RUN_START);
         switch (cow.animNow()) {
-            case PREPARE -> { return play(state, cow, PREPARE, 1.0F); }
-            case ATTACK -> { return play(state, cow, ATTACK, Math.max(1.0F, legs / RUN_NORMAL * RUN_FASTER)); }
-            case CHEW -> { return play(state, cow, CHEW, 1.0F); }
-            case DRINK -> { return play(state, cow, DRINK, 1.0F); }
+            case PREPARE -> { return play(state, cow, A[PREPARE], 1.0F); }
+            case ATTACK -> { return play(state, cow, A[ATTACK], Math.max(1.0F, legs / RUN_NORMAL * RUN_FASTER)); }
+            case CHEW -> { return play(state, cow, A[CHEW], 1.0F); }
+            case DRINK -> { return play(state, cow, A[DRINK], 1.0F); }
             default -> { }
         }
         if (cow.animMoving) {
             cow.idleAnimNext = 0;
             cow.idleAnimUntil = 0;
-            if (cow.animRunning) return play(state, cow, RUN, Math.max(1.0F, legs / RUN_NORMAL * RUN_FASTER));
-            return play(state, cow, WALK, Math.max(0.8F, Math.min(2.4F, legs / WALK_NORMAL * WALK_FASTER)));
+            if (cow.animRunning) return play(state, cow, A[RUN], Math.max(1.0F, legs / RUN_NORMAL * RUN_FASTER));
+            return play(state, cow, A[WALK], Math.max(0.8F, Math.min(2.4F, legs / WALK_NORMAL * WALK_FASTER)));
         }
         // стоїть: час від часу «спокій 1»
         int t = cow.tickCount;
@@ -68,7 +77,7 @@ public final class BullAnimations {
             cow.idleAnimUntil = t + IDLE_LENGTH_TICKS;
             cow.idleAnimNext = cow.idleAnimUntil + IDLE_PAUSE_MIN + cow.getRandom().nextInt(IDLE_PAUSE_MAX - IDLE_PAUSE_MIN + 1);
         }
-        if (t < cow.idleAnimUntil) return play(state, cow, IDLE, 1.0F);
+        if (t < cow.idleAnimUntil) return play(state, cow, A[IDLE], 1.0F);
         cow.animSpeed = 1.0F;
         return PlayState.STOP;
     }

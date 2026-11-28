@@ -10,11 +10,12 @@ import software.bernie.geckolib.core.animation.AnimationState;
 import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.model.data.EntityModelData;
 
-/** Модель бика Fij (Blockbench → GeckoLib): файли в assets/hungrycows/geo, animations, textures/entity */
+/** Моделі Fij (Blockbench → GeckoLib): бик і (з 28.11) корова — той самий скелет; файли в assets/hungrycows/geo, animations,
+ *  textures/entity. Корова — `BullModel.cow()`: інші файли, копита, плюс обличчя (`CowFace`: очі, повіки, вуха, ніс) */
 public class BullModel extends GeoModel<HungryCow> {
-    private static final ResourceLocation MODEL = new ResourceLocation(HungryCowsMod.MODID, "geo/bull.geo.json");
-    private static final ResourceLocation TEXTURE = new ResourceLocation(HungryCowsMod.MODID, "textures/entity/bull.png");
-    private static final ResourceLocation ANIMATIONS = new ResourceLocation(HungryCowsMod.MODID, "animations/bull.animation.json");
+    private final ResourceLocation MODEL, TEXTURE, ANIMATIONS;
+    public final boolean cowModel;
+    public final double front, hind, side, leg;
     // кістки моделі Fij: golowa = шия + голова разом (жодна анімація її не крутить), golowabez = лише голова (її крутять
     // анімації «спокій 1» і «підготовка»; шарнір — на стику з шиєю). Fij: шия НЕ гнеться ні від погляду, ні коли їсть чи п'є —
     // нахиляється лише голова
@@ -26,6 +27,25 @@ public class BullModel extends GeoModel<HungryCow> {
     public static final float LOOK_PITCH_MAX = 30F; // головою вгору/вниз не більше 30°
     // IK ніг (`CowIK`): де копита моделі Fij (блоки, до масштабу) і кістки ніг (шарнір — угорі ноги)
     public static final double FRONT = 16 / 16.0, HIND = 15 / 16.0, SIDE = 8 / 16.0, LEG = 16 / 16.0;
+    // корова Fij (28.11): копита 16 пікс. уперед і 14 назад, 6,5 убік, нога 17 пікс.
+    public static final double COW_FRONT = 16 / 16.0, COW_HIND = 14 / 16.0, COW_SIDE = 6.5 / 16.0, COW_LEG = 17 / 16.0;
+
+    public BullModel() {
+        this("bull", "bull", false, FRONT, HIND, SIDE, LEG);
+    }
+
+    private BullModel(String geo, String texture, boolean cowModel, double front, double hind, double side, double leg) {
+        MODEL = new ResourceLocation(HungryCowsMod.MODID, "geo/" + geo + ".geo.json");
+        TEXTURE = new ResourceLocation(HungryCowsMod.MODID, "textures/entity/" + texture + ".png");
+        ANIMATIONS = new ResourceLocation(HungryCowsMod.MODID, "animations/" + geo + ".animation.json");
+        this.cowModel = cowModel;
+        this.front = front; this.hind = hind; this.side = side; this.leg = leg;
+    }
+
+    /** Корова Fij (порода «Древенська-степова», поки одна масть) */
+    public static BullModel cow() {
+        return new BullModel("cow", "cow_model", true, COW_FRONT, COW_HIND, COW_SIDE, COW_LEG);
+    }
     private static final String[] LEGS = { "prawa_perednr_kopyto", "liwa_peredne_kopyto", "prawa_zadne_kopyto", "liwe_zadne_kopyto" };
 
     @Override
@@ -49,7 +69,9 @@ public class BullModel extends GeoModel<HungryCow> {
     public void setCustomAnimations(HungryCow cow, long instanceId, AnimationState<HungryCow> state) {
         super.setCustomAnimations(cow, instanceId, state);
         CowIK.State ik = cow.ik;   // ноги до землі, прямовисні при нахилі тулуба
-        for (int i = 0; i < 4; i++) {
+        boolean lying = cowModel && (cow.sleepingVisual() || System.getenv("HC_SLEEP_DEBUG") != null);   // корова лягла спати — ноги складає анімація сну Fij
+        if (cowModel) CowFace.apply(this, cow, state);
+        for (int i = 0; i < 4 && !lying; i++) {
             CoreGeoBone leg = getAnimationProcessor().getBone(LEGS[i]);
             if (leg == null) continue;
             // Fij (28.11): коротша нога — згинається в коліні (кістка `…_kolino`), довша — трохи видовжується; підняла копито — коліно
@@ -71,7 +93,7 @@ public class BullModel extends GeoModel<HungryCow> {
             neck.setRotY(neck.getInitialSnapshot().getRotY());
         }
         // голову крутить анімація (спокій 1, підготовка) — не заважаємо
-        boolean animatedHead = a == HungryCow.Anim.PREPARE || cow.tickCount < cow.idleAnimUntil;
+        boolean animatedHead = a == HungryCow.Anim.PREPARE || cow.tickCount < cow.idleAnimUntil || lying;
         if (head == null || animatedHead) return;
         EntityModelData data = state.getData(DataTickets.ENTITY_MODEL_DATA);
         float yaw = 0, pitch = 0;

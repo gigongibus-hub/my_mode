@@ -424,6 +424,7 @@ public class SeekGrassGoal extends Goal {
             if (until != null && until > cow.tickCount) continue;   // уже ходила на цей запах — не дійти або не видно
             if (cow.smell.smellsBlock(c.pos)) {
                 cow.smelledFood = c.pos;
+                if (cow.tickCount - cow.smelledFoodTick > 200) cow.sniff();   // уперше почула їжу — принюхується
                 cow.smelledFoodTick = cow.tickCount;
                 return;
             }

@@ -8,27 +8,32 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 
-/** Дорослий бик — модель бика Fij (GeckoLib), корови й телята — звична модель корови з мастями */
+/** Дорослий бик — модель бика Fij (GeckoLib); корови й телята — модель корови Fij (GeckoLib, 28.11) або стара ванільна з мастями */
 public class HungryCowDispatchRenderer extends EntityRenderer<HungryCow> {
     private final HungryCowRenderer cow;
     private final BullRenderer bull;
+    private final BullRenderer cowGeo;
+    // Fij (28.11): корови й телята — нова модель Fij (GeckoLib); false — стара ванільна з мастями (вона лишається, «нічого не ламати»)
+    public static boolean NEW_COW_MODEL = true;
 
     public HungryCowDispatchRenderer(EntityRendererProvider.Context context) {
         super(context);
         this.cow = new HungryCowRenderer(context);
         this.bull = new BullRenderer(context);
+        this.cowGeo = new BullRenderer(context, BullModel.cow());
         this.shadowRadius = 0.7F;
     }
 
     @Override
     public void render(HungryCow e, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
         if (e.bullModel()) bull.render(e, yaw, partialTick, pose, buffers, light);
+        else if (NEW_COW_MODEL) cowGeo.render(e, yaw, partialTick, pose, buffers, light);
         else cow.render(e, yaw, partialTick, pose, buffers, light);
     }
 
     @Override
     public ResourceLocation getTextureLocation(HungryCow e) {
-        return e.bullModel() ? bull.getTextureLocation(e) : cow.getTextureLocation(e);
+        return e.bullModel() ? bull.getTextureLocation(e) : NEW_COW_MODEL ? cowGeo.getTextureLocation(e) : cow.getTextureLocation(e);
     }
 
     // зірочник: корова (і бик) світиться в темряві

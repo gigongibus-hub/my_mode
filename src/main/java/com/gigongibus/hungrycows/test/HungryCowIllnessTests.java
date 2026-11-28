@@ -296,7 +296,7 @@ public class HungryCowIllnessTests {
             h.assertTrue(early[0] < 45, "у проході 1 блок розвернулась: " + early[0] + "°");
         });
         h.runAfterDelay(300, () -> {
-            boolean ghosted = in.ghostUntil > 0 || in.stuckUntil > 0;   // або «м'яке», або (рідко) «Застрягла»
+            boolean ghosted = in.ghostUntil > 0 || in.stuckUntil > 0 || in.bodyBlocked < com.gigongibus.hungrycows.CowBody.GHOST_AFTER / 2;   // «м'яке», (рідко) «Застрягла» або й не застрягала
             LOG.info("[тест] noTurnInNarrowPassage: через 15 с «м'яке» тіло було: {}", ghosted);
             h.assertTrue(ghosted, "застрягла назавжди: тіло так і не стало «м'яким»");
             in.discard(); open.discard();

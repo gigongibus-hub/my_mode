@@ -18,7 +18,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public final class CowEdge {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     // де копита (бл. від середини, до гена розміру): корова — як у ванільній моделі; бик — модель Fij × 0,95
-    public static final double COW_FRONT = 0.375, COW_HIND = 0.44, COW_SIDE = 0.25;
+    // корова — модель Fij ×0,85 (28.11; стара ванільна була 0,375 / 0,44 / 0,25)
+    public static final double COW_FRONT = 0.85, COW_HIND = 0.74, COW_SIDE = 0.35;
     public static final double BULL_FRONT = 0.95, BULL_HIND = 0.9, BULL_SIDE = 0.47;
     public static final double DEPTH = 0.6;          // під копитом до 0,6 бл. нічого (глибше за півблок/сходинку) — копито «в повітрі»
     public static final double HOOF = 0.06;          // копито — квадратик 0,12 × 0,12 бл.
@@ -26,7 +27,7 @@ public final class CowEdge {
     public static final int GRID = 6;                // опору під квадратом шукаємо в 6 × 6 точках (і по краях)
     public static final double SLIDE = 0.06;         // … тоді щотіку штовхає на 0,06 бл./тік у бік порожнечі (зісковзує за ~0,5 с)
     // тіло: морда попереду, зад позаду (бл. від середини, до гена розміру) і на якій висоті (частка висоти рамки)
-    public static final double COW_NOSE = 0.85, COW_REAR = 0.6;
+    public static final double COW_NOSE = 1.25, COW_REAR = 0.85;
     public static final double BULL_NOSE = 1.75, BULL_REAR = 1.0;
     public static final double NOSE_H = 0.7, CHEST_H = 0.55, REAR_H = 0.6;
     public static final double PUSH = 0.04;          // точка тіла в блоці — поштовх 0,04 бл./тік від неї вздовж тіла (лише коли не йде шляхом)

@@ -13,15 +13,31 @@ public class BullRenderer extends GeoEntityRenderer<HungryCow> {
     // Модель Fij: 1,25 × 2,1 × 3 бл. Fij: «трохи більший за гравця» (гравець 1,8) — 0,95 → ≈ 2 бл. заввишки (× ген розміру).
     // Хітбокс (для ходьби, дверей) лишається коров'ячим — інакше бик не пролазив би в проходи 1 бл.
     public static final float MODEL_SCALE = 0.95F;
+    // Корова Fij (28.11: «повинна бути менша хоча б трохи, ніж бик, як у реальних тварин»): її модель уже ~94% бика, ×0,85 →
+    // ≈ 1,7 бл. заввишки й 2,4 завдовжки (бик ≈ 2 і 2,85) — корова ~84% бика. Теля — половина.
+    public static final float COW_MODEL_SCALE = 0.85F;
+    public static final float CALF_SCALE = 0.5F;
+
+    private final BullModel geo;
 
     public BullRenderer(EntityRendererProvider.Context context) {
-        super(context, new BullModel());
-        this.shadowRadius = 0.9F;
+        this(context, new BullModel());
+    }
+
+    public BullRenderer(EntityRendererProvider.Context context, BullModel model) {
+        super(context, model);
+        this.geo = model;
+        this.shadowRadius = model.cowModel ? 0.75F : 0.9F;
+    }
+
+    /** Масштаб моделі: бик / корова / теля × ген розміру */
+    public float scaleOf(HungryCow cow) {
+        return (geo.cowModel ? COW_MODEL_SCALE : MODEL_SCALE) * cow.sizeScale() * (cow.isBaby() ? CALF_SCALE : 1);
     }
 
     @Override
     public void render(HungryCow cow, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
-        float s = MODEL_SCALE * cow.sizeScale();
+        float s = scaleOf(cow);
         this.scaleWidth = s;
         this.scaleHeight = s;
         super.render(cow, yaw, partialTick, pose, buffers, light);
@@ -31,9 +47,13 @@ public class BullRenderer extends GeoEntityRenderer<HungryCow> {
     protected void applyRotations(HungryCow cow, PoseStack pose, float ageInTicks, float rotationYaw, float partialTick) {
         super.applyRotations(cow, pose, ageInTicks, rotationYaw, partialTick);
         // IK (Fij, 28.11): як у корів — тулуб за землею під копитами (модель Fij: копита 1 бл. уперед і 15/16 назад, 0,5 убік, нога 1 бл.)
-        double k = MODEL_SCALE * cow.sizeScale();
-        CowIK.State s = CowIK.update(cow, partialTick, BullModel.FRONT * k, BullModel.HIND * k, BullModel.SIDE * k, BullModel.LEG * k);
-        float mid = (float) ((BullModel.HIND - BullModel.FRONT) * k / 2);
+        double k = scaleOf(cow);
+        if (geo.cowModel && (cow.sleepingVisual() || System.getenv("HC_SLEEP_DEBUG") != null)) {   // корова лягла спати — лежить рівно (ноги складає анімація сну)
+            if (cow.isUnconsciousVisual()) pose.mulPose(Axis.ZP.rotationDegrees(90F));
+            return;
+        }
+        CowIK.State s = CowIK.update(cow, partialTick, geo.front * k, geo.hind * k, geo.side * k, geo.leg * k);
+        float mid = (float) ((geo.hind - geo.front) * k / 2);
         pose.translate(0, s.drop, mid);
         pose.mulPose(Axis.XP.rotationDegrees(s.pitch));
         if (s.fallPitch != 0 || s.fallRoll != 0) {   // падає з краю — хилиться в бік руху (довкола середини тіла)

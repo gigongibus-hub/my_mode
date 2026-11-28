@@ -248,6 +248,7 @@ public class CowHearing {
         lastHeardTick = cow.tickCount;
         note(kind.title);
         if (kind != Kind.MOO && kind != Kind.CALF) pending.put(id, cow.level().getGameTime());   // мукання й клич — вроджене значення, не вчиться
+        cow.heardSound(pos, kind.startle >= 15 || kind == Kind.EXPLOSION);   // вухо до звуку (вигляд, Fij)
         // повертає голову на звук (на звичні тихі звуки — ні, інакше смикалась би від кожного)
         if (kind != Kind.OTHER || habit.getOrDefault(id, 0.0) < 0.5) {
             if (source instanceof LivingEntity le && le != cow) cow.vision.alertTo(le);

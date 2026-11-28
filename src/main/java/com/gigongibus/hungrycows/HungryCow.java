@@ -442,6 +442,15 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public boolean headDown = false;                                    // бик опустив голову (гра не скидає нахил)  // спорідненість батьків і вади (ідеї 14–15)                    // черга біля входу: по одній, ватажок перша
     public BlockPos foodTarget = null;                                // куди зараз іде їсти (щоб поступатися сильнішим)
     public boolean sleeping = false;                                  // зараз спить (SleepGoal)
+    // ОБЛИЧЧЯ (Fij, 28.11: очі за поглядом, повіки, вуха на звук, ніс нюхає) — сервер рахує, гравцю передає `DATA_FACE/EAR/LOOK`
+    public int sniffUntil = 0;                                        // нюхає до цього тіку (повітря, запах їжі, страшний запах)
+    private int earCount = 0;                                         // лічильник почутих звуків (гравець бачить, що звук новий)
+    // для гри гравця (лише вигляд, `client/CowFace`)
+    public float lidNow = 0, lidTarget = 0, whiteNow = 0;
+    public float pupilX = 0, pupilY = 0;
+    public int blinkUntil = 0, blinkNext = 0, saccadeNext = 0, earSeen = -1, earUntil = 0, earSide = 0;
+    public boolean earLoud = false;
+    public float earL = 0, earR = 0, earSwing = 0, idleLookX = 0, idleLookY = 0;
     public BlockPos sleepClaim = null;                                // місце для сну, яке вона зайняла цієї ночі
     private int lastMealTick = -100000;                               // коли востаннє їла (для ремигання)
     private final EnumMap<Experience, Integer> lastExperience = new EnumMap<>(Experience.class); // не зберігається
@@ -813,7 +822,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public int hangTicks;   // скільки тіків центр ваги над порожнечею (`CowEdge`)
     // ================= ЧАСТИНИ ТІЛА (Fij, 28.11, крок 1 «своєї рамки») =================
     // де голова й зад (бл. від середини, до гена розміру; теля — половина): центр уперед/назад, висота низу, ширина, висота
-    public static final float[] COW_HEAD = { 0.65F, 0.95F, 0.5F, 0.55F }, COW_REAR = { -0.5F, 0.45F, 0.4F, 0.7F };
+    // Fij (28.11): модель корови Fij (×0,85): морда до 1,5 бл. попереду, голова на висоті 1,1–1,7, зад до 0,9 позаду
+    public static final float[] COW_HEAD = { 1.0F, 1.0F, 0.7F, 0.75F }, COW_REAR = { -0.6F, 0.8F, 0.9F, 0.85F };
     public static final float[] BULL_HEAD = { 1.35F, 1.3F, 0.8F, 0.7F }, BULL_REAR = { -0.85F, 0.9F, 0.6F, 1.0F };
     public CowPart[] parts;
     public float bodyYaw;                 // поворот тіла минулого тіку (`CowBody`: поворот у стіну — скасувати)
@@ -930,6 +940,61 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         return geoCache;
     }
 
+    // ОБЛИЧЧЯ: стан (біти), звук (лічильник, гучний, кут відносно морди) і куди дивиться
+    private static final EntityDataAccessor<Integer> DATA_FACE =
+            SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_EAR =
+            SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<org.joml.Vector3f> DATA_LOOK =
+            SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.VECTOR3);
+    public static final int FACE_SLEEP = 1, FACE_SNIFF = 2, FACE_TIRED = 4, FACE_SICK = 8, FACE_SCARED = 16, FACE_ANGRY = 32;
+    // ================= ТАБЛИЦЯ ЧИСЕЛ (обличчя, сервер) =================
+    public static final int SNIFF_TICKS = 40;          // почула запах — нюхає 2 с
+    public static final int TIRED_FROM = 70;           // сонна (шкала сну) чи втома від 70 — очі напівзакриті
+    public static final float SCARED_SHARE = 0.5F;     // страх від половини порогу втечі — очі широкі (видно білки), вуха назад
+
+    public boolean face(int bit) { return (this.entityData.get(DATA_FACE) & bit) != 0; }
+
+    public boolean sleepingVisual() { return face(FACE_SLEEP); }
+
+    /** Лічильник звуків, гучний, кут від морди (−180…180) */
+    public int earData() { return this.entityData.get(DATA_EAR); }
+
+    /** Куди дивиться (точка у світі; NaN — нікуди особливо) */
+    public org.joml.Vector3f lookData() { return this.entityData.get(DATA_LOOK); }
+
+    /** Почула звук (з `CowHearing`): вухо до звуку (гравцю) */
+    public void heardSound(net.minecraft.world.phys.Vec3 at, boolean loud) {
+        double dx = at.x - getX(), dz = at.z - getZ();
+        float rel = net.minecraft.util.Mth.wrapDegrees((float) (net.minecraft.util.Mth.atan2(dz, dx) * (180F / Math.PI)) - 90F - this.yBodyRot);
+        earCount = (earCount + 1) & 0xFF;
+        this.entityData.set(DATA_EAR, (earCount << 10) | (loud ? 1 << 9 : 0) | (Math.round(rel) + 180));
+    }
+
+    public void sniff() { sniffUntil = this.tickCount + SNIFF_TICKS; }
+
+    /** Щотіку на сервері: стан обличчя для гравця */
+    private void updateFace() {
+        int f = 0;
+        if (sleeping) f |= FACE_SLEEP;
+        if (this.tickCount < sniffUntil) f |= FACE_SNIFF;
+        if (sleep.sleepiness >= TIRED_FROM || fatigue >= TIRED_FROM) f |= FACE_TIRED;
+        if (disease.sick() || infection.ill()) f |= FACE_SICK;
+        if (chem.fearFelt() >= scaredAt() * SCARED_SHARE) f |= FACE_SCARED;
+        HungryCow.Anim a = animNow();
+        if (a == Anim.ATTACK || a == Anim.PREPARE || raging()) f |= FACE_ANGRY;
+        if (this.entityData.get(DATA_FACE) != f) this.entityData.set(DATA_FACE, f);
+        if (this.tickCount % 2 == 0) {
+            org.joml.Vector3f look;
+            if (this.getLookControl().isLookingAtTarget())
+                look = new org.joml.Vector3f((float) getLookControl().getWantedX(), (float) getLookControl().getWantedY(), (float) getLookControl().getWantedZ());
+            else look = new org.joml.Vector3f(Float.NaN, Float.NaN, Float.NaN);
+            org.joml.Vector3f old = this.entityData.get(DATA_LOOK);
+            boolean nan = Float.isNaN(look.x), oldNan = Float.isNaN(old.x);
+            if (nan != oldNan || (!nan && old.distanceSquared(look) > 0.09F)) this.entityData.set(DATA_LOOK, look);
+        }
+    }
+
     // Згин тіла на повороті (CowBody): на скільки градусів перед повернутий відносно заду — гравцю, щоб малювати тулуб посередині
     private static final EntityDataAccessor<Float> DATA_BEND =
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.FLOAT);
@@ -963,6 +1028,9 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         this.entityData.define(DATA_COAT, 0);
         this.entityData.define(DATA_GLOW, 0);
         this.entityData.define(DATA_BEND, 0F);
+        this.entityData.define(DATA_FACE, 0);
+        this.entityData.define(DATA_EAR, 180);
+        this.entityData.define(DATA_LOOK, new org.joml.Vector3f(Float.NaN, Float.NaN, Float.NaN));
         this.entityData.define(DATA_ANIM, 0);
         this.entityData.define(DATA_BULL, false);
     }
@@ -1312,6 +1380,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         if (!this.level().isClientSide) life.tick();       // шар простою: переступає, озирається, коротко зупиняється (Fij «жвавість»)
         if (!this.level().isClientSide && this.tickCount < chewUntil) anim(Anim.CHEW);
         if (!this.level().isClientSide) unstickPath();
+        if (!this.level().isClientSide) updateFace();
         if (!this.level().isClientSide) CowEdge.tick(this);   // центр ваги над порожнечею — зісковзує з краю (Fij)
         if (!this.level().isClientSide) CowBody.tick(this);   // довге тіло: морда й зад не заходять у блоки (своя рамка, крок 2)
         placeParts();   // голова й зад для кліків і ударів (і в гравця)

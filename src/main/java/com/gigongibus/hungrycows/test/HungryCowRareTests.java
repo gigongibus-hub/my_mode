@@ -153,4 +153,28 @@ public class HungryCowRareTests {
         for (HungryCow c : h.getLevel().getEntitiesOfClass(HungryCow.class, new net.minecraft.world.phys.AABB(at, at).inflate(2))) c.discard();
         h.succeed();
     }
+
+    /** Fij (28.11): обличчя корови — сервер передає гравцеві звук (вухо), нюх, сон, страх і куди дивиться */
+    @GameTest(template = "platform", batch = "rare", timeoutTicks = 60)
+    public static void faceDataSynced(GameTestHelper h) {
+        HungryCow c = TestWorld.cow(h, new BlockPos(4, 2, 4));
+        c.goalSelector.removeAllGoals(g -> true);
+        c.setYRot(0); c.yBodyRot = 0;
+        int ear0 = c.earData();
+        c.heardSound(c.position().add(5, 0, 0), true);          // звук з боку +x
+        int ear1 = c.earData();
+        c.sniff();
+        c.sleeping = true;
+        c.getLookControl().setLookAt(c.getX() + 3, c.getEyeY(), c.getZ());
+        h.runAfterDelay(3, () -> {
+            int rel = (ear1 & 0x1FF) - 180;
+            boolean loud = (ear1 & (1 << 9)) != 0;
+            LOG.info("[тест] faceDataSynced: вухо {} → {} (кут {}, гучний {}), нюхає {}, спить {}, погляд {}", ear0, ear1, rel, loud,
+                    c.face(HungryCow.FACE_SNIFF), c.sleepingVisual(), c.lookData());
+            h.assertTrue(ear1 != ear0 && loud && Math.abs(Math.abs(rel) - 90) < 5, "вухо: " + rel);
+            h.assertTrue(c.face(HungryCow.FACE_SNIFF) && c.sleepingVisual(), "нюх/сон не передались");
+            c.discard();
+            h.succeed();
+        });
+    }
 }

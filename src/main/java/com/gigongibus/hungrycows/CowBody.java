@@ -16,11 +16,13 @@ import net.minecraft.world.phys.Vec3;
 public final class CowBody {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     // точки тіла (бл. від середини, до гена розміру; теля — половина): морда попереду, ширина голови, зад, ширина тулуба
-    public static final double COW_NOSE = 0.8, COW_HEAD_W = 0.25, COW_REAR = 0.6, COW_BODY_W = 0.33;
+    // корова — модель Fij ×0,85 (28.11): морда 1,5 бл. попереду (точка 1,25 — щоб рот діставав їжу), зад 0,9; стара ванільна —
+    // 0,8 / 0,25 / 0,6 / 0,33
+    public static final double COW_NOSE = 1.25, COW_HEAD_W = 0.22, COW_REAR = 0.85, COW_BODY_W = 0.38;
     public static final double BULL_NOSE = 1.5, BULL_HEAD_W = 0.35, BULL_REAR = 1.0, BULL_BODY_W = 0.5;   // морда трохи коротша: рот дістає сіно
     public static final double[] HEIGHTS = { 0.35, 0.75 };   // на яких висотах (частка висоти рамки) перевіряти
     public static final double STEP = 0.05;                   // відсунути з кроком 0,05 бл. …
-    public static final double MAX_SHIFT = 0.6;               // … не далі 0,6 бл. за тік
+    public static final double MAX_SHIFT = 0.9;               // … не далі 0,9 бл. за тік (морда нової корови довша — 28.11; було 0,6)
     public static final double TURN_SHIFT = 0.3;              // повертаючись біля стіни, може відступити до 0,3 бл. …
     public static final double[] TURN_PARTS = { 1, 0.75, 0.5, 0.25 };   // … а не вміщається — повернути на ¾, ½, ¼
     public static final int GHOST_AFTER = 20 * 10;            // 10 с не може ні розвернутися, ні вийти …
