@@ -1011,7 +1011,7 @@
   Fij (28.11): «голова мала» → голова ×1,25 (`BullModel.COW_HEAD_SCALE`, кістка `golowabez` у коді) і голова з шиєю нижче на
   2,5 пікс. (`make_cow_model.py` HEAD_DROP, у моделі — анімації ходи/сну рухають `golowa` позицією); шия (`sija`) — на 1 пікс.
   вище за голову (`NECK_RAISE`, Fij «у шиї… підійми на піксель»). Очі на боки голови Fij спершу
-  попросив, потім «ні, залиш, які були» — лишились на лиці. ЧЕКАЄ підтвердження Fij (рендер показано, jar ще не надсилав).
+  попросив, потім «ні, залиш, які були» — лишились на лиці. Fij ПІДТВЕРДИВ («мені подобається»).
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
