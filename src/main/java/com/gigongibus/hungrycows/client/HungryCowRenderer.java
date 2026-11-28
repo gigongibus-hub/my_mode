@@ -63,6 +63,13 @@ public class HungryCowRenderer extends CowRenderer {
             float mid = (float) ((m.hind() - m.front()) * k / 2);   // середина між ногами (уперед — мінус z)
             poseStack.translate(0, s.drop, mid);
             poseStack.mulPose(Axis.XP.rotationDegrees(s.pitch));
+            if (s.fallPitch != 0 || s.fallRoll != 0) {   // падає з краю — хилиться в бік руху (довкола середини тіла)
+                float hc = (float) (0.7 * k);
+                poseStack.translate(0, hc, 0);
+                poseStack.mulPose(Axis.XP.rotationDegrees(s.fallPitch));
+                poseStack.mulPose(Axis.ZP.rotationDegrees(s.fallRoll));
+                poseStack.translate(0, -hc, 0);
+            }
             poseStack.translate(0, 0, -mid);
         }
         if (cow instanceof HungryCow hungry && hungry.isUnconsciousVisual() && cow.deathTime == 0) {

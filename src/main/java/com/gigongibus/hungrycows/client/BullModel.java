@@ -53,7 +53,8 @@ public class BullModel extends GeoModel<HungryCow> {
             CoreGeoBone leg = getAnimationProcessor().getBone(LEGS[i]);
             if (leg == null) continue;
             // Fij (28.11): коротша нога — згинається в коліні (кістка `…_kolino`), довша — трохи видовжується; підняла копито — коліно
-            float[] b = HungryCowModel.bend(1 + ik.stretch[i] - CowIK.LIFT_UP * ik.lift[i], i < 2);
+            float len = 1 + ik.stretch[i] - CowIK.LIFT_UP * ik.lift[i];
+            float[] b = ik.bending(i) ? HungryCowModel.bend(len, i < 2) : new float[] { 0, 0, len - 1 };   // згин лише кроком униз
             leg.setScaleY(1 + b[2]);
             CoreGeoBone knee = getAnimationProcessor().getBone(LEGS[i] + "_kolino");
             if (knee != null) knee.setRotX(knee.getInitialSnapshot().getRotX() - b[1]);   // у GeckoLib кут навпаки

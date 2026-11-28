@@ -5,6 +5,7 @@ import com.gigongibus.hungrycows.HungryCow;
 import com.gigongibus.hungrycows.HungryCowsMod;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.InteractionHand;
@@ -159,6 +160,34 @@ public class HungryCowIllnessTests {
             LOG.info("[тест] cowLowersHeadToGrass: голова донизу на {}°", best[0]);
             c.discard();
             for (int x = 5; x <= 9; x++) for (int z = 5; z <= 9; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+        });
+    }
+
+    /** Fij (28.11): корова центром ваги над порожнечею не висить, а зісковзує й падає; центр над блоком — стоїть */
+    @GameTest(template = "arena", batch = "graze", timeoutTicks = 200)
+    public static void cowSlidesOffEdge(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        BlockPos a = new BlockPos(4, 2, 7), b = new BlockPos(10, 2, 7);
+        h.setBlock(a, Blocks.STONE);
+        h.setBlock(b, Blocks.STONE);
+        HungryCow hang = TestWorld.cow(h, a.above());
+        HungryCow ok = TestWorld.cow(h, b.above());
+        for (HungryCow c : new HungryCow[] { hang, ok }) { c.goalSelector.removeAllGoals(g -> true); c.setYRot(0); c.yBodyRot = 0; }
+        Vec3 ha = hang.position(), oa = ok.position();
+        hang.setPos(ha.x + 0.8, ha.y, ha.z);     // центр 0,3 бл. за краєм блока (рамка ще на ньому)
+        ok.setPos(oa.x + 0.3, oa.y, oa.z);       // центр ще над блоком
+        double y0 = hang.getY();
+        h.runAfterDelay(60, () -> {
+            double fell = y0 - hang.getY(), stay = y0 - ok.getY();
+            LOG.info("[тест] cowSlidesOffEdge: над краєм упала на {}, над блоком {}", fell, stay);
+            h.assertTrue(fell > 0.9, "корова над порожнечею не впала: " + fell);
+            h.assertTrue(stay < 0.1, "корова над блоком упала: " + stay);
+            hang.discard();
+            ok.discard();
+            h.setBlock(a, Blocks.AIR);
+            h.setBlock(b, Blocks.AIR);
+            h.succeed();
         });
     }
 }

@@ -805,6 +805,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public int idleAnimNext = 0, idleAnimUntil = 0;   // лише в грі гравця: коли грати «спокій 1»
     public boolean animMoving = false, animRunning = false;   // лише в грі гравця: іде / біжить (з запасом)
     public float animSpeed = 1.0F;
+    public int hangTicks;   // скільки тіків центр ваги над порожнечею (`CowEdge`)
     public final com.gigongibus.hungrycows.client.CowIK.State ik = new com.gigongibus.hungrycows.client.CowIK.State();   // лише в грі гравця: ноги до землі
     public float headYawNow = 0, headPitchNow = 0;       // лише в грі гравця: плавний поворот голови                       // лише в грі гравця: плавна швидкість програвання
     private final software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache geoCache =
@@ -1245,6 +1246,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         if (!this.level().isClientSide) life.tick();       // шар простою: переступає, озирається, коротко зупиняється (Fij «жвавість»)
         if (!this.level().isClientSide && this.tickCount < chewUntil) anim(Anim.CHEW);
         if (!this.level().isClientSide) unstickPath();
+        if (!this.level().isClientSide) CowEdge.tick(this);   // центр ваги над порожнечею — зісковзує з краю (Fij)
         if (!this.level().isClientSide) updateStarLight();
         if (!this.level().isClientSide) updateAnimState();
         if (!this.level().isClientSide && this.tickCount % 20 == 0) {

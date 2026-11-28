@@ -36,6 +36,13 @@ public class BullRenderer extends GeoEntityRenderer<HungryCow> {
         float mid = (float) ((BullModel.HIND - BullModel.FRONT) * k / 2);
         pose.translate(0, s.drop, mid);
         pose.mulPose(Axis.XP.rotationDegrees(s.pitch));
+        if (s.fallPitch != 0 || s.fallRoll != 0) {   // падає з краю — хилиться в бік руху (довкола середини тіла)
+            float hc = (float) (0.7 * k);
+            pose.translate(0, hc, 0);
+            pose.mulPose(Axis.XP.rotationDegrees(s.fallPitch));
+            pose.mulPose(Axis.ZP.rotationDegrees(s.fallRoll));
+            pose.translate(0, -hc, 0);
+        }
         pose.translate(0, 0, -mid);
         if (cow.isUnconsciousVisual()) pose.mulPose(Axis.ZP.rotationDegrees(90F));   // без тями від спеки — на боці
     }

@@ -79,9 +79,11 @@ public class HungryCowModel extends CowModel<Cow> {
         CowIK.State s = c.ik;
         float counter = (float) Math.toRadians(s.pitch);   // тулуб нахилений — ноги назад до прямовисного
         for (int i = 0; i < 4; i++) {
-            float[] b = bend(1 + s.stretch[i] - CowIK.LIFT_UP * s.lift[i], i < 2);   // підняла копито — коліно зігнуте більше
+            float len = 1 + s.stretch[i] - CowIK.LIFT_UP * s.lift[i];   // підняла копито — нога коротша …
+            // Fij (28.11): коліно згинається ЛИШЕ коли нога ступає вниз; інакше — як раніше (нога коротшає/довшає)
+            float[] b = s.bending(i) ? bend(len, i < 2) : new float[] { 0, 0, len - 1 };
             legs[i].yScale = 1 + b[2];
-            legs[i].xRot += counter + b[0] - CowIK.LIFT_SWING * s.lift[i];             // … і трохи винесене вперед
+            legs[i].xRot += counter + b[0] - CowIK.LIFT_SWING * s.lift[i];   // … і трохи винесена вперед
             legs[i].getChild(KNEE).xRot = b[1];
         }
     }

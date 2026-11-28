@@ -37,6 +37,11 @@ public final class CowIK {
     public static final int IDLE_MIN = 20 * 4, IDLE_MAX = 20 * 10;   // стоїть спокійно — раз на 4–10 с переступає однією ногою
     public static final int EDGE_MIN = 20, EDGE_MAX = 50;            // нога над уступом — «мацає» його частіше: раз на 1–2,5 с
     public static final float IDLE_LIFT = 0.6F;        // переступ на місці — нижчий (60% кроку)
+    public static final double DOWN_FROM = 0.05;       // крок униз — нова земля нижча хоч на 0,05 бл. (лише тоді згин коліна)
+    // ПАДІННЯ З КРАЮ (Fij, 28.11, `CowEdge`): у польоті тулуб хилиться в бік руху, на землі — плавно назад
+    public static final float FALL_TILT = 160F;        // градусів на 1 бл./тік руху вбік …
+    public static final float FALL_MAX = 35F;          // … але не більше 35°
+    public static final float FALL_SMOOTH = 0.12F;     // плавно (12% за кадр)
     public static final float WALKING = 0.12F;         // іде (швидкість ніг більша) — без перебирання, ноги як раніше, плавно
 
     private CowIK() {}
@@ -47,7 +52,9 @@ public final class CowIK {
         public float drop;              // на скільки опустити тіло, бл. (− — нижче)
         public final float[] stretch = new float[4];   // видовження ніг, частка довжини: 0 правий перед, 1 лівий перед, 2 правий зад, 3 лівий зад
         public final float[] lift = new float[4];
-        final float[] planted = new float[4];          // де копито стоїть зараз (висота землі відносно ніг, бл.)      // піднято копито (0 — стоїть, 1 — найвище в кроці)
+        final float[] planted = new float[4];
+        final boolean[] down = new boolean[4];          // крок униз
+        public float fallPitch, fallRoll;               // нахил у польоті (падає з краю), градуси          // де копито стоїть зараз (висота землі відносно ніг, бл.)      // піднято копито (0 — стоїть, 1 — найвище в кроці)
         final float[] from = new float[4], to = new float[4], amp = new float[4];
         final float[] step = { -1, -1, -1, -1 };        // хід кроку 0…1; −1 — нога стоїть
         double lastT = -1;
@@ -59,7 +66,13 @@ public final class CowIK {
             return false;
         }
 
+        /** Нога зараз ступає ВНИЗ (на нижчу землю) — лише тоді згинається коліно (Fij, 28.11) */
+        public boolean bending(int i) {
+            return step[i] >= 0 && down[i];
+        }
+
         void start(int i, float target, float a) {
+            down[i] = target < planted[i] - DOWN_FROM;
             from[i] = planted[i];
             to[i] = target;
             amp[i] = a;
@@ -142,6 +155,17 @@ public final class CowIK {
                 }
             }
         }
+        // падає (не на землі, летить донизу) — хилиться в бік руху: уперед/назад — нахил, убік — крен
+        float tfp = 0, tfr = 0;
+        net.minecraft.world.phys.Vec3 v = cow.getDeltaMovement();
+        if (!off && !cow.onGround() && v.y < -0.08) {
+            double yaw = Math.toRadians(cow.yBodyRot);
+            double fwd = v.x * -Math.sin(yaw) + v.z * Math.cos(yaw), right = v.x * -Math.cos(yaw) + v.z * -Math.sin(yaw);
+            tfp = Mth.clamp((float) (-fwd * FALL_TILT), -FALL_MAX, FALL_MAX);    // уперед — передом донизу
+            tfr = Mth.clamp((float) (right * FALL_TILT), -FALL_MAX, FALL_MAX);
+        }
+        s.fallPitch += (tfp - s.fallPitch) * FALL_SMOOTH;
+        s.fallRoll += (tfr - s.fallRoll) * FALL_SMOOTH;
         // тулуб — за тим, де копита СТОЯТЬ зараз (не вище звичайного)
         double f = (s.planted[0] + s.planted[1]) / 2, h = (s.planted[2] + s.planted[3]) / 2;
         double len = front + hind;
