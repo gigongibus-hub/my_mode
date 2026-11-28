@@ -22,15 +22,15 @@ public final class CowIK {
     public static final float MAX_PITCH = 25F;        // тулуб нахиляється не більше 25° …
     public static final double PITCH_SHARE = 0.6;     // … і лише на 60% схилу — решту беруть ноги (як справжня корова колінами)
     public static final double MAX_DROP = 0.6;        // опустити тіло не більше ніж на 0,6 бл. …
-    public static final double MAX_RISE = 0.25;       // … підняти — на 0,25
+    public static final double MAX_RISE = 0;          // … а вище звичайного тіло не піднімається (Fij: копито вниз, а не модель угору)
     public static final double MAX_STRETCH = 0.6;     // нога видовжується до +60% …
-    public static final double MAX_SHRINK = 0.35;     // … вкорочується до −35%
+    public static final double MAX_SHRINK = 0.45;     // … вкорочується до −45% (тіло не піднімається — більше беруть ноги)
     public static final float SMOOTH = 0.2F;          // за кадр доходить на 20% до потрібного (плавно)
     // ПЕРЕБИРАННЯ КОПИТ (Fij, 28.11: «додай механіку перебирання копит, як це робила б корова»). Стоїть — ноги не тягнуться
     // самі до нової землі, а переставляються по одній: підняла копито, поставила вже як треба.
     public static final double REACH = 0.55;           // копито дістає землю не нижче 0,55 бл. (півблок, сходинка); нижче (цілий блок) —
                                                        // нога не тягнеться в повітря, а стоїть як на краю й «мацає» уступ
-    public static final double STEP_FROM = 0.08;       // нога «не на місці» більше ніж на 8% довжини — переставити її
+    public static final double STEP_FROM = 0.08;       // земля під копитом змінилась більше ніж на 8% довжини ноги — переставити його
     public static final float STEP_TICKS = 7F;         // крок — 0,35 с (підняти й поставити)
     public static final float LIFT_UP = 0.3F;          // наскільки піднімає копито в кроці (частка довжини ноги) …
     public static final float LIFT_SWING = 0.35F;      // … і трохи виносить уперед (радіани)
@@ -46,7 +46,8 @@ public final class CowIK {
         public float pitch;             // нахил тулуба, градуси (+ — перед вище)
         public float drop;              // на скільки опустити тіло, бл. (− — нижче)
         public final float[] stretch = new float[4];   // видовження ніг, частка довжини: 0 правий перед, 1 лівий перед, 2 правий зад, 3 лівий зад
-        public final float[] lift = new float[4];      // піднято копито (0 — стоїть, 1 — найвище в кроці)
+        public final float[] lift = new float[4];
+        final float[] planted = new float[4];          // де копито стоїть зараз (висота землі відносно ніг, бл.)      // піднято копито (0 — стоїть, 1 — найвище в кроці)
         final float[] from = new float[4], to = new float[4], amp = new float[4];
         final float[] step = { -1, -1, -1, -1 };        // хід кроку 0…1; −1 — нога стоїть
         double lastT = -1;
@@ -59,7 +60,7 @@ public final class CowIK {
         }
 
         void start(int i, float target, float a) {
-            from[i] = stretch[i];
+            from[i] = planted[i];
             to[i] = target;
             amp[i] = a;
             step[i] = 0;
@@ -68,6 +69,8 @@ public final class CowIK {
 
     /**
      * Порахувати: копита на відстані front (уперед) / hind (назад) і side (убік) від середини, у блоках; leg — довжина ноги в блоках.
+     * Fij (28.11: «замість того щоб опускати копито вниз, модель піднімається»): тулуб тепер іде за ПОСТАВЛЕНИМИ копитами, а не
+     * одразу за новою землею, і вище звичайного не піднімається — копито спершу переступає вниз/угору, а вже потім тіло підлаштовується.
      */
     public static State update(HungryCow cow, float partial, double front, double hind, double side, double leg) {
         State s = cow.ik;
@@ -75,15 +78,13 @@ public final class CowIK {
         if (s.frame == now) return s;
         s.frame = now;
         boolean off = cow.isInWater() || cow.isUnconsciousVisual() || cow.deathTime > 0 || cow.isPassenger();
-        float tPitch = 0, tDrop = 0;
-        float[] tStretch = new float[4];
+        double[] dy = new double[4];                          // де земля під кожним копитом (відносно ніг), бл.
         boolean[] edge = new boolean[4];
         if (!off) {
             Vec3 p = cow.getPosition(partial);
             double yaw = Math.toRadians(Mth.rotLerp(partial, cow.yBodyRotO, cow.yBodyRot));
             double fx = -Math.sin(yaw), fz = Math.cos(yaw);   // уперед
             double rx = -fz, rz = fx;                          // праворуч
-            double[] dy = new double[4];
             for (int i = 0; i < 4; i++) {
                 double along = i < 2 ? front : -hind;
                 double across = (i % 2 == 0 ? 1 : -1) * side;
@@ -97,66 +98,62 @@ public final class CowIK {
                 edge[i] = dy[i] < -REACH;
                 if (edge[i]) dy[i] = 0;
             }
-            double f = (dy[0] + dy[1]) / 2, h = (dy[2] + dy[3]) / 2;
-            double len = front + hind;
-            double pitch = Math.toDegrees(Math.atan2((f - h) * PITCH_SHARE, len));
-            pitch = Mth.clamp(pitch, -MAX_PITCH, MAX_PITCH);
-            double sin = Math.sin(Math.toRadians(pitch));
-            double mid = Mth.clamp((f + h) / 2, -MAX_DROP, MAX_RISE);
-            tPitch = (float) pitch;
-            tDrop = (float) mid;
-            for (int i = 0; i < 4; i++) {
-                // де копито опинилось після нахилу й опускання тіла (середина — посередині між ногами)
-                double foot = mid + (i < 2 ? 1 : -1) * (len / 2) * sin;
-                double need = foot - dy[i];                  // + — копито над землею: ногу видовжити
-                tStretch[i] = (float) Mth.clamp(need / leg, -MAX_SHRINK, MAX_STRETCH);
-            }
         }
-        s.pitch += (tPitch - s.pitch) * SMOOTH;
-        s.drop += (tDrop - s.drop) * SMOOTH;
         double t = cow.level().getGameTime() + partial;
         float dt = s.lastT < 0 ? 0 : (float) Mth.clamp(t - s.lastT, 0, 5);
         s.lastT = t;
         boolean walking = off || cow.walkAnimation.speed(partial) > WALKING;
-        if (walking) {                                        // іде — ноги плавно, як раніше (крок і так іде анімацією ходи)
+        if (walking) {                                        // іде — копита одразу за землею (крок і так іде анімацією ходи)
             for (int i = 0; i < 4; i++) {
-                s.stretch[i] += (tStretch[i] - s.stretch[i]) * SMOOTH;
+                s.planted[i] += ((float) dy[i] - s.planted[i]) * SMOOTH;
                 s.lift[i] += (0 - s.lift[i]) * 0.3F;
                 s.step[i] = -1;
             }
             s.nextIdle = t + nextIdle(cow, edge);
-            return s;
-        }
-        // стоїть — перебирає копита: одна нога за раз
-        for (int i = 0; i < 4; i++) {
-            if (s.step[i] < 0) continue;
-            s.step[i] = Math.min(1, s.step[i] + dt / STEP_TICKS);
-            float k = s.step[i] * s.step[i] * (3 - 2 * s.step[i]);
-            s.stretch[i] = s.from[i] + (s.to[i] - s.from[i]) * k;
-            s.lift[i] = (float) Math.sin(Math.PI * s.step[i]) * s.amp[i];
-            if (s.step[i] >= 1) { s.step[i] = -1; s.lift[i] = 0; s.stretch[i] = s.to[i]; }
-        }
-        if (!s.stepping()) {
-            int worst = -1;                                   // нога, що найдалі від землі, — першою
-            float most = (float) STEP_FROM;
+        } else {                                              // стоїть — перебирає копита: одна нога за раз
             for (int i = 0; i < 4; i++) {
-                float d = Math.abs(tStretch[i] - s.stretch[i]);
-                if (d > most) { most = d; worst = i; }
+                if (s.step[i] < 0) continue;
+                s.step[i] = Math.min(1, s.step[i] + dt / STEP_TICKS);
+                float k = s.step[i] * s.step[i] * (3 - 2 * s.step[i]);
+                s.planted[i] = s.from[i] + (s.to[i] - s.from[i]) * k;
+                s.lift[i] = (float) Math.sin(Math.PI * s.step[i]) * s.amp[i];
+                if (s.step[i] >= 1) { s.step[i] = -1; s.lift[i] = 0; s.planted[i] = s.to[i]; }
             }
-            if (worst >= 0) s.start(worst, tStretch[worst], 1);
-            else if (s.nextIdle < 0) s.nextIdle = t + nextIdle(cow, edge);
-            else if (t >= s.nextIdle) {                       // просто переступає на місці (або «мацає» уступ)
-                int n = 0;
-                for (boolean e : edge) if (e) n++;
-                int foot;
-                if (n > 0) {
-                    int pick = cow.getRandom().nextInt(n);
-                    foot = 0;
-                    for (int i = 0; i < 4; i++) if (edge[i] && pick-- == 0) foot = i;
-                } else foot = cow.getRandom().nextInt(4);
-                s.start(foot, tStretch[foot], IDLE_LIFT);
-                s.nextIdle = t + nextIdle(cow, edge);
+            if (!s.stepping()) {
+                int worst = -1;                               // копито, що найдалі від землі, — першим
+                float most = (float) (STEP_FROM * leg);
+                for (int i = 0; i < 4; i++) {
+                    float d = Math.abs((float) dy[i] - s.planted[i]);
+                    if (d > most) { most = d; worst = i; }
+                }
+                if (worst >= 0) s.start(worst, (float) dy[worst], 1);
+                else if (s.nextIdle < 0) s.nextIdle = t + nextIdle(cow, edge);
+                else if (t >= s.nextIdle) {                   // просто переступає на місці (або «мацає» уступ)
+                    int n = 0;
+                    for (boolean e : edge) if (e) n++;
+                    int foot;
+                    if (n > 0) {
+                        int pick = cow.getRandom().nextInt(n);
+                        foot = 0;
+                        for (int i = 0; i < 4; i++) if (edge[i] && pick-- == 0) foot = i;
+                    } else foot = cow.getRandom().nextInt(4);
+                    s.start(foot, (float) dy[foot], IDLE_LIFT);
+                    s.nextIdle = t + nextIdle(cow, edge);
+                }
             }
+        }
+        // тулуб — за тим, де копита СТОЯТЬ зараз (не вище звичайного)
+        double f = (s.planted[0] + s.planted[1]) / 2, h = (s.planted[2] + s.planted[3]) / 2;
+        double len = front + hind;
+        double tPitch = Mth.clamp(Math.toDegrees(Math.atan2((f - h) * PITCH_SHARE, len)), -MAX_PITCH, MAX_PITCH);
+        double tDrop = Mth.clamp((f + h) / 2, -MAX_DROP, MAX_RISE);
+        s.pitch += ((float) tPitch - s.pitch) * SMOOTH;
+        s.drop += ((float) tDrop - s.drop) * SMOOTH;
+        double sin = Math.sin(Math.toRadians(s.pitch));
+        for (int i = 0; i < 4; i++) {
+            // де опинилось копито після нахилу й опускання тіла (середина — посередині між ногами) → нога рівно до свого місця
+            double foot = s.drop + (i < 2 ? 1 : -1) * (len / 2) * sin;
+            s.stretch[i] = (float) Mth.clamp((foot - s.planted[i]) / leg, -MAX_SHRINK, MAX_STRETCH);
         }
         return s;
     }
