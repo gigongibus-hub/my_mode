@@ -47,6 +47,7 @@ public final class CowIK {
     public static final float KNEEL_DROP = 0.5F;       // на колінах перед нижче на половину довжини ноги
     public static final float BOW_DROP = 0.1F;         // нахилилась — перед нижче на 10% ноги
     public static final float KNEEL_SPEED = 0.06F;     // опускається на коліна поволі (~0,8 с), так само встає
+    static final boolean KNEEL_DEBUG = System.getenv("HC_KNEEL_DEBUG") != null;   // налагодження: усі корови по черзі стоять / нахиляються / на колінах
     public static final float WALKING = 0.12F;         // іде (швидкість ніг більша) — без перебирання, ноги як раніше, плавно
 
     private CowIK() {}
@@ -123,6 +124,7 @@ public final class CowIK {
         s.lastT = t;
         boolean walking = off || cow.walkAnimation.speed(partial) > WALKING;
         float kk = !walking && cow.kneelingVisual() ? 1 : 0, bb = !walking && cow.bowingVisual() ? 1 : 0;
+        if (KNEEL_DEBUG) { int ph = (int) (t / 60) % 3; kk = ph == 2 ? 1 : 0; bb = ph == 1 ? 1 : 0; }   // по 3 с: стоїть, нахил, коліна
         s.kneel += Mth.clamp(kk - s.kneel, -KNEEL_SPEED * Math.max(dt, 0.3F), KNEEL_SPEED * Math.max(dt, 0.3F));
         s.bow += Mth.clamp(bb - s.bow, -KNEEL_SPEED * Math.max(dt, 0.3F), KNEEL_SPEED * Math.max(dt, 0.3F));
         if (walking) {                                        // іде — копита одразу за землею (крок і так іде анімацією ходи)
