@@ -1008,6 +1008,9 @@
   (стани по черзі кожні 2 с), `HC_SLEEP_DEBUG` (усі корови лежать). Тест `faceDataSynced` (партія "rare"). У грі (runClient): модель,
   розміри корова/бик/теля, очі, повіки, вуха в обидва боки, широкі білки, лежання уві сні, хода — видно на знімках. Повний прогін:
   падали лише давні нестабільні (розбійник, схована їжа, чухання; пасовище 3/3 окремо).
+  Fij (28.11): «голова мала» → голова ×1,25 (`BullModel.COW_HEAD_SCALE`, кістка `golowabez` у коді) і голова з шиєю нижче на
+  2,5 пікс. (`make_cow_model.py` HEAD_DROP, у моделі — анімації ходи/сну рухають `golowa` позицією). Очі на боки голови Fij спершу
+  попросив, потім «ні, залиш, які були» — лишились на лиці. ЧЕКАЄ підтвердження Fij (рендер показано, jar ще не надсилав).
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

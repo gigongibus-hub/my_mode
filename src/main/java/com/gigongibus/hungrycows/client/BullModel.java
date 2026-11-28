@@ -28,6 +28,7 @@ public class BullModel extends GeoModel<HungryCow> {
     // IK ніг (`CowIK`): де копита моделі Fij (блоки, до масштабу) і кістки ніг (шарнір — угорі ноги)
     public static final double FRONT = 16 / 16.0, HIND = 15 / 16.0, SIDE = 8 / 16.0, LEG = 16 / 16.0;
     // корова Fij (28.11): копита 16 пікс. уперед і 14 назад, 6,5 убік, нога 17 пікс.
+    public static final float COW_HEAD_SCALE = 1.25F;   // Fij (28.11): голова корови замала — ×1,25 (від шиї; очі, вуха, роги разом)
     public static final double COW_FRONT = 16 / 16.0, COW_HIND = 14 / 16.0, COW_SIDE = 6.5 / 16.0, COW_LEG = 17 / 16.0;
 
     public BullModel() {
@@ -70,7 +71,11 @@ public class BullModel extends GeoModel<HungryCow> {
         super.setCustomAnimations(cow, instanceId, state);
         CowIK.State ik = cow.ik;   // ноги до землі, прямовисні при нахилі тулуба
         boolean lying = cowModel && (cow.sleepingVisual() || System.getenv("HC_SLEEP_DEBUG") != null);   // корова лягла спати — ноги складає анімація сну Fij
-        if (cowModel) CowFace.apply(this, cow, state);
+        if (cowModel) {
+            CoreGeoBone h = getAnimationProcessor().getBone(HEAD);
+            if (h != null) { h.setScaleX(COW_HEAD_SCALE); h.setScaleY(COW_HEAD_SCALE); h.setScaleZ(COW_HEAD_SCALE); }
+            CowFace.apply(this, cow, state);
+        }
         for (int i = 0; i < 4 && !lying; i++) {
             CoreGeoBone leg = getAnimationProcessor().getBone(LEGS[i]);
             if (leg == null) continue;

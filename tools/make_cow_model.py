@@ -9,9 +9,10 @@
 Що змінюється (Fij, 28.11):
  1) повіки Fij (`veki`, окрема коренева кістка) прибрано — і з моделі, і з анімації сну («можеш видалити»);
  2) кожна нога — дві кістки, як у бика: верх `…_kopyto` і низ `…_kopyto_kolino` (коліно посередині ноги), копито — дитина коліна;
- 3) очі тепер окремі деталі, щоб їх рухати кодом (`client/CowFace`): на текстурі намальовані очі замальовано кольором шкіри
-    (брови лишились), а на морду додано для кожного ока: білок `oko_*`, зіницю `zinycja_*` (дитина білка) і повіку `povika_*`.
-    Кольори — у вільному куті текстури (x 0..15, y 120..127).
+ 3) очі — окремі деталі на лиці, щоб їх рухати кодом (`client/CowFace`): намальовані на лиці очі й брови
+    замальовано кольором шкіри (брови лишились); на лице додано для кожного ока білок `oko_*`, зіницю `zinycja_*` (дитина білка),
+    повіку `povika_*` (Fij спершу хотів очі на боках — потім «залиш, які були»). Кольори — у вільному куті текстури (x 0..15, y 116..121);
+ 4) голова з шиєю нижче на HEAD_DROP пікс. (Fij: «на 2–3 пікселі нижче спини»); ×1,25 — у коді (`BullModel.HEAD_SCALE`).
 Запуск: python3 tools/make_cow_model.py
 """
 import json, copy, os
@@ -24,15 +25,18 @@ RES = os.path.join(ROOT, 'src', 'main', 'resources', 'assets', 'hungrycows')
 LEGS = ['prawa_perednr_kopyto', 'liwa_peredne_kopyto', 'prawa_zadne_kopyto', 'liwe_zadne_kopyto']
 HOOVES = {'prawa_perednr_kopyto': 'bone5', 'liwa_peredne_kopyto': 'bone2', 'prawa_zadne_kopyto': 'bone9', 'liwe_zadne_kopyto': 'bone7'}
 
-# ---- очі (у пікселях моделі): морда — куб [-4,22,-27] 8×8×9, лице (північ) на z = −27; очі на рядку 3 зверху (y 26..27)
+# Fij (28.11): «голова ×1,25 (у коді, `BullModel.HEAD_SCALE`) + очі на боки голови + голову на 2–3 пікс. нижче спини»
+HEAD_DROP = 2.5             # уся голова з шиєю (`golowa`) нижче на 2,5 пікс.
+# ---- очі (у пікселях моделі, до опускання): морда — куб [-4,22,-27] 8×8×9; очі НА БОКАХ (x = ±4), ближче до потилиці
+# (Fij спершу попросив очі на боки, потім: «ні, очі залиш, які були» — лишились на лиці)
 EYE_Y = 26                  # низ ока
 EYES = {'l': -3, 'r': 1}    # лівий край білка (білок 2 пікс. завширшки)
 FRONT_Z = -27
-# кольори в куті текстури (u, v) → колір
+# кольори в куті текстури (u, v) → колір; для бокових граней (box UV, товщина 0) колір має бути на рядку v + глибина
 WHITE = (0x75, 0x7f, 0x78, 255)   # білок — той самий сірий, що в Fij
 PUPIL = (0x00, 0x00, 0x00, 255)
 SKIN = (0x23, 0x12, 0x07, 255)    # шкіра навколо очей (для повік і замальовування)
-UV_WHITE, UV_PUPIL, UV_SKIN = (0, 120), (4, 120), (8, 120)
+UV_WHITE, UV_PUPIL, UV_SKIN = (0, 116), (6, 116), (10, 116)
 
 
 def main():
@@ -55,26 +59,43 @@ def main():
                     'cubes': [{'origin': [ox, oy, oz], 'size': [sx, knee_y - oy, sz], 'uv': [u, v + upper_h]}]}
             out.append(knee)
             by[HOOVES[b['name']]]['parent'] = knee['name']
-    # очі: білок (2×1, тонкий), зіниця (1×1) трохи перед ним, повіка (2×1) ще перед ними; шарнір повіки — угорі ока
+    # опустити голову з шиєю (`golowa` і всі її кістки) на HEAD_DROP
+    head_bones = {'golowa'}
+    changed = True
+    while changed:
+        changed = False
+        for b in out:
+            if b.get('parent') in head_bones and b['name'] not in head_bones:
+                head_bones.add(b['name']); changed = True
+    for b in out:
+        if b['name'] in head_bones:
+            if 'pivot' in b: b['pivot'] = [b['pivot'][0], b['pivot'][1] - HEAD_DROP, b['pivot'][2]]
+            for c in b.get('cubes', []):
+                c['origin'] = [c['origin'][0], c['origin'][1] - HEAD_DROP, c['origin'][2]]
+                if 'pivot' in c: c['pivot'] = [c['pivot'][0], c['pivot'][1] - HEAD_DROP, c['pivot'][2]]
+    # очі на лиці: білок (2×1, тонкий), зіниця (1×1) трохи перед ним, повіка (2×1) ще перед ними; шарнір повіки — угорі ока
+    y = EYE_Y - HEAD_DROP
     for side, x0 in EYES.items():
-        out.append({'name': 'oko_' + side, 'parent': 'morda', 'pivot': [x0 + 1, EYE_Y + 0.5, FRONT_Z],
-                    'cubes': [{'origin': [x0, EYE_Y, FRONT_Z - 0.02], 'size': [2, 1, 0], 'uv': list(UV_WHITE)}]})
-        out.append({'name': 'zinycja_' + side, 'parent': 'oko_' + side, 'pivot': [x0 + 1, EYE_Y + 0.5, FRONT_Z],
-                    'cubes': [{'origin': [x0 + 0.5, EYE_Y, FRONT_Z - 0.04], 'size': [1, 1, 0], 'uv': list(UV_PUPIL)}]})
-        out.append({'name': 'povika_' + side, 'parent': 'morda', 'pivot': [x0 + 1, EYE_Y + 1, FRONT_Z],
-                    'cubes': [{'origin': [x0 - 0.05, EYE_Y, FRONT_Z - 0.06], 'size': [2.1, 1.05, 0], 'uv': list(UV_SKIN)}]})
+        out.append({'name': 'oko_' + side, 'parent': 'morda', 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
+                    'cubes': [{'origin': [x0, y, FRONT_Z - 0.02], 'size': [2, 1, 0], 'uv': list(UV_WHITE)}]})
+        out.append({'name': 'zinycja_' + side, 'parent': 'oko_' + side, 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
+                    'cubes': [{'origin': [x0 + 0.5, y, FRONT_Z - 0.04], 'size': [1, 1, 0], 'uv': list(UV_PUPIL)}]})
+        out.append({'name': 'povika_' + side, 'parent': 'morda', 'pivot': [x0 + 1, y + 1, FRONT_Z],
+                    'cubes': [{'origin': [x0 - 0.05, y, FRONT_Z - 0.06], 'size': [2.1, 1.05, 0], 'uv': list(UV_SKIN)}]})
     g['bones'] = out
     json.dump(geo, open(os.path.join(RES, 'geo', 'cow.geo.json'), 'w'), indent=1)
 
-    # текстура: замалювати намальовані очі (рядок 77 на лиці 54..61), лишити брови; кольори деталей у кут
+    # текстура: замалювати намальовані очі й брови на лиці (рядки 76–77, x 54..61) кольором шкіри поруч; кольори деталей у кут
     im = Image.open(os.path.join(SRC, 'cow.png')).convert('RGBA')
     p = im.load()
     for x in range(54, 62):
-        if p[x, 77][:3] in ((0x75, 0x7f, 0x78), (0, 0, 0)):
-            p[x, 77] = p[x, 78]
-    for (u, v), col, w in ((UV_WHITE, WHITE, 2), (UV_PUPIL, PUPIL, 1), (UV_SKIN, SKIN, 3)):
-        for dx in range(w):
-            for dy in range(2):
+        for yy in (77,):   # лише очі; брови (рядок 76) лишаються
+            if p[x, yy][:3] in ((0x75, 0x7f, 0x78), (0, 0, 0), (0x0f, 0x07, 0x03)):
+                p[x, yy] = p[x, 78]
+    # box UV з товщиною 0 по x: бокові грані — (u, v+d) і (u+d, v+d), d — довжина вздовж z; фарбуємо з запасом
+    for (u, v), col in ((UV_WHITE, WHITE), (UV_PUPIL, PUPIL), (UV_SKIN, SKIN)):
+        for dx in range(5):
+            for dy in range(5):
                 p[u + dx, v + dy] = col
     im.save(os.path.join(RES, 'textures', 'entity', 'cow_model.png'))
 
