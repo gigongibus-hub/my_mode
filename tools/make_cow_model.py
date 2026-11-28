@@ -26,7 +26,8 @@ LEGS = ['prawa_perednr_kopyto', 'liwa_peredne_kopyto', 'prawa_zadne_kopyto', 'li
 HOOVES = {'prawa_perednr_kopyto': 'bone5', 'liwa_peredne_kopyto': 'bone2', 'prawa_zadne_kopyto': 'bone9', 'liwe_zadne_kopyto': 'bone7'}
 
 # Fij (28.11): «голова ×1,25 (у коді, `BullModel.HEAD_SCALE`) + очі на боки голови + голову на 2–3 пікс. нижче спини»
-HEAD_DROP = 2.5             # уся голова з шиєю (`golowa`) нижче на 2,5 пікс.
+HEAD_DROP = 2.5             # уся голова з шиєю (`golowa`) нижче на 2,5 пікс. …
+NECK_RAISE = 1.0            # … а шия (`sija`) — на 1 пікс. вище за голову (Fij: «у шиї… підійми її на піксель»)
 # ---- очі (у пікселях моделі, до опускання): морда — куб [-4,22,-27] 8×8×9; очі НА БОКАХ (x = ±4), ближче до потилиці
 # (Fij спершу попросив очі на боки, потім: «ні, очі залиш, які були» — лишились на лиці)
 EYE_Y = 26                  # низ ока
@@ -71,7 +72,7 @@ def main():
         if b['name'] in head_bones:
             if 'pivot' in b: b['pivot'] = [b['pivot'][0], b['pivot'][1] - HEAD_DROP, b['pivot'][2]]
             for c in b.get('cubes', []):
-                c['origin'] = [c['origin'][0], c['origin'][1] - HEAD_DROP, c['origin'][2]]
+                c['origin'] = [c['origin'][0], c['origin'][1] - HEAD_DROP + (NECK_RAISE if b['name'] == 'sija' else 0), c['origin'][2]]
                 if 'pivot' in c: c['pivot'] = [c['pivot'][0], c['pivot'][1] - HEAD_DROP, c['pivot'][2]]
     # очі на лиці: білок (2×1, тонкий), зіниця (1×1) трохи перед ним, повіка (2×1) ще перед ними; шарнір повіки — угорі ока
     y = EYE_Y - HEAD_DROP
