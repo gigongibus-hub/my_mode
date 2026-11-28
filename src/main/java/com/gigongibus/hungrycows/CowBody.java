@@ -100,6 +100,12 @@ public final class CowBody {
                 if (bendStep(cow, yaw, x, y, z)) { cow.bodyYaw = yaw; clampHead(cow); return; }
                 cow.rearYaw = Float.NaN; cow.setBend(0);
             }
+            // уже стояла частково в стіні (з'явилась поперек проходу, після «м'якого» тіла) — поворот, після якого в стіні менше, дозволений
+            if (cow.bodyYaw != yaw && now < overlap(cow, cow.bodyYaw, x, y, z)) {
+                at = fit(cow, yaw, x, y, z, MAX_SHIFT);
+                if (at == null) at = new Vec3(x, y, z);
+                cow.bodyYaw = yaw;
+            }
             if (cow.bodyYaw != yaw) {
                 // 1) поворот загнав морду чи зад у блок: спершу повернути, трохи відступивши (як справжня корова біля кінця стінки);
                 //    не вміщається — повернути частково; і так ні — лишитися, як стояла
@@ -133,6 +139,18 @@ public final class CowBody {
         }
         cow.bodyYaw = yaw;
         clampHead(cow);
+    }
+
+    /** Чи влізе тіло, якщо цього тіку повернути тулуб з from на to: прямо (з відступом до TURN_SHIFT) або зігнувшись
+     *  (перед на to, зад лишається), коли корова йде шляхом */
+    public static boolean turnFits(HungryCow cow, float from, float to) {
+        if (cow.isInWater() || cow.isPassenger() || cow.isNoAi() || cow.tickCount < cow.ghostUntil) return true;
+        double x = cow.getX(), y = cow.getY(), z = cow.getZ();
+        if (overlap(cow, from, x, y, z) > 0 && overlap(cow, to, x, y, z) <= overlap(cow, from, x, y, z)) return true;   // уже в стіні — не гірше
+        if (fit(cow, to, x, y, z, TURN_SHIFT) != null) return true;
+        if (!BEND || cow.getNavigation().isDone()) return false;
+        float rear = Float.isNaN(cow.rearYaw) ? from : cow.rearYaw;
+        return Math.abs(Mth.wrapDegrees(to - rear)) <= BEND_MAX && fit(cow, to, rear, x, y, z, BEND_SHIFT) != null;
     }
 
     /** Чи може корова тут розвернутися з from до to (кожні TURN_CHECK_DEG по дорозі тіло влазить, з відступом до TURN_SHIFT) —

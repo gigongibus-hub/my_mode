@@ -35,6 +35,7 @@ public class CowMoveControl extends MoveControl {
     public static final float REVERSE_STOP_DEG = 70F;   // ціль уже попереду (ближче 70°) — знову йде звичайно
     public static final int REVERSE_RECHECK = 10;       // чи можна вже розвернутися — перевіряти раз на 0,5 с
     public static final float REVERSE_SPEED = 0.5F;     // задом — половина швидкості
+    public static final boolean TURN_GATE = false;    // не повертати, куди тіло не влізе (вимкнено: на поворотах лабіринту заважало згинатись)
     public static final float REVERSE_STEER = 0.6F;     // і трохи вбік, щоб іти серединою проходу (частка швидкості задом)
 
     private final HungryCow cow;
@@ -68,6 +69,12 @@ public class CowMoveControl extends MoveControl {
             return;
         }
         if (reverse(wx, wz, prevYaw)) return;
+        // Fij (28.11: «між стінами різко повертається в середину й назад»): не повертати тулуб туди, куди тіло не влізе
+        // (раніше поворот на 40° щотіку й `CowBody` щотіку повертав назад — тулуб смикався)
+        float ny = cow.getYRot();
+        if (TURN_GATE && ny != prevYaw && com.gigongibus.hungrycows.CowBody.ENABLED && !com.gigongibus.hungrycows.CowBody.turnFits(cow, prevYaw, ny)) {
+            cow.setYRot(prevYaw);
+        }
         waitTicks = 0;
         float target = cow.getSpeed();   // скільки поставила ванільна логіка
         double dx = wx - cow.getX(), dz = wz - cow.getZ();
@@ -106,7 +113,9 @@ public class CowMoveControl extends MoveControl {
         float want = (float) (Mth.atan2(dz, dx) * (180F / Math.PI)) - 90F;
         float off = Math.abs(Mth.wrapDegrees(want - prevYaw));
         if (off < REVERSE_STOP_DEG) { reversing = false; reverseCheck = 0; return false; }
-        if (off > REVERSE_FROM_DEG && --reverseCheck <= 0) {
+        // почати йти задом — одразу (не чекати пів секунди: за цей час тулуб устигав смикнутися в стіну); вже йде задом —
+        // чи можна розвернутися, перевіряє раз на 0,5 с
+        if (off > REVERSE_FROM_DEG && (!reversing || --reverseCheck <= 0)) {
             reverseCheck = REVERSE_RECHECK;
             reversing = !com.gigongibus.hungrycows.CowBody.canTurn(cow, prevYaw, want);
         }

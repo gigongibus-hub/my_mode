@@ -435,12 +435,16 @@ public class HungryCowIllnessTests {
         c.onGenesChanged();
         Vec3 goal = h.absoluteVec(new Vec3(11.5, 2, 10.5));
         int[] t = { 0 }, sent = { 0 }, bends = { 0 }, ghost = { 0 };
+        StringBuilder trace = new StringBuilder();
         h.onEachTick(() -> {
             t[0]++;
             if (t[0] < 5) return;
             if (c.getNavigation().isDone() && c.position().distanceTo(goal) > 1.6 && sent[0] < 40) { c.getNavigation().moveTo(goal.x, goal.y, goal.z, 1.0); sent[0]++; }
             if (Math.abs(c.bend()) > 20) bends[0]++;
             if (c.ghostUntil > c.tickCount || c.stuckUntil > c.tickCount) ghost[0]++;
+            if (t[0] % 20 == 0 && trace.length() < 3000) trace.append(String.format(" [%d %s тулуб %.0f зад %.0f задом %s ціль %.1f,%.1f заблок %d]", t[0],
+                    h.relativeVec(c.position()), c.yBodyRot, c.rearYaw, ((com.gigongibus.hungrycows.nav.CowMoveControl) c.getMoveControl()).isReversing(),
+                    c.getMoveControl().getWantedX() - c.getX(), c.getMoveControl().getWantedZ() - c.getZ(), c.bodyBlocked));
             if (c.position().distanceTo(goal) < 1.6) {
                 LOG.info("[тест] bendsThroughMazeCorners: пройшла лабіринт за {} тіків, зігнута {} тіків, «м'яка»/застрягла {} тіків, шляхів {}",
                         t[0], bends[0], ghost[0], sent[0]);
@@ -454,7 +458,45 @@ public class HungryCowIllnessTests {
             String where = String.valueOf(h.relativeVec(c.position()));
             for (int x = 1; x <= 13; x++) for (int z = 1; z <= 13; z++) for (int y = 2; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
             c.discard();
-            h.fail("не пройшла лабіринт: де " + where + ", зігнута " + bends[0] + ", «м'яка» " + ghost[0] + ", шляхів " + sent[0]);
+            h.fail("не пройшла лабіринт: де " + where + ", зігнута " + bends[0] + ", «м'яка» " + ghost[0] + ", шляхів " + sent[0] + trace);
+        });
+    }
+
+    /** Замір (Fij, 28.11: «різкий поворот у середину й назад між стінами»): корова з цілями йде проходом туди й назад */
+    @GameTest(template = "arena", batch = "body_trace", timeoutTicks = 1300)
+    public static void corridorTurnTrace(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        HungryCow c = TestWorld.cow(h, new BlockPos(3, 2, 7));
+        c.setAge(0);
+        c.genes.set(com.gigongibus.hungrycows.CowGenes.Gene.SIZE, 30);
+        c.onGenesChanged();
+        for (int x = 1; x <= 13; x++) for (int y = 2; y <= 3; y++) { h.setBlock(new BlockPos(x, y, 6), Blocks.STONE); h.setBlock(new BlockPos(x, y, 8), Blocks.STONE); }
+        Vec3 far = h.absoluteVec(new Vec3(12.5, 2, 7.5)), near = h.absoluteVec(new Vec3(2.5, 2, 7.5));
+        int[] t = { 0 }, leg = { 0 };
+        float[] last = { Float.NaN, 0 };
+        StringBuilder sb = new StringBuilder();
+        float[] sum = { 0, 0 };
+        float along = (float) Math.toDegrees(Math.atan2(-(far.x - near.x), far.z - near.z));
+        h.onEachTick(() -> {
+            t[0]++;
+            if (t[0] < 5) { c.setYRot(along); c.yBodyRot = along; c.yBodyRotO = along; c.setYHeadRot(along); c.bodyYaw = along; return; }
+            Vec3 goal = leg[0] % 2 == 0 ? far : near;
+            if (c.position().distanceTo(goal) < 1.7) leg[0]++;
+            if (c.getNavigation().isDone()) c.getNavigation().moveTo(goal.x, goal.y, goal.z, 1.0);
+            float b = c.yBodyRot, hd = c.getYHeadRot();
+            if (!Float.isNaN(last[0])) { sum[0] += Math.abs(net.minecraft.util.Mth.wrapDegrees(b - last[0])); sum[1] += Math.abs(net.minecraft.util.Mth.wrapDegrees(hd - last[1])); }
+            if (!Float.isNaN(last[0]) && (Math.abs(net.minecraft.util.Mth.wrapDegrees(b - last[0])) > 4 || (t[0] > 690 && t[0] < 720)))
+                if (sb.length() < 1500) sb.append(String.format(" [%d %.0f→%.0f yRot %.0f гол %.0f задом %s можна %s ціль %.2f від %.2f, %s]", t[0], last[0], b, c.getYRot(), c.getYHeadRot(), ((com.gigongibus.hungrycows.nav.CowMoveControl) c.getMoveControl()).isReversing(),
+                        com.gigongibus.hungrycows.CowBody.canTurn(c, c.getYRot(), c.getYRot() + 180), c.getMoveControl().getWantedX(), c.getX(),
+                        c.goalSelector.getRunningGoals().map(g -> g.getGoal().getClass().getSimpleName()).findFirst().orElse("-")));
+            last[0] = b; last[1] = hd;
+        });
+        h.runAfterDelay(1200, () -> {
+            LOG.info("[тест] corridorTurnTrace: ходок {}, поворот тулуба {}°, голови {}°; стрибки тулуба:{}", leg[0], sum[0], sum[1], sb);
+            c.discard();
+            for (int x = 1; x <= 13; x++) for (int y = 2; y <= 3; y++) { h.setBlock(new BlockPos(x, y, 6), Blocks.AIR); h.setBlock(new BlockPos(x, y, 8), Blocks.AIR); }
+            h.succeed();
         });
     }
 }

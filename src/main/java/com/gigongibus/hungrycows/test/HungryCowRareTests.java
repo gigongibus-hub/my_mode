@@ -118,6 +118,39 @@ public class HungryCowRareTests {
         LOG.info("[тест] hungryAndFullCommands: голод {}, {}, {}", hs[0], hs[1], hs[2]);
         h.assertTrue(hs[0] == 55 && hs[1] == 80 && hs[2] == 0, "голод " + hs[0] + "/" + hs[1] + "/" + hs[2]);
         for (HungryCow c : h.getLevel().getEntitiesOfClass(HungryCow.class, new net.minecraft.world.phys.AABB(at, at).inflate(2))) c.discard();
+        // спрагла, перегріта
+        cmds.performPrefixedCommand(src, "hungrycows thirsty 70");
+        cmds.performPrefixedCommand(src, "hungrycows heat");
+        int thirst = -1; double heat = -1;
+        for (HungryCow c : h.getLevel().getEntitiesOfClass(HungryCow.class, new net.minecraft.world.phys.AABB(at, at).inflate(2))) {
+            if (c.thirst == 70) thirst = 70;
+            if (c.heat.heat >= 59) heat = c.heat.heat;
+            c.discard();
+        }
+        h.assertTrue(thirst == 70 && heat >= 59, "спрага " + thirst + ", спека " + heat);
+        // теля з матір'ю
+        cmds.performPrefixedCommand(src, "hungrycows calf");
+        HungryCow mom = null, calf = null;
+        for (HungryCow c : h.getLevel().getEntitiesOfClass(HungryCow.class, new net.minecraft.world.phys.AABB(at, at).inflate(3)))
+            if (c.isBaby()) calf = c; else mom = c;
+        h.assertTrue(mom != null && calf != null && mom.repro.isFemale() && mom.getUUID().equals(calf.family.motherIdOrNull()), "теля з матір'ю не вийшло");
+        calf.discard(); mom.discard();
+        // set і info — гравець дивиться на корову
+        HungryCow target = TestWorld.cow(h, new BlockPos(4, 2, 7));
+        target.goalSelector.removeAllGoals(g -> true);
+        net.minecraft.server.level.ServerPlayer fp = net.minecraftforge.common.util.FakePlayerFactory.get(h.getLevel(),
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "set_tester"));
+        net.minecraft.world.phys.Vec3 eyeAt = h.absoluteVec(new net.minecraft.world.phys.Vec3(4.5, 2, 2.5));
+        fp.moveTo(eyeAt.x, eyeAt.y, eyeAt.z, 0, 0);
+        fp.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, target.position().add(0, 0.7, 0));
+        net.minecraft.commands.CommandSourceStack psrc = fp.createCommandSourceStack().withPermission(4).withSuppressedOutput();
+        cmds.performPrefixedCommand(psrc, "hungrycows set thirst 42");
+        cmds.performPrefixedCommand(psrc, "hungrycows set fear 33");
+        int ok = cmds.performPrefixedCommand(psrc, "hungrycows info");
+        LOG.info("[тест] hungryAndFullCommands: set → спрага {}, страх {}; info {}", target.thirst, target.fear, ok);
+        h.assertTrue(target.thirst == 42 && target.fear >= 30, "set не спрацював: спрага " + target.thirst + ", страх " + target.fear);
+        target.discard();
+        for (HungryCow c : h.getLevel().getEntitiesOfClass(HungryCow.class, new net.minecraft.world.phys.AABB(at, at).inflate(2))) c.discard();
         h.succeed();
     }
 }

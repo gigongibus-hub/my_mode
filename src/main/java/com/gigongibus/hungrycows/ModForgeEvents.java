@@ -121,6 +121,21 @@ public class ModForgeEvents {
                         .then(Commands.argument("голод", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0, 100))
                                 .executes(c -> spawnFed(c.getSource(), com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "голод")))))
                 .then(Commands.literal("full").executes(c -> spawnFed(c.getSource(), 0)))
+                // Fij (28.11): спрагла / перегріта корова, теля з матір'ю, стан корови під прицілом, змінити її стан
+                .then(Commands.literal("thirsty").executes(c -> spawnWith(c.getSource(), "thirst", THIRSTY_COW))
+                        .then(Commands.argument("спрага", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0, 100))
+                                .executes(c -> spawnWith(c.getSource(), "thirst", com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "спрага")))))
+                .then(Commands.literal("heat").executes(c -> spawnWith(c.getSource(), "heat", HOT_COW))
+                        .then(Commands.argument("спека", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0, 100))
+                                .executes(c -> spawnWith(c.getSource(), "heat", com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "спека")))))
+                .then(Commands.literal("calf").executes(c -> spawnCalf(c.getSource())))
+                .then(Commands.literal("info").executes(c -> cowInfo(c.getSource())))
+                .then(Commands.literal("set")
+                        .then(Commands.argument("що", com.mojang.brigadier.arguments.StringArgumentType.word())
+                                .suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggest(SET_FIELDS, b))
+                                .then(Commands.argument("число", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0, 100))
+                                        .executes(c -> setOnLooked(c.getSource(), com.mojang.brigadier.arguments.StringArgumentType.getString(c, "що"),
+                                                com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "число"))))))
                 .then(Commands.literal("sick").executes(c -> spawnSick(c.getSource(), null))
                         // Fij (22.11): /hungrycows sick fmd|lsd — корова, що вже хворіє ящуром / вузликовою (без тихого часу)
                         .then(Commands.literal("fmd").executes(c -> spawnSick(c.getSource(), CowInfection.Kind.FMD)))
@@ -236,6 +251,107 @@ public class ModForgeEvents {
         if (hunger == 0) cow.thirst = 0;
         level.addFreshEntity(cow);
         source.sendSuccess(() -> Component.literal(cow.family.name + ": голод " + cow.hunger + (hunger == 0 ? " (сита)" : "")), true);
+        return 1;
+    }
+
+    // /hungrycows thirsty [спрага], /hungrycows heat [спека], /hungrycows calf, /hungrycows info, /hungrycows set <що> <число>
+    public static final int THIRSTY_COW = 50;     // «спрагла» без числа: п'є з 30, урон від зневоднення з 70
+    public static final int HOT_COW = 60;         // «перегріта» без числа: шукає тінь з 30, тепловий удар з 50, без тями — 100
+    public static final double LOOK_RANGE = 16;   // info/set — корова під прицілом до 16 бл.
+    public static final java.util.List<String> SET_FIELDS = java.util.List.of("hunger", "thirst", "fatigue", "fear", "heat", "sleep");
+
+    private static HungryCow newCowHere(CommandSourceStack source) {
+        HungryCow cow = ModEntities.HUNGRY_COW.get().create(source.getLevel());
+        if (cow == null) return null;
+        net.minecraft.world.phys.Vec3 p = source.getPosition();
+        cow.moveTo(p.x, p.y, p.z, 0, 0);
+        return cow;
+    }
+
+    /** Записати значення стану корови; false — такої назви немає */
+    private static boolean setField(HungryCow cow, String what, int v) {
+        switch (what) {
+            case "hunger" -> cow.hunger = v;
+            case "thirst" -> cow.thirst = v;
+            case "fatigue" -> cow.fatigue = v;
+            case "fear" -> cow.fear = v;
+            case "heat" -> cow.heat.heat = v;
+            case "sleep" -> cow.sleep.sleepiness = v;
+            default -> { return false; }
+        }
+        return true;
+    }
+
+    private static int spawnWith(CommandSourceStack source, String what, int v) {
+        HungryCow cow = newCowHere(source);
+        if (cow == null) return 0;
+        setField(cow, what, v);
+        source.getLevel().addFreshEntity(cow);
+        source.sendSuccess(() -> Component.literal(cow.family.name + ": " + what + " " + v), true);
+        return 1;
+    }
+
+    /** Доросла самка з новонародженим телям (її власним: родовід, молоко, запах) */
+    private static int spawnCalf(CommandSourceStack source) {
+        HungryCow mother = newCowHere(source);
+        HungryCow calf = newCowHere(source);
+        if (mother == null || calf == null) return 0;
+        mother.repro.setFemaleForTest();
+        mother.setAge(0);
+        mother.refreshBullModel();
+        calf.setBaby(true);
+        calf.moveTo(mother.getX() + 1, mother.getY(), mother.getZ(), 0, 0);
+        calf.family.setupNewborn(mother, null);
+        calf.aging.newborn();
+        mother.family.addChild(calf.family.name);
+        mother.cycle.onBirth();
+        mother.milk.startLactation(true);
+        source.getLevel().addFreshEntity(mother);
+        source.getLevel().addFreshEntity(calf);
+        source.sendSuccess(() -> Component.literal(mother.family.name + " і її теля " + calf.family.name), true);
+        return 1;
+    }
+
+    /** Корова, на яку дивиться гравець (до LOOK_RANGE), — і по голові/заду */
+    private static HungryCow lookedAt(CommandSourceStack source) {
+        if (!(source.getEntity() instanceof net.minecraft.world.entity.player.Player player)) return null;
+        net.minecraft.world.phys.Vec3 eye = player.getEyePosition(), end = eye.add(player.getViewVector(1).scale(LOOK_RANGE));
+        HungryCow best = null;
+        double bestD = Double.MAX_VALUE;
+        for (HungryCow c : source.getLevel().getEntitiesOfClass(HungryCow.class, player.getBoundingBox().inflate(LOOK_RANGE))) {
+            java.util.List<net.minecraft.world.phys.AABB> boxes = new java.util.ArrayList<>();
+            boxes.add(c.getBoundingBox());
+            for (var part : c.getParts()) boxes.add(part.getBoundingBox());
+            for (var b : boxes) {
+                var hit = b.inflate(0.1).clip(eye, end);
+                if (hit.isPresent() && hit.get().distanceToSqr(eye) < bestD) { bestD = hit.get().distanceToSqr(eye); best = c; }
+            }
+        }
+        return best;
+    }
+
+    private static int cowInfo(CommandSourceStack source) {
+        HungryCow c = lookedAt(source);
+        if (c == null) { source.sendFailure(Component.literal("Подивись на корову (до " + (int) LOOK_RANGE + " бл.)")); return 0; }
+        String goals = c.goalSelector.getRunningGoals().map(g -> g.getGoal().getClass().getSimpleName().replace("Goal", ""))
+                .collect(java.util.stream.Collectors.joining(", "));
+        String[] lines = {
+                "== " + c.family.name + " (" + (c.repro.isFemale() ? "самка" : "самець") + (c.isBaby() ? ", теля" : "") + ") ==",
+                "Голод " + c.hunger + " | спрага " + c.thirst + " | втома " + c.fatigue + " | страх " + c.fear,
+                "Спека " + Math.round(c.heat.heat) + " | сон " + Math.round(c.sleep.sleepiness) + " | здоров'я " + Math.round(c.getHealth()) + "/" + Math.round(c.getMaxHealth()),
+                c.aging.line(),
+                "Мозок: " + (CowBrain.enabled ? c.brain.current().title : "вимкнено") + " | цілі: " + (goals.isEmpty() ? "—" : goals),
+                "Напис: " + c.stateLabel()
+        };
+        for (String l : lines) source.sendSuccess(() -> Component.literal(l), false);
+        return 1;
+    }
+
+    private static int setOnLooked(CommandSourceStack source, String what, int v) {
+        HungryCow c = lookedAt(source);
+        if (c == null) { source.sendFailure(Component.literal("Подивись на корову (до " + (int) LOOK_RANGE + " бл.)")); return 0; }
+        if (!setField(c, what, v)) { source.sendFailure(Component.literal("Можна: " + String.join(", ", SET_FIELDS))); return 0; }
+        source.sendSuccess(() -> Component.literal(c.family.name + ": " + what + " " + v), true);
         return 1;
     }
 
