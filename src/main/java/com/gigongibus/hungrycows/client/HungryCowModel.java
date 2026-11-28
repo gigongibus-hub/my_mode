@@ -25,8 +25,8 @@ public class HungryCowModel extends CowModel<Cow> {
         CowIK.State s = c.ik;
         float counter = (float) Math.toRadians(s.pitch);   // тулуб нахилений — ноги назад до прямовисного
         for (int i = 0; i < 4; i++) {
-            legs[i].yScale = 1 + s.stretch[i];
-            legs[i].xRot += counter;
+            legs[i].yScale = 1 + s.stretch[i] - CowIK.LIFT_UP * s.lift[i];   // підняла копито — нога коротша …
+            legs[i].xRot += counter - CowIK.LIFT_SWING * s.lift[i];          // … і трохи винесена вперед
         }
     }
 }
