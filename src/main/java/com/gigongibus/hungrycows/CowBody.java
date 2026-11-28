@@ -28,6 +28,9 @@ public final class CowBody {
     public static final int GHOST_AFTER = 20 * 10;            // 10 с не може ні розвернутися, ні вийти …
     public static final int GHOST_FOR = 20 * 3;               // … тоді 3 с тіло «м'яке»
     public static final float TURN_CHECK_DEG = 20F;           // «чи можна тут розвернутися» — перевіряти кожні 20° повороту
+    public static final float IDLE_TURN_FROM = 50F;           // стоїть, голова вбік понад 50° — тулуб довертається за нею …
+    public static final float IDLE_TURN_STEP = 4F;            // … по 4° за тік (плавно)
+    public static final double IDLE_STILL = 0.02;             // «стоїть» — швидкість менше 0,02 бл./тік
     public static final float HEAD_STEP = 5F;                 // голова в стіні — назад до тулуба кроками по 5°
     // ЗГИН НА ПОВОРОТАХ (Fij, 28.11: «у лабіринті з 1 блока корова застрягає на поворотах» — справжня корова згинає шию й тулуб):
     // ідучи шляхом, перед (голова) повертає в новий бік першим, а зад іде слідом, коли є місце
@@ -140,7 +143,20 @@ public final class CowBody {
             cow.bodyBlocked = 0;
         }
         cow.bodyYaw = yaw;
+        idleTurn(cow);
         clampHead(cow);
+    }
+
+    /** Стоїть, а голова сильно вбік — тулуб плавно довертається за нею (замість ванільного, що робила й гра гравця без стін);
+     *  лише якщо тіло влазить */
+    static void idleTurn(HungryCow cow) {
+        if (!Float.isNaN(cow.rearYaw) || !cow.getNavigation().isDone()) return;
+        if (cow.getDeltaMovement().horizontalDistanceSqr() > IDLE_STILL * IDLE_STILL) return;
+        float yaw = cow.getYRot(), d = Mth.wrapDegrees(cow.getYHeadRot() - yaw);
+        if (Math.abs(d) < IDLE_TURN_FROM) return;
+        float ny = yaw + Mth.clamp(d, -IDLE_TURN_STEP, IDLE_TURN_STEP);
+        if (overlap(cow, ny, cow.getX(), cow.getY(), cow.getZ()) > 0) return;
+        cow.setYRot(ny); cow.yBodyRot = ny; cow.bodyYaw = ny;
     }
 
     /** Чи влізе тіло, якщо цього тіку повернути тулуб з from на to: прямо (з відступом до TURN_SHIFT) або зігнувшись

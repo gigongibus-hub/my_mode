@@ -1007,8 +1007,10 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     @Override
     protected float tickHeadTurn(float yBodyRot, float walked) {
         float r = super.tickHeadTurn(yBodyRot, walked);
-        float b = bend();
-        if (Math.abs(b) > 1) this.yBodyRot = this.getYRot() - b * 0.5F;
+        // Fij (28.11: «різкий поворот між стінами все одно є»): ванільно тулуб, коли стоїть, сам повертається за головою — і в грі
+        // гравця теж, а сервер (де стіни перевіряє `CowBody`) тулуб гравцеві не передає: у гравця тулуб їхав у стіну й стрибав
+        // назад. Тепер тулуб завжди за поворотом корови (yRot, його веде сервер); за головою довертає сервер — `CowBody.idleTurn`
+        this.yBodyRot = this.getYRot() - bend() * 0.5F;
         return r;
     }
 
