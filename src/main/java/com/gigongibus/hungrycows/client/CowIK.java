@@ -45,7 +45,7 @@ public final class CowIK {
     // НА КОЛІНА (Fij, 28.11): вода/їжа низько — передні ноги згинаються в зап'ястях, перед тулуба опускається на нижню
     // половину ноги; звичайна трава — лише трохи нахиляє перед (передні коліна злегка згинаються)
     public static final float KNEEL_DROP = 0.5F;       // на колінах перед нижче на половину довжини ноги
-    public static final float BOW_DROP = 0.1F;         // нахилилась — перед нижче на 10% ноги
+    public static final float BOW_DROP = 0.07F;        // нахилилась — перед нижче на 7% ноги
     public static final float KNEEL_SPEED = 0.06F;     // опускається на коліна поволі (~0,8 с), так само встає
     static final boolean KNEEL_DEBUG = System.getenv("HC_KNEEL_DEBUG") != null;   // налагодження: усі корови по черзі стоять / нахиляються / на колінах
     public static final float WALKING = 0.12F;         // іде (швидкість ніг більша) — без перебирання, ноги як раніше, плавно
