@@ -97,4 +97,27 @@ public class HungryCowRareTests {
         });
         LOG.info("[тест] sexIsHalfHalf: одразу самок {}, телят {} з {}", females, babies, n);
     }
+
+    /** Fij (28.11): команди /hungrycows hungry [голод] і /hungrycows full */
+    @GameTest(template = "platform", batch = "rare", timeoutTicks = 40)
+    public static void hungryAndFullCommands(GameTestHelper h) {
+        net.minecraft.world.phys.Vec3 at = h.absoluteVec(new net.minecraft.world.phys.Vec3(4.5, 2, 4.5));
+        net.minecraft.commands.CommandSourceStack src = h.getLevel().getServer().createCommandSourceStack()
+                .withLevel(h.getLevel()).withPosition(at).withPermission(4).withSuppressedOutput();
+        var cmds = h.getLevel().getServer().getCommands();
+        int[] hs = new int[3];
+        String[] list = { "hungrycows hungry", "hungrycows hungry 80", "hungrycows full" };
+        for (int i = 0; i < 3; i++) {
+            cmds.performPrefixedCommand(src, list[i]);
+            HungryCow newest = null;
+            for (HungryCow c : h.getLevel().getEntitiesOfClass(HungryCow.class, new net.minecraft.world.phys.AABB(at, at).inflate(2)))
+                if (newest == null || c.getId() > newest.getId()) newest = c;
+            h.assertTrue(newest != null, "корова не з'явилась: " + list[i]);
+            hs[i] = newest.hunger;
+        }
+        LOG.info("[тест] hungryAndFullCommands: голод {}, {}, {}", hs[0], hs[1], hs[2]);
+        h.assertTrue(hs[0] == 55 && hs[1] == 80 && hs[2] == 0, "голод " + hs[0] + "/" + hs[1] + "/" + hs[2]);
+        for (HungryCow c : h.getLevel().getEntitiesOfClass(HungryCow.class, new net.minecraft.world.phys.AABB(at, at).inflate(2))) c.discard();
+        h.succeed();
+    }
 }

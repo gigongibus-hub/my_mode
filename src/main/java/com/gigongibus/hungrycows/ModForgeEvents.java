@@ -117,6 +117,10 @@ public class ModForgeEvents {
                         .then(Commands.literal("off").executes(c -> setBrain(c.getSource(), false))))
                 .then(Commands.literal("path").executes(c -> pathTest(c.getSource())))
                 .then(Commands.literal("old").executes(c -> spawnOld(c.getSource())))
+                .then(Commands.literal("hungry").executes(c -> spawnFed(c.getSource(), HUNGRY_COW_HUNGER))
+                        .then(Commands.argument("голод", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0, 100))
+                                .executes(c -> spawnFed(c.getSource(), com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "голод")))))
+                .then(Commands.literal("full").executes(c -> spawnFed(c.getSource(), 0)))
                 .then(Commands.literal("sick").executes(c -> spawnSick(c.getSource(), null))
                         // Fij (22.11): /hungrycows sick fmd|lsd — корова, що вже хворіє ящуром / вузликовою (без тихого часу)
                         .then(Commands.literal("fmd").executes(c -> spawnSick(c.getSource(), CowInfection.Kind.FMD)))
@@ -218,6 +222,22 @@ public class ModForgeEvents {
 
     // /hungrycows old — доросла корова віком 999 діб (перевірити старість)
     public static final double OLD_COW_DAYS = 999;
+
+    // /hungrycows hungry [голод] — голодна корова; /hungrycows full — повністю сита (і не спрагла)
+    public static final int HUNGRY_COW_HUNGER = 55;   // «голодна» без числа: шукає їжу всюди, але ще не гине (з 60 — урон)
+
+    private static int spawnFed(CommandSourceStack source, int hunger) {
+        ServerLevel level = source.getLevel();
+        HungryCow cow = ModEntities.HUNGRY_COW.get().create(level);
+        if (cow == null) return 0;
+        net.minecraft.world.phys.Vec3 p = source.getPosition();
+        cow.moveTo(p.x, p.y, p.z, 0, 0);
+        cow.hunger = hunger;
+        if (hunger == 0) cow.thirst = 0;
+        level.addFreshEntity(cow);
+        source.sendSuccess(() -> Component.literal(cow.family.name + ": голод " + cow.hunger + (hunger == 0 ? " (сита)" : "")), true);
+        return 1;
+    }
 
     private static int spawnOld(CommandSourceStack source) {
         ServerLevel level = source.getLevel();
