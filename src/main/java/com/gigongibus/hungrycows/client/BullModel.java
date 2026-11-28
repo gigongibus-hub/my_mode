@@ -52,11 +52,15 @@ public class BullModel extends GeoModel<HungryCow> {
         for (int i = 0; i < 4; i++) {
             CoreGeoBone leg = getAnimationProcessor().getBone(LEGS[i]);
             if (leg == null) continue;
-            leg.setScaleY(1 + ik.stretch[i] - CowIK.LIFT_UP * ik.lift[i]);   // перебирання копит: підняла — коротша й уперед
+            // Fij (28.11): коротша нога — згинається в коліні (кістка `…_kolino`), довша — трохи видовжується; підняла копито — коліно
+            float[] b = HungryCowModel.bend(1 + ik.stretch[i] - CowIK.LIFT_UP * ik.lift[i], i < 2);
+            leg.setScaleY(1 + b[2]);
+            CoreGeoBone knee = getAnimationProcessor().getBone(LEGS[i] + "_kolino");
+            if (knee != null) knee.setRotX(knee.getInitialSnapshot().getRotX() - b[1]);   // у GeckoLib кут навпаки
             // ногу крутить анімація (хода, біг, напад) — додати до її кута; стоїть — від початкового (інакше кут накопичувався б щокадру)
             boolean animated = cow.animMoving || cow.animNow() == HungryCow.Anim.ATTACK || cow.animNow() == HungryCow.Anim.PREPARE;
             float base = animated ? leg.getRotX() : leg.getInitialSnapshot().getRotX();
-            leg.setRotX(base - ik.pitch * Mth.DEG_TO_RAD + CowIK.LIFT_SWING * ik.lift[i]);
+            leg.setRotX(base - ik.pitch * Mth.DEG_TO_RAD - b[0] + CowIK.LIFT_SWING * ik.lift[i]);
         }
         CoreGeoBone neck = getAnimationProcessor().getBone(NECK);
         CoreGeoBone head = getAnimationProcessor().getBone(HEAD);

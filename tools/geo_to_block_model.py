@@ -133,8 +133,10 @@ MUG_DISPLAY = {
 # чашка збоку від руки; 0,75 розміру. Перша особа: 0,5 розміру, праворуч унизу, ручка праворуч. Деталі (заготовка, вушка, ручка) — як були.
 MUG_HELD = dict(MUG_DISPLAY)
 MUG_HELD.update({
-    'thirdperson_righthand': {'rotation': [90, -90, 0], 'translation': [1.7, 0, 0], 'scale': [0.75, 0.75, 0.75]},
-    'thirdperson_lefthand': {'rotation': [90, -90, 0], 'translation': [1.7, 0, 0], 'scale': [0.75, 0.75, 0.75]},
+    # Fij (28.11, знімок Blockbench «так повинна виглядати кружка в руках»): поворот 0, зсув 0 / 3,75 / −2,5, розмір 1 — для ЙОГО
+    # моделі (без MUG_SHIFT); наша модель зсунута на MUG_SHIFT, тож зсув = його − MUG_SHIFT
+    'thirdperson_righthand': {'rotation': [0, 0, 0], 'translation': [0, 3.75 - 5.5, -2.5 + 1], 'scale': [1, 1, 1]},
+    'thirdperson_lefthand': {'rotation': [0, 0, 0], 'translation': [0, 3.75 - 5.5, -2.5 + 1], 'scale': [1, 1, 1]},
     'firstperson_righthand': {'rotation': [0, 75, 5], 'translation': [0.5, 1.5, -1], 'scale': [0.5, 0.5, 0.5]},
     'firstperson_lefthand': {'rotation': [0, 75, 5], 'translation': [0.5, 1.5, -1], 'scale': [0.5, 0.5, 0.5]},
 })

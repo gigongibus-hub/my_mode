@@ -22,9 +22,9 @@ public final class CowIK {
     public static final float MAX_PITCH = 25F;        // тулуб нахиляється не більше 25° …
     public static final double PITCH_SHARE = 0.6;     // … і лише на 60% схилу — решту беруть ноги (як справжня корова колінами)
     public static final double MAX_DROP = 0.6;        // опустити тіло не більше ніж на 0,6 бл. …
-    public static final double MAX_RISE = 0;          // … а вище звичайного тіло не піднімається (Fij: копито вниз, а не модель угору)
-    public static final double MAX_STRETCH = 0.6;     // нога видовжується до +60% …
-    public static final double MAX_SHRINK = 0.45;     // … вкорочується до −45% (тіло не піднімається — більше беруть ноги)
+    public static final double MAX_RISE = 0.5;        // … підняти — лише нахилом довкола НИЖЧОГО кінця (той лишається на своїй висоті; Fij: «не модель угору»)
+    public static final double MAX_STRETCH = 0.4;     // нога видовжується до +40% (Fij: «не так сильно») …
+    public static final double MAX_SHRINK = 0.45;     // … коротшає до −45% — тепер не стискається, а згинається в коліні (HungryCowModel.bend)
     public static final float SMOOTH = 0.2F;          // за кадр доходить на 20% до потрібного (плавно)
     // ПЕРЕБИРАННЯ КОПИТ (Fij, 28.11: «додай механіку перебирання копит, як це робила б корова»). Стоїть — ноги не тягнуться
     // самі до нової землі, а переставляються по одній: підняла копито, поставила вже як треба.
@@ -32,7 +32,7 @@ public final class CowIK {
                                                        // нога не тягнеться в повітря, а стоїть як на краю й «мацає» уступ
     public static final double STEP_FROM = 0.08;       // земля під копитом змінилась більше ніж на 8% довжини ноги — переставити його
     public static final float STEP_TICKS = 7F;         // крок — 0,35 с (підняти й поставити)
-    public static final float LIFT_UP = 0.3F;          // наскільки піднімає копито в кроці (частка довжини ноги) …
+    public static final float LIFT_UP = 0.25F;         // наскільки піднімає копито в кроці (частка довжини ноги; згином коліна) …
     public static final float LIFT_SWING = 0.35F;      // … і трохи виносить уперед (радіани)
     public static final int IDLE_MIN = 20 * 4, IDLE_MAX = 20 * 10;   // стоїть спокійно — раз на 4–10 с переступає однією ногою
     public static final int EDGE_MIN = 20, EDGE_MAX = 50;            // нога над уступом — «мацає» його частіше: раз на 1–2,5 с
@@ -146,7 +146,9 @@ public final class CowIK {
         double f = (s.planted[0] + s.planted[1]) / 2, h = (s.planted[2] + s.planted[3]) / 2;
         double len = front + hind;
         double tPitch = Mth.clamp(Math.toDegrees(Math.atan2((f - h) * PITCH_SHARE, len)), -MAX_PITCH, MAX_PITCH);
-        double tDrop = Mth.clamp((f + h) / 2, -MAX_DROP, MAX_RISE);
+        // тіло опускається лише настільки, щоб ноги на ВИЩІЙ землі стояли рівно (не згинались), а на нижчій — тяглися до неї
+        double half = len / 2 * Math.sin(Math.toRadians(tPitch));
+        double tDrop = Mth.clamp(Math.max(f - half, h + half), -MAX_DROP, MAX_RISE);
         s.pitch += ((float) tPitch - s.pitch) * SMOOTH;
         s.drop += ((float) tDrop - s.drop) * SMOOTH;
         double sin = Math.sin(Math.toRadians(s.pitch));
