@@ -30,6 +30,13 @@ public class BullRenderer extends GeoEntityRenderer<HungryCow> {
     @Override
     protected void applyRotations(HungryCow cow, PoseStack pose, float ageInTicks, float rotationYaw, float partialTick) {
         super.applyRotations(cow, pose, ageInTicks, rotationYaw, partialTick);
+        // IK (Fij, 28.11): як у корів — тулуб за землею під копитами (модель Fij: копита 1 бл. уперед і 15/16 назад, 0,5 убік, нога 1 бл.)
+        double k = MODEL_SCALE * cow.sizeScale();
+        CowIK.State s = CowIK.update(cow, partialTick, BullModel.FRONT * k, BullModel.HIND * k, BullModel.SIDE * k, BullModel.LEG * k);
+        float mid = (float) ((BullModel.HIND - BullModel.FRONT) * k / 2);
+        pose.translate(0, s.drop, mid);
+        pose.mulPose(Axis.XP.rotationDegrees(s.pitch));
+        pose.translate(0, 0, -mid);
         if (cow.isUnconsciousVisual()) pose.mulPose(Axis.ZP.rotationDegrees(90F));   // без тями від спеки — на боці
     }
 }

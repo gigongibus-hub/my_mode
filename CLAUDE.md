@@ -870,6 +870,19 @@
   8 бл. відкидає в точку, найближчу до вибуху (30 × (1 − відстань/8), не швидше 12 бл./с, трохи вгору). `WoodBodyEntity.hurt` від
   вибуху — ні (раніше вибух від гравця «штовхав» шматок як удар). Тест `blastMakesTreePhysical` (партія "fell_blast": тіло 1, 5 колод
   з 5, камінь цілий, скриня зламана — діамант випав). 30/30.
+- IK — НОГИ ДО ЗЕМЛІ (Fij, 28.11; обговорили Motion Matching / DRL / Active Ragdoll: Motion Matching — немає бібліотеки анімацій,
+  DRL — непередбачувано й не підправиш, тож НЕ робимо; IK і ragdoll на події — так. Порядок Fij: спершу IK, потім ragdoll на всі події:
+  падає дерево, вибух і удар бика, непритомна й смерть, падіння з висоти/лід). `client/CowIK` (лише вигляд, у грі гравця): під кожним
+  копитом шукає землю за формою зіткнення (сходинки, півблоки), тулуб нахиляється на 60% різниці «перед — зад» (`PITCH_SHARE`, ≤ 25°),
+  тіло опускається (≤ 0,6 бл.), кожна нога видовжується/вкорочується до землі (−35…+60%) і лишається прямовисною; плавно 20%/кадр;
+  у воді, без тями, мертва, верхи — рівно; жодне копито не над землею — рівно. Корови: `client/HungryCowModel` (ванільна модель + IK,
+  місця копит — з частин моделі) і `HungryCowRenderer.setupRotations`; бик: `BullRenderer.applyRotations` + кістки ніг у `BullModel`
+  (`prawa_perednr_kopyto`… — анімація ходи крутить ногу → додається до її кута, стоїть — від початкового). `HungryCow.ik` — стан.
+  ГОЛОВА ДО ТРАВИ: `SeekGrassGoal.eatTarget` → `cow.graze(місце)`: 1,5 с (`GRAZE_TICKS`) дивиться на з'їдене (`customServerAiStep`,
+  після цілей), голова донизу до 60° (`getMaxHeadXRot`, звичайно 40), `Anim.GRAZE` — бик теж (голова, не шия). Тест
+  `cowLowersHeadToGrass` (партія "graze": 60°). У грі (runClient): корова передніми ногами за уступом — перед униз, ноги до землі;
+  на сходах — перед угору; бик так само. Голову до трави в грі НЕ дивився (лише тест). Давнє нестабільне: cowEatsCleanAvoidsMold
+  2 з 3 падає й без IK.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

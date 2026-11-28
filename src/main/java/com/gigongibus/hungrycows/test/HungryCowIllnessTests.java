@@ -138,4 +138,27 @@ public class HungryCowIllnessTests {
         h.assertTrue(sMouth.contains("Пухирі") && !wMouth.contains("Пухирі"), "лупа не показує пухирі");
         h.succeed();
     }
+
+    // IK (Fij, 28.11): з'їла траву — 1,5 с дивиться на те місце (голова донизу, кут синхронізується гравцям)
+    @GameTest(template = "arena", batch = "graze", timeoutTicks = 600)
+    public static void cowLowersHeadToGrass(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        for (int x = 5; x <= 9; x++) for (int z = 5; z <= 9; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.GRASS_BLOCK);
+        h.setBlock(new BlockPos(7, 2, 9), Blocks.GRASS);
+        HungryCow c = TestWorld.cow(h, new BlockPos(7, 2, 6));
+        c.setAge(0);
+        c.hunger = 60;
+        float[] best = { -90 };
+        boolean[] grazed = { false };
+        h.onEachTick(() -> {
+            if (c.grazing()) { grazed[0] = true; best[0] = Math.max(best[0], c.getXRot()); }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(grazed[0] && best[0] > 25, "голова не опустилась до трави: їла " + grazed[0] + ", кут " + best[0]);
+            LOG.info("[тест] cowLowersHeadToGrass: голова донизу на {}°", best[0]);
+            c.discard();
+            for (int x = 5; x <= 9; x++) for (int z = 5; z <= 9; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+        });
+    }
 }

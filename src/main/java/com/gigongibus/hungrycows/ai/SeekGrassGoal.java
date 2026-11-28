@@ -291,6 +291,7 @@ public class SeekGrassGoal extends Goal {
 
     private void eatTarget(BlockState state) {
         Block block = state.getBlock();
+        cow.graze(target);   // IK (Fij, 28.11): голова тягнеться до трави й ще трохи жує
         cow.onAte();   // для ремигання
         if (block == Blocks.GRASS_BLOCK || block == Blocks.GRASS || block == Blocks.TALL_GRASS) cow.episodes.visit(com.gigongibus.hungrycows.CowEpisodes.Place.GRASS, target);
         boolean grass = block == Blocks.GRASS_BLOCK || block == Blocks.GRASS || block == Blocks.TALL_GRASS;

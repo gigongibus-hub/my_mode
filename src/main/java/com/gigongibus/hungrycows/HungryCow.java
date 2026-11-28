@@ -795,7 +795,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     // ===================== МОДЕЛЬ БИКА (GeckoLib, Fij) =====================
     // Що зараз робить бик — для анімації (сервер ставить, гра гравця програє)
-    public enum Anim { NONE, CHEW, DRINK, PREPARE, ATTACK }
+    public enum Anim { NONE, CHEW, DRINK, PREPARE, ATTACK, GRAZE }
     public static final int ANIM_HOLD_TICKS = 5;          // дію треба підтверджувати щотіку; 5 тіків без неї — анімація скінчилась
     private static final EntityDataAccessor<Integer> DATA_ANIM =
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.INT);
@@ -805,9 +805,40 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public int idleAnimNext = 0, idleAnimUntil = 0;   // лише в грі гравця: коли грати «спокій 1»
     public boolean animMoving = false, animRunning = false;   // лише в грі гравця: іде / біжить (з запасом)
     public float animSpeed = 1.0F;
+    public final com.gigongibus.hungrycows.client.CowIK.State ik = new com.gigongibus.hungrycows.client.CowIK.State();   // лише в грі гравця: ноги до землі
     public float headYawNow = 0, headPitchNow = 0;       // лише в грі гравця: плавний поворот голови                       // лише в грі гравця: плавна швидкість програвання
     private final software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache geoCache =
             software.bernie.geckolib.util.GeckoLibUtil.createInstanceCache(this);
+
+    // ГОЛОВА ДО ЇЖІ (Fij, 28.11, IK): з'їла траву — ще 1,5 с дивиться на те місце (нахил голови синхронізується гравцям)
+    public static final int GRAZE_TICKS = 30;
+    public static final float GRAZE_MAX_PITCH = 60F;   // голова донизу до 60° (звичайно гра пускає до 40°)
+    private int grazeUntil;
+    private net.minecraft.world.phys.Vec3 grazeAt;
+
+    public void graze(net.minecraft.core.BlockPos food) {
+        if (food == null) return;
+        grazeAt = net.minecraft.world.phys.Vec3.atBottomCenterOf(food).add(0, 0.9, 0);
+        grazeUntil = this.tickCount + GRAZE_TICKS;
+    }
+
+    public boolean grazing() {
+        return grazeAt != null && this.tickCount < grazeUntil;
+    }
+
+    @Override
+    public int getMaxHeadXRot() {
+        return grazing() || animNow() == Anim.GRAZE ? (int) GRAZE_MAX_PITCH : super.getMaxHeadXRot();
+    }
+
+    @Override
+    protected void customServerAiStep() {
+        super.customServerAiStep();
+        if (grazing()) {                                    // після цілей, перед поворотом голови
+            this.getLookControl().setLookAt(grazeAt.x, grazeAt.y, grazeAt.z, 30F, GRAZE_MAX_PITCH);
+            anim(Anim.GRAZE);
+        }
+    }
 
     /** Ціль каже: «зараз я жую / п'ю / готуюсь / атакую» (щотіку, поки триває) */
     public void anim(Anim a) {

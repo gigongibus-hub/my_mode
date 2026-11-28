@@ -24,6 +24,9 @@ public class BullModel extends GeoModel<HungryCow> {
     public static final float DRINK_PITCH = 50F;   // п'є — голова (не шия) донизу на 50° (в анімації пиття голова не рухається)
     public static final float HEAD_SMOOTH = 0.15F; // голова повертається плавно (15% за кадр), а не стрибком
     public static final float LOOK_PITCH_MAX = 30F; // головою вгору/вниз не більше 30°
+    // IK ніг (`CowIK`): де копита моделі Fij (блоки, до масштабу) і кістки ніг (шарнір — угорі ноги)
+    public static final double FRONT = 16 / 16.0, HIND = 15 / 16.0, SIDE = 8 / 16.0, LEG = 16 / 16.0;
+    private static final String[] LEGS = { "prawa_perednr_kopyto", "liwa_peredne_kopyto", "prawa_zadne_kopyto", "liwe_zadne_kopyto" };
 
     @Override
     public ResourceLocation getModelResource(HungryCow cow) {
@@ -45,6 +48,16 @@ public class BullModel extends GeoModel<HungryCow> {
     @Override
     public void setCustomAnimations(HungryCow cow, long instanceId, AnimationState<HungryCow> state) {
         super.setCustomAnimations(cow, instanceId, state);
+        CowIK.State ik = cow.ik;   // ноги до землі, прямовисні при нахилі тулуба
+        for (int i = 0; i < 4; i++) {
+            CoreGeoBone leg = getAnimationProcessor().getBone(LEGS[i]);
+            if (leg == null) continue;
+            leg.setScaleY(1 + ik.stretch[i]);
+            // ногу крутить анімація (хода, біг, напад) — додати до її кута; стоїть — від початкового (інакше кут накопичувався б щокадру)
+            boolean animated = cow.animMoving || cow.animNow() == HungryCow.Anim.ATTACK || cow.animNow() == HungryCow.Anim.PREPARE;
+            float base = animated ? leg.getRotX() : leg.getInitialSnapshot().getRotX();
+            leg.setRotX(base - ik.pitch * Mth.DEG_TO_RAD);
+        }
         CoreGeoBone neck = getAnimationProcessor().getBone(NECK);
         CoreGeoBone head = getAnimationProcessor().getBone(HEAD);
         HungryCow.Anim a = cow.animNow();
@@ -59,9 +72,10 @@ public class BullModel extends GeoModel<HungryCow> {
         float yaw = 0, pitch = 0;
         if (a == HungryCow.Anim.DRINK) {
             pitch = -DRINK_PITCH;   // у GeckoLib «донизу» = мінус
-        } else if (a == HungryCow.Anim.NONE && data != null) {
+        } else if ((a == HungryCow.Anim.NONE || a == HungryCow.Anim.GRAZE) && data != null) {
             yaw = data.netHeadYaw();
-            pitch = Mth.clamp(data.headPitch(), -LOOK_PITCH_MAX, LOOK_PITCH_MAX);
+            float down = a == HungryCow.Anim.GRAZE ? HungryCow.GRAZE_MAX_PITCH : LOOK_PITCH_MAX;   // їсть — голова нижче
+            pitch = Mth.clamp(data.headPitch(), -down, LOOK_PITCH_MAX);
         }
         cow.headYawNow += (yaw - cow.headYawNow) * HEAD_SMOOTH;
         cow.headPitchNow += (pitch - cow.headPitchNow) * HEAD_SMOOTH;

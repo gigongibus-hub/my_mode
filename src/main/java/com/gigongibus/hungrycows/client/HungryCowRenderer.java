@@ -15,6 +15,7 @@ public class HungryCowRenderer extends CowRenderer {
 
     public HungryCowRenderer(EntityRendererProvider.Context context) {
         super(context);
+        this.model = new HungryCowModel(context.bakeLayer(net.minecraft.client.model.geom.ModelLayers.COW));   // з IK ніг
     }
 
     // Текстура за мастю й візерунком (24 шт.: textures/entity/cow/c{масть}_p{візерунок}.png)
@@ -55,6 +56,15 @@ public class HungryCowRenderer extends CowRenderer {
     @Override
     protected void setupRotations(Cow cow, PoseStack poseStack, float ageInTicks, float rotationYaw, float partialTick) {
         super.setupRotations(cow, poseStack, ageInTicks, rotationYaw, partialTick);
+        // IK (Fij, 28.11): тулуб нахиляється за землею під передніми й задніми копитами, тіло трохи опускається
+        if (cow instanceof HungryCow hungry && this.model instanceof HungryCowModel m) {
+            double k = hungry.sizeScale() * (cow.isBaby() ? 0.5 : 1);
+            CowIK.State s = CowIK.update(hungry, partialTick, m.front() * k, m.hind() * k, m.side() * k, HungryCowModel.LEG * k);
+            float mid = (float) ((m.hind() - m.front()) * k / 2);   // середина між ногами (уперед — мінус z)
+            poseStack.translate(0, s.drop, mid);
+            poseStack.mulPose(Axis.XP.rotationDegrees(s.pitch));
+            poseStack.translate(0, 0, -mid);
+        }
         if (cow instanceof HungryCow hungry && hungry.isUnconsciousVisual() && cow.deathTime == 0) {
             poseStack.mulPose(Axis.ZP.rotationDegrees(90.0F));   // на боці, як ванільна тварина, що падає
         }
