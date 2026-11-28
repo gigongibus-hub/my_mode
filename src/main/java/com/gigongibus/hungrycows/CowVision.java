@@ -27,6 +27,7 @@ import java.util.UUID;
  */
 public class CowVision {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
+    public static final double BLIND_FEEL = 2.5;          // сліпа (вроджена вада) «бачить» лише те, чого торкається мордою й боком — до 2,5 бл.
     public static final int EVERY = 8;                    // оновлює список раз на 8 тіків (0,4 с); корови — в різні тіки
     public static final double BLIND_ZONE = 30;           // сліпа зона позаду, градусів (огляд 330°)
     public static final double CLEAR_CONE = 50;           // чітко бачить спереду, градусів (±25°); збоку — «щось є» → повертає голову
@@ -69,10 +70,15 @@ public class CowVision {
 
     // Дальність зору зараз: день / ніч / дощ
     public double range() {
+        if (blind()) return BLIND_FEEL;
         Level level = cow.level();
         if (level.isRaining() && HungryCow.rainReaches(level, cow.blockPosition())) return RANGE_RAIN;
         if (level.dimensionType().hasSkyLight() && !level.isDay()) return RANGE_NIGHT;
         return RANGE_DAY;
+    }
+
+    public boolean blind() {
+        return cow.inbreeding.blind;
     }
 
     // Чи бачить (або бачила за останні 10 с)
@@ -120,6 +126,13 @@ public class CowVision {
             if (rays >= MAX_RAYS) continue;
             double speed = before == null ? 0 : before.distanceTo(e.position()) / EVERY;
             double dist = Math.sqrt(cow.distanceToSqr(e));
+            if (blind()) {                                            // сліпа: лише впритул, з усіх боків (відчуває)
+                if (dist > BLIND_FEEL) continue;
+                Seen s = seen.computeIfAbsent(e.getUUID(), k -> new Seen(e));
+                s.clear = false; s.tick = cow.tickCount; s.pos = e.position();
+                seenNow++;
+                continue;
+            }
             double angle = angleTo(e.getEyePosition());
             if (angle > 180 - BLIND_ZONE / 2) continue;               // позаду, у сліпій зоні
             boolean clear = angle <= CLEAR_CONE / 2;
@@ -165,6 +178,7 @@ public class CowVision {
         Vec3 eye = cow.getEyePosition();
         double dist = eye.distanceTo(point);
         if (dist > range()) return false;
+        if (blind()) return true;                                     // сліпа — їжа під мордою (знайшла носом)
         if (dist > 1.5 && angleTo(point) > 180 - BLIND_ZONE / 2) return false;
         int partial = lineOfSight(eye, point, target);
         if (partial < 0) return false;
@@ -234,6 +248,11 @@ public class CowVision {
     public List<String> lines() {
         List<String> out = new ArrayList<>();
         out.add("#Зір");
+        if (blind()) {
+            out.add("Сліпа від народження: очі каламутні, нічого не бачить.");
+            out.add("Відчуває лише те, що впритул (до " + BLIND_FEEL + " бл.); живе нюхом і слухом, тримається стада.");
+            return out;
+        }
         out.add("Огляд " + Math.round(360 - BLIND_ZONE) + "°, чітко спереду " + Math.round(CLEAR_CONE) + "°");
         out.add("Бачить зараз до " + Math.round(range()) + " бл. (день " + Math.round(RANGE_DAY) + ", ніч "
                 + Math.round(RANGE_NIGHT) + ", дощ " + Math.round(RANGE_RAIN) + ")");

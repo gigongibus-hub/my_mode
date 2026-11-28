@@ -129,6 +129,7 @@ public class ModForgeEvents {
                         .then(Commands.argument("спека", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0, 100))
                                 .executes(c -> spawnWith(c.getSource(), "heat", com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "спека")))))
                 .then(Commands.literal("calf").executes(c -> spawnCalf(c.getSource())))
+                .then(Commands.literal("blind").executes(c -> spawnBlind(c.getSource())))
                 .then(Commands.literal("info").executes(c -> cowInfo(c.getSource())))
                 .then(Commands.literal("set")
                         .then(Commands.argument("що", com.mojang.brigadier.arguments.StringArgumentType.word())
@@ -259,6 +260,16 @@ public class ModForgeEvents {
     public static final int HOT_COW = 60;         // «перегріта» без числа: шукає тінь з 30, тепловий удар з 50, без тями — 100
     public static final double LOOK_RANGE = 16;   // info/set — корова під прицілом до 16 бл.
     public static final java.util.List<String> SET_FIELDS = java.util.List.of("hunger", "thirst", "fatigue", "fear", "heat", "sleep");
+
+    // /hungrycows blind — сліпа від народження корова (вроджена вада)
+    private static int spawnBlind(CommandSourceStack source) {
+        HungryCow cow = newCowHere(source);
+        if (cow == null) return 0;
+        cow.inbreeding.blind = true;
+        source.getLevel().addFreshEntity(cow);
+        source.sendSuccess(() -> Component.literal(cow.family.name + ": сліпа від народження"), true);
+        return 1;
+    }
 
     private static HungryCow newCowHere(CommandSourceStack source) {
         HungryCow cow = ModEntities.HUNGRY_COW.get().create(source.getLevel());

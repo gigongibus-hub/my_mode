@@ -947,7 +947,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<org.joml.Vector3f> DATA_LOOK =
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.VECTOR3);
-    public static final int FACE_SLEEP = 1, FACE_SNIFF = 2, FACE_TIRED = 4, FACE_SICK = 8, FACE_SCARED = 16, FACE_ANGRY = 32;
+    public static final int FACE_SLEEP = 1, FACE_SNIFF = 2, FACE_TIRED = 4, FACE_SICK = 8, FACE_SCARED = 16, FACE_ANGRY = 32, FACE_BLIND = 64;
     // ================= ТАБЛИЦЯ ЧИСЕЛ (обличчя, сервер) =================
     public static final int SNIFF_TICKS = 40;          // почула запах — нюхає 2 с
     public static final int TIRED_FROM = 70;           // сонна (шкала сну) чи втома від 70 — очі напівзакриті
@@ -983,6 +983,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         if (chem.fearFelt() >= scaredAt() * SCARED_SHARE) f |= FACE_SCARED;
         HungryCow.Anim a = animNow();
         if (a == Anim.ATTACK || a == Anim.PREPARE || raging()) f |= FACE_ANGRY;
+        if (inbreeding.blind) f |= FACE_BLIND;
         if (this.entityData.get(DATA_FACE) != f) this.entityData.set(DATA_FACE, f);
         if (this.tickCount % 2 == 0) {
             org.joml.Vector3f look;
@@ -2157,7 +2158,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         Player enemy = null;
         double enemyDist = CowTrust.CHARGE_RANGE * CowTrust.CHARGE_RANGE;
         for (LivingEntity e : this.level().getEntitiesOfClass(
-                LivingEntity.class, this.getBoundingBox().inflate(range), e -> isScary(e) && vision.canSee(e))) {   // лише те, що бачить
+                LivingEntity.class, this.getBoundingBox().inflate(range), e -> isScary(e) && (vision.canSee(e)
+                        || inbreeding.blind && e == smell.scaryEntity && this.tickCount - smell.scaryTick < 100))) {   // лише те, що бачить (сліпа — що чує носом)
             double d = this.distanceToSqr(e);
             if (d < bestDist) {
                 bestDist = d;
@@ -2207,7 +2209,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         updatePlayerStillness();
         int max = 0;
         for (LivingEntity e : this.level().getEntitiesOfClass(
-                LivingEntity.class, this.getBoundingBox().inflate(10.0), e -> isScary(e) && vision.canSee(e))) {   // лише те, що бачить
+                LivingEntity.class, this.getBoundingBox().inflate(10.0), e -> isScary(e) && (vision.canSee(e)
+                        || inbreeding.blind && e == smell.scaryEntity && this.tickCount - smell.scaryTick < 100))) {   // лише те, що бачить (сліпа — що чує носом)
             // ворожого гравця корова помічає з 10 блоків, решту з 6
             double range = (e instanceof Player p && trustOf(p) < 0) ? 10.0 : 6.0;
             if (this.distanceToSqr(e) < range * range) {

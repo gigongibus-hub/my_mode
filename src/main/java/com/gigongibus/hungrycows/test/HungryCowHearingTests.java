@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -216,6 +217,48 @@ public class HungryCowHearingTests {
                     String.format("%.1f", cWalk[0]), String.format("%.1f", mWalk[0]));
             h.assertTrue(cWalk[0] > mWalk[0], "мати пройшла більше за теля: мати " + Math.round(mWalk[0]) + ", теля " + Math.round(cWalk[0]));
             clear.run();
+        });
+    }
+
+    /** Fij (28.11): вроджена сліпота — рідко (0,5%) і частіше від спорідненості; сліпа не бачить (лише впритул),
+     *  а звуків лякається сильніше */
+    @GameTest(template = ARENA, batch = "blind", timeoutTicks = 200)
+    public static void blindCowFeelsAndHears(GameTestHelper h) {
+        int[] born = { 0, 0 };
+        HungryCow probe = still(h, new BlockPos(7, 2, 13));
+        probe.goalSelector.removeAllGoals(g -> true);
+        for (int i = 0; i < 4000; i++) { probe.inbreeding.onBorn(i < 2000 ? 0 : 0.25); if (probe.inbreeding.blind) born[i < 2000 ? 0 : 1]++; }
+        probe.discard();
+        HungryCow sighted = still(h, new BlockPos(3, 2, 3)), blind = still(h, new BlockPos(11, 2, 3));
+        blind.inbreeding.blind = true;
+        for (HungryCow c : new HungryCow[] { sighted, blind }) {
+            c.goalSelector.removeAllGoals(g -> true);
+            c.setYRot(0); c.yBodyRot = 0; c.setYHeadRot(0);
+        }
+        net.minecraft.world.entity.animal.Pig far1 = h.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(3, 2, 8));
+        net.minecraft.world.entity.animal.Pig far2 = h.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(11, 2, 8));
+        boolean[] seen = new boolean[3];
+        int[] fear = { 0, 0 };
+        h.runAtTickTime(30, () -> {
+            seen[0] = sighted.vision.canSee(far1);
+            seen[1] = blind.vision.canSee(far2);
+            far2.teleportTo(blind.getX() + 1.2, blind.getY(), blind.getZ());   // свиня впритул
+        });
+        h.runAtTickTime(50, () -> {
+            seen[2] = blind.vision.canSee(far2);
+            sighted.fear = 0; blind.fear = 0;
+            play(h, new BlockPos(7, 2, 10), net.minecraft.sounds.SoundEvents.PLAYER_ATTACK_STRONG);
+        });
+        h.runAtTickTime(70, () -> {
+            fear[0] = sighted.fear; fear[1] = blind.fear;
+            LOG.info("[тест] blindCowFeelsAndHears: сліпих з 2000 (F 0) {}, (F 0,25) {}; зряча бачить {}, сліпа {}, впритул {}; страх від удару зряча {}, сліпа {}",
+                    born[0], born[1], seen[0], seen[1], seen[2], fear[0], fear[1]);
+            sighted.discard(); blind.discard(); far1.discard(); far2.discard();
+            h.assertTrue(born[0] >= 2 && born[0] <= 30, "сліпих без спорідненості: " + born[0]);
+            h.assertTrue(born[1] > born[0] * 3, "спорідненість не збільшує сліпоту: " + born[1]);
+            h.assertTrue(seen[0] && !seen[1] && seen[2], "зір: зряча " + seen[0] + ", сліпа " + seen[1] + ", впритул " + seen[2]);
+            h.assertTrue(fear[1] > fear[0], "сліпа не лякається сильніше: " + fear[0] + " / " + fear[1]);
+            h.succeed();
         });
     }
 }

@@ -11,7 +11,7 @@
  2) кожна нога — дві кістки, як у бика: верх `…_kopyto` і низ `…_kopyto_kolino` (коліно посередині ноги), копито — дитина коліна;
  3) очі — окремі деталі на лиці, щоб їх рухати кодом (`client/CowFace`): намальовані на лиці очі й брови
     замальовано кольором шкіри (брови лишились); на лице додано для кожного ока білок `oko_*`, зіницю `zinycja_*` (дитина білка),
-    повіку `povika_*` (Fij спершу хотів очі на боках — потім «залиш, які були»). Кольори — у вільному куті текстури (x 0..15, y 116..121);
+    більмо `bilmo_*` (показується лише сліпій, `CowFace`), повіку `povika_*` (Fij спершу хотів очі на боках — потім «залиш, які були»). Кольори — у вільному куті текстури (x 0..15, y 116..121);
  4) голова з шиєю нижче на HEAD_DROP пікс. (Fij: «на 2–3 пікселі нижче спини»); ×1,25 — у коді (`BullModel.HEAD_SCALE`).
 Запуск: python3 tools/make_cow_model.py
 """
@@ -37,7 +37,8 @@ FRONT_Z = -27
 WHITE = (0x75, 0x7f, 0x78, 255)   # білок — той самий сірий, що в Fij
 PUPIL = (0x00, 0x00, 0x00, 255)
 SKIN = (0x23, 0x12, 0x07, 255)    # шкіра навколо очей (для повік і замальовування)
-UV_WHITE, UV_PUPIL, UV_SKIN = (0, 116), (6, 116), (10, 116)
+CLOUDY = (0xc4, 0xcc, 0xcf, 255)  # більмо сліпої корови (вроджена сліпота): каламутне, білясто-сіре
+UV_WHITE, UV_PUPIL, UV_SKIN, UV_CLOUDY = (0, 116), (6, 116), (10, 116), (16, 116)
 
 
 def main():
@@ -81,6 +82,8 @@ def main():
                     'cubes': [{'origin': [x0, y, FRONT_Z - 0.02], 'size': [2, 1, 0], 'uv': list(UV_WHITE)}]})
         out.append({'name': 'zinycja_' + side, 'parent': 'oko_' + side, 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
                     'cubes': [{'origin': [x0 + 0.5, y, FRONT_Z - 0.04], 'size': [1, 1, 0], 'uv': list(UV_PUPIL)}]})
+        out.append({'name': 'bilmo_' + side, 'parent': 'oko_' + side, 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
+                    'cubes': [{'origin': [x0 + 0.25, y, FRONT_Z - 0.045], 'size': [1.5, 1, 0], 'uv': list(UV_CLOUDY)}]})
         out.append({'name': 'povika_' + side, 'parent': 'morda', 'pivot': [x0 + 1, y + 1, FRONT_Z],
                     'cubes': [{'origin': [x0 - 0.05, y, FRONT_Z - 0.06], 'size': [2.1, 1.05, 0], 'uv': list(UV_SKIN)}]})
     g['bones'] = out
@@ -94,7 +97,7 @@ def main():
             if p[x, yy][:3] in ((0x75, 0x7f, 0x78), (0, 0, 0), (0x0f, 0x07, 0x03)):
                 p[x, yy] = p[x, 78]
     # box UV з товщиною 0 по x: бокові грані — (u, v+d) і (u+d, v+d), d — довжина вздовж z; фарбуємо з запасом
-    for (u, v), col in ((UV_WHITE, WHITE), (UV_PUPIL, PUPIL), (UV_SKIN, SKIN)):
+    for (u, v), col in ((UV_WHITE, WHITE), (UV_PUPIL, PUPIL), (UV_SKIN, SKIN), (UV_CLOUDY, CLOUDY)):
         for dx in range(5):
             for dy in range(5):
                 p[u + dx, v + dy] = col

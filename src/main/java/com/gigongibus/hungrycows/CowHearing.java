@@ -59,6 +59,8 @@ public class CowHearing {
     public static final double LIKE_LOSS = -0.3;             // звук перед ударом — неприємний
     public static final double LIKE_COME = 0.3;              // з такої приємності йде на звук
     public static final double LIKE_FORGET = 1.0 / 12000;    // приємність звуку забувається (≈ 10 діб)
+    public static final double BLIND_HEAR = 1.3;             // сліпа чує на 30% далі ...
+    public static final double BLIND_STARTLE = 1.6;          // ... і лякається звуків у 1,6 раза сильніше (не бачить, що це)
     public static final int STARTLE_MIN = 8;                 // від такого переляку відбігає від звуку (StartleGoal)
     public static final int STARTLE_TICKS = 60;              // ... 3 с
     public static final int CALF_CALL_FROM = 10;             // теля кличе матір, коли воно далі 10 бл. від неї ...
@@ -178,7 +180,7 @@ public class CowHearing {
         if (q != null) {
             for (Sound s : q) {
                 if (s.seq() <= lastHeard || s.source() == cow) continue;
-                double range = s.range();
+                double range = s.range() * (cow.inbreeding.blind ? BLIND_HEAR : 1);
                 double d = s.pos().distanceTo(ear);
                 if (d > range) continue;
                 if (blocked(level, s.pos(), ear)) range *= MUFFLE;
@@ -257,7 +259,7 @@ public class CowHearing {
         // переляк: різкий звук лякає одразу (звикання зменшує)
         if (kind.startle > 0 && !cow.isBaby() || kind == Kind.EXPLOSION) {
             double h = habit.getOrDefault(id, 0.0);
-            int s = (int) Math.round(kind.startle * (1 - FAR_WEAK * far) * (1 - h));
+            int s = (int) Math.round(kind.startle * (1 - FAR_WEAK * far) * (1 - h) * (cow.inbreeding.blind ? BLIND_STARTLE : 1));
             if (s > 0) {
                 cow.fear = Math.min(100, cow.fear + s);
                 cow.chem.onAlarm();

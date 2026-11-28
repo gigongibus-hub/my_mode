@@ -25,6 +25,9 @@ public class CowInbreeding {
     public static final double WEAK_HEART_HEALTH = 0.7;  // слабке серце: здоров'я ×0,7
     public static final double LAME_SPEED = 0.8;         // кульгавість: швидкість ×0,8
     public static final double F_MAX = 0.9;
+    // ВРОДЖЕНА СЛІПОТА (Fij, 28.11: «рідко + від спорідненості»): окремо від інших вад (може бути разом із ними)
+    public static final double BLIND_BASE = 0.005;       // 0,5% будь-якого теляти ...
+    public static final double BLIND_PER_F = 0.2;        // ... + 20% × F (брат × сестра: 5,5%)
 
     public enum Anomaly {
         NONE("немає"),
@@ -42,6 +45,7 @@ public class CowInbreeding {
     private final HungryCow cow;
     public double coefficient = 0;           // F цієї корови (спорідненість її батьків)
     public Anomaly anomaly = Anomaly.NONE;
+    public boolean blind = false;            // вроджена сліпота (зберігається)
 
     public CowInbreeding(HungryCow cow) {
         this.cow = cow;
@@ -98,6 +102,7 @@ public class CowInbreeding {
             Anomaly[] all = {Anomaly.WEAK_HEART, Anomaly.LAME, Anomaly.STERILE};
             anomaly = all[cow.getRandom().nextInt(all.length)];
         }
+        blind = cow.getRandom().nextDouble() < BLIND_BASE + BLIND_PER_F * f;
     }
 
     public double healthFactor() {
@@ -117,16 +122,19 @@ public class CowInbreeding {
         out.add("Спорідненість батьків: " + Math.round(coefficient * 1000) / 10.0 + "%" + (coefficient >= 0.25 ? " (дуже близькі родичі)"
                 : coefficient > 0 ? " (родичі)" : ""));
         if (anomaly != Anomaly.NONE) out.add("Вада: " + anomaly.title);
+        if (blind) out.add("Вада: вроджена сліпота (живе нюхом і слухом)");
         return out;
     }
 
     public void save(CompoundTag tag) {
         tag.putDouble("Inbreeding", coefficient);
         tag.putString("Anomaly", anomaly.name());
+        tag.putBoolean("Blind", blind);
     }
 
     public void load(CompoundTag tag) {
         coefficient = tag.getDouble("Inbreeding");
+        blind = tag.getBoolean("Blind");
         try {
             anomaly = tag.contains("Anomaly") ? Anomaly.valueOf(tag.getString("Anomaly")) : Anomaly.NONE;
         } catch (IllegalArgumentException e) {

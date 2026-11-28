@@ -14,6 +14,7 @@ public class FollowMotherGoal extends Goal {
     private static final double START_DISTANCE = 5.0;   // далі цього теля йде до матері
     private static final double STOP_DISTANCE = 3.0;    // ближче цього зупиняється
     private static final double ALWAYS_DISTANCE = 6.0;  // (Fij: теля має ходити за матір'ю, а не навпаки; було 10) // далі цього теля йде до матері за будь-якого рішення мозку
+    private static final double BLIND_CLOSER = 0.6;     // сліпе теля тримається ближче до матері (усі відстані ×0,6)
     private final HungryCow cow;
     private LivingEntity mother;
 
@@ -36,6 +37,7 @@ public class FollowMotherGoal extends Goal {
     }
 
     private boolean inRange(double dist) {
+        if (cow.inbreeding.blind) dist *= BLIND_CLOSER;
         double d = cow.distanceToSqr(mother);
         // далі, ніж бачить, — іде на запах матері (теля запам'ятало його після народження)
         return (d <= CowFamily.MOTHER_RANGE * CowFamily.MOTHER_RANGE || cow.smell.smellsMother(mother)) && d > dist * dist;
@@ -48,9 +50,11 @@ public class FollowMotherGoal extends Goal {
         if (mother == null) return false;
         // з мозком: іде до матері, коли мозок вибрав «до рідних», або завжди, якщо відійшло далі ALWAYS_DISTANCE
         if (CowBrain.enabled && !cow.brain.is(CowBrain.Action.FAMILY)
-                && cow.distanceToSqr(mother) < ALWAYS_DISTANCE * ALWAYS_DISTANCE) return false;
+                && cow.distanceToSqr(mother) < sq(ALWAYS_DISTANCE * (cow.inbreeding.blind ? BLIND_CLOSER : 1))) return false;
         return inRange(START_DISTANCE);
     }
+
+    private static double sq(double v) { return v * v; }
 
     @Override
     public boolean canContinueToUse() {

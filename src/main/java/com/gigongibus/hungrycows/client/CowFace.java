@@ -84,7 +84,7 @@ public final class CowFace {
         org.joml.Vector3f look = cow.lookData();
         if (DEBUG && (dbg == 2 || dbg == 3)) {
             yaw = dbg == 2 ? 40 : -40;
-        } else if (!Float.isNaN(look.x)) {
+        } else if (!Float.isNaN(look.x) && !cow.face(HungryCow.FACE_BLIND)) {   // сліпа очима не стежить
             double dx = look.x - cow.getX(), dz = look.z - cow.getZ(), dy = look.y - cow.getEyeY();
             float want = (float) (Mth.atan2(dz, dx) * (180F / Math.PI)) - 90F;
             yaw = Mth.wrapDegrees(want - cow.getViewYRot(state.getPartialTick()));
@@ -101,8 +101,11 @@ public final class CowFace {
         float py = Mth.clamp(-pitch / PUPIL_FULL_DEG, -1, 1) * PUPIL_RANGE_Y;
         cow.pupilX += (px - cow.pupilX) * PUPIL_SPEED;
         cow.pupilY += (py - cow.pupilY) * PUPIL_SPEED;
+        boolean blind = cow.face(HungryCow.FACE_BLIND);   // вроджена сліпота — очі каламутні (більмо замість зіниці)
         for (String side : new String[] { "l", "r" }) {
-            CoreGeoBone eye = bone(m, "oko_" + side), pupil = bone(m, "zinycja_" + side);
+            CoreGeoBone eye = bone(m, "oko_" + side), pupil = bone(m, "zinycja_" + side), cloud = bone(m, "bilmo_" + side);
+            if (cloud != null) { cloud.setHidden(!blind); cloud.setScaleY(1 / cow.whiteNow); }
+            if (pupil != null) pupil.setHidden(blind);
             if (eye != null) eye.setScaleY(cow.whiteNow);
             if (pupil != null) {
                 pupil.setPosX(cow.pupilX);

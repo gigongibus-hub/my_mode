@@ -47,6 +47,9 @@ public class CowSmell {
     public static final int TRAIL_SECONDS = 60;            // сліди й кров пахнуть 1 хв
     public static final int TRAIL_EVERY = 20;              // гравці й моби лишають слід раз на секунду
     public static final int TRAILS_MAX = 4000;             // скільки точок сліду пам'ятає світ (найстаріші забуваються)
+    public LivingEntity scaryEntity = null;   // кого страшного чула востаннє (сліпа тікає від нього, `findScary`)
+    public int scaryTick = -100000;
+    public static final double BLIND_SMELL = 1.3;          // сліпа (вроджена вада) чує запахи на 30% далі
     public static final double TRAIL_RANGE = 0.5;          // слід чути на половину дальності
     public static final double TRAIL_STRENGTH = 0.5;       // і він удвічі слабший
     public static final double LEARN_HURT = -0.5;          // хтось ударив — його запах стає страшнішим на 0,5
@@ -181,7 +184,7 @@ public class CowSmell {
     // Чи чує корова запах з точки source: дальність за вітром і чи не заступає камінь/скло/метал
     public boolean reaches(Vec3 source, double rangeFactor, BlockPos skip) {
         Vec3 nose = cow.getEyePosition();
-        double range = Wind.range(cow.level(), source, nose) * rangeFactor;
+        double range = Wind.range(cow.level(), source, nose) * rangeFactor * (cow.inbreeding.blind ? BLIND_SMELL : 1);
         if (source.distanceToSqr(nose) > range * range) return false;
         return !blocked(cow.level(), source, nose, skip);
     }
@@ -249,7 +252,7 @@ public class CowSmell {
         for (LivingEntity e : around) {
             if (sniffs >= MAX_SNIFFS) break;
             Vec3 src = e.position().add(0, e.getBbHeight() / 2, 0);
-            double range = Wind.range(level, src, cow.getEyePosition());
+            double range = Wind.range(level, src, cow.getEyePosition()) * (cow.inbreeding.blind ? BLIND_SMELL : 1);
             if (src.distanceToSqr(cow.getEyePosition()) > range * range) continue;
             sniffs++;
             if (blocked(level, src, cow.getEyePosition(), null)) continue;
@@ -355,7 +358,9 @@ public class CowSmell {
         if (cow.tickCount - lastRainTick < RAIN_GRASS_TICKS && cow.level().getBlockState(cow.blockPosition().below()).is(Blocks.GRASS_BLOCK)) pleasant++;
         pleasantNow = Math.min(PLEASANT_MAX, pleasant);
         if (fearGain > 0 && !cow.sleeping) {
-            int cap = Math.max(0, cow.scaredAt() - FEAR_BELOW_FLEE);
+            // сліпа не побачить — тікає вже на запах (зрячій — лише насторожитись до порогу втечі)
+            int cap = cow.inbreeding.blind ? 100 : Math.max(0, cow.scaredAt() - FEAR_BELOW_FLEE);
+            if (scary.entity instanceof LivingEntity le) { scaryEntity = le; scaryTick = cow.tickCount; }
             if (cow.fear < cap) cow.fear = Math.min(cap, cow.fear + (int) Math.round(fearGain));
             // повертає голову туди, звідки пахне (зір допоможе побачити)
             cow.sniff();   // страшний запах — принюхується (вигляд)

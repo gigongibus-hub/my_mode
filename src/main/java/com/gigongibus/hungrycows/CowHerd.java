@@ -18,6 +18,7 @@ public class CowHerd {
     public static final double HERD_RANGE = 32;          // хто ближче — та в одному стаді
     public static final int UPDATE_EVERY_SECONDS = 5;    // як часто переглядає стадо
     // Відстань до ватажка за рангом (Fij): найсильніша після ватажка — найближче, найслабша — найдалі
+    public static final double BLIND_FAR = 0.5;          // сліпа (вроджена вада) повертається до стада вдвічі ближче
     public static final double FAR_FROM_LEADER = 14;     // (середнє; див. farFromLeader) далі цього — повертається до стада
     public static final double FAR_TOP = 8, FAR_BOTTOM = 22;     // найвищий ранг повертається з 8 бл., найнижчий — з 22
     public static final double BACK_MARGIN = 6;                  // повертається, поки не буде ближче (поріг − 6)
@@ -131,6 +132,7 @@ public class CowHerd {
     }
 
     public double farFromLeader() {
+        if (cow.inbreeding.blind) return Math.max(4, byRank(FAR_TOP, FAR_BOTTOM) * BLIND_FAR);   // сліпа тримається ближче
         return byRank(FAR_TOP, FAR_BOTTOM);
     }
 

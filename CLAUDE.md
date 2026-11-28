@@ -1023,6 +1023,14 @@
   вище за голову (`NECK_RAISE`, Fij «у шиї… підійми на піксель»). Потім Fij «підійми все на піксель» → голова з шиєю нижче
   спини лише на 1,5 пікс. (`HEAD_DROP` 1,5). Очі на боки голови Fij спершу
   попросив, потім «ні, залиш, які були» — лишились на лиці. Fij ПІДТВЕРДИВ («мені подобається»).
+- ВРОДЖЕНА СЛІПОТА (Fij, 28.11: «рідко + від спорідненості»): `CowInbreeding.blind` (NBT `Blind`, окремо від інших вад) — при
+  народженні 0,5% + 20% × F (`BLIND_BASE/PER_F`; брат × сестра 5,5%). Сліпа: `CowVision` — «бачить» лише впритул 2,5 бл. з усіх боків
+  (`BLIND_FEEL`), їжу — лише під мордою (знаходить носом); нюх ×1,3 (`CowSmell.BLIND_SMELL`), страшний запах лякає ДО втечі (зрячу — лише
+  до порогу) і `findScary` бере того, кого чула (`smell.scaryEntity`, 5 с); слух ×1,3, переляк від звуку ×1,6 (`CowHearing.BLIND_*`);
+  стадо — повертається вдвічі ближче (`CowHerd.BLIND_FAR`), сліпе теля тримається матері ближче (`FollowMotherGoal.BLIND_CLOSER` 0,6).
+  Очі каламутні: біт `FACE_BLIND` → `CowFace` ховає зіницю й показує більмо `bilmo_*` (кістки з `make_cow_model.py`, колір c4cccf),
+  очима не стежить. Книга: «Родовід» — «Вада: вроджена сліпота», «Зір» — сліпа. Команда `/hungrycows blind`. Тест
+  `blindCowFeelsAndHears` (партія "blind": сліпих 4 з 2000 / 105 з 2000 при F 0,25; свиню за 5 бл. не бачить, впритул — так; страх 8 / 16).
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
