@@ -415,4 +415,46 @@ public class HungryCowIllnessTests {
             return !com.gigongibus.hungrycows.CowBody.roomToTurn(c.level(), c, at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
         }
     }
+
+    /** Fij (28.11): у лабіринті з проходами в 1 блок корова (не бик) не застрягає на поворотах — згинається */
+    @GameTest(template = "arena", batch = "body_path", timeoutTicks = 900)
+    public static void bendsThroughMazeCorners(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        // усе камінь, вирізаний коридор в 1 блок: (2,z2)→(10,2)→(10,6)→(4,6)→(4,10)→(11,10) — 4 повороти по 90°
+        for (int x = 1; x <= 13; x++) for (int z = 1; z <= 13; z++) for (int y = 2; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        int[][] pts = { { 2, 2 }, { 10, 2 }, { 10, 6 }, { 4, 6 }, { 4, 10 }, { 11, 10 } };
+        for (int i = 0; i + 1 < pts.length; i++) {
+            int x0 = Math.min(pts[i][0], pts[i + 1][0]), x1 = Math.max(pts[i][0], pts[i + 1][0]);
+            int z0 = Math.min(pts[i][1], pts[i + 1][1]), z1 = Math.max(pts[i][1], pts[i + 1][1]);
+            for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) for (int y = 2; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        }
+        HungryCow c = TestWorld.cow(h, new BlockPos(2, 2, 2));
+        c.setAge(0); c.goalSelector.removeAllGoals(g -> true);
+        c.genes.set(com.gigongibus.hungrycows.CowGenes.Gene.SIZE, 30);
+        c.onGenesChanged();
+        Vec3 goal = h.absoluteVec(new Vec3(11.5, 2, 10.5));
+        int[] t = { 0 }, sent = { 0 }, bends = { 0 }, ghost = { 0 };
+        h.onEachTick(() -> {
+            t[0]++;
+            if (t[0] < 5) return;
+            if (c.getNavigation().isDone() && c.position().distanceTo(goal) > 1.6 && sent[0] < 40) { c.getNavigation().moveTo(goal.x, goal.y, goal.z, 1.0); sent[0]++; }
+            if (Math.abs(c.bend()) > 20) bends[0]++;
+            if (c.ghostUntil > c.tickCount || c.stuckUntil > c.tickCount) ghost[0]++;
+            if (c.position().distanceTo(goal) < 1.6) {
+                LOG.info("[тест] bendsThroughMazeCorners: пройшла лабіринт за {} тіків, зігнута {} тіків, «м'яка»/застрягла {} тіків, шляхів {}",
+                        t[0], bends[0], ghost[0], sent[0]);
+                h.assertTrue(ghost[0] == 0, "на поворотах тіло ставало «м'яким»/застрягало: " + ghost[0] + " тіків");
+                c.discard();
+                for (int x = 1; x <= 13; x++) for (int z = 1; z <= 13; z++) for (int y = 2; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+                h.succeed();
+            }
+        });
+        h.runAfterDelay(890, () -> {
+            String where = String.valueOf(h.relativeVec(c.position()));
+            for (int x = 1; x <= 13; x++) for (int z = 1; z <= 13; z++) for (int y = 2; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+            c.discard();
+            h.fail("не пройшла лабіринт: де " + where + ", зігнута " + bends[0] + ", «м'яка» " + ghost[0] + ", шляхів " + sent[0]);
+        });
+    }
 }

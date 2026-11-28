@@ -27,6 +27,12 @@ public final class CowBody {
     public static final int GHOST_FOR = 20 * 3;               // … тоді 3 с тіло «м'яке»
     public static final float TURN_CHECK_DEG = 20F;           // «чи можна тут розвернутися» — перевіряти кожні 20° повороту
     public static final float HEAD_STEP = 5F;                 // голова в стіні — назад до тулуба кроками по 5°
+    // ЗГИН НА ПОВОРОТАХ (Fij, 28.11: «у лабіринті з 1 блока корова застрягає на поворотах» — справжня корова згинає шию й тулуб):
+    // ідучи шляхом, перед (голова) повертає в новий бік першим, а зад іде слідом, коли є місце
+    public static boolean BEND = true;
+    public static final float BEND_MAX = 100F;                 // перед від заду — не більше 100°
+    public static final float BEND_FOLLOW = 12F;               // зад доганяє перед до 12° за тік (коли влазить)
+    public static final double BEND_SHIFT = 0.3;               // зігнута не влазить — відступити до 0,3 бл.
     // КРОК 4 (пошук шляху): у клітинці «можна розвернутися» = тіло влазить при кожному повороті через 45° (з відступом до TURN_SHIFT)
     public static final int ROOM_YAWS = 8;
     // Fij: «лише в деяких випадках і з малим шансом корова може застрягти — це буде написано над коровою»
@@ -42,16 +48,24 @@ public final class CowBody {
 
     /** Те саме для пошуку шляху (блоки беруться з його кешу, без завантаження чанків) */
     public static int overlap(net.minecraft.world.level.BlockGetter level, HungryCow cow, float yawDeg, double x, double y, double z) {
+        return overlap(level, cow, yawDeg, yawDeg, x, y, z);
+    }
+
+    /** Зігнуте тіло: морда — за frontDeg, зад — за rearDeg (обидва від середини корови) */
+    public static int overlap(net.minecraft.world.level.BlockGetter level, HungryCow cow, float frontDeg, float rearDeg, double x, double y, double z) {
         double k = cow.sizeScale() * (cow.isBaby() ? 0.5 : 1);
         boolean bull = cow.bullModel();
         double nose = (bull ? BULL_NOSE : COW_NOSE) * k, headW = (bull ? BULL_HEAD_W : COW_HEAD_W) * k;
         double rear = (bull ? BULL_REAR : COW_REAR) * k, bodyW = (bull ? BULL_BODY_W : COW_BODY_W) * k;
-        double yaw = Math.toRadians(yawDeg), fx = -Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;
         double h = cow.getBbHeight();
         double[][] pts = { { nose, 0 }, { nose, headW }, { nose, -headW }, { -rear, 0 }, { -rear, bodyW }, { -rear, -bodyW } };
         int n = 0;
-        for (double[] p : pts) for (double hf : HEIGHTS)
-            if (CowEdge.inBlock(level, x + fx * p[0] + rx * p[1], y + h * hf, z + fz * p[0] + rz * p[1])) n++;
+        for (int i = 0; i < pts.length; i++) {
+            double[] p = pts[i];
+            double yaw = Math.toRadians(i < 3 ? frontDeg : rearDeg), fx = -Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;
+            for (double hf : HEIGHTS)
+                if (CowEdge.inBlock(level, x + fx * p[0] + rx * p[1], y + h * hf, z + fz * p[0] + rz * p[1])) n++;
+        }
         return n;
     }
 
@@ -63,13 +77,29 @@ public final class CowBody {
         float yaw = cow.yBodyRot;
         if (cow.tickCount <= 2 || cow.isPassenger() || cow.isNoAi() || cow.isUnconsciousVisual() || cow.isInWater() || cow.tickCount < cow.ghostUntil) {
             cow.bodyYaw = yaw; cow.bodyBlocked = 0;
+            if (!Float.isNaN(cow.rearYaw)) { cow.rearYaw = Float.NaN; cow.setBend(0); }
             return;
         }
         double x = cow.getX(), y = cow.getY(), z = cow.getZ();
+        // уже зігнута на повороті — зад доганяє перед
+        if (!Float.isNaN(cow.rearYaw)) {
+            float front = cow.getYRot();
+            if (BEND && bendStep(cow, front, x, y, z)) { cow.bodyYaw = front; cow.bodyBlocked = Math.max(0, cow.bodyBlocked - 2); clampHead(cow); return; }
+            yaw = cow.rearYaw;   // зігнутою далі не вийде — як пряма, повернута задом
+            cow.rearYaw = Float.NaN; cow.setBend(0);
+            cow.bodyYaw = yaw;
+            cow.setYRot(yaw); cow.yBodyRot = yaw; cow.yBodyRotO = yaw;
+        }
         int now = overlap(cow, yaw, x, y, z);
         boolean stuck = false;
         if (now > 0) {
             Vec3 at = null;
+            // іде шляхом і повертає (поворот у проході) — спершу зігнутися: перед у новий бік, зад лишається
+            if (BEND && cow.bodyYaw != yaw && !cow.getNavigation().isDone()) {
+                cow.rearYaw = cow.bodyYaw;
+                if (bendStep(cow, yaw, x, y, z)) { cow.bodyYaw = yaw; clampHead(cow); return; }
+                cow.rearYaw = Float.NaN; cow.setBend(0);
+            }
             if (cow.bodyYaw != yaw) {
                 // 1) поворот загнав морду чи зад у блок: спершу повернути, трохи відступивши (як справжня корова біля кінця стінки);
                 //    не вміщається — повернути частково; і так ні — лишитися, як стояла
@@ -120,6 +150,31 @@ public final class CowBody {
         return false;
     }
 
+    /** Крок згину: перед повернутий на front, зад — cow.rearYaw. Зад доганяє перед, скільки влазить; не влазить зовсім —
+     *  відступ до BEND_SHIFT. Випрямилась — знову пряма. Не вийшло — false (cow.rearYaw не чіпає). */
+    static boolean bendStep(HungryCow cow, float front, double x, double y, double z) {
+        float rear = cow.rearYaw;
+        float b = Mth.wrapDegrees(front - rear);
+        if (Math.abs(b) > BEND_MAX) { front = rear + Math.signum(b) * BEND_MAX; b = Mth.wrapDegrees(front - rear); }
+        Level level = cow.level();
+        for (float st : new float[] { BEND_FOLLOW, BEND_FOLLOW / 2, BEND_FOLLOW / 4 }) {
+            float r2 = rear + Mth.clamp(b, -st, st);
+            if (overlap(level, cow, front, r2, x, y, z) == 0) { rear = r2; break; }
+        }
+        Vec3 at = fit(cow, front, rear, x, y, z, BEND_SHIFT);
+        if (at == null) return false;
+        if (at.x != x || at.z != z) {
+            cow.setPos(at.x, at.y, at.z);
+            if (cow.isInWall()) { cow.setPos(x, y, z); return false; }
+            cow.frontBlockedTick = cow.tickCount;
+        }
+        b = Mth.wrapDegrees(front - rear);
+        if (cow.getYRot() != front) cow.setYRot(front);
+        if (Math.abs(b) < 2 && overlap(cow, front, at.x, at.y, at.z) == 0) { cow.rearYaw = Float.NaN; cow.setBend(0); cow.yBodyRot = front; }
+        else { cow.rearYaw = rear; cow.setBend(b); cow.yBodyRot = front - b * 0.5F; }
+        return true;
+    }
+
     /** Чи може корова розвернутися на місці (x, y, z) — для пошуку шляху: при кожному з ROOM_YAWS поворотів тіло влазить,
      *  на місці чи відступивши (уздовж тіла, убік) до TURN_SHIFT */
     public static boolean roomToTurn(net.minecraft.world.level.BlockGetter level, HungryCow cow, double x, double y, double z) {
@@ -163,12 +218,16 @@ public final class CowBody {
     /** Де корові з поворотом yaw стати, щоб жодна точка тіла не була в блоці: на місці або зсунувшись (уздовж тіла, потім
      *  убік) не далі maxShift, рамка вільна й під ногами є опора; не вийшло — null */
     public static Vec3 fit(HungryCow cow, float yaw, double x, double y, double z, double maxShift) {
-        if (overlap(cow, yaw, x, y, z) == 0) return new Vec3(x, y, z);
+        return fit(cow, yaw, yaw, x, y, z, maxShift);
+    }
+
+    static Vec3 fit(HungryCow cow, float yaw, float rearYaw, double x, double y, double z, double maxShift) {
+        if (overlap(cow.level(), cow, yaw, rearYaw, x, y, z) == 0) return new Vec3(x, y, z);
         double a = Math.toRadians(yaw), fx = -Math.sin(a), fz = Math.cos(a), rx = -fz, rz = fx;
         double[][] dirs = { { fx, fz }, { -fx, -fz }, { rx, rz }, { -rx, -rz } };
         for (double d = STEP; d <= maxShift + 1e-6; d += STEP) for (double[] dir : dirs) {
             double nx = x + dir[0] * d, nz = z + dir[1] * d;
-            if (overlap(cow, yaw, nx, y, nz) > 0) continue;
+            if (overlap(cow.level(), cow, yaw, rearYaw, nx, y, nz) > 0) continue;
             AABB box = cow.getBoundingBox().move(nx - x, 0, nz - z);
             if (!cow.level().noCollision(cow, box)) continue;
             if (cow.onGround() && cow.level().noCollision(cow, box.move(0, -0.6, 0))) continue;   // не зіштовхувати з краю

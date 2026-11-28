@@ -302,6 +302,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public int foodNotSeenTick = -100000;                               // коли востаннє не побачила жодної їжі (SearchFoodGoal)
     // Напис над головою (етап 11): що зараз робить чи відчуває — показується 5 с
     public int stuckUntil = 0;   // справді застрягла (CowBody, рідко) — до якого тіку
+    public float rearYaw = Float.NaN;   // згинається на повороті (CowBody): куди повернутий зад (перед — куди йде); NaN — пряма
     public String statusText = "";
     public int statusUntil = 0;
 
@@ -929,6 +930,23 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         return geoCache;
     }
 
+    // Згин тіла на повороті (CowBody): на скільки градусів перед повернутий відносно заду — гравцю, щоб малювати тулуб посередині
+    private static final EntityDataAccessor<Float> DATA_BEND =
+            SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.FLOAT);
+
+    public float bend() { return this.entityData.get(DATA_BEND); }
+
+    public void setBend(float b) { if (this.entityData.get(DATA_BEND) != b) this.entityData.set(DATA_BEND, b); }
+
+    /** Зігнута на повороті — тулуб малюється між передом (куди йде) і задом: повернутий на половину згину */
+    @Override
+    protected float tickHeadTurn(float yBodyRot, float walked) {
+        float r = super.tickHeadTurn(yBodyRot, walked);
+        float b = bend();
+        if (Math.abs(b) > 1) this.yBodyRot = this.getYRot() - b * 0.5F;
+        return r;
+    }
+
     // Світіння від зірочника: синхронізується, щоб гра гравця малювала корову яскравою в темряві
     private static final EntityDataAccessor<Integer> DATA_GLOW =
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.INT);
@@ -944,6 +962,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         this.entityData.define(DATA_UNCONSCIOUS, false);
         this.entityData.define(DATA_COAT, 0);
         this.entityData.define(DATA_GLOW, 0);
+        this.entityData.define(DATA_BEND, 0F);
         this.entityData.define(DATA_ANIM, 0);
         this.entityData.define(DATA_BULL, false);
     }
