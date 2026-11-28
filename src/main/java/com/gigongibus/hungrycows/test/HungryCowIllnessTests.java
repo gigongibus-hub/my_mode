@@ -176,17 +176,56 @@ public class HungryCowIllnessTests {
         for (HungryCow c : new HungryCow[] { hang, ok }) { c.goalSelector.removeAllGoals(g -> true); c.setYRot(0); c.yBodyRot = 0; }
         Vec3 ha = hang.position(), oa = ok.position();
         hang.setPos(ha.x + 0.8, ha.y, ha.z);     // центр 0,3 бл. за краєм блока (рамка ще на ньому)
-        ok.setPos(oa.x + 0.3, oa.y, oa.z);       // центр ще над блоком
+        ok.setPos(oa.x, oa.y, oa.z - 0.02);      // посередині блока — усі копита на ньому
+        // Fij (знімок): центр над блоком, але передні копита за краєм (корова повернута до краю) — теж падає
+        BlockPos w = new BlockPos(7, 2, 3);
+        h.setBlock(w, Blocks.STONE);
+        HungryCow front = TestWorld.cow(h, w.above());
+        front.goalSelector.removeAllGoals(g -> true);
+        front.setYRot(0); front.yBodyRot = 0; front.yBodyRotO = 0;   // дивиться на +z
+        Vec3 fa = front.position();
+        front.setPos(fa.x, fa.y, fa.z + 0.2);    // центр ще над блоком (+0,2), передні копита на +0,575 — у повітрі
         double y0 = hang.getY();
         h.runAfterDelay(60, () -> {
-            double fell = y0 - hang.getY(), stay = y0 - ok.getY();
-            LOG.info("[тест] cowSlidesOffEdge: над краєм упала на {}, над блоком {}", fell, stay);
+            double fell = y0 - hang.getY(), stay = y0 - ok.getY(), frontFell = y0 - front.getY();
+            LOG.info("[тест] cowSlidesOffEdge: над краєм упала на {}, над блоком {}, передні копита за краєм {}", fell, stay, frontFell);
+            h.assertTrue(frontFell > 0.9, "корова з передніми копитами в повітрі не впала: " + frontFell);
+            front.discard();
+            h.setBlock(w, Blocks.AIR);
             h.assertTrue(fell > 0.9, "корова над порожнечею не впала: " + fell);
             h.assertTrue(stay < 0.1, "корова над блоком упала: " + stay);
             hang.discard();
             ok.discard();
             h.setBlock(a, Blocks.AIR);
             h.setBlock(b, Blocks.AIR);
+            h.succeed();
+        });
+    }
+
+    /** Fij (28.11, «м'який поштовх»): морда корови залізла в стіну — корову легенько відштовхує від неї */
+    @GameTest(template = "arena", batch = "graze", timeoutTicks = 200)
+    public static void noseOutOfWall(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        BlockPos at = new BlockPos(7, 2, 9);
+        for (int x = 5; x <= 9; x++) for (int y = 2; y <= 3; y++) h.setBlock(new BlockPos(x, y, 10), Blocks.STONE);
+        HungryCow c = TestWorld.cow(h, at);
+        c.goalSelector.removeAllGoals(g -> true);
+        Vec3 start = h.absoluteVec(new Vec3(7.5, 2, 9.5));
+        h.runAfterDelay(5, () -> {
+            // повернути мордою до стіни: стіна на відносному z 10 → у світі напрям знаходимо за двома точками
+            Vec3 wall = h.absoluteVec(new Vec3(7.5, 2, 10.5));
+            float yaw = (float) Math.toDegrees(Math.atan2(-(wall.x - start.x), wall.z - start.z));
+            c.setYRot(yaw); c.yBodyRot = yaw; c.yBodyRotO = yaw; c.setYHeadRot(yaw);
+            c.setPos(start.x, start.y, start.z);
+        });
+        h.runAfterDelay(60, () -> {
+            Vec3 wall = h.absoluteVec(new Vec3(7.5, 2, 10.5));
+            double before = start.distanceTo(wall), after = c.position().distanceTo(wall);
+            LOG.info("[тест] noseOutOfWall: від стіни було {}, стало {}", before, after);
+            h.assertTrue(after > before + 0.2, "морду не відштовхнуло від стіни: " + before + " → " + after);
+            c.discard();
+            for (int x = 5; x <= 9; x++) for (int y = 2; y <= 3; y++) h.setBlock(new BlockPos(x, y, 10), Blocks.AIR);
             h.succeed();
         });
     }
