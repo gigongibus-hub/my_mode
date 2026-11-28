@@ -30,10 +30,19 @@ public class CowMoveControl extends MoveControl {
     public static final double RUN_FROM = 1.2;         // «біг» — множник швидкості від 1,2
     public static final int STOPPED_RESET = 3;         // стояла 3+ тіки — розгін знову з нуля
     public static final double HESITATE_SPEED = 0.75;  // вагається — 75% швидкості (лише неспішна хода, не біг)
+    // ЗДАВАТИ НАЗАД (Fij, 28.11: «між двома стінами б'ється об стінку й різко повертається, замість того щоб іти задом»)
+    public static final float REVERSE_FROM_DEG = 100F;  // ціль позаду (понад 100° від морди), а розвернутися тут не можна — іде задом
+    public static final float REVERSE_STOP_DEG = 70F;   // ціль уже попереду (ближче 70°) — знову йде звичайно
+    public static final int REVERSE_RECHECK = 10;       // чи можна вже розвернутися — перевіряти раз на 0,5 с
+    public static final float REVERSE_SPEED = 0.5F;     // задом — половина швидкості
+    public static final float REVERSE_STEER = 0.6F;     // і трохи вбік, щоб іти серединою проходу (частка швидкості задом)
 
     private final HungryCow cow;
     private float smoothSpeed = 0;
     private int waitTicks = 0;
+    private boolean reversing = false;
+    private int reverseCheck = 0;
+    private boolean strafed = false;
 
     public CowMoveControl(HungryCow cow) {
         super(cow);
@@ -50,11 +59,15 @@ public class CowMoveControl extends MoveControl {
     public void tick() {
         boolean moving = this.operation == Operation.MOVE_TO;
         double wx = this.wantedX, wz = this.wantedZ, mod = this.speedModifier;
+        float prevYaw = cow.getYRot();
         super.tick();
+        if (strafed) { cow.setXxa(0); strafed = false; }
         if (!moving) {
             if (++waitTicks >= STOPPED_RESET) smoothSpeed = 0;
+            reversing = false;
             return;
         }
+        if (reverse(wx, wz, prevYaw)) return;
         waitTicks = 0;
         float target = cow.getSpeed();   // скільки поставила ванільна логіка
         double dx = wx - cow.getX(), dz = wz - cow.getZ();
@@ -83,6 +96,38 @@ public class CowMoveControl extends MoveControl {
         smoothSpeed = target <= smoothSpeed ? target : Math.min(target, smoothSpeed + step);
         cow.setSpeed(smoothSpeed);
     }
+
+    /** Ціль позаду, а розвернутися тут тіло не дає (`CowBody`) — тулуб не крутить, іде задом (і трохи вбік до цілі).
+     *  Розвернутися вже можна чи ціль попереду — знову звичайно. Вертає true, якщо йде задом. */
+    private boolean reverse(double wx, double wz, float prevYaw) {
+        double dx = wx - cow.getX(), dz = wz - cow.getZ();
+        double dist = Math.sqrt(dx * dx + dz * dz);
+        if (dist < 1e-3 || !com.gigongibus.hungrycows.CowBody.ENABLED || cow.isInWater() || cow.isPassenger()) { reversing = false; return false; }
+        float want = (float) (Mth.atan2(dz, dx) * (180F / Math.PI)) - 90F;
+        float off = Math.abs(Mth.wrapDegrees(want - prevYaw));
+        if (off < REVERSE_STOP_DEG) { reversing = false; reverseCheck = 0; return false; }
+        if (off > REVERSE_FROM_DEG && --reverseCheck <= 0) {
+            reverseCheck = REVERSE_RECHECK;
+            reversing = !com.gigongibus.hungrycows.CowBody.canTurn(cow, prevYaw, want);
+        }
+        if (!reversing) return false;
+        cow.setYRot(prevYaw);
+        cow.yBodyRot = prevYaw;
+        float full = (float) (this.speedModifier * cow.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED));
+        float back = full * REVERSE_SPEED;
+        smoothSpeed = Math.min(back, smoothSpeed + back / ACCEL_TICKS);
+        cow.setSpeed(smoothSpeed);
+        // уперед — (−sin, cos); «ліво» (xxa > 0) — (cos, sin)
+        double yaw = Math.toRadians(prevYaw);
+        double left = (dx * Math.cos(yaw) + dz * Math.sin(yaw)) / dist;
+        cow.setZza(-smoothSpeed);
+        cow.setXxa((float) (Mth.clamp(left * 2, -1, 1) * smoothSpeed * REVERSE_STEER));
+        strafed = true;
+        return true;
+    }
+
+    /** Чи йде зараз задом (для інших частин: напр., не вважати це «застрягла») */
+    public boolean isReversing() { return reversing; }
 
     @Override
     protected float rotlerp(float from, float to, float maxTurn) {

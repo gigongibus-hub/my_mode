@@ -25,6 +25,8 @@ public final class CowBody {
     public static final double[] TURN_PARTS = { 1, 0.75, 0.5, 0.25 };   // … а не вміщається — повернути на ¾, ½, ¼
     public static final int GHOST_AFTER = 20 * 10;            // 10 с не може ні розвернутися, ні вийти …
     public static final int GHOST_FOR = 20 * 3;               // … тоді 3 с тіло «м'яке»
+    public static final float TURN_CHECK_DEG = 20F;           // «чи можна тут розвернутися» — перевіряти кожні 20° повороту
+    public static final float HEAD_STEP = 5F;                 // голова в стіні — назад до тулуба кроками по 5°
 
     private CowBody() {}
 
@@ -87,11 +89,51 @@ public final class CowBody {
             cow.bodyBlocked = 0;
         }
         cow.bodyYaw = yaw;
+        clampHead(cow);
+    }
+
+    /** Чи може корова тут розвернутися з from до to (кожні TURN_CHECK_DEG по дорозі тіло влазить, з відступом до TURN_SHIFT) —
+     *  у будь-який бік */
+    public static boolean canTurn(HungryCow cow, float from, float to) {
+        float delta = Mth.wrapDegrees(to - from);
+        for (int side = 0; side < 2; side++) {
+            float d = side == 0 ? delta : (delta > 0 ? delta - 360 : delta + 360);   // коротшим шляхом і довшим
+            boolean ok = true;
+            int n = Math.max(1, (int) Math.ceil(Math.abs(d) / TURN_CHECK_DEG));
+            for (int i = 1; i <= n && ok; i++)
+                if (fit(cow, from + d * i / n, cow.getX(), cow.getY(), cow.getZ(), TURN_SHIFT) == null) ok = false;
+            if (ok) return true;
+        }
+        return false;
+    }
+
+    /** Fij (28.11: «між стінами дивно повертає багато разів голову»): голова не повертається в стіну — морда, повернута за
+     *  головою, у блоці → голову назад до тулуба, поки не вільно */
+    static void clampHead(HungryCow cow) {
+        float body = cow.yBodyRot, head = cow.getYHeadRot();
+        float d = Mth.wrapDegrees(head - body);
+        if (Math.abs(d) < 1 || !noseInBlock(cow, head)) return;
+        for (float a = Math.abs(d) - HEAD_STEP; a > 0; a -= HEAD_STEP) {
+            float h = body + Math.signum(d) * a;
+            if (!noseInBlock(cow, h)) { cow.setYHeadRot(h); return; }
+        }
+        cow.setYHeadRot(body);
+    }
+
+    static boolean noseInBlock(HungryCow cow, float yawDeg) {
+        double k = cow.sizeScale() * (cow.isBaby() ? 0.5 : 1);
+        boolean bull = cow.bullModel();
+        double nose = (bull ? BULL_NOSE : COW_NOSE) * k, headW = (bull ? BULL_HEAD_W : COW_HEAD_W) * k;
+        double yaw = Math.toRadians(yawDeg), fx = -Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;
+        double y = cow.getY() + cow.getBbHeight() * HEIGHTS[1];
+        for (double w : new double[] { 0, headW, -headW })
+            if (CowEdge.inBlock(cow.level(), cow.getX() + fx * nose + rx * w, y, cow.getZ() + fz * nose + rz * w)) return true;
+        return false;
     }
 
     /** Де корові з поворотом yaw стати, щоб жодна точка тіла не була в блоці: на місці або зсунувшись (уздовж тіла, потім
      *  убік) не далі maxShift, рамка вільна й під ногами є опора; не вийшло — null */
-    static Vec3 fit(HungryCow cow, float yaw, double x, double y, double z, double maxShift) {
+    public static Vec3 fit(HungryCow cow, float yaw, double x, double y, double z, double maxShift) {
         if (overlap(cow, yaw, x, y, z) == 0) return new Vec3(x, y, z);
         double a = Math.toRadians(yaw), fx = -Math.sin(a), fz = Math.cos(a), rx = -fz, rz = fx;
         double[][] dirs = { { fx, fz }, { -fx, -fz }, { rx, rz }, { -rx, -rz } };

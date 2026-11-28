@@ -304,4 +304,41 @@ public class HungryCowIllnessTests {
             h.succeed();
         });
     }
+
+    /** Fij (28.11): у проході в 1 блок ціль позаду — корова не б'ється об стіни й не крутиться, а йде задом */
+    @GameTest(template = "arena", batch = "graze", timeoutTicks = 500)
+    public static void backsUpInNarrowPassage(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        HungryCow c = TestWorld.cow(h, new BlockPos(9, 2, 7));
+        c.setAge(0); c.goalSelector.removeAllGoals(g -> true);
+        c.genes.set(com.gigongibus.hungrycows.CowGenes.Gene.SIZE, 30);
+        c.onGenesChanged();
+        for (int x = 2; x <= 12; x++) for (int y = 2; y <= 3; y++) { h.setBlock(new BlockPos(x, y, 6), Blocks.STONE); h.setBlock(new BlockPos(x, y, 8), Blocks.STONE); }
+        Vec3 a = h.absoluteVec(new Vec3(7.5, 2, 7.5)), b = h.absoluteVec(new Vec3(8.5, 2, 7.5));
+        float along = (float) Math.toDegrees(Math.atan2(-(b.x - a.x), b.z - a.z));   // морда до x 12, ціль — до x 4 (позаду)
+        Vec3 goal = h.absoluteVec(new Vec3(4.5, 2, 7.5));
+        int[] t = { 0 }, bumps = { 0 }, sent = { 0 };
+        float[] maxTurn = { 0 }, headSwings = { 0 }, lastHead = { 0 };
+        h.onEachTick(() -> {
+            t[0]++;
+            if (t[0] < 10) { c.setYRot(along); c.yBodyRot = along; c.yBodyRotO = along; c.setYHeadRot(along); c.bodyYaw = along; lastHead[0] = along; return; }
+            if (c.getNavigation().isDone() && c.position().distanceTo(goal) > 1 && sent[0] < 20) { c.getNavigation().moveTo(goal.x, goal.y, goal.z, 1.0); sent[0]++; }
+            if (c.horizontalCollision) bumps[0]++;
+            maxTurn[0] = Math.max(maxTurn[0], Math.abs(net.minecraft.util.Mth.wrapDegrees(c.yBodyRot - along)));
+            headSwings[0] += Math.abs(net.minecraft.util.Mth.wrapDegrees(c.getYHeadRot() - lastHead[0]));
+            lastHead[0] = c.getYHeadRot();
+            if (c.position().distanceTo(goal) < 1.6) {
+                LOG.info("[тест] backsUpInNarrowPassage: дійшла задом за {} тіків, поворот тулуба до {}°, удари об стіни {}, голова крутилась на {}°",
+                        t[0], maxTurn[0], bumps[0], headSwings[0]);
+                h.assertTrue(maxTurn[0] < 45, "розвернулась у проході: " + maxTurn[0] + "°");
+                c.discard();
+                for (int x = 2; x <= 12; x++) for (int y = 2; y <= 3; y++) { h.setBlock(new BlockPos(x, y, 6), Blocks.AIR); h.setBlock(new BlockPos(x, y, 8), Blocks.AIR); }
+                h.succeed();
+            }
+        });
+        h.runAfterDelay(490, () -> h.fail("не дійшла задом: відстань " + c.position().distanceTo(goal) + ", поворот " + maxTurn[0] + "°, удари " + bumps[0]
+                + ", м'яке тіло " + (c.ghostUntil > 0) + ", шляхів " + sent[0] + ", де " + h.relativeVec(c.position()) + ", шлях " + c.getNavigation().getPath()
+                + ", задом " + ((com.gigongibus.hungrycows.nav.CowMoveControl) c.getMoveControl()).isReversing()));
+    }
 }
