@@ -137,8 +137,11 @@ MUG_HELD.update({
     # моделі (без MUG_SHIFT); наша модель зсунута на MUG_SHIFT, тож зсув = його − MUG_SHIFT
     'thirdperson_righthand': {'rotation': [0, 0, 0], 'translation': [0, 3.75 - 5.5, -2.5 + 1], 'scale': [1, 1, 1]},
     'thirdperson_lefthand': {'rotation': [0, 0, 0], 'translation': [0, 3.75 - 5.5, -2.5 + 1], 'scale': [1, 1, 1]},
-    'firstperson_righthand': {'rotation': [0, 75, 5], 'translation': [0.5, 1.5, -1], 'scale': [0.5, 0.5, 0.5]},
-    'firstperson_lefthand': {'rotation': [0, 75, 5], 'translation': [0.5, 1.5, -1], 'scale': [0.5, 0.5, 0.5]},
+    # Fij (28.11, знімок Blockbench, слот «перша особа»): поворот 0, зсув 0 / 5,75 / 0, розмір 1,63 / 1,11 / 1,13 — для ЙОГО моделі;
+    # наша модель зсунута на MUG_SHIFT (× розмір) → його 5,75 / 0 стає −0,36 / 1,13; у грі верх кружки так був нижче, ніж у нього
+    # (інший кут огляду), тож піднято ще на 1,4 (порівнював знімки: верх кружки на ~¾ висоти екрана, як у Blockbench)
+    'firstperson_righthand': {'rotation': [0, 0, 0], 'translation': [0, 1.05, 1.13], 'scale': [1.63, 1.11, 1.13]},
+    'firstperson_lefthand': {'rotation': [0, 0, 0], 'translation': [0, 1.05, 1.13], 'scale': [1.63, 1.11, 1.13]},
 })
 FLIP = {'east': 'west', 'west': 'east'}   # Bedrock X дзеркальна до Java
 
