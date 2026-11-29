@@ -97,7 +97,7 @@ public class DrinkWaterGoal extends Goal {
         cow.anim(HungryCow.Anim.DRINK);
         // верх води (котел — верх котла); низько (вода на блок нижче берега) — на коліна, інакше трохи нахиляється
         double top = cauldron ? target.getY() + 0.9 : target.getY() + cow.level().getFluidState(target).getHeight(cow.level(), target);
-        cow.reachDown(top, Math.sqrt(Math.pow(x - cow.getX(), 2) + Math.pow(z - cow.getZ(), 2)), 5);
+        cow.reachDown(new net.minecraft.world.phys.Vec3(x, top, z), 5);
         if (++drinkTicks % 20 == 0) cow.playSound(SoundEvents.GENERIC_DRINK, 0.8F, 0.9F);
         if (drinkTicks >= DRINK_TICKS) {
             boolean ok = !cauldron || (cow.level() instanceof ServerLevel sl && WaterSources.sip(sl, target));

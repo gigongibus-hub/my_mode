@@ -37,7 +37,7 @@ public final class CowCoat {
     public static final int SPOTS_MAX = 4;             // плям на боках 0–4 …
     public static final float SPOT_STRENGTH = 0.13F;   // … кожна світліша чи темніша до 13%
     public static final int[] GREY_COLOR = { 0x9C, 0x97, 0x92 };     // сивина
-    public static final float GREY_CHANCE = 0.22F;     // кожен рівень сивини (1–3) — ще 22% волосків на морді й довкола очей сиві
+    public static final float GREY_CHANCE = 0.12F;     // кожен рівень сивини (1–3) — ще 12% волосків на морді й довкола очей сиві
 
     private CowCoat() {}
 
@@ -165,7 +165,7 @@ public final class CowCoat {
             int hu = head[0], hv = head[1], hx = head[2], hy = head[3], hz = head[4];
             for (int v = hv + hz; v < hv + hz + hy; v++) for (int u = hu; u < hu + 2 * hz + 2 * hx; u++) {
                 boolean face = u >= hu + hz && u < hu + hz + hx;   // лице — більше
-                if (r.nextFloat() < p * (face ? 1 : 0.5F)) blend(img, u, v, GREY_COLOR, 0.55F + 0.3F * r.nextFloat());
+                if (r.nextFloat() < p * (face ? 1 : 0.5F)) blend(img, u, v, GREY_COLOR, 0.35F + 0.25F * r.nextFloat());
             }
             for (int u = nose[0]; u < nose[0] + 2 * nose[4] + 2 * nose[2]; u++) for (int v = nose[1]; v < nose[1] + nose[4] + nose[3]; v++)
                 if (r.nextFloat() < p) blend(img, u, v, GREY_COLOR, 0.6F);

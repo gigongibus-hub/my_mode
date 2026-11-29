@@ -902,22 +902,34 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         grazeUntil = this.tickCount + GRAZE_TICKS;
         // де верх їжі: рослина (без форми зіткнення) — низ її блока, трав'яний блок / сіно — верх блока
         boolean plant = this.level().getBlockState(food).getCollisionShape(this.level(), food).isEmpty();
-        reachDown(food.getY() + (plant ? 0 : 1), Math.sqrt(Math.pow(food.getX() + 0.5 - getX(), 2) + Math.pow(food.getZ() + 0.5 - getZ(), 2)), GRAZE_TICKS);
+        reachDown(net.minecraft.world.phys.Vec3.atBottomCenterOf(food).add(0, plant ? 0 : 1, 0), GRAZE_TICKS);
     }
 
     // НА КОЛІНА (Fij, 28.11: «нагиналась передніми копитами, як справжня корова, якщо вода доволі низько, і так само з травою»;
     // «за простою травою — трохи нагнутись»): їжа чи вода нижче ніг або далеко (під парканом) — стає на передні коліна (зап'ястя),
     // інакше лише трохи нахиляє перед. Вигляд — `client/CowIK` і `BullModel` (біти FACE_KNEEL / FACE_BOW).
     public static final double KNEEL_BELOW = 0.6;    // верх їжі/води нижче ніг на 0,6+ бл. (ямка, вода на блок нижче берега) — на коліна
-    public static final double KNEEL_FAR = 1.8;      // або далі 1,8 бл. від середини тіла (тягнеться під паркан) — на коліна
+    // або між мордою й їжею/водою перешкода на рівні голови (паркан, огорожа) — тягнеться під неї, на коліна
     private int kneelUntil, bowUntil;
 
-    /** Тягнеться мордою до точки на висоті topY за hdist бл. по горизонталі — на коліна чи лише нахилитись (на hold тіків) */
-    public void reachDown(double topY, double hdist, int hold) {
-        double below = getY() - topY;
-        double far = hdist / sizeScale() / (isBaby() ? 0.5 : 1);
-        if (below >= KNEEL_BELOW || far >= KNEEL_FAR) kneelUntil = this.tickCount + hold;
+    /** Тягнеться мордою до точки (верх їжі чи води) — на коліна чи лише нахилитись (на hold тіків) */
+    public void reachDown(net.minecraft.world.phys.Vec3 top, int hold) {
+        if (getY() - top.y >= KNEEL_BELOW || blockedAbove(top)) kneelUntil = this.tickCount + hold;
         else bowUntil = this.tickCount + hold;
+    }
+
+    /** Між коровою й їжею на висоті 0,5–1,2 бл. над їжею щось тверде (паркан) — дістане лише знизу */
+    private boolean blockedAbove(net.minecraft.world.phys.Vec3 top) {
+        net.minecraft.world.phys.Vec3 me = position();
+        for (double t = 0.3; t <= 0.85; t += 0.15) {
+            double x = me.x + (top.x - me.x) * t, z = me.z + (top.z - me.z) * t;
+            for (double h = 0.5; h <= 1.2; h += 0.35) {
+                net.minecraft.core.BlockPos bp = net.minecraft.core.BlockPos.containing(x, top.y + h, z);
+                if (bp.getX() == net.minecraft.util.Mth.floor(top.x) && bp.getZ() == net.minecraft.util.Mth.floor(top.z)) continue;
+                if (!this.level().getBlockState(bp).getCollisionShape(this.level(), bp).isEmpty()) return true;
+            }
+        }
+        return false;
     }
 
     public boolean kneelingVisual() { return face(FACE_KNEEL); }
