@@ -558,4 +558,46 @@ public class HungryCowIllnessTests {
             h.succeed();
         });
     }
+
+    /** Fij (29.11: «корови й бики все ще не можуть вибратись із простих ям»): яма на 1 блок, довкола трава, корова голодна */
+    @GameTest(template = "arena", batch = "pit", timeoutTicks = 900)
+    public static void cowClimbsOutOfPit(GameTestHelper h) {
+        climbOutOfPit(h, false, 3);
+    }
+
+    @GameTest(template = "arena", batch = "pit_bull", timeoutTicks = 900)
+    public static void bullClimbsOutOfPit(GameTestHelper h) {
+        climbOutOfPit(h, true, 4);
+    }
+
+    static void climbOutOfPit(GameTestHelper h, boolean bull, int size) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        int lo = 7 - size / 2, hi = lo + size - 1;
+        for (int x = 1; x <= 13; x++) for (int z = 1; z <= 13; z++) {
+            boolean pit = x >= lo && x <= hi && z >= lo && z <= hi;
+            h.setBlock(new BlockPos(x, 2, z), pit ? Blocks.AIR : Blocks.GRASS_BLOCK);
+        }
+        HungryCow c = bull ? HungryCowBullTests.spawnSex(h, true, 1, new BlockPos(7, 2, 7)).get(0) : TestWorld.cow(h, new BlockPos(7, 2, 7));
+        c.setAge(0);
+        c.hunger = 60;
+        c.goalSelector.removeAllGoals(g -> true);   // лише йти до точки за ямою (без мозку й їжі)
+        net.minecraft.world.phys.Vec3 goal = h.absoluteVec(new net.minecraft.world.phys.Vec3(7.5, 3, 12.5));
+        h.onEachTick(() -> {
+            if (h.getTick() % 20 == 0) {
+                c.getNavigation().moveTo(goal.x, goal.y, goal.z, 1.0);
+                var path = c.getNavigation().getPath();
+                if (h.getTick() % 100 == 0) LOG.info("[тест] pit {}: поз {} шлях {} кінець {} досяжний {}", bull ? "бик" : "корова", c.position(),
+                        path == null ? -1 : path.getNodeCount(), path == null ? null : path.getEndNode(), path != null && path.canReach());
+            }
+        });
+        TestWorld.Tracer tr = new TestWorld.Tracer(h, c, 40);
+        double floor = c.getY();
+        h.succeedWhen(() -> {
+            h.assertTrue(c.isAlive() && c.getY() > floor + 0.9, (bull ? "бик" : "корова") + " не вибралась з ями | " + tr);
+            LOG.info("[тест] climbOutOfPit {}: вибралась за {} с", bull ? "бик" : "корова", h.getTick() / 20.0);
+            c.discard();
+            for (int x = 1; x <= 13; x++) for (int z = 1; z <= 13; z++) h.setBlock(new BlockPos(x, 2, z), Blocks.AIR);
+        });
+    }
 }

@@ -68,10 +68,28 @@ public final class CowBody {
         for (int i = 0; i < pts.length; i++) {
             double[] p = pts[i];
             double yaw = Math.toRadians(i < 3 ? frontDeg : rearDeg), fx = -Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;
+            double px = x + fx * p[0] + rx * p[1], pz = z + fz * p[0] + rz * p[1];
             for (double hf : HEIGHTS)
-                if (CowEdge.inBlock(level, x + fx * p[0] + rx * p[1], y + h * hf, z + fz * p[0] + rz * p[1])) n++;
+                if (CowEdge.inBlock(level, px, y + h * hf, pz) && !isStep(level, px, y + h * hf, pz, y, h)) n++;
         }
         return n;
+    }
+
+    // Fij (29.11: «корови й бики не можуть вибратись із простих ям»): морда впиралась у стінку ями (уступ на 1 блок) як у стіну —
+    // корову відштовхувало, і вона не підходила, щоб застрибнути. Уступ, на який можна вилізти, — не перешкода для тіла.
+    public static final double STEP_UP = 1.05;    // верх блока не вище ніг + 1,05 (на стільки корова застрибує) …
+    public static final double STEP_ROOM = 0.6;   // … і над ним вільно хоча б 0,6 висоти корови — це сходинка, не стіна
+
+    /** Точка тіла в блоці, але це уступ, на який корова вилізе (низький, над ним вільно) */
+    static boolean isStep(net.minecraft.world.level.BlockGetter level, double px, double py, double pz, double feet, double h) {
+        net.minecraft.core.BlockPos bp = net.minecraft.core.BlockPos.containing(px, py, pz);
+        net.minecraft.world.phys.shapes.VoxelShape shape = level.getBlockState(bp).getCollisionShape(level, bp);
+        if (shape.isEmpty()) return false;
+        double top = bp.getY() + shape.max(net.minecraft.core.Direction.Axis.Y);
+        if (top > feet + STEP_UP) return false;
+        for (double up = 0.05; up <= h * STEP_ROOM; up += 0.4)
+            if (CowEdge.inBlock(level, px, top + up, pz)) return false;
+        return !CowEdge.inBlock(level, px, top + h * STEP_ROOM, pz);
     }
 
     /** Щотіку на сервері, після руху (з `HungryCow.aiStep`) */
