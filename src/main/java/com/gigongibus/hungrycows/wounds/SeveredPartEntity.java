@@ -31,7 +31,7 @@ public class SeveredPartEntity extends Entity {
     public static final float SPIN = 0.5F;                          // крутиться в польоті до 0,5 рад/тік
     public static final float SETTLE = 0.25F;                       // на землі лягає на бік: 25% за тік
     public static final int DRIP_TICKS = 300;                       // з кінця капає кров 15 с
-    public static final int LIFETIME = 6000;                        // лежить 5 хв, потім зникає димком, як мертвий моб (ПРОПОЗИЦІЯ)
+    public static final int LIFETIME = 1200;                        // лежить 1 хв, потім зникає димком, як мертвий моб (Fij)
     public static final double FLOAT_UP = 0.06;                     // вода штовхає вгору (більше за GRAVITY — спливає)
     public static final double WATER_DRAG = 0.8;                    // у воді швидкість гасне на 20% за тік
     public static final float WATER_SPIN_KEEP = 0.6F;               // у воді крутіння гасне (лишається 60% за тік)
