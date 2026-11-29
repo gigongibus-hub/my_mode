@@ -17,11 +17,11 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * ПЛЯМА КРОВІ на землі (Fij, 29.11: «від динаміту хай відриває частини тіла і звідти хай їде кров»): тоненький шар на верху блока,
- * крізь неї ходять, вона нічого не тримає. Висихає й зникає за 5–8 хв; дощ змиває швидше (з випадкових тіків). Вигляд — `variant` 0–3.
+ * крізь неї ходять, вона нічого не тримає. Висихає й зникає за 1 хв; дощ змиває швидше (з випадкових тіків). Вигляд — `variant` 0–3.
  */
 public class BloodStainBlock extends Block {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
-    public static final int DRY_MIN = 6000, DRY_MAX = 9600;   // зникає за 5–8 хв
+    public static final int DRY_MIN = 1200, DRY_MAX = 1200;   // зникає за 1 хв (Fij: «так само, як частини»)
     public static final double RAIN_WASH = 0.3;               // під дощем кожен випадковий тік — 30%, що змиє
 
     public static final IntegerProperty VARIANT = IntegerProperty.create("variant", 0, 3);
