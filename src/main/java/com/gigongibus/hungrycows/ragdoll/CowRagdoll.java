@@ -40,6 +40,7 @@ public final class CowRagdoll {
     public static final double SETTLE_SPEED = 0.02;     // усі точки повільніші за це (бл./тік) …
     public static final double REST_SPEED = 0.06;       // майже лежить (повільніше за це) — рух гаситься сильніше …
     public static final double REST_DRAG = 0.6;         // … лишається 60% за тік (без цього тіло дрібно тремтіло)
+    public static final double GROUND_SPIN_KEEP = 0.5;   // лежить на землі — за тік лишається 50% обертання тулуба (тертя об землю)
     public static final double JOINT_FRICTION = 0.8;    // за під-крок лишається 80% швидкості ноги відносно тулуба (~40% за тік)
     public static final int CALM_SETTLE_TICKS = 30;     // повільніше REST_SPEED 1,5 с — вляглося
     public static final double BACK_NARROW = 0.8;       // спина вужча за живіт (80%): на спині не лежить — скочується на бік
@@ -213,6 +214,7 @@ public final class CowRagdoll {
         double maxSpeed = 0;   // справжній зсув за тік (не pos − prev: там і поправки обмежень)
         for (int i = 0; i < COUNT; i++) maxSpeed = Math.max(maxSpeed, pos.get(i).distanceTo(before.get(i)));
         lastMoved = before;
+        groundSpinDamp();
         if (maxSpeed < REST_SPEED && ticks > 10) {   // майже лежить — гасимо дрібне тремтіння
             for (int i = 0; i < COUNT; i++) prev.set(i, pos.get(i).add(prev.get(i).subtract(pos.get(i)).scale(REST_DRAG)));
         }
@@ -318,7 +320,8 @@ public final class CowRagdoll {
             double pm = Math.toRadians(HIP_PITCH_MAX_DEG), rm = Math.toRadians(HIP_ROLL_MAX_DEG);
             double rollOut = i % 2 == 0 ? roll : -roll;   // «назовні» — від тулуба
             double cp = Mth.clamp(pitch, -pm, pm), cr = Mth.clamp(rollOut, -Math.toRadians(HIP_ROLL_IN_DEG), rm);
-            if (cp != pitch || cr != rollOut) {
+            boolean grounded = touching[KNEE + i] || touching[HOOF + i];   // нога спирається на землю — межі не тягнуть (тримає земля; інакше тіло крутилось)
+            if (!grounded && (cp != pitch || cr != rollOut)) {
                 double r2 = i % 2 == 0 ? cr : -cr;
                 Vec3 nu = new Vec3(Math.sin(r2), -Math.cos(r2) * Math.cos(cp), Math.cos(r2) * Math.sin(cp)).scale(upper);
                 Vec3 target = hip.add(f.world(nu));
@@ -331,7 +334,7 @@ public final class CowRagdoll {
             double up = Math.atan2(lu.z, -lu.y), lp = Math.atan2(ll.z, -ll.y);
             double rel = Mth.wrapDegrees(Math.toDegrees(lp - up));
             boolean wrong = i < 2 ? rel > KNEE_WRONG_DEG : rel < -KNEE_WRONG_DEG;
-            if (wrong) {   // не в той бік — коліно на пряму «суглоб — копито» (нога пряма), без перескоку на другий бік
+            if (wrong && !grounded) {   // не в той бік — коліно на пряму «суглоб — копито» (нога пряма), без перескоку на другий бік
                 Vec3 axis = hoof.subtract(hip);
                 double al = axis.length();
                 if (al > 1e-6) {
@@ -364,12 +367,30 @@ public final class CowRagdoll {
             double pitch = Math.atan2(h.y, Math.hypot(h.x, h.z)) - restPitch, yaw = Math.atan2(h.x, h.z);
             double cp = Mth.clamp(pitch, -Math.toRadians(HEAD_DOWN_DEG), Math.toRadians(HEAD_UP_DEG));
             double cy = Mth.clamp(yaw, -Math.toRadians(HEAD_SIDE_DEG), Math.toRadians(HEAD_SIDE_DEG));
-            if (cp != pitch || cy != yaw || h.z < 0 && Math.abs(yaw) > Math.toRadians(HEAD_SIDE_DEG)) {
+            if (!touching[NOSE] && (cp != pitch || cy != yaw) || !touching[NOSE] && h.z < 0 && Math.abs(yaw) > Math.toRadians(HEAD_SIDE_DEG)) {
                 double ap = cp + restPitch;
                 Vec3 nh = new Vec3(Math.sin(cy) * Math.cos(ap), Math.sin(ap), Math.cos(cy) * Math.cos(ap)).scale(len);
                 Vec3 target = neck.add(f.world(nh));
                 pull(NECK, NOSE, target.subtract(nose).scale(0.5));
             }
+        }
+    }
+
+    /**
+     * Тертя обертання: тулуб, що лежить на землі (торкається хоч 2 кутами), не може крутитись на місці — обертання довкола
+     * середини гаситься (Fij, відео: корова лежачи крутилась секунди). Рух середини (ковзання) лишається — його гасить тертя.
+     */
+    private void groundSpinDamp() {
+        int touch = 0;
+        for (int i = 0; i < 8; i++) if (touching[i]) touch++;
+        if (touch < 2) return;
+        Vec3 c = Vec3.ZERO, cp = Vec3.ZERO;
+        for (int i = 0; i < 8; i++) { c = c.add(pos.get(i)); cp = cp.add(prev.get(i)); }
+        Vec3 vc = c.subtract(cp).scale(1 / 8.0);   // рух середини за під-крок
+        for (int i = 0; i < COUNT; i++) {
+            Vec3 v = pos.get(i).subtract(prev.get(i));
+            Vec3 nv = vc.add(v.subtract(vc).scale(GROUND_SPIN_KEEP));
+            prev.set(i, pos.get(i).subtract(nv));
         }
     }
 
@@ -531,6 +552,12 @@ public final class CowRagdoll {
     /** Для тестів: усі точки (копія) */
     public List<Vec3> points() {
         return new ArrayList<>(pos);
+    }
+
+    public String debugTouch() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < COUNT; i++) if (touching[i]) sb.append(i).append(',');
+        return sb + " тонус " + toneNow() + " calm " + calm;
     }
 
     public String debugSpeeds() {

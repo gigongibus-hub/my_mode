@@ -101,4 +101,37 @@ public class HungryCowRagdollTests {
             cow.discard();
         });
     }
+
+    /** Fij (29.11, відео): корова впала з цегли й лежачи крутилась на місці. Падає з 2 бл. біля цегли — після приземлення не крутиться */
+    @GameTest(template = ARENA, batch = "ragdoll_spin", timeoutTicks = 400)
+    public static void noSpinAfterFallNearBlocks(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        for (int y = 2; y <= 3; y++) { h.setBlock(new BlockPos(7, y, 7), net.minecraft.world.level.block.Blocks.BRICKS); h.setBlock(new BlockPos(6, y, 7), net.minecraft.world.level.block.Blocks.BRICKS); }
+        h.setBlock(new BlockPos(7, 2, 8), net.minecraft.world.level.block.Blocks.BRICKS);
+        h.setBlock(new BlockPos(8, 2, 6), net.minecraft.world.level.block.Blocks.BRICKS);
+        HungryCow cow = TestWorld.cow(h, new BlockPos(7, 4, 7));
+        cow.setAge(0);
+        double[] turned = { 0 };
+        Vec3[] lastF = { null };
+        int[] t = { 0 }, downAt = { -1 };
+        h.runAfterDelay(10, () -> cow.knockDown(new Vec3(0.25, 0.1, 0.05), 40));
+        h.onEachTick(() -> {
+            t[0]++;
+            if (cow.ragdoll == null || cow.ragdollPhase != 1) { lastF[0] = null; return; }
+            if (downAt[0] < 0) downAt[0] = t[0];
+            Vec3 f = cow.ragdoll.frame().F();
+            if (lastF[0] != null && t[0] - downAt[0] > 40) turned[0] += Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, f.dot(lastF[0])))));
+            lastF[0] = f;
+            int dt = t[0] - downAt[0];
+            if ((t[0] - downAt[0]) % 20 == 0) LOG.info("[тест] spin t{} поворот {} F {} осіло {}", t[0] - downAt[0], Math.round(turned[0]), f, cow.ragdoll.settled);
+        });
+        h.runAfterDelay(300, () -> {
+            LOG.info("[тест] spin: після приземлення повернулась на {}°, фаза {}", Math.round(turned[0]), cow.ragdollPhase);
+            h.assertTrue(downAt[0] > 0, "не впала");
+            h.assertTrue(turned[0] < 60, "лежачи крутилась: " + Math.round(turned[0]) + "°");
+            cow.discard();
+            h.succeed();
+        });
+    }
 }
