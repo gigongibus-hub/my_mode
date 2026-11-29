@@ -34,7 +34,7 @@ EYE_Y = 26                  # низ ока
 EYES = {'l': -3, 'r': 1}    # лівий край білка (білок 2 пікс. завширшки)
 FRONT_Z = -27
 # Fij (29.11: «у білка якась сіра сітка»): білок/зіниця/більмо/повіка були за 0,02–0,06 пікс. від лиця — гра малювала їх упереміш
-# з лицем (z-fighting, смуги). Тепер 0,12 / 0,22 / 0,26 / 0,32 пікс.
+# з лицем (z-fighting, смуги). Справжня причина — задня грань плоскої деталі в тій самій площині; тепер лише передня грань, відступи 0,03 / 0,06 / 0,07 / 0,09.
 # кольори в куті текстури (u, v) → колір; для бокових граней (box UV, товщина 0) колір має бути на рядку v + глибина
 WHITE = (0x75, 0x7f, 0x78, 255)   # білок — той самий сірий, що в Fij
 PUPIL = (0x00, 0x00, 0x00, 255)
@@ -44,6 +44,12 @@ UV_WHITE, UV_PUPIL, UV_SKIN, UV_CLOUDY = (0, 116), (6, 116), (10, 116), (16, 116
 
 
 BASE_COAT = 'coww.png'   # основний варіант шкури (стає coat_0)
+
+
+def front(uv, w, h):
+    """лише передня грань (north): модель малюється з обох боків, і задня грань плоскої деталі в тій самій площині
+    «билася» з передньою — сіра сітка (Fij, 29.11)"""
+    return {'north': {'uv': list(uv), 'uv_size': [w, h]}}
 
 
 def tex(src, dst):
@@ -100,13 +106,13 @@ def main():
     y = EYE_Y - HEAD_DROP
     for side, x0 in EYES.items():
         out.append({'name': 'oko_' + side, 'parent': 'morda', 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
-                    'cubes': [{'origin': [x0, y, FRONT_Z - 0.12], 'size': [2, 1, 0], 'uv': list(UV_WHITE)}]})
+                    'cubes': [{'origin': [x0, y, FRONT_Z - 0.03], 'size': [2, 1, 0], 'uv': front(UV_WHITE, 2, 1)}]})
         out.append({'name': 'zinycja_' + side, 'parent': 'oko_' + side, 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
-                    'cubes': [{'origin': [x0 + 0.5, y, FRONT_Z - 0.22], 'size': [1, 1, 0], 'uv': list(UV_PUPIL)}]})
+                    'cubes': [{'origin': [x0 + 0.5, y, FRONT_Z - 0.06], 'size': [1, 1, 0], 'uv': front(UV_PUPIL, 1, 1)}]})
         out.append({'name': 'bilmo_' + side, 'parent': 'oko_' + side, 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
-                    'cubes': [{'origin': [x0 + 0.25, y, FRONT_Z - 0.26], 'size': [1.5, 1, 0], 'uv': list(UV_CLOUDY)}]})
+                    'cubes': [{'origin': [x0 + 0.25, y, FRONT_Z - 0.07], 'size': [1.5, 1, 0], 'uv': front(UV_CLOUDY, 1.5, 1)}]})
         out.append({'name': 'povika_' + side, 'parent': 'morda', 'pivot': [x0 + 1, y + 1, FRONT_Z],
-                    'cubes': [{'origin': [x0 - 0.05, y, FRONT_Z - 0.32], 'size': [2.1, 1.05, 0], 'uv': list(UV_SKIN)}]})
+                    'cubes': [{'origin': [x0 - 0.05, y, FRONT_Z - 0.09], 'size': [2.1, 1.05, 0], 'uv': front(UV_SKIN, 2.1, 1.05)}]})
     g['bones'] = out
     json.dump(geo, open(os.path.join(RES, 'geo', 'cow.geo.json'), 'w'), indent=1)
 

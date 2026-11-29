@@ -24,6 +24,12 @@ WHITE, PUPIL, SKIN, CLOUDY = (0x75, 0x7f, 0x78, 255), (0, 0, 0, 255), (0x41, 0x2
 UV_WHITE, UV_PUPIL, UV_SKIN, UV_CLOUDY = (100, 98), (105, 98), (110, 98), (115, 98)   # вільний кут текстури
 
 
+def front(uv, w, h):
+    """лише передня грань (north): модель малюється з обох боків, і задня грань плоскої деталі в тій самій площині
+    «билася» з передньою — сіра сітка (Fij, 29.11)"""
+    return {'north': {'uv': list(uv), 'uv_size': [w, h]}}
+
+
 def main():
     geo = json.load(open(GEO))
     g = geo['minecraft:geometry'][0]
@@ -31,13 +37,13 @@ def main():
     y = EYE_Y
     for side, x0 in EYES.items():
         bones.append({'name': 'oko_' + side, 'parent': 'morda', 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
-                      'cubes': [{'origin': [x0, y, FRONT_Z - 0.12], 'size': [2, 1, 0], 'uv': list(UV_WHITE)}]})
+                      'cubes': [{'origin': [x0, y, FRONT_Z - 0.03], 'size': [2, 1, 0], 'uv': front(UV_WHITE, 2, 1)}]})
         bones.append({'name': 'zinycja_' + side, 'parent': 'oko_' + side, 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
-                      'cubes': [{'origin': [x0 + 0.5, y, FRONT_Z - 0.22], 'size': [1, 1, 0], 'uv': list(UV_PUPIL)}]})
+                      'cubes': [{'origin': [x0 + 0.5, y, FRONT_Z - 0.06], 'size': [1, 1, 0], 'uv': front(UV_PUPIL, 1, 1)}]})
         bones.append({'name': 'bilmo_' + side, 'parent': 'oko_' + side, 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
-                      'cubes': [{'origin': [x0 + 0.25, y, FRONT_Z - 0.26], 'size': [1.5, 1, 0], 'uv': list(UV_CLOUDY)}]})
+                      'cubes': [{'origin': [x0 + 0.25, y, FRONT_Z - 0.07], 'size': [1.5, 1, 0], 'uv': front(UV_CLOUDY, 1.5, 1)}]})
         bones.append({'name': 'povika_' + side, 'parent': 'morda', 'pivot': [x0 + 1, y + 1, FRONT_Z],
-                      'cubes': [{'origin': [x0 - 0.05, y, FRONT_Z - 0.32], 'size': [2.1, 1.05, 0], 'uv': list(UV_SKIN)}]})
+                      'cubes': [{'origin': [x0 - 0.05, y, FRONT_Z - 0.09], 'size': [2.1, 1.05, 0], 'uv': front(UV_SKIN, 2.1, 1.05)}]})
     g['bones'] = bones
     json.dump(geo, open(GEO, 'w'), indent=1)
 
