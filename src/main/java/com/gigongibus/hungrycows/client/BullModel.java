@@ -78,6 +78,10 @@ public class BullModel extends GeoModel<HungryCow> {
             if (h != null) { h.setScaleX(COW_HEAD_SCALE); h.setScaleY(COW_HEAD_SCALE); h.setScaleZ(COW_HEAD_SCALE); }
         }
         CowFace.apply(this, cow, state);   // очі, повіки, вуха, ніс — корові й (Fij, 29.11) бику
+        if (cow.ragdollVisual()) {          // падає тілом — ноги, коліна, голова за фізикою (без IK і погляду)
+            RagdollView.applyBones(this, cow, state.getPartialTick());
+            return;
+        }
         for (int i = 0; i < 4 && !lying; i++) {
             CoreGeoBone leg = getAnimationProcessor().getBone(LEGS[i]);
             if (leg == null) continue;

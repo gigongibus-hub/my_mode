@@ -57,6 +57,7 @@ public final class BullAnimations {
     public static PlayState predicate(AnimationState<HungryCow> state) {
         HungryCow cow = state.getAnimatable();
         RawAnimation[] A = cow.bullModel() ? BULL : COW;
+        if (cow.ragdollVisual()) { cow.animSpeed = 1.0F; return PlayState.STOP; }   // падає тілом — без анімацій
         if (!cow.bullModel() && (cow.sleepingVisual() || SLEEP_DEBUG)) return play(state, cow, COW_SLEEP, 1.0F);
         if (cow.bullModel()) {
             if (cow.sleepingVisual() || SLEEP_DEBUG) {

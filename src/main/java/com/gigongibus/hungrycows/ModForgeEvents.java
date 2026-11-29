@@ -130,6 +130,10 @@ public class ModForgeEvents {
                                 .executes(c -> spawnWith(c.getSource(), "heat", com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "спека")))))
                 .then(Commands.literal("calf").executes(c -> spawnCalf(c.getSource())))
                 .then(Commands.literal("blind").executes(c -> spawnBlind(c.getSource())))
+                // падає тілом (Fij, 29.11): /hungrycows ragdoll [сила 1–10] — найближчу корову (до 16 бл.) штовхнути від гравця й збити з ніг
+                .then(Commands.literal("ragdoll").executes(c -> ragdollNearest(c.getSource(), 3))
+                        .then(Commands.argument("сила", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 10))
+                                .executes(c -> ragdollNearest(c.getSource(), com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "сила")))))
                 .then(Commands.literal("info").executes(c -> cowInfo(c.getSource())))
                 .then(Commands.literal("set")
                         .then(Commands.argument("що", com.mojang.brigadier.arguments.StringArgumentType.word())
@@ -262,6 +266,20 @@ public class ModForgeEvents {
     public static final java.util.List<String> SET_FIELDS = java.util.List.of("hunger", "thirst", "fatigue", "fear", "heat", "sleep");
 
     // /hungrycows blind — сліпа від народження корова (вроджена вада)
+    private static int ragdollNearest(net.minecraft.commands.CommandSourceStack src, int power) {
+        net.minecraft.world.phys.Vec3 at = src.getPosition();
+        HungryCow best = null;
+        for (HungryCow c : src.getLevel().getEntitiesOfClass(HungryCow.class, new net.minecraft.world.phys.AABB(at, at).inflate(16)))
+            if (best == null || c.distanceToSqr(at) < best.distanceToSqr(at)) best = c;
+        if (best == null) { src.sendFailure(net.minecraft.network.chat.Component.literal("Поруч немає корови")); return 0; }
+        net.minecraft.world.phys.Vec3 d = best.position().subtract(at);
+        d = new net.minecraft.world.phys.Vec3(d.x, 0, d.z);
+        if (d.lengthSqr() < 1e-4) d = new net.minecraft.world.phys.Vec3(1, 0, 0);
+        best.knockDown(d.normalize().scale(0.12 * power).add(0, 0.05 * power, 0), 40);
+        src.sendSuccess(() -> net.minecraft.network.chat.Component.literal("Корову збито з ніг"), false);
+        return 1;
+    }
+
     private static int spawnBlind(CommandSourceStack source) {
         HungryCow cow = newCowHere(source);
         if (cow == null) return 0;

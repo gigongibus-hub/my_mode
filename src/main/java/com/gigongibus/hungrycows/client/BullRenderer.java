@@ -45,6 +45,10 @@ public class BullRenderer extends GeoEntityRenderer<HungryCow> {
 
     @Override
     protected void applyRotations(HungryCow cow, PoseStack pose, float ageInTicks, float rotationYaw, float partialTick) {
+        if (cow.ragdollVisual()) {   // падає тілом (Fij, 29.11) — тулуб за фізикою, звичайний поворот і смерть-«на бік» не потрібні
+            RagdollView.applyBody(cow, pose, partialTick, rotationYaw);
+            return;
+        }
         super.applyRotations(cow, pose, ageInTicks, rotationYaw, partialTick);
         // IK (Fij, 28.11): як у корів — тулуб за землею під копитами (модель Fij: копита 1 бл. уперед і 15/16 назад, 0,5 убік, нога 1 бл.)
         double k = scaleOf(cow);

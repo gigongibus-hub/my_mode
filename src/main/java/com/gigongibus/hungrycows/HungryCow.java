@@ -1042,7 +1042,222 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     // спляча корова — не штовхається (сусідки не зсувають її з місця)
     @Override
     public boolean isPushable() {
-        return !sleeping && super.isPushable();
+        return !sleeping && ragdollPhase == 0 && super.isPushable();
+    }
+
+    // ===================== ПАДАЄ ТІЛОМ (ragdoll, Fij 29.11) =====================
+    // ================= ТАБЛИЦЯ ЧИСЕЛ =================
+    public static final float RAGDOLL_HIT_DAMAGE = 2F;      // вибух / дерево з уроном від 1 серця — збиває з ніг
+    public static final double BULL_ON_BULL_FALL = 0.15;     // удар бика збиває корову завжди, іншого бика — 15%
+    public static final float RAGDOLL_FALL_FROM = 3F;        // упала з 3+ блоків — приземляється тілом
+    public static final double ICE_SLIP_RUN = 0.01, ICE_SLIP_WALK = 0.002;   // шанс посковзнутись на льоду за тік: біжить / іде
+    public static final double ICE_RUN_SPEED = 0.2, ICE_WALK_SPEED = 0.06;   // бл./тік
+    public static final int LIE_MIN = 20, LIE_MAX = 80;      // жива полежить 1–4 с (сильніший удар — довше) …
+    public static final int GETUP_TICKS = 30;                // … і встає 1,5 с (спершу передні ноги, потім задні)
+    public static final int DEATH_HOLD_TICKS = 40;           // мертва лежить ще 2 с, перш ніж зникне (разом 3 с)
+    public static final double TOP_PUSH = 0.9;               // верх тулуба від удару — ще +90% (перекидається на бік)
+    public static final double KNOCK_MAX = 0.3, KNOCK_MAX_UP = 0.15;   // поштовх, що збиває, не більше 0,3 бл./тік убік і 0,15 угору
+    public static final double KNOCK_BODY = 0.5;             // решта тіла — половина поштовху …
+    public static final double KNOCK_HOOF_KEEP = 0.7;        // … а копитам із неї лишається 30% (тримаються землі)
+
+    public com.gigongibus.hungrycows.ragdoll.CowRagdoll ragdoll;   // лише сервер
+    public int ragdollPhase = 0;            // 0 — стоїть, 1 — лежить тілом, 2 — встає (сервер; гравцю — DATA_RAGDOLL)
+    private int ragdollGetup = 0, ragdollLieUntil = 0, ragdollLie = 40, deathHold = 0;
+    private boolean ragdollQueued = false;
+    private float[] ragdollFrozen;
+    private static final EntityDataAccessor<CompoundTag> DATA_RAGDOLL =
+            SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.COMPOUND_TAG);
+    // гравцю: попередня й теперішня поза (між тіками — плавно)
+    public float[] rdPrev, rdCur;
+    public int rdPhase;
+    public float rdProgPrev, rdProg;
+    private boolean rdFresh;
+
+    public boolean ragdollVisual() {
+        return rdPhase != 0;
+    }
+
+    private double modelScale() {
+        return (bullModel() ? 0.95 : 0.85) * sizeScale() * (this.isBaby() ? 0.5 : 1);
+    }
+
+    /** Почати падати тілом (або, якщо вже лежить, штовхнути тіло): vel — усьому, top — верху тулуба, hoof — копитам */
+    public void startRagdoll(Vec3 vel, Vec3 top, Vec3 hoof, int lie) {
+        if (this.level().isClientSide || this.isPassenger() || this.isVehicle()) return;
+        if (ragdoll != null && ragdollPhase == 1) {
+            ragdoll.settled = false;
+            ragdoll.still = 0;
+            ragdoll.kick(vel, top);
+            ragdollLieUntil = 0;
+            ragdollLie = Math.max(ragdollLie, lie);
+            return;
+        }
+        ragdoll = new com.gigongibus.hungrycows.ragdoll.CowRagdoll(bullModel(), modelScale(), this.position(), this.yBodyRot,
+                vel, top, hoof, new java.util.Random(this.random.nextLong()));
+        ragdollPhase = 1;
+        ragdollLieUntil = 0;
+        ragdollLie = lie;
+        ragdollGetup = 0;
+        sleeping = false;
+        this.getNavigation().stop();
+        this.setDeltaMovement(Vec3.ZERO);
+    }
+
+    /** Удар у бік: напрям і сила (бл./тік) → збити з ніг */
+    public void knockDown(Vec3 push, int lie) {
+        // удар — переважно у верх тулуба, копита тримаються землі: корова перекидається на бік, а не їде
+        double h = Math.hypot(push.x, push.z);
+        if (h > KNOCK_MAX) push = new Vec3(push.x * KNOCK_MAX / h, push.y, push.z * KNOCK_MAX / h);
+        push = new Vec3(push.x, Math.min(push.y, KNOCK_MAX_UP), push.z);
+        Vec3 side = new Vec3(push.x, 0, push.z);
+        startRagdoll(push.scale(KNOCK_BODY), side.scale(TOP_PUSH), side.scale(-KNOCK_BODY * KNOCK_HOOF_KEEP), lie);
+    }
+
+    /** Знепритомніла чи загинула — обм'якає (трохи хилиться вбік) */
+    private void collapse() {
+        double yr = Math.toRadians(this.yBodyRot);
+        Vec3 right = new Vec3(-Math.cos(yr), 0, -Math.sin(yr)).scale(this.random.nextBoolean() ? 1 : -1);
+        startRagdoll(Vec3.ZERO, right.scale(0.05), Vec3.ZERO, LIE_MIN);
+    }
+
+    private boolean canGetUp() {
+        return this.isAlive() && !heat.unconscious;
+    }
+
+    private void tickRagdoll() {
+        if (ragdoll == null) { ragdollPhase = 0; syncRagdoll(); return; }
+        if (ragdollPhase == 1) {
+            if (!ragdoll.settled || !canGetUp()) {
+                if (!ragdoll.settled) ragdoll.tick(this.level());
+            }
+            Vec3 c = ragdoll.center();
+            this.setPos(c.x, ragdoll.lowestY(), c.z);
+            this.setDeltaMovement(Vec3.ZERO);
+            this.fallDistance = 0;
+            if (canGetUp() && (ragdoll.settled || ragdoll.inWater)) {
+                if (ragdollLieUntil == 0) ragdollLieUntil = this.tickCount + (ragdoll.inWater ? 0 : ragdollLie);
+                if (this.tickCount >= ragdollLieUntil) beginGetUp();
+            }
+        } else if (ragdollPhase == 2) {
+            ragdollGetup++;
+            if (ragdollGetup >= GETUP_TICKS) { ragdoll = null; ragdollPhase = 0; ragdollFrozen = null; }
+        }
+        syncRagdoll();
+    }
+
+    private void beginGetUp() {
+        var f = ragdoll.frame();
+        Vec3 c = ragdoll.center();
+        Vec3 fh = new Vec3(f.F().x, 0, f.F().z);
+        if (fh.lengthSqr() < 1e-4) fh = new Vec3(-Math.sin(Math.toRadians(this.yBodyRot)), 0, Math.cos(Math.toRadians(this.yBodyRot)));
+        fh = fh.normalize();
+        float yaw = (float) Math.toDegrees(Math.atan2(-fh.x, fh.z));
+        // де стати: під серединою тулуба на землі (вільне місце — до 1 бл. вище)
+        double y = ragdoll.lowestY();
+        Vec3 feet = new Vec3(c.x, y, c.z);
+        for (int up = 0; up <= 2; up++) {
+            Vec3 at = feet.add(0, up * 0.5, 0);
+            if (this.level().noCollision(this, this.getDimensions(this.getPose()).makeBoundingBox(at))) { feet = at; break; }
+        }
+        this.setPos(feet.x, feet.y, feet.z);
+        this.setYRot(yaw); this.yBodyRot = yaw; this.yBodyRotO = yaw; this.setYHeadRot(yaw); this.yHeadRotO = yaw;
+        bodyYaw = yaw;
+        rearYaw = Float.NaN;
+        setBend(0);
+        ragdollFrozen = ragdoll.pose(this.position());
+        ragdollPhase = 2;
+        ragdollGetup = 0;
+    }
+
+    private void syncRagdoll() {
+        CompoundTag t = new CompoundTag();
+        t.putByte("ph", (byte) ragdollPhase);
+        if (ragdollPhase != 0) {
+            float[] p = ragdollPhase == 2 ? ragdollFrozen : ragdoll.pose(this.position());
+            int[] bits = new int[p.length];
+            for (int i = 0; i < p.length; i++) bits[i] = Float.floatToIntBits(p[i]);
+            t.putIntArray("p", bits);
+            t.putFloat("g", ragdollPhase == 2 ? ragdollGetup / (float) GETUP_TICKS : 0F);
+        }
+        if (!t.equals(this.entityData.get(DATA_RAGDOLL))) this.entityData.set(DATA_RAGDOLL, t);
+    }
+
+    private void readRagdollData() {
+        CompoundTag t = this.entityData.get(DATA_RAGDOLL);
+        int ph = t.getByte("ph");
+        if (ph == 0) { rdPhase = 0; rdPrev = rdCur = null; return; }
+        int[] bits = t.getIntArray("p");
+        float[] p = new float[bits.length];
+        for (int i = 0; i < bits.length; i++) p[i] = Float.intBitsToFloat(bits[i]);
+        rdPrev = rdPhase == 0 || rdCur == null || rdCur.length != p.length ? p : rdCur;
+        rdCur = p;
+        rdProgPrev = rdPhase == 0 ? 0 : rdProg;
+        rdProg = t.getFloat("g");
+        rdPhase = ph;
+        rdFresh = true;
+    }
+
+    /** Лід, непритомність — щотіку (сервер) */
+    private void ragdollTriggers() {
+        if (ragdollQueued) {
+            ragdollQueued = false;
+            Vec3 v = this.getDeltaMovement();
+            knockDown(v, (int) net.minecraft.util.Mth.clamp(LIE_MIN + v.length() * 120, LIE_MIN, LIE_MAX));
+        }
+        if (ragdollPhase == 0 && heat.unconscious) collapse();
+        if (ragdollPhase == 0 && this.onGround() && !this.isInWater()) {
+            float fr = this.level().getBlockState(this.getBlockPosBelowThatAffectsMyMovement()).getFriction(this.level(), this.getBlockPosBelowThatAffectsMyMovement(), this);
+            if (fr >= 0.9F) {
+                Vec3 v = this.getDeltaMovement();
+                double sp = Math.hypot(v.x, v.z);
+                double chance = sp > ICE_RUN_SPEED ? ICE_SLIP_RUN : sp > ICE_WALK_SPEED ? ICE_SLIP_WALK : 0;
+                if (chance > 0 && this.random.nextDouble() < chance) {
+                    Vec3 h = new Vec3(v.x, 0, v.z);
+                    Vec3 side = new Vec3(-h.z, 0, h.x).normalize().scale((this.random.nextBoolean() ? 1 : -1) * 0.08);
+                    startRagdoll(h, side, h.scale(2.5), LIE_MIN + 20);   // ноги поїхали, тулуб — убік
+                }
+            }
+        }
+    }
+
+    @Override
+    public boolean isImmobile() {
+        return super.isImmobile() || ragdollPhase != 0;
+    }
+
+    @Override
+    public void travel(Vec3 input) {
+        if (!this.level().isClientSide && ragdollPhase != 0) return;   // рухає фізика тіла
+        super.travel(input);
+    }
+
+    @Override
+    public boolean causeFallDamage(float distance, float mult, DamageSource source) {
+        boolean r = super.causeFallDamage(distance, mult, source);
+        if (!this.level().isClientSide && distance >= RAGDOLL_FALL_FROM && !this.isInWater()) {
+            Vec3 v = this.getDeltaMovement();
+            Vec3 side = new Vec3(this.random.nextGaussian(), 0, this.random.nextGaussian()).scale(0.04);
+            startRagdoll(new Vec3(v.x, Math.min(v.y, -0.3), v.z), side, Vec3.ZERO, (int) net.minecraft.util.Mth.clamp(LIE_MIN + distance * 8, LIE_MIN, LIE_MAX));
+        }
+        return r;
+    }
+
+    @Override
+    protected void tickDeath() {
+        if (!this.level().isClientSide && ragdollPhase != 0 && deathHold < DEATH_HOLD_TICKS) {
+            deathHold++;
+            return;
+        }
+        super.tickDeath();
+    }
+
+    /** Чи цей урон збиває з ніг (з `hurt`; поштовх — наступного тіку, коли вже є відкидання) */
+    private void ragdollFromHurt(DamageSource source, float amount) {
+        boolean hit = amount >= RAGDOLL_HIT_DAMAGE && (source.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION)
+                || source.is(net.minecraft.world.damagesource.DamageTypes.FALLING_BLOCK));
+        if (source.getEntity() instanceof HungryCow hc && hc != this && hc.isBull() && source.getDirectEntity() == hc)
+            hit |= !this.isBull() || this.random.nextDouble() < BULL_ON_BULL_FALL;
+        if (hit) ragdollQueued = true;
     }
 
     /** Лічильник звуків, гучний, кут від морди (−180…180) */
@@ -1127,6 +1342,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         this.entityData.define(DATA_LOOK, new org.joml.Vector3f(Float.NaN, Float.NaN, Float.NaN));
         this.entityData.define(DATA_ANIM, 0);
         this.entityData.define(DATA_BULL, false);
+        this.entityData.define(DATA_RAGDOLL, new CompoundTag());
     }
 
     public boolean isUnconsciousVisual() {
@@ -1185,6 +1401,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         if (DATA_SIZE.equals(key) || DATA_BULL.equals(key)) this.refreshDimensions();
+        if (DATA_RAGDOLL.equals(key) && this.level().isClientSide) readRagdollData();
         super.onSyncedDataUpdated(key);
     }
 
@@ -1469,16 +1686,22 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     @Override
     public void aiStep() {
+        if (this.level().isClientSide) {   // поза тіла не змінилась за тік — лишається, без смикання між старою й новою
+            if (!rdFresh) { rdPrev = rdCur; rdProgPrev = rdProg; }
+            rdFresh = false;
+        }
         if (!this.level().isClientSide) { vision.tick(); smell.tick(); hearing.tick(); }
         super.aiStep();
-        if (!this.level().isClientSide) brain.tick();
-        if (!this.level().isClientSide) life.tick();       // шар простою: переступає, озирається, коротко зупиняється (Fij «жвавість»)
+        if (!this.level().isClientSide) { ragdollTriggers(); if (ragdollPhase != 0 || ragdoll != null) tickRagdoll(); }
+        boolean rd = ragdollPhase != 0;   // падає / лежить / встає тілом — рух, мозок і шар простою не діють
+        if (!this.level().isClientSide && !rd) brain.tick();
+        if (!this.level().isClientSide && !rd) life.tick();       // шар простою: переступає, озирається, коротко зупиняється (Fij «жвавість»)
         if (!this.level().isClientSide && this.tickCount < chewUntil) anim(Anim.CHEW);
-        if (!this.level().isClientSide) unstickPath();
+        if (!this.level().isClientSide && !rd) unstickPath();
         if (!this.level().isClientSide) updateFace();
-        if (!this.level().isClientSide) holdStillAsleep();    // Fij (29.11): спить — тіло не рухається
-        if (!this.level().isClientSide) CowEdge.tick(this);   // центр ваги над порожнечею — зісковзує з краю (Fij)
-        if (!this.level().isClientSide && !sleeping) CowBody.tick(this);   // довге тіло: морда й зад не заходять у блоки (своя рамка, крок 2)
+        if (!this.level().isClientSide && !rd) holdStillAsleep();    // Fij (29.11): спить — тіло не рухається
+        if (!this.level().isClientSide && !rd) CowEdge.tick(this);   // центр ваги над порожнечею — зісковзує з краю (Fij)
+        if (!this.level().isClientSide && !sleeping && !rd) CowBody.tick(this);   // довге тіло: морда й зад не заходять у блоки (своя рамка, крок 2)
         placeParts();   // голова й зад для кліків і ударів (і в гравця)
         if (!this.level().isClientSide) updateStarLight();
         if (!this.level().isClientSide) updateAnimState();
@@ -2503,6 +2726,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public boolean hurt(DamageSource source, float amount) {
         boolean result = super.hurt(source, amount);
         if (result && !this.level().isClientSide) {
+            ragdollFromHurt(source, amount);
             // колючки (троянда, ягідний кущ, кактус) — місце погане, обходитиме
             if (source.is(net.minecraft.world.damagesource.DamageTypes.CACTUS) || source.is(net.minecraft.world.damagesource.DamageTypes.SWEET_BERRY_BUSH)) touch.onThorns();
             chem.onHurt(amount);   // біль і адреналін від будь-якого урону
@@ -2561,6 +2785,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     @Override
     public void die(DamageSource source) {
         if (!this.level().isClientSide) {
+            if (ragdollPhase != 1) collapse();   // обм'якає й падає тілом (Fij)
             CowSmell.addBlood(this.level(), this.position(), this.getUUID());   // мертва корова пахне тривогою
             Component msg = Component.literal("Корова померла від: " + source.getMsgId()
                     + " | голод " + hunger + " | втома " + fatigue + " | страх " + fear);
