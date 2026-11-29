@@ -87,11 +87,6 @@ public class ModEvents {
             event.accept(com.gigongibus.hungrycows.salt.Salt.WICKER_BUNDLE_ROTTEN);
             event.accept(ModItems.FIRE_FUNGUS);
             event.accept(ModItems.STAR_FUNGUS);
-            // відірване вибухом (Fij, 29.11)
-            event.accept(com.gigongibus.hungrycows.wounds.Wounds.COW_HEAD);
-            event.accept(com.gigongibus.hungrycows.wounds.Wounds.COW_TAIL);
-            event.accept(com.gigongibus.hungrycows.wounds.Wounds.COW_EAR);
-            event.accept(com.gigongibus.hungrycows.wounds.Wounds.COW_LEG);
         }
         if (event.getTabKey() == CreativeModeTabs.FOOD_AND_DRINKS || event.getTabKey() == CreativeModeTabs.COMBAT) {
             java.util.List<net.minecraft.world.item.ItemStack> wrong = new java.util.ArrayList<>();

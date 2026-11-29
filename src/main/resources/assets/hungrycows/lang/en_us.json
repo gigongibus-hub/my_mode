@@ -96,10 +96,6 @@
   "block.hungrycows.felling_cut": "Notched Oak Log",
   "item.hungrycows.wood_piece.log.spruce": "Spruce Log",
   "entity.hungrycows.wood_body": "Wood",
-  "item.hungrycows.cow_leg": "Cow Leg",
-  "item.hungrycows.cow_head": "Cow Head",
-  "item.hungrycows.cow_tail": "Cow Tail",
-  "item.hungrycows.cow_ear": "Cow Ear",
   "block.hungrycows.blood_stain": "Blood Stain",
   "entity.hungrycows.severed_part": "Severed part"
 }

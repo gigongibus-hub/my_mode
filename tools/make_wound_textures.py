@@ -75,10 +75,8 @@ def stain(seed):
     return im
 
 
-os.makedirs(os.path.join(ROOT, 'item', 'wounds'), exist_ok=True)
 os.makedirs(os.path.join(ROOT, 'block', 'wounds'), exist_ok=True)
-for name, f in (('cow_leg', leg), ('cow_head', head), ('cow_tail', tail), ('cow_ear', ear)):
-    f().save(os.path.join(ROOT, 'item', 'wounds', name + '.png'))
+# предмети-частини прибрано (Fij, 29.11: «щоб не було частин тіла як предметів») — частини лише 3D (SeveredPartEntity)
 for i in range(4):
     stain(1000 + i).save(os.path.join(ROOT, 'block', 'wounds', 'blood_stain_%d.png' % i))
 print('ok')

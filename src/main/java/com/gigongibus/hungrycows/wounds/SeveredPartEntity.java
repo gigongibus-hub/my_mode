@@ -7,15 +7,11 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
@@ -25,7 +21,8 @@ import org.joml.Vector3f;
  * ВІДІРВАНА ЧАСТИНА (Fij, 29.11: «справжні 3D-моделі, які пропадають не разом з основним тілом»): шматок моделі тієї самої корови
  * (нога нижче коліна з копитом, голова, хвіст, вухо) — з її шкурою й розміром. Летить від вибуху, крутиться, підскакує, лягає на бік
  * і лежить окремо від корови (корова загинула й зникла — частина лишається). З кінця, де відірвало, якийсь час капає кров.
- * ПКМ (чи удар) — забрати: дає предмет (`cow_leg` тощо). Сама зникає за 10 хв.
+ * Предметом НЕ стає (Fij, 29.11: «щоб не було частин тіла як предметів»): удар гравця лише штовхає. З часом зникає з тим самим
+ * димком, що й мертві моби. У воді спливає й лежить на поверхні (Fij: «їдуть на дно з крученням»).
  */
 public class SeveredPartEntity extends Entity {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
@@ -34,7 +31,11 @@ public class SeveredPartEntity extends Entity {
     public static final float SPIN = 0.5F;                          // крутиться в польоті до 0,5 рад/тік
     public static final float SETTLE = 0.25F;                       // на землі лягає на бік: 25% за тік
     public static final int DRIP_TICKS = 300;                       // з кінця капає кров 15 с
-    public static final int LIFETIME = 12000;                       // лежить 10 хв, потім зникає
+    public static final int LIFETIME = 6000;                        // лежить 5 хв, потім зникає димком, як мертвий моб (ПРОПОЗИЦІЯ)
+    public static final double FLOAT_UP = 0.06;                     // вода штовхає вгору (більше за GRAVITY — спливає)
+    public static final double WATER_DRAG = 0.8;                    // у воді швидкість гасне на 20% за тік
+    public static final float WATER_SPIN_KEEP = 0.6F;               // у воді крутіння гасне (лишається 60% за тік)
+    public static final double PUNCH = 0.2, PUNCH_UP = 0.15;         // удар гравця штовхає (~1,5–2 бл.)
 
     private static final EntityDataAccessor<Integer> DATA_PART = SynchedEntityData.defineId(SeveredPartEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_BULL = SynchedEntityData.defineId(SeveredPartEntity.class, EntityDataSerializers.BOOLEAN);
@@ -103,10 +104,15 @@ public class SeveredPartEntity extends Entity {
             }
             return;
         }
-        if (tickCount > LIFETIME) { discard(); return; }
+        if (tickCount > LIFETIME) { vanish(); return; }
         Vec3 v = getDeltaMovement();
         if (!isNoGravity()) v = v.add(0, -GRAVITY, 0);
-        if (isInWater()) v = v.scale(0.8).add(0, 0.03, 0);
+        boolean water = isInWater();
+        if (water) {
+            // спливає: що глибше занурена (до половини висоти), то сильніше штовхає; на поверхні — гойдається й стоїть
+            double depth = Math.min(1, getFluidHeight(net.minecraft.tags.FluidTags.WATER) / (getBbHeight() * 0.5));
+            v = v.scale(WATER_DRAG).add(0, FLOAT_UP * depth, 0);
+        }
         double vyBefore = v.y;
         setDeltaMovement(v);   // move() сам гасить швидкість об блоки — у тій, що задали
         move(MoverType.SELF, v);
@@ -119,7 +125,8 @@ public class SeveredPartEntity extends Entity {
             } else v = new Vec3(v.x * GROUND_DRAG, v.y, v.z * GROUND_DRAG);
         }
         setDeltaMovement(v.x * AIR_DRAG, v.y * AIR_DRAG, v.z * AIR_DRAG);
-        boolean resting = onGround() && Math.abs(v.y) < 0.05;
+        boolean resting = water || onGround() && Math.abs(v.y) < 0.05;
+        if (water) spin.mul(WATER_SPIN_KEEP);
         if (!resting) {
             float a = spin.length();
             if (a > 1e-4F) q.premul(new Quaternionf().fromAxisAngleRad(spin.x / a, spin.y / a, spin.z / a, a)).normalize();
@@ -143,29 +150,26 @@ public class SeveredPartEntity extends Entity {
         return turn.mul(q, new Quaternionf()).normalize();
     }
 
-    public Item item() {
-        int p = part();
-        return p == Wounds.HEAD ? Wounds.COW_HEAD.get() : p == Wounds.TAIL ? Wounds.COW_TAIL.get() : (p == Wounds.EAR_L || p == Wounds.EAR_R) ? Wounds.COW_EAR.get() : Wounds.COW_LEG.get();
-    }
-
-    @Override
-    public InteractionResult interact(Player player, InteractionHand hand) {
-        if (level().isClientSide) return InteractionResult.SUCCESS;
-        ItemStack s = new ItemStack(item());
-        if (!player.getInventory().add(s)) spawnAtLocation(s);
-        level().playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4F, 1.0F);
+    /** Зникнути з димком, як мертвий моб (ванільні частинки POOF, як у `LivingEntity.makePoofParticles`) */
+    public void vanish() {
+        if (level() instanceof net.minecraft.server.level.ServerLevel sl)
+            sl.sendParticles(net.minecraft.core.particles.ParticleTypes.POOF, getX(), getY() + getBbHeight() / 2, getZ(), 12,
+                    getBbWidth() * 0.6, getBbHeight() * 0.6, getBbWidth() * 0.6, 0.02);
         discard();
-        return InteractionResult.CONSUME;
     }
 
     @Override
     public boolean hurt(DamageSource src, float amount) {
         if (level().isClientSide || isRemoved()) return true;
-        if (src.getEntity() instanceof Player) {   // удар гравця — та сама частина предметом
-            spawnAtLocation(new ItemStack(item()));
-            discard();
+        if (src.getEntity() instanceof Player p && src.getDirectEntity() == p) {   // удар гравця — штовхнув
+            Vec3 d = p.getLookAngle();
+            setDeltaMovement(getDeltaMovement().add(d.x * PUNCH, PUNCH_UP, d.z * PUNCH));
+            var r = level().random;
+            spin.set((float) r.nextGaussian(), (float) r.nextGaussian(), (float) r.nextGaussian()).mul(SPIN * 0.4F);
+            rest = null;
+            level().playSound(null, getX(), getY(), getZ(), SoundEvents.SLIME_SQUISH_SMALL, SoundSource.PLAYERS, 0.5F, 1.0F);
         } else if (src.is(net.minecraft.tags.DamageTypeTags.IS_FIRE) || src.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION) && tickCount > 5) {
-            discard();   // згоріла / рознесло ще раз
+            vanish();   // згоріла / рознесло ще раз
         }
         return true;
     }
@@ -190,8 +194,7 @@ public class SeveredPartEntity extends Entity {
         q.set(t.getFloat("QX"), t.getFloat("QY"), t.getFloat("QZ"), t.contains("QW") ? t.getFloat("QW") : 1).normalize();
         qPrev.set(q);
         entityData.set(DATA_Q, new Quaternionf(q));
-        tickCount = t.getInt("Age");
-        tickCount = Math.max(tickCount, DRIP_TICKS);   // після завантаження вже не капає
+        tickCount = Math.max(t.getInt("Age"), DRIP_TICKS);   // після завантаження вже не капає
     }
 
     @Override

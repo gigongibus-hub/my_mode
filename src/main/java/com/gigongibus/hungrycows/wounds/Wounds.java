@@ -10,7 +10,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -27,7 +26,7 @@ import org.joml.Vector3f;
  * РАНИ ВІД ВИБУХУ (Fij, 29.11: «від динаміту хай відриває частини тіла і звідти хай їде кров»; відповіді: ноги, голова, хвіст і вуха;
  * жива може лишитись на 3 ногах; кров — бризки, плями на землі, частини лежать на землі, корови лякаються).
  * Вибух (урон від 4) кожну частину відриває з шансом за силою удару; відірване зникає з моделі (`HungryCow.missing`, бит на частину)
- * і летить предметом від вибуху: нога — сира (як яловичина, смажиться), голова → 3 кістки, хвіст → шкіра, 4 вуха → шкіра.
+ * і летить від вибуху 3D-шматком моделі (`SeveredPartEntity`; предметів-частин немає — Fij, 29.11).
  * Кров: бризки з рани, плями (`BloodStainBlock`) довкола й під раною, запах крові (корови поруч лякаються, `CowSmell.addBlood`).
  * Без голови — гине. Без ноги — кровить хвилину (−½ серця раз на 15 с; дуже поранена може загинути), потім живе на 3 ногах (повільно).
  */
@@ -59,12 +58,6 @@ public final class Wounds {
                     .sound(SoundType.SLIME_BLOCK).replaceable().pushReaction(PushReaction.DESTROY)));
     public static final RegistryObject<Item> BLOOD_STAIN_ITEM = HungryCowsMod.ITEMS.register("blood_stain", () ->
             new BlockItem(BLOOD_STAIN.get(), new Item.Properties()));
-    public static final RegistryObject<Item> COW_LEG = HungryCowsMod.ITEMS.register("cow_leg", () ->
-            new Item(new Item.Properties().food(new FoodProperties.Builder().nutrition(3).saturationMod(0.3F).meat().build())));
-    public static final RegistryObject<Item> COW_HEAD = HungryCowsMod.ITEMS.register("cow_head", () -> new Item(new Item.Properties().stacksTo(16)));
-    public static final RegistryObject<Item> COW_TAIL = HungryCowsMod.ITEMS.register("cow_tail", () -> new Item(new Item.Properties()));
-    public static final RegistryObject<Item> COW_EAR = HungryCowsMod.ITEMS.register("cow_ear", () -> new Item(new Item.Properties()));
-
     public static final RegistryObject<net.minecraft.world.entity.EntityType<SeveredPartEntity>> SEVERED_PART =
             com.gigongibus.hungrycows.ModEntities.ENTITIES.register("severed_part", () ->
                     net.minecraft.world.entity.EntityType.Builder.<SeveredPartEntity>of(SeveredPartEntity::new, net.minecraft.world.entity.MobCategory.MISC)

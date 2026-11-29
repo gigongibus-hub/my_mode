@@ -49,20 +49,31 @@ public class HungryCowWoundTests {
                     Integer.toBinaryString(cow.missing()), legs, tails, stains, speed[0], now, cow.bleedTicks, cow.isAlive());
             h.assertTrue((cow.missing() & (Wounds.LEG0 << 2)) != 0, "нога не відірвана");
             h.assertTrue(legs == 1 && tails == 1, "відірвані частини не лежать на землі (3D)");
+            h.assertTrue(h.getLevel().getEntitiesOfClass(ItemEntity.class, box).isEmpty(), "частини стали предметами");
             SeveredPartEntity leg = legList.get(0);
             h.assertTrue(leg.onGround() || leg.getDeltaMovement().lengthSqr() < 1e-4, "нога не лягла на землю: " + leg.position() + " v " + leg.getDeltaMovement() + " корова " + cow.position());
             h.assertTrue(stains >= 2, "мало плям крові: " + stains);
             h.assertTrue(now < speed[0] * 0.6, "без ноги не повільніша");
             h.assertTrue(cow.bleedTicks > 0 && cow.isAlive() && cow.bleeding(), "не кровить / загинула");
             cow.discard();
-            // корова зникла — частини лишились (Fij: «пропадають не разом з основним тілом»); ПКМ — предмет
+            // корова зникла — частини лишились (Fij: «пропадають не разом з основним тілом»); предметом не стає — удар лише штовхає;
+            // з часом зникає (димком)
             h.runAfterDelay(5, () -> {
                 h.assertTrue(!leg.isRemoved(), "нога зникла разом з коровою");
                 var pl = h.makeMockPlayer();
-                leg.interact(pl, net.minecraft.world.InteractionHand.MAIN_HAND);
-                h.assertTrue(leg.isRemoved() && pl.getInventory().countItem(Wounds.COW_LEG.get()) == 1, "ПКМ не дав ногу");
-                h.getLevel().getEntitiesOfClass(SeveredPartEntity.class, box).forEach(e -> e.discard());
-                h.succeed();
+                Vec3 before = leg.position();
+                leg.hurt(h.getLevel().damageSources().playerAttack(pl), 1);
+                h.assertTrue(!leg.isRemoved() && leg.getDeltaMovement().y > 0.1, "удар не штовхнув / нога зникла");
+                h.assertTrue(pl.getInventory().isEmpty(), "частина стала предметом");
+                h.runAfterDelay(20, () -> {
+                    LOG.info("[тест] wounds: удар зсунув ногу на {} бл.", String.format("%.2f", leg.position().distanceTo(before)));
+                    leg.tickCount = SeveredPartEntity.LIFETIME;
+                    h.runAfterDelay(3, () -> {
+                        h.assertTrue(leg.isRemoved(), "з часом не зникла");
+                        h.getLevel().getEntitiesOfClass(SeveredPartEntity.class, box).forEach(e -> e.discard());
+                        h.succeed();
+                    });
+                });
             });
         });
     }
@@ -89,6 +100,40 @@ public class HungryCowWoundTests {
             h.assertTrue(items[0] > 0, "частин на землі немає");
             for (HungryCow c : cows) c.discard();
             h.getLevel().getEntitiesOfClass(SeveredPartEntity.class, new AABB(h.absolutePos(new BlockPos(0, 0, 0))).inflate(20)).forEach(e -> e.discard());
+            h.succeed();
+        });
+    }
+
+    /** Fij (29.11: «у воді дивно — їдуть на дно з крученням»): кинута у воду (глибина 3) нога спливає й лежить на поверхні, не крутиться */
+    @GameTest(template = "arena", batch = "wounds", timeoutTicks = 200)
+    public static void partFloats(GameTestHelper h) {
+        TestWorld.calm(h, false);
+        for (int x = 5; x <= 9; x++) for (int z = 5; z <= 9; z++) for (int y = 1; y <= 3; y++)
+            h.setBlock(new BlockPos(x, y, z), net.minecraft.world.level.block.Blocks.WATER);
+        Vec3 at = h.absoluteVec(new Vec3(7.5, 3.5, 7.5));
+        SeveredPartEntity leg = SeveredPartEntity.of(h.getLevel(), Wounds.LEG0, false, 0, 0.85F, 0, 0, at, new Vec3(0, -0.4, 0));
+        h.getLevel().addFreshEntity(leg);
+        org.joml.Quaternionf[] last = { null };
+        double[] turned = { 0 }, low = { 99 };
+        h.onEachTick(() -> {
+            if (leg.isRemoved()) return;
+            low[0] = Math.min(low[0], leg.getY());
+            if (h.getTick() > 100) {
+                if (last[0] != null) turned[0] += Math.toDegrees(last[0].angle() > 0 ? new org.joml.Quaternionf(last[0]).conjugate().mul(leg.q).angle() : 0);
+                last[0] = new org.joml.Quaternionf(leg.q);
+            }
+        });
+        h.runAfterDelay(160, () -> {
+            // на поверхні: у воді, але занурена менше ніж на свою висоту, і стоїть; до дна (нижче найглибшого) не лежить
+            double fh = leg.getFluidHeight(net.minecraft.tags.FluidTags.WATER);
+            LOG.info("[тест] у воді: занурена на {} бл., піднялась від найглибшого на {} бл., v {}, поворот за 3 с {}°", String.format("%.2f", fh),
+                    String.format("%.2f", leg.getY() - low[0]), leg.getDeltaMovement().y, Math.round(turned[0]));
+            h.assertTrue(leg.isInWater() && fh < leg.getBbHeight(), "не на поверхні: занурена на " + fh);
+            h.assertTrue(leg.getY() - low[0] > 0.5 && Math.abs(leg.getDeltaMovement().y) < 0.02, "не спливла / гойдається");
+            h.assertTrue(turned[0] < 10, "крутиться у воді: " + Math.round(turned[0]) + "°");
+            leg.discard();
+            for (int x = 5; x <= 9; x++) for (int z = 5; z <= 9; z++) for (int y = 1; y <= 3; y++)
+                h.setBlock(new BlockPos(x, y, z), net.minecraft.world.level.block.Blocks.AIR);
             h.succeed();
         });
     }
