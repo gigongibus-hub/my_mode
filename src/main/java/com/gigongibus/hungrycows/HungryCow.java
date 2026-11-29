@@ -807,26 +807,6 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         return this.entityData.get(DATA_COAT);
     }
 
-    // МАСТЬ ПОРОДИ (Fij, 28.11, «Древенська-степова»): гравцеві — ген масті 0–100 (відтінок), ген візерунка 0–100 (підпалини) і
-    // сивина 0–3 (з 85% життя) → `client/CowCoat` малює текстуру саме цієї корови
-    private static final EntityDataAccessor<Integer> DATA_LOOKS =
-            SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.INT);
-
-    public int looks() {
-        return this.entityData.get(DATA_LOOKS);
-    }
-
-    /** Сивина 0–3: з 85% життя (стара) — 1, далі сивішає до 3 на кінці життя */
-    public int greyLevel() {
-        double f = aging.ageDays() / Math.max(1, aging.lifespanDays());
-        if (f < CowAging.OLD_FRACTION) return 0;
-        return (int) Math.min(3, 1 + (f - CowAging.OLD_FRACTION) / ((1 - CowAging.OLD_FRACTION) / 2));
-    }
-
-    void updateLooks() {
-        int v = genes.value(CowGenes.Gene.COAT_COLOR) | genes.value(CowGenes.Gene.COAT_PATTERN) << 7 | greyLevel() << 14 | (repro.isFemale() ? 0 : 1) << 16;
-        if (this.entityData.get(DATA_LOOKS) != v) this.entityData.set(DATA_LOOKS, v);
-    }
 
     // ===================== МОДЕЛЬ БИКА (GeckoLib, Fij) =====================
     // Що зараз робить бик — для анімації (сервер ставить, гра гравця програє)
@@ -1085,7 +1065,6 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         this.entityData.define(DATA_SIZE, 1.0F);
         this.entityData.define(DATA_UNCONSCIOUS, false);
         this.entityData.define(DATA_COAT, 0);
-        this.entityData.define(DATA_LOOKS, 50 | 50 << 7);
         this.entityData.define(DATA_GLOW, 0);
         this.entityData.define(DATA_BEND, 0F);
         this.entityData.define(DATA_FACE, 0);
@@ -1160,7 +1139,6 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         float size = SIZE_MIN + (SIZE_MAX - SIZE_MIN) * genes.value(CowGenes.Gene.SIZE) / 100.0F;
         this.entityData.set(DATA_SIZE, size);
         this.entityData.set(DATA_COAT, genes.coatColor() * CowGenes.COAT_PATTERNS + genes.coatPattern());
-        updateLooks();
         refreshBullModel();
 
         double health = gene(CowGenes.Gene.HEALTH) * (1.0 + (size - 1.0) * SIZE_HEALTH) * inbreeding.healthFactor();
@@ -1498,7 +1476,6 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
             updateBullSpeed();
             updatePainSpeed();
             aging.secondTick();
-            updateLooks();
             if (!this.isAlive()) return;
             disease.secondTick();
             if (!this.isAlive()) return;

@@ -58,7 +58,7 @@ public class BullModel extends GeoModel<HungryCow> {
 
     @Override
     public ResourceLocation getTextureResource(HungryCow cow) {
-        return CowCoat.texture(cow, !cowModel, TEXTURE);   // масть саме цієї корови (Fij: порода, кожна трохи інша)
+        return TEXTURE;   // текстури Fij (свої масті Claude прибрано — Fij намалює різні текстури сам)
     }
 
     @Override
@@ -76,8 +76,8 @@ public class BullModel extends GeoModel<HungryCow> {
         if (cowModel) {
             CoreGeoBone h = getAnimationProcessor().getBone(HEAD);
             if (h != null) { h.setScaleX(COW_HEAD_SCALE); h.setScaleY(COW_HEAD_SCALE); h.setScaleZ(COW_HEAD_SCALE); }
-            CowFace.apply(this, cow, state);
         }
+        CowFace.apply(this, cow, state);   // очі, повіки, вуха, ніс — корові й (Fij, 29.11) бику
         for (int i = 0; i < 4 && !lying; i++) {
             CoreGeoBone leg = getAnimationProcessor().getBone(LEGS[i]);
             if (leg == null) continue;
