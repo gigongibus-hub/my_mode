@@ -58,7 +58,7 @@ public class BullModel extends GeoModel<HungryCow> {
 
     @Override
     public ResourceLocation getTextureResource(HungryCow cow) {
-        return TEXTURE;   // текстури Fij (свої масті Claude прибрано — Fij намалює різні текстури сам)
+        return cowModel ? CowCoatMix.texture(cow, TEXTURE) : TEXTURE;   // корова — суміш 8 текстур Fij (бик — своя)
     }
 
     @Override

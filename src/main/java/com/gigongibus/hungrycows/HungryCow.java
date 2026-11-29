@@ -808,6 +808,25 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     }
 
 
+    // ВАРІАНТИ ШКУРИ (Fij, 29.11: 8 своїх текстур породи; «при спавні яйцем — більш рандомно, яскраво виражено»).
+    // Кожна корова — суміш 8 текстур Fij (`client/CowCoatMix`): частки від генів масті й візерунка (теля — між батьками), а
+    // «яскравість» coatBoost підсилює різницю від основної текстури. Гравцю: ген масті | ген візерунка << 7 | яскравість×10 << 14.
+    public static final float COAT_BOOST_MIN = 1.5F, COAT_BOOST_MAX = 3.0F;   // корова з яйця / дика: різниця ×1,5…×3 (яскраво)
+    public float coatBoost = -1;   // −1 — ще не вибрано (нова корова), вибирається при першому оновленні
+    private static final EntityDataAccessor<Integer> DATA_COAT_MIX =
+            SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.INT);
+
+    public int coatMix() {
+        return this.entityData.get(DATA_COAT_MIX);
+    }
+
+    void updateCoatMix() {
+        if (coatBoost < 0) coatBoost = COAT_BOOST_MIN + this.getRandom().nextFloat() * (COAT_BOOST_MAX - COAT_BOOST_MIN);
+        int v = genes.value(CowGenes.Gene.COAT_COLOR) | genes.value(CowGenes.Gene.COAT_PATTERN) << 7
+                | Math.min(31, Math.round(coatBoost * 10)) << 14;
+        if (this.entityData.get(DATA_COAT_MIX) != v) this.entityData.set(DATA_COAT_MIX, v);
+    }
+
     // ===================== МОДЕЛЬ БИКА (GeckoLib, Fij) =====================
     // Що зараз робить бик — для анімації (сервер ставить, гра гравця програє)
     public enum Anim { NONE, CHEW, DRINK, PREPARE, ATTACK, GRAZE }
@@ -1065,6 +1084,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         this.entityData.define(DATA_SIZE, 1.0F);
         this.entityData.define(DATA_UNCONSCIOUS, false);
         this.entityData.define(DATA_COAT, 0);
+        this.entityData.define(DATA_COAT_MIX, 50 | 50 << 7 | 10 << 14);
         this.entityData.define(DATA_GLOW, 0);
         this.entityData.define(DATA_BEND, 0F);
         this.entityData.define(DATA_FACE, 0);
@@ -1139,6 +1159,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         float size = SIZE_MIN + (SIZE_MAX - SIZE_MIN) * genes.value(CowGenes.Gene.SIZE) / 100.0F;
         this.entityData.set(DATA_SIZE, size);
         this.entityData.set(DATA_COAT, genes.coatColor() * CowGenes.COAT_PATTERNS + genes.coatPattern());
+        updateCoatMix();
         refreshBullModel();
 
         double health = gene(CowGenes.Gene.HEALTH) * (1.0 + (size - 1.0) * SIZE_HEALTH) * inbreeding.healthFactor();
@@ -2573,6 +2594,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         sleep.save(tag);
         heat.save(tag);
         inbreeding.save(tag);
+        tag.putFloat("CoatBoost", coatBoost);
         aging.save(tag);
         disease.save(tag);
         infection.save(tag);
@@ -2617,6 +2639,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         sleep.load(tag);
         heat.load(tag);
         inbreeding.load(tag);
+        coatBoost = tag.contains("CoatBoost") ? tag.getFloat("CoatBoost") : -1;
         aging.load(tag);
         disease.load(tag);
         infection.load(tag);

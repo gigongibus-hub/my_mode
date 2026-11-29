@@ -41,6 +41,25 @@ CLOUDY = (0xc4, 0xcc, 0xcf, 255)  # більмо сліпої корови (вр
 UV_WHITE, UV_PUPIL, UV_SKIN, UV_CLOUDY = (0, 116), (6, 116), (10, 116), (16, 116)
 
 
+BASE_COAT = 'coww.png'   # основний варіант шкури (стає coat_0)
+
+
+def tex(src, dst):
+    """замалювати намальовані очі на лиці (рядок 77, x 54..61) кольором шкіри під ними; кольори деталей очей — у кут"""
+    im = Image.open(src).convert('RGBA')
+    p = im.load()
+    for x in range(54, 62):
+        for yy in (77,):   # лише очі; брови (рядок 76) лишаються
+            if p[x, yy][:3] in ((0x75, 0x7f, 0x78), (0, 0, 0), (0x0f, 0x07, 0x03)):
+                p[x, yy] = p[x, 78]
+    # box UV з товщиною 0 по x: бокові грані — (u, v+d) і (u+d, v+d), d — довжина вздовж z; фарбуємо з запасом
+    for (u, v), col in ((UV_WHITE, WHITE), (UV_PUPIL, PUPIL), (UV_SKIN, SKIN), (UV_CLOUDY, CLOUDY)):
+        for dx in range(5):
+            for dy in range(5):
+                p[u + dx, v + dy] = col
+    im.save(dst)
+
+
 def main():
     geo = json.load(open(os.path.join(SRC, 'cow.geo.json')))
     g = geo['minecraft:geometry'][0]
@@ -89,19 +108,13 @@ def main():
     g['bones'] = out
     json.dump(geo, open(os.path.join(RES, 'geo', 'cow.geo.json'), 'w'), indent=1)
 
-    # текстура: замалювати намальовані очі й брови на лиці (рядки 76–77, x 54..61) кольором шкіри поруч; кольори деталей у кут
-    im = Image.open(os.path.join(SRC, 'cow.png')).convert('RGBA')
-    p = im.load()
-    for x in range(54, 62):
-        for yy in (77,):   # лише очі; брови (рядок 76) лишаються
-            if p[x, yy][:3] in ((0x75, 0x7f, 0x78), (0, 0, 0), (0x0f, 0x07, 0x03)):
-                p[x, yy] = p[x, 78]
-    # box UV з товщиною 0 по x: бокові грані — (u, v+d) і (u+d, v+d), d — довжина вздовж z; фарбуємо з запасом
-    for (u, v), col in ((UV_WHITE, WHITE), (UV_PUPIL, PUPIL), (UV_SKIN, SKIN), (UV_CLOUDY, CLOUDY)):
-        for dx in range(5):
-            for dy in range(5):
-                p[u + dx, v + dy] = col
-    im.save(os.path.join(RES, 'textures', 'entity', 'cow_model.png'))
+    # текстура: основна (cow.png) і варіанти шкури Fij (coats/*.png, 29.11) — однаково обробити
+    tex(os.path.join(SRC, 'cow.png'), os.path.join(RES, 'textures', 'entity', 'cow_model.png'))
+    coats = sorted(os.listdir(os.path.join(SRC, 'coats')), key=lambda n: (n != BASE_COAT, n))
+    os.makedirs(os.path.join(RES, 'textures', 'entity', 'cow_coats'), exist_ok=True)
+    for i, n in enumerate(coats):
+        tex(os.path.join(SRC, 'coats', n), os.path.join(RES, 'textures', 'entity', 'cow_coats', 'coat_%d.png' % i))
+    print('варіанти шкури:', ', '.join('%d=%s' % (i, n) for i, n in enumerate(coats)))
 
     # анімації: прибрати повіки Fij з усіх анімацій
     an = json.load(open(os.path.join(SRC, 'cow.animation.json')))

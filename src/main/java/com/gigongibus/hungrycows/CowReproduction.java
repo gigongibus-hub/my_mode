@@ -73,6 +73,7 @@ public class CowReproduction {
     private int assistStart = 0;
     private int assistLast = -1000;
     private CompoundTag fatherGenes = null; // обидві копії генів батька поточної вагітності (для теляти)
+    private float fatherCoatBoost = 1;      // яскравість масті батька (теля бере середнє з матір'ю)
 
     // зустріч пари (не зберігається)
     private int matingSince = 0;
@@ -237,6 +238,7 @@ public class CowReproduction {
         fatherId = father.getUUID();
         fatherNode = father.family.asNode();
         fatherGenes = father.genes.saveTag();
+        fatherCoatBoost = father.coatBoost;
         say(cow.family.name + " спарувалася з " + father.family.name + " (чи завагітніла, стане видно в діеструсі)");
     }
 
@@ -312,6 +314,7 @@ public class CowReproduction {
             baby.moveTo(cow.getX(), cow.getY(), cow.getZ(), cow.getYRot(), 0.0F);
             baby.family.setupNewborn(cow, fatherNode);
             baby.genes.inherit(cow.genes.saveTag(), fatherGenes, cow.getRandom());
+            baby.coatBoost = (cow.coatBoost + fatherCoatBoost) / 2;   // масть — між батьками
             baby.inbreeding.onBorn(kin);
             baby.aging.newborn();
             if (baby.inbreeding.anomaly != CowInbreeding.Anomaly.NONE) say("У теляти вада: " + baby.inbreeding.anomaly.title);
@@ -457,6 +460,7 @@ public class CowReproduction {
         if (fatherNode != null) tag.put("FatherNode", fatherNode);
         if (fatherId != null) tag.putUUID("FatherId", fatherId);
         if (fatherGenes != null) tag.put("FatherGenome", fatherGenes);
+        tag.putFloat("FatherCoatBoost", fatherCoatBoost);
         tag.putInt("LaborTotal", laborTotalTicks);
         tag.putInt("ForcedCalves", forcedCalves);
         tag.putBoolean("Assisted", assisted);
@@ -477,6 +481,7 @@ public class CowReproduction {
         fatherNode = tag.contains("FatherNode") ? tag.getCompound("FatherNode") : null;
         fatherId = tag.hasUUID("FatherId") ? tag.getUUID("FatherId") : null;
         fatherGenes = tag.contains("FatherGenome") ? tag.getCompound("FatherGenome") : null;
+        fatherCoatBoost = tag.contains("FatherCoatBoost") ? tag.getFloat("FatherCoatBoost") : 1;
         laborTotalTicks = tag.contains("LaborTotal") ? tag.getInt("LaborTotal") : LABOR_TICKS;
         forcedCalves = tag.getInt("ForcedCalves");
         assisted = tag.getBoolean("Assisted");
