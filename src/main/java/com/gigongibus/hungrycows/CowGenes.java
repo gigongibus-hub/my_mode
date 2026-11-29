@@ -30,8 +30,8 @@ public class CowGenes {
         REPRODUCTION("Розмноження"),
         MILK("Молоко"),
         BODY("Тіло"),
-        HORMONES("Гормони й стрес (діятимуть пізніше)"),
-        IMMUNITY("Імунітет (діятиме з хворобами)"),
+        HORMONES("Гормони й стрес"),
+        IMMUNITY("Імунітет"),
         BRAIN("Мозок: схильності до дій");
 
         public final String title;

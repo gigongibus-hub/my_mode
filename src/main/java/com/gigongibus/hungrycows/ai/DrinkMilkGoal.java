@@ -80,6 +80,7 @@ public class DrinkMilkGoal extends Goal {
             cow.hunger = Math.max(0, cow.hunger - (int) Math.round(DRINK_HUNGER * cow.gene(CowGenes.Gene.CALF_DRINK)));
             cow.thirst = Math.max(0, cow.thirst - HungryCow.CALF_MILK_THIRST);   // молоко гасить і спрагу
             cow.chem.onNursing();
+            cow.drankColostrum(mother);   // молозиво: перші доби — захист від хвороб
             cow.onAte();
             mother.chem.onNursing();
             cow.tell("Теля " + cow.family.name + " попило молока в " + mother.family.name

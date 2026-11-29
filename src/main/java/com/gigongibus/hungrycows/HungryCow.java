@@ -1083,6 +1083,24 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     private static final EntityDataAccessor<Integer> DATA_MISSING =
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.INT);
     public int bleedTicks = 0;   // скільки ще кровить
+
+    // ===================== МОЛОЗИВО (ген «імунітет телятам з молоком», Fij 29.11) =====================
+    public static final double COLOSTRUM_FIRST_DAYS = 2;      // теля, що пило молоко в перші 2 доби життя, отримує захист
+    public static final double COLOSTRUM_DAYS = 30;           // захист тримається 30 діб життя теляти
+    public static final double COLOSTRUM_PROTECT = 0.5;       // шанс заразитись ×0,5 × (обернений ген годувальниці: ×0,35…×0,65)
+    public double colostrum = 1.0;                            // 1 — без захисту; менше — заражається рідше
+
+    /** Теля напилось молока: у перші доби — захист від хвороб (сила — за геном тієї, що годувала) */
+    public void drankColostrum(HungryCow nurse) {
+        if (aging.ageDays() > COLOSTRUM_FIRST_DAYS) return;
+        colostrum = Math.min(colostrum, COLOSTRUM_PROTECT * nurse.genes.inverse(CowGenes.Gene.COLOSTRUM_IMMUNITY));
+    }
+
+    /** Множник шансу заразитися: загальний імунітет × молозиво (поки діє) */
+    public double infectionFactor() {
+        double c = aging.ageDays() <= COLOSTRUM_DAYS ? colostrum : 1.0;
+        return genes.inverse(CowGenes.Gene.IMMUNITY) * c;
+    }
     private static final EntityDataAccessor<Boolean> DATA_BLEEDING =
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.BOOLEAN);   // гравцю: з ран капає
 
@@ -2901,6 +2919,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public void addAdditionalSaveData(CompoundTag tag) {
         tag.putInt("Missing", missing());
         tag.putInt("Bleed", bleedTicks);
+        tag.putDouble("Colostrum", colostrum);
         super.addAdditionalSaveData(tag);
         tag.putInt("Hunger", hunger);
         tag.putInt("Thirst", thirst);
@@ -2948,6 +2967,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         super.readAdditionalSaveData(tag);
         setMissing(tag.getInt("Missing"));
         bleedTicks = tag.getInt("Bleed");
+        colostrum = tag.contains("Colostrum") ? tag.getDouble("Colostrum") : 1.0;
         setBleeding(bleedTicks > 0);
         updateLegSpeed();
         hunger = tag.getInt("Hunger");

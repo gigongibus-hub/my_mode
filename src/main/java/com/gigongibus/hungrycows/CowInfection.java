@@ -234,7 +234,7 @@ public class CowInfection {
         if (kind == Kind.FMD) {
             for (HungryCow o : cow.level().getEntitiesOfClass(HungryCow.class, cow.getBoundingBox().inflate(FMD_RANGE),
                     o -> o != cow && o.isAlive() && o.infection.phase == Phase.NONE)) {
-                double c = FMD_NEAR_CHANCE * TEST_SPREAD * o.genes.inverse(CowGenes.Gene.IMMUNITY)
+                double c = FMD_NEAR_CHANCE * TEST_SPREAD * o.infectionFactor()
                         * o.genes.inverse(CowGenes.Gene.CONTACT_INFECTION_RESIST) * o.psyche.sicknessFactor();
                 if (o.getRandom().nextDouble() < c) o.infection.infect(Kind.FMD);
             }
@@ -242,7 +242,7 @@ public class CowInfection {
             double bonus = nearWater(cow.level(), cow.blockPosition()) ? LSD_WATER_BONUS : 1;
             for (HungryCow o : cow.level().getEntitiesOfClass(HungryCow.class, cow.getBoundingBox().inflate(LSD_RANGE),
                     o -> o != cow && o.isAlive() && o.infection.phase == Phase.NONE)) {
-                double c = LSD_CHANCE * bonus * TEST_SPREAD * o.genes.inverse(CowGenes.Gene.IMMUNITY) * o.psyche.sicknessFactor();
+                double c = LSD_CHANCE * bonus * TEST_SPREAD * o.infectionFactor() * o.psyche.sicknessFactor();
                 if (o.getRandom().nextDouble() < c) o.infection.infect(Kind.LSD);
             }
         }
@@ -272,9 +272,9 @@ public class CowInfection {
     private void outbreak() {
         int perDay = CowCycle.SECONDS_PER_DAY / Math.max(1, CowCycle.TIME_SPEED);
         if ((secondCount + cow.getId()) % perDay != 0) return;
-        if (cow.getRandom().nextDouble() < FMD_OUTBREAK * cow.genes.inverse(CowGenes.Gene.IMMUNITY)) { infect(Kind.FMD); return; }
+        if (cow.getRandom().nextDouble() < FMD_OUTBREAK * cow.infectionFactor()) { infect(Kind.FMD); return; }
         if (insectsActive(cow.level(), cow.blockPosition()) && nearWater(cow.level(), cow.blockPosition())
-                && cow.getRandom().nextDouble() < LSD_OUTBREAK * cow.genes.inverse(CowGenes.Gene.IMMUNITY)) infect(Kind.LSD);
+                && cow.getRandom().nextDouble() < LSD_OUTBREAK * cow.infectionFactor()) infect(Kind.LSD);
     }
 
     // ---------- спільна вода й сіно, руки гравця (ящур) ----------
@@ -293,7 +293,7 @@ public class CowInfection {
             Map.Entry<Long, Long> e = it.next();
             if (e.getValue() < now) { it.remove(); continue; }
             if (BlockPos.of(e.getKey()).distSqr(here) > SPOT_RADIUS * SPOT_RADIUS) continue;
-            double c = FMD_SPOT_CHANCE * TEST_SPREAD * cow.genes.inverse(CowGenes.Gene.IMMUNITY)
+            double c = FMD_SPOT_CHANCE * TEST_SPREAD * cow.infectionFactor()
                     * cow.genes.inverse(water ? CowGenes.Gene.WATER_INFECTION_RESIST : CowGenes.Gene.HAY_INFECTION_RESIST);
             if (cow.getRandom().nextDouble() < c) infect(Kind.FMD);
             return;
@@ -307,7 +307,7 @@ public class CowInfection {
         if (p.isInWater()) d.remove("HcFmdHands");
         if (has(Kind.FMD) && contagious()) { d.putLong("HcFmdHands", now + HAND_TICKS); return; }
         if (phase != Phase.NONE || d.getLong("HcFmdHands") < now) return;
-        double c = HAND_CHANCE * TEST_SPREAD * cow.genes.inverse(CowGenes.Gene.IMMUNITY) * cow.genes.inverse(CowGenes.Gene.CONTACT_INFECTION_RESIST);
+        double c = HAND_CHANCE * TEST_SPREAD * cow.infectionFactor() * cow.genes.inverse(CowGenes.Gene.CONTACT_INFECTION_RESIST);
         if (cow.getRandom().nextDouble() < c) infect(Kind.FMD);
     }
 

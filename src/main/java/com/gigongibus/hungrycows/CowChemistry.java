@@ -36,6 +36,7 @@ public class CowChemistry {
     public static final double CORTISOL_FROM_LONELY = 0.15; // + на секунду, поки корова самотня
     public static final double CORTISOL_FROM_STARVE = 0.2;  // + на секунду, поки голодує
     public static final double CORTISOL_FROM_PAIN = 0.02;   // + за кожну одиницю болю / 100
+    public static final double CORTISOL_FROM_SICK = 0.8;    // хворіє (кашель, ящур, вузликова) — +0,8/с × обернений ген «спокій під час хвороби»
     public static final double OXYTOCIN_DECAY = 0.5;
     public static final double OXYTOCIN_PER_COW = 2;    // + на секунду за кожну корову поруч (до 3)
     public static final double DOPAMINE_DECAY = 1;
@@ -120,6 +121,11 @@ public class CowChemistry {
 
     // ---------- раз на секунду ----------
 
+    /** Хворіє зараз (кашель — у розпалі, ящур / вузликова — з ознаками) */
+    private boolean sickNow() {
+        return cow.disease.sick() || cow.infection.ill();
+    }
+
     public void secondTick() {
         if (!cow.sleeping) floor = Math.max(0, floor - 1);   // встала — зручність підлоги поступово забувається
         // адреналін: стрибає до рівня страху, потім спадає
@@ -138,7 +144,8 @@ public class CowChemistry {
                 + (isLonely() ? CORTISOL_FROM_LONELY * loneliness() / 100.0 : 0)
                 + (cow.hunger > HungryCow.STARVE_AT ? CORTISOL_FROM_STARVE : 0)
                 + feltPain() / 100.0 * CORTISOL_FROM_PAIN * 100   // довгий біль → стрес → менше молока
-                + CowHeat.STROKE_CORTISOL * cow.heat.strokeLevel();   // тепловий удар
+                + CowHeat.STROKE_CORTISOL * cow.heat.strokeLevel()   // тепловий удар
+                + (sickNow() ? CORTISOL_FROM_SICK * cow.genes.inverse(Gene.SICK_STRESS_RESIST) : 0);   // хвороба (ген «спокій під час хвороби»)
         cortisol = clamp(cortisol + rise * stressK);
         cortisol = toward(cortisol, CORTISOL_BASE * g(Gene.CORTISOL_BASE), CORTISOL_DECAY * g(Gene.CORTISOL_DECAY));
 

@@ -600,4 +600,37 @@ public class HungryCowIllnessTests {
             for (int x = 1; x <= 13; x++) for (int z = 1; z <= 13; z++) h.setBlock(new BlockPos(x, 2, z), Blocks.AIR);
         });
     }
+
+    /** Гени (Fij, 29.11: «гормони й імунітет у генах»): молозиво — теля, що пило молоко в перші доби, заражається рідше (за геном
+     *  годувальниці); «спокій під час хвороби» — хвора з поганим геном набирає кортизолу більше */
+    @GameTest(template = "arena", batch = "illness", timeoutTicks = 400)
+    public static void colostrumAndSickStress(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        HungryCow strongMom = TestWorld.cow(h, new BlockPos(3, 2, 3)), weakMom = TestWorld.cow(h, new BlockPos(11, 2, 3));
+        strongMom.genes.set(com.gigongibus.hungrycows.CowGenes.Gene.COLOSTRUM_IMMUNITY, 100);
+        weakMom.genes.set(com.gigongibus.hungrycows.CowGenes.Gene.COLOSTRUM_IMMUNITY, 0);
+        HungryCow calfA = TestWorld.cow(h, new BlockPos(3, 2, 5)), calfB = TestWorld.cow(h, new BlockPos(11, 2, 5)), calfC = TestWorld.cow(h, new BlockPos(7, 2, 5));
+        for (HungryCow c : new HungryCow[] { calfA, calfB, calfC }) { c.setAge(-24000); c.aging.newborn(); c.genes.set(com.gigongibus.hungrycows.CowGenes.Gene.IMMUNITY, 50); }
+        double before = calfC.infectionFactor();
+        calfA.drankColostrum(strongMom);
+        calfB.drankColostrum(weakMom);
+        double a = calfA.infectionFactor(), b = calfB.infectionFactor(), c = calfC.infectionFactor();
+        LOG.info("[тест] молозиво: сильний ген {}, слабкий {}, без молока {} (було {})", String.format("%.2f", a), String.format("%.2f", b), String.format("%.2f", c), String.format("%.2f", before));
+        h.assertTrue(a < b && b < c, "молозиво не захищає: " + a + " / " + b + " / " + c);
+        // хвороба й кортизол
+        HungryCow calm = TestWorld.cow(h, new BlockPos(5, 2, 10)), nervy = TestWorld.cow(h, new BlockPos(9, 2, 10));
+        calm.genes.set(com.gigongibus.hungrycows.CowGenes.Gene.SICK_STRESS_RESIST, 100);
+        nervy.genes.set(com.gigongibus.hungrycows.CowGenes.Gene.SICK_STRESS_RESIST, 0);
+        calm.infection.startIll(CowInfection.Kind.FMD);
+        nervy.infection.startIll(CowInfection.Kind.FMD);
+        double[] start = { calm.chem.feelStress(), nervy.chem.feelStress() };
+        h.runAfterDelay(300, () -> {
+            double dc = calm.chem.feelStress() - start[0], dn = nervy.chem.feelStress() - start[1];
+            LOG.info("[тест] хвора: кортизол спокійна +{}, нервова +{}", String.format("%.1f", dc), String.format("%.1f", dn));
+            h.assertTrue(dn > dc + 1, "ген спокою під час хвороби не діє: " + dc + " / " + dn);
+            for (HungryCow x : new HungryCow[] { strongMom, weakMom, calfA, calfB, calfC, calm, nervy }) x.discard();
+            h.succeed();
+        });
+    }
 }
