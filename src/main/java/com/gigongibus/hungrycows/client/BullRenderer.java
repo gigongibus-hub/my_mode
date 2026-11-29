@@ -28,7 +28,11 @@ public class BullRenderer extends GeoEntityRenderer<HungryCow> {
         super(context, model);
         this.geo = model;
         this.shadowRadius = model.cowModel ? 0.75F : 0.9F;
+        addRenderLayer(new WoundLayer(this));   // рани від вибуху: червоний зріз і кров саме звідти (Fij, 29.11)
     }
+
+    /** Матриця на початку малювання корови (камера + зсув до корови) — `WoundLayer` рахує з неї, де рана у світі */
+    public org.joml.Matrix4f base;
 
     /** Масштаб моделі: бик / корова / теля × ген розміру */
     public float scaleOf(HungryCow cow) {
@@ -40,6 +44,7 @@ public class BullRenderer extends GeoEntityRenderer<HungryCow> {
         float s = scaleOf(cow);
         this.scaleWidth = s;
         this.scaleHeight = s;
+        this.base = new org.joml.Matrix4f(pose.last().pose());
         super.render(cow, yaw, partialTick, pose, buffers, light);
     }
 

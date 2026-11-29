@@ -131,6 +131,8 @@ public class ModForgeEvents {
                 .then(Commands.literal("calf").executes(c -> spawnCalf(c.getSource())))
                 .then(Commands.literal("blind").executes(c -> spawnBlind(c.getSource())))
                 // падає тілом (Fij, 29.11): /hungrycows ragdoll [сила 1–10] — найближчу корову (до 16 бл.) штовхнути від гравця й збити з ніг
+                .then(Commands.literal("wound").executes(c -> woundNearest(c.getSource(), false))
+                        .then(Commands.literal("all").executes(c -> woundNearest(c.getSource(), true))))
                 .then(Commands.literal("ragdoll").executes(c -> ragdollNearest(c.getSource(), 3))
                         .then(Commands.literal("pose").executes(c -> ragdollPose(c.getSource())))
                         .then(Commands.argument("сила", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 10))
@@ -277,6 +279,19 @@ public class ModForgeEvents {
         best.ragdollPoseTest = true;
         best.startRagdoll(net.minecraft.world.phys.Vec3.ZERO, net.minecraft.world.phys.Vec3.ZERO, net.minecraft.world.phys.Vec3.ZERO, 40);
         best.ragdoll.debugPose();
+        return 1;
+    }
+
+    /** Найближчій корові відірвати праву передню ногу, хвіст і ліве вухо (all — ще й голову з рештою), як від вибуху з-під неї */
+    private static int woundNearest(net.minecraft.commands.CommandSourceStack src, boolean all) {
+        net.minecraft.world.phys.Vec3 at = src.getPosition();
+        HungryCow best = null;
+        for (HungryCow c : src.getLevel().getEntitiesOfClass(HungryCow.class, new net.minecraft.world.phys.AABB(at, at).inflate(16)))
+            if (best == null || c.distanceToSqr(at) < best.distanceToSqr(at)) best = c;
+        if (best == null) { src.sendFailure(net.minecraft.network.chat.Component.literal("Поруч немає корови")); return 0; }
+        int lost = all ? 0xFF : com.gigongibus.hungrycows.wounds.Wounds.LEG0 | com.gigongibus.hungrycows.wounds.Wounds.TAIL | com.gigongibus.hungrycows.wounds.Wounds.EAR_L;
+        com.gigongibus.hungrycows.wounds.Wounds.sever(best, lost, best.position().add(0, -1, 0));
+        src.sendSuccess(() -> net.minecraft.network.chat.Component.literal("Відірвано"), false);
         return 1;
     }
 

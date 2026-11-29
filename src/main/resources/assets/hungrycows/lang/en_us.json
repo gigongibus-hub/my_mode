@@ -100,5 +100,6 @@
   "item.hungrycows.cow_head": "Cow Head",
   "item.hungrycows.cow_tail": "Cow Tail",
   "item.hungrycows.cow_ear": "Cow Ear",
-  "block.hungrycows.blood_stain": "Blood Stain"
+  "block.hungrycows.blood_stain": "Blood Stain",
+  "entity.hungrycows.severed_part": "Severed part"
 }

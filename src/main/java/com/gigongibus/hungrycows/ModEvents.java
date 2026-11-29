@@ -116,6 +116,7 @@ public class ModEvents {
             event.registerBlockEntityRenderer(com.gigongibus.hungrycows.carve.Carving.WORKPIECE_BE.get(),
                     com.gigongibus.hungrycows.client.WorkpieceRenderer::new);   // колода на верстаку   // пучки лози, розкидані по блоку
             event.registerEntityRenderer(com.gigongibus.hungrycows.phys.Physics.WOOD_BODY.get(), com.gigongibus.hungrycows.client.WoodBodyRenderer::new);
+            event.registerEntityRenderer(com.gigongibus.hungrycows.wounds.Wounds.SEVERED_PART.get(), com.gigongibus.hungrycows.client.SeveredPartRenderer::new);   // відірвані частини — 3D
             event.registerBlockEntityRenderer(com.gigongibus.hungrycows.fell.Felling.FELLING_CUT_BE.get(), com.gigongibus.hungrycows.client.FellingCutRenderer::new);
             event.registerBlockEntityRenderer(com.gigongibus.hungrycows.chop.Chopping.WOOD_PILE_BE.get(),
                     com.gigongibus.hungrycows.client.WoodPileRenderer::new);    // купа шматків колоди (розрубка, Fij)
@@ -125,6 +126,7 @@ public class ModEvents {
         @SubscribeEvent
         public static void registerParticles(net.minecraftforge.client.event.RegisterParticleProvidersEvent event) {
             event.registerSpriteSet(com.gigongibus.hungrycows.glue.Glue.RESIN_BUBBLE.get(), com.gigongibus.hungrycows.client.ResinBubbleParticle.Provider::new);
+            event.registerSpriteSet(com.gigongibus.hungrycows.wounds.Wounds.BLOOD_DRIP.get(), com.gigongibus.hungrycows.client.BloodDripParticle.Provider::new);   // кров з рани
         }
 
         // розрубка (Fij): шкала сили біля прицілу

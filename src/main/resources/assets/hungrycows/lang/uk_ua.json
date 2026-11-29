@@ -100,5 +100,6 @@
   "item.hungrycows.cow_head": "Коров'яча голова",
   "item.hungrycows.cow_tail": "Коров'ячий хвіст",
   "item.hungrycows.cow_ear": "Коров'яче вухо",
-  "block.hungrycows.blood_stain": "Пляма крові"
+  "block.hungrycows.blood_stain": "Пляма крові",
+  "entity.hungrycows.severed_part": "Відірвана частина"
 }

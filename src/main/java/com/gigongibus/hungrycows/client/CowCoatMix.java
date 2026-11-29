@@ -35,7 +35,11 @@ public final class CowCoatMix {
 
     /** Текстура цієї корови (fallback — основна текстура моделі) */
     public static ResourceLocation texture(HungryCow cow, ResourceLocation fallback) {
-        int mix = cow.coatMix();
+        return texture(cow.coatMix(), fallback);
+    }
+
+    /** Те саме за числом суміші (`HungryCow.coatMix`; відірвані частини — `SeveredPartEntity`) */
+    public static ResourceLocation texture(int mix, ResourceLocation fallback) {
         int color = (mix & 0x7F) / GENE_STEP, pattern = ((mix >> 7) & 0x7F) / GENE_STEP, boost = (mix >> 14) & 0x1F;
         int key = color | pattern << 8 | boost << 16;
         ResourceLocation rl = CACHE.get(key);

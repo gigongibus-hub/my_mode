@@ -10,7 +10,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -66,6 +65,15 @@ public final class Wounds {
     public static final RegistryObject<Item> COW_TAIL = HungryCowsMod.ITEMS.register("cow_tail", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> COW_EAR = HungryCowsMod.ITEMS.register("cow_ear", () -> new Item(new Item.Properties()));
 
+    public static final RegistryObject<net.minecraft.world.entity.EntityType<SeveredPartEntity>> SEVERED_PART =
+            com.gigongibus.hungrycows.ModEntities.ENTITIES.register("severed_part", () ->
+                    net.minecraft.world.entity.EntityType.Builder.<SeveredPartEntity>of(SeveredPartEntity::new, net.minecraft.world.entity.MobCategory.MISC)
+                            .sized(0.35F, 0.3F).clientTrackingRange(8).updateInterval(1).build("severed_part"));
+
+    /** Крапля крові з рани (гравцю; `client/BloodDripParticle`) */
+    public static final RegistryObject<net.minecraft.core.particles.SimpleParticleType> BLOOD_DRIP =
+            com.gigongibus.hungrycows.glue.Glue.PARTICLES.register("blood_drip", () -> new net.minecraft.core.particles.SimpleParticleType(false));
+
     public static void init() {
     }
 
@@ -97,18 +105,18 @@ public final class Wounds {
         for (int bit = 0; bit < 8; bit++) {
             if ((lost & (1 << bit)) == 0) continue;
             Vec3 at = partPos(cow, 1 << bit);
-            Item item = bit < 4 ? COW_LEG.get() : (1 << bit) == HEAD ? COW_HEAD.get() : (1 << bit) == TAIL ? COW_TAIL.get() : COW_EAR.get();
             Vec3 away = at.subtract(from);
             away = new Vec3(away.x, 0, away.z);
             away = (away.lengthSqr() < 1e-4 ? new Vec3(r.nextGaussian(), 0, r.nextGaussian()) : away).normalize();
-            ItemEntity e = new ItemEntity(level, at.x, at.y, at.z, new ItemStack(item));
-            e.setDeltaMovement(away.scale(PART_FLY * (0.6 + r.nextDouble() * 0.8)).add(0, PART_UP * (0.6 + r.nextDouble() * 0.8), 0));
-            e.setPickUpDelay(20);
+            Vec3 v = away.scale(PART_FLY * (0.6 + r.nextDouble() * 0.8)).add(0, PART_UP * (0.6 + r.nextDouble() * 0.8), 0);
+            // справжній шматок моделі (Fij: «3D, і пропадає не разом з тілом»), а не значок предмета
+            SeveredPartEntity e = SeveredPartEntity.of(level, 1 << bit, cow.bullModel(), cow.coatMix(), (float) cow.modelScalePublic(),
+                    cow.missing() & ~lost, cow.yBodyRot, at, v);
             // наступного тіку: той самий вибух знищив би щойно викинуту частину (з 18 відірваних лишалось 2)
             level.getServer().tell(new net.minecraft.server.TickTask(level.getServer().getTickCount() + 1, () -> level.addFreshEntity(e)));
             burst(level, at, 25);
         }
-        if ((lost & (HEAD | TAIL | 0xF)) != 0) cow.bleedTicks = Math.max(cow.bleedTicks, BLEED_TICKS);
+        if ((lost & (HEAD | TAIL | 0xF)) != 0) { cow.bleedTicks = Math.max(cow.bleedTicks, BLEED_TICKS); cow.setBleeding(true); }
         for (int i = 0; i < SPLATS_ON_BLAST; i++)
             BloodStainBlock.splat(level, BlockPos.containing(cow.position().add(r.nextGaussian() * 1.2, 0.2, r.nextGaussian() * 1.2)), r);
         for (int i = 0; i < 3; i++) CowSmell.addBlood(level, cow.position(), cow.getUUID());   // запах крові — корови поруч лякаються
@@ -138,14 +146,9 @@ public final class Wounds {
     public static void tick(HungryCow cow) {
         if (cow.bleedTicks <= 0 || !(cow.level() instanceof ServerLevel level)) return;
         cow.bleedTicks--;
+        cow.setBleeding(cow.bleedTicks > 0);
         int m = cow.missing();
-        if (cow.tickCount % 4 == 0) {
-            for (int bit = 0; bit < 8; bit++) {
-                if ((m & (1 << bit)) == 0 || (1 << bit) == EAR_L || (1 << bit) == EAR_R) continue;
-                Vec3 at = partPos(cow, 1 << bit);
-                level.sendParticles(new DustParticleOptions(BLOOD, 1.0F), at.x, at.y, at.z, 2, 0.05, 0.05, 0.05, 0.0);
-            }
-        }
+        // краплі з самої рани малює гра гравця (`client/WoundLayer` — точно з того місця на моделі, і коли лежить тілом)
         if (cow.tickCount % STAIN_EVERY == 0) {
             BloodStainBlock.splat(level, cow.blockPosition(), cow.getRandom());
             CowSmell.addBlood(level, cow.position(), cow.getUUID());

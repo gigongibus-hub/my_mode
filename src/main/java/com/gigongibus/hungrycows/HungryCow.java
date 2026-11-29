@@ -1083,6 +1083,16 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     private static final EntityDataAccessor<Integer> DATA_MISSING =
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.INT);
     public int bleedTicks = 0;   // скільки ще кровить
+    private static final EntityDataAccessor<Boolean> DATA_BLEEDING =
+            SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.BOOLEAN);   // гравцю: з ран капає
+
+    public boolean bleeding() {
+        return this.entityData.get(DATA_BLEEDING);
+    }
+
+    public void setBleeding(boolean b) {
+        if (bleeding() != b) this.entityData.set(DATA_BLEEDING, b);
+    }
     private static final UUID LEG_SPEED_ID = UUID.fromString("7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d");
 
     /** Яких частин немає (біти `Wounds.LEG0…EAR_R`) — гравцю теж (модель ховає) */
@@ -1106,6 +1116,11 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     public boolean ragdollVisual() {
         return rdPhase != 0;
+    }
+
+    /** Масштаб моделі (для відірваних частин) */
+    public double modelScalePublic() {
+        return modelScale();
     }
 
     private double modelScale() {
@@ -1394,6 +1409,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         this.entityData.define(DATA_BULL, false);
         this.entityData.define(DATA_RAGDOLL, new CompoundTag());
         this.entityData.define(DATA_MISSING, 0);
+        this.entityData.define(DATA_BLEEDING, false);
     }
 
     public boolean isUnconsciousVisual() {
@@ -2932,6 +2948,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         super.readAdditionalSaveData(tag);
         setMissing(tag.getInt("Missing"));
         bleedTicks = tag.getInt("Bleed");
+        setBleeding(bleedTicks > 0);
         updateLegSpeed();
         hunger = tag.getInt("Hunger");
         thirst = tag.getInt("Thirst");
