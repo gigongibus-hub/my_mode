@@ -52,6 +52,7 @@ public final class CowCoat {
     private static final Map<String, ResourceLocation> CACHE = new HashMap<>();
     private static final Map<ResourceLocation, NativeImage> BASE = new HashMap<>();
     private static int made = 0;
+    static final String DUMP = System.getenv("HC_COAT_DUMP");
 
     /** Текстура саме цієї корови (base — текстура Fij для її моделі) */
     public static ResourceLocation texture(HungryCow cow, boolean bullModel, ResourceLocation base) {
@@ -68,6 +69,10 @@ public final class CowCoat {
         NativeImage img = new NativeImage(src.getWidth(), src.getHeight(), true);
         img.copyFrom(src);
         paint(img, bullModel, male, (color / 5) * 5 + 2, (pattern / 10) * 10 + 5, grey, seed);
+        if (DUMP != null) {   // налагодження: зберегти текстуру у файл (змінна середовища HC_COAT_DUMP = тека)
+            try { java.nio.file.Files.createDirectories(java.nio.file.Path.of(DUMP)); img.writeToFile(java.nio.file.Path.of(DUMP, key.replace('/', '_') + ".png")); }
+            catch (Exception ignored) {}
+        }
         rl = new ResourceLocation(HungryCowsMod.MODID, "coat/" + (made++));
         Minecraft.getInstance().getTextureManager().register(rl, new DynamicTexture(img));
         CACHE.put(key, rl);
