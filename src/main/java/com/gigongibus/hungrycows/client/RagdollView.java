@@ -17,7 +17,7 @@ public final class RagdollView {
     private RagdollView() {}
 
     private static final String[] LEGS = { "prawa_perednr_kopyto", "liwa_peredne_kopyto", "prawa_zadne_kopyto", "liwe_zadne_kopyto" };
-    private static final String NECK = "golowa";
+    private static final String NECK = "golowa", HEAD = "golowabez";
 
     static float[] pose(HungryCow cow, float partial) {
         float[] a = cow.rdPrev, b = cow.rdCur;
@@ -82,11 +82,18 @@ public final class RagdollView {
             }
             if (knee != null) knee.setRotX(knee.getInitialSnapshot().getRotX() + p[14 + i * 3] * k);
         }
+        // Fij (29.11, знімок: шия стирчала від тулуба): шия — частина тіла, завжди рівна; повертається лише голова
         CoreGeoBone neck = model.getAnimationProcessor().getBone(NECK);
         if (neck != null) {
+            neck.setRotX(neck.getInitialSnapshot().getRotX());
+            neck.setRotY(neck.getInitialSnapshot().getRotY());
+            neck.setRotZ(neck.getInitialSnapshot().getRotZ());
+        }
+        CoreGeoBone head = model.getAnimationProcessor().getBone(HEAD);
+        if (head != null) {
             float k = 1 - smooth(g);
-            neck.setRotX(neck.getInitialSnapshot().getRotX() + p[24] * k);    // + — угору
-            neck.setRotY(neck.getInitialSnapshot().getRotY() - p[25] * k);    // праворуч — мінус
+            head.setRotX(head.getInitialSnapshot().getRotX() + p[24] * k);    // + — угору
+            head.setRotY(head.getInitialSnapshot().getRotY() - p[25] * k);    // праворуч — мінус
         }
     }
 }
