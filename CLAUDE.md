@@ -1058,6 +1058,13 @@
   кістки, що в корови (`oko_*`, `zinycja_*`, `bilmo_*`, `povika_*` на `morda`, y 29, x −4 і 2, z −28), намальовані очі (рядок 85) —
   кольором шкіри, кольори деталей у куті (100…118, 98). `CowFace.apply` тепер і для бика (повіки, зіниці, вуха, ніс, сліпота).
   ЯКЩО Fij ОНОВИТЬ МОДЕЛЬ БИКА — після розділення ніг на коліна запустити й цей скрипт. У грі не дивився (лише рендер моделі).
+- СОН БИКА (Fij, 29.11, анімації `slepp`/`wstal` — оригінал `models_todo/bull/bull_sleep.animation.json`, у файлі Fij підписано «для
+  корови», але Fij надіслав для бика; `slepp2` = копія `slepp`, не взято; кістку `veki` прибрано): додано в `animations/bull.animation.json`.
+  `BullAnimations`: бик спить — `slepp` і тримає останній кадр; прокинувся — `wstal` 4,5 с (`BULL_WAKE_TICKS`, лише поки не йде),
+  потім як завжди. `HungryCow.lyingVisual()` (спить або встає) — IK ніг і погляд вимкнено (`BullModel`, `BullRenderer`). У грі
+  (`HC_SLEEP_DEBUG`): бик лежить. Як встає — у грі не дивився.
+- ОЧІ БЕЗ «СІРОЇ СІТКИ» (Fij, 29.11): деталі очей стояли за 0,02–0,06 пікс. від лиця — z-fighting (смуги). Тепер білок 0,12, зіниця
+  0,22, більмо 0,26, повіка 0,32 пікс. (`make_cow_model.py`, `add_bull_eyes.py`). У грі: очі бика чисті.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
