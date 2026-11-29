@@ -1079,6 +1079,31 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public float rdProgPrev, rdProg;
     private boolean rdFresh;
 
+    // ===================== РАНИ ВІД ВИБУХУ (Fij, 29.11; `wounds/Wounds`) =====================
+    private static final EntityDataAccessor<Integer> DATA_MISSING =
+            SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.INT);
+    public int bleedTicks = 0;   // скільки ще кровить
+    private static final UUID LEG_SPEED_ID = UUID.fromString("7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d");
+
+    /** Яких частин немає (біти `Wounds.LEG0…EAR_R`) — гравцю теж (модель ховає) */
+    public int missing() {
+        return this.entityData.get(DATA_MISSING);
+    }
+
+    public void setMissing(int m) {
+        this.entityData.set(DATA_MISSING, m);
+    }
+
+    /** Без ноги — повільніша (`Wounds.LEG_SLOW` за ногу, не більше 80%) */
+    public void updateLegSpeed() {
+        var inst = this.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (inst == null) return;
+        inst.removeModifier(LEG_SPEED_ID);
+        int legs = com.gigongibus.hungrycows.wounds.Wounds.legsMissing(missing());
+        if (legs > 0) inst.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(LEG_SPEED_ID, "Missing leg",
+                -Math.min(0.8, com.gigongibus.hungrycows.wounds.Wounds.LEG_SLOW * legs), net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.MULTIPLY_TOTAL));
+    }
+
     public boolean ragdollVisual() {
         return rdPhase != 0;
     }
@@ -1368,6 +1393,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         this.entityData.define(DATA_ANIM, 0);
         this.entityData.define(DATA_BULL, false);
         this.entityData.define(DATA_RAGDOLL, new CompoundTag());
+        this.entityData.define(DATA_MISSING, 0);
     }
 
     public boolean isUnconsciousVisual() {
@@ -1717,6 +1743,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         }
         if (!this.level().isClientSide) { vision.tick(); smell.tick(); hearing.tick(); }
         super.aiStep();
+        if (!this.level().isClientSide) com.gigongibus.hungrycows.wounds.Wounds.tick(this);   // кровить
         if (!this.level().isClientSide) { ragdollTriggers(); if (ragdollPhase != 0 || ragdoll != null) tickRagdoll(); }
         boolean rd = ragdollPhase != 0;   // падає / лежить / встає тілом — рух, мозок і шар простою не діють
         if (!this.level().isClientSide && !rd) brain.tick();
@@ -2752,6 +2779,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         boolean result = super.hurt(source, amount);
         if (result && !this.level().isClientSide) {
             ragdollFromHurt(source, amount);
+            com.gigongibus.hungrycows.wounds.Wounds.onHurt(this, source, amount);   // вибух — може відірвати частини (Fij)
             // колючки (троянда, ягідний кущ, кактус) — місце погане, обходитиме
             if (source.is(net.minecraft.world.damagesource.DamageTypes.CACTUS) || source.is(net.minecraft.world.damagesource.DamageTypes.SWEET_BERRY_BUSH)) touch.onThorns();
             chem.onHurt(amount);   // біль і адреналін від будь-якого урону
@@ -2855,6 +2883,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
+        tag.putInt("Missing", missing());
+        tag.putInt("Bleed", bleedTicks);
         super.addAdditionalSaveData(tag);
         tag.putInt("Hunger", hunger);
         tag.putInt("Thirst", thirst);
@@ -2900,6 +2930,9 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        setMissing(tag.getInt("Missing"));
+        bleedTicks = tag.getInt("Bleed");
+        updateLegSpeed();
         hunger = tag.getInt("Hunger");
         thirst = tag.getInt("Thirst");
         fatigue = tag.getInt("Fatigue");

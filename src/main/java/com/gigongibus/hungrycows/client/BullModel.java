@@ -61,6 +61,20 @@ public class BullModel extends GeoModel<HungryCow> {
         return cowModel ? CowCoatMix.texture(cow, TEXTURE) : TEXTURE;   // корова — суміш 8 текстур Fij (бик — своя)
     }
 
+    /** Відірвані частини (біти `Wounds`): нижче коліна, голова, хвіст, вуха — сховати; решту — показати (кістки спільні для всіх корів) */
+    private void hideMissing(int miss) {
+        for (int i = 0; i < 4; i++) hide(LEGS[i] + "_kolino", (miss & (com.gigongibus.hungrycows.wounds.Wounds.LEG0 << i)) != 0);
+        hide(HEAD, (miss & com.gigongibus.hungrycows.wounds.Wounds.HEAD) != 0);
+        hide("hwist", (miss & com.gigongibus.hungrycows.wounds.Wounds.TAIL) != 0);
+        hide("vuho1", (miss & com.gigongibus.hungrycows.wounds.Wounds.EAR_L) != 0);
+        hide("vuho2", (miss & com.gigongibus.hungrycows.wounds.Wounds.EAR_R) != 0);
+    }
+
+    private void hide(String bone, boolean hidden) {
+        CoreGeoBone b = getAnimationProcessor().getBone(bone);
+        if (b != null) b.setHidden(hidden);
+    }
+
     @Override
     public ResourceLocation getAnimationResource(HungryCow cow) {
         return ANIMATIONS;
@@ -78,6 +92,7 @@ public class BullModel extends GeoModel<HungryCow> {
             if (h != null) { h.setScaleX(COW_HEAD_SCALE); h.setScaleY(COW_HEAD_SCALE); h.setScaleZ(COW_HEAD_SCALE); }
         }
         CowFace.apply(this, cow, state);   // очі, повіки, вуха, ніс — корові й (Fij, 29.11) бику
+        hideMissing(cow.missing());        // відірване вибухом (Fij, 29.11) — не малюється
         if (cow.ragdollVisual()) {          // падає тілом — ноги, коліна, голова за фізикою (без IK і погляду)
             RagdollView.applyBones(this, cow, state.getPartialTick());
             return;

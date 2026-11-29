@@ -18,6 +18,7 @@ public class HungryCowsMod {
     public HungryCowsMod(FMLJavaModLoadingContext context) {
         IEventBus modEventBus = context.getModEventBus();
         ModBlocks.init();
+        com.gigongibus.hungrycows.wounds.Wounds.init();
         ModItems.init();
         com.gigongibus.hungrycows.salt.Salt.init();                    // сіль (план Fij)
         com.gigongibus.hungrycows.salt.Salt.register(modEventBus);

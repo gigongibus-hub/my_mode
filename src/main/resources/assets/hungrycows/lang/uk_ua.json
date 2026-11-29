@@ -95,5 +95,10 @@
   "item.hungrycows.wood_piece.log.oak": "Дубова колода",
   "block.hungrycows.felling_cut": "Дуб із зарубкою",
   "item.hungrycows.wood_piece.log.spruce": "Ялинова колода",
-  "entity.hungrycows.wood_body": "Деревина"
+  "entity.hungrycows.wood_body": "Деревина",
+  "item.hungrycows.cow_leg": "Коров'яча нога",
+  "item.hungrycows.cow_head": "Коров'яча голова",
+  "item.hungrycows.cow_tail": "Коров'ячий хвіст",
+  "item.hungrycows.cow_ear": "Коров'яче вухо",
+  "block.hungrycows.blood_stain": "Пляма крові"
 }
