@@ -72,7 +72,7 @@ public class BullModel extends GeoModel<HungryCow> {
     public void setCustomAnimations(HungryCow cow, long instanceId, AnimationState<HungryCow> state) {
         super.setCustomAnimations(cow, instanceId, state);
         CowIK.State ik = cow.ik;   // ноги до землі, прямовисні при нахилі тулуба
-        boolean lying = cowModel && (cow.sleepingVisual() || System.getenv("HC_SLEEP_DEBUG") != null);   // корова лягла спати — ноги складає анімація сну Fij
+        boolean lying = cow.lyingVisual() || System.getenv("HC_SLEEP_DEBUG") != null;   // лежить / встає — ноги веде анімація   // корова лягла спати — ноги складає анімація сну Fij
         if (cowModel) {
             CoreGeoBone h = getAnimationProcessor().getBone(HEAD);
             if (h != null) { h.setScaleX(COW_HEAD_SCALE); h.setScaleY(COW_HEAD_SCALE); h.setScaleZ(COW_HEAD_SCALE); }

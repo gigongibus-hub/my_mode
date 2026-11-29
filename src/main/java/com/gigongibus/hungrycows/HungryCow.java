@@ -885,6 +885,13 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     }
 
     public final com.gigongibus.hungrycows.client.CowIK.State ik = new com.gigongibus.hungrycows.client.CowIK.State();   // лише в грі гравця: ноги до землі
+    public boolean wasLying = false;                     // лише в грі гравця: бик лежав (щоб програти «встає»)
+    public int wakeAnimUntil = 0;                        // лише в грі гравця: до якого тіку бик встає
+
+    /** Лежить чи встає (анімацією) — ноги й погляд веде анімація, не IK (лише в грі гравця) */
+    public boolean lyingVisual() {
+        return sleepingVisual() || this.tickCount < wakeAnimUntil;
+    }
     public float headYawNow = 0, headPitchNow = 0;       // лише в грі гравця: плавний поворот голови                       // лише в грі гравця: плавна швидкість програвання
     private final software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache geoCache =
             software.bernie.geckolib.util.GeckoLibUtil.createInstanceCache(this);

@@ -32,6 +32,11 @@ public final class BullAnimations {
     // корова спить — лягає (анімація Fij «сон»: лягає, голова вниз) і так лишається до пробудження
     private static final RawAnimation COW_SLEEP = RawAnimation.begin().thenPlayAndHold("slepp_2");
 
+    // бик (Fij, 29.11, анімації «slepp» і «wstal»): лягає й лежить, поки спить; прокинувся — встає (4,5 с), потім як завжди
+    private static final RawAnimation BULL_SLEEP = RawAnimation.begin().thenPlayAndHold("slepp");
+    private static final RawAnimation BULL_WAKE = RawAnimation.begin().thenPlay("wstal");
+    public static final int BULL_WAKE_TICKS = 90;          // «встає» триває 4,5 с
+
     static final boolean SLEEP_DEBUG = System.getenv("HC_SLEEP_DEBUG") != null;   // налагодження: усі корови лежать
 
     private static RawAnimation[] set(String... names) {
@@ -53,6 +58,19 @@ public final class BullAnimations {
         HungryCow cow = state.getAnimatable();
         RawAnimation[] A = cow.bullModel() ? BULL : COW;
         if (!cow.bullModel() && (cow.sleepingVisual() || SLEEP_DEBUG)) return play(state, cow, COW_SLEEP, 1.0F);
+        if (cow.bullModel()) {
+            if (cow.sleepingVisual() || SLEEP_DEBUG) {
+                cow.wasLying = true;
+                return play(state, cow, BULL_SLEEP, 1.0F);
+            }
+            if (cow.wasLying) {                       // щойно прокинувся — встає
+                cow.wasLying = false;
+                cow.wakeAnimUntil = cow.tickCount + BULL_WAKE_TICKS;
+            }
+            if (cow.tickCount < cow.wakeAnimUntil && Math.abs(state.getLimbSwingAmount()) < WALK_START)
+                return play(state, cow, BULL_WAKE, 1.0F);
+            cow.wakeAnimUntil = 0;
+        }
         float legs = Math.abs(state.getLimbSwingAmount());
         // іде / біжить — з запасом (гістерезис)
         cow.animMoving = cow.animMoving ? legs > WALK_STOP : legs > WALK_START;

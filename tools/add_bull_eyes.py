@@ -18,6 +18,7 @@ TEX = os.path.join(RES, 'textures', 'entity', 'bull.png')
 EYE_Y = 29
 EYES = {'l': -4, 'r': 2}          # лівий край білка (2 пікс. завширшки)
 FRONT_Z = -28
+# (як у корови: деталі очей далі від лиця — 0,12 / 0,22 / 0,26 / 0,32 пікс., інакше «сіра сітка» на білках)
 EYE_ROW, EYE_XS, SKIN_ROW = 85, (60, 61, 66, 67), 86
 WHITE, PUPIL, SKIN, CLOUDY = (0x75, 0x7f, 0x78, 255), (0, 0, 0, 255), (0x41, 0x21, 0x0d, 255), (0xc4, 0xcc, 0xcf, 255)
 UV_WHITE, UV_PUPIL, UV_SKIN, UV_CLOUDY = (100, 98), (105, 98), (110, 98), (115, 98)   # вільний кут текстури
@@ -30,13 +31,13 @@ def main():
     y = EYE_Y
     for side, x0 in EYES.items():
         bones.append({'name': 'oko_' + side, 'parent': 'morda', 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
-                      'cubes': [{'origin': [x0, y, FRONT_Z - 0.02], 'size': [2, 1, 0], 'uv': list(UV_WHITE)}]})
+                      'cubes': [{'origin': [x0, y, FRONT_Z - 0.12], 'size': [2, 1, 0], 'uv': list(UV_WHITE)}]})
         bones.append({'name': 'zinycja_' + side, 'parent': 'oko_' + side, 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
-                      'cubes': [{'origin': [x0 + 0.5, y, FRONT_Z - 0.04], 'size': [1, 1, 0], 'uv': list(UV_PUPIL)}]})
+                      'cubes': [{'origin': [x0 + 0.5, y, FRONT_Z - 0.22], 'size': [1, 1, 0], 'uv': list(UV_PUPIL)}]})
         bones.append({'name': 'bilmo_' + side, 'parent': 'oko_' + side, 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
-                      'cubes': [{'origin': [x0 + 0.25, y, FRONT_Z - 0.045], 'size': [1.5, 1, 0], 'uv': list(UV_CLOUDY)}]})
+                      'cubes': [{'origin': [x0 + 0.25, y, FRONT_Z - 0.26], 'size': [1.5, 1, 0], 'uv': list(UV_CLOUDY)}]})
         bones.append({'name': 'povika_' + side, 'parent': 'morda', 'pivot': [x0 + 1, y + 1, FRONT_Z],
-                      'cubes': [{'origin': [x0 - 0.05, y, FRONT_Z - 0.06], 'size': [2.1, 1.05, 0], 'uv': list(UV_SKIN)}]})
+                      'cubes': [{'origin': [x0 - 0.05, y, FRONT_Z - 0.32], 'size': [2.1, 1.05, 0], 'uv': list(UV_SKIN)}]})
     g['bones'] = bones
     json.dump(geo, open(GEO, 'w'), indent=1)
 

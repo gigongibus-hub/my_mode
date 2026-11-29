@@ -48,7 +48,7 @@ public class BullRenderer extends GeoEntityRenderer<HungryCow> {
         super.applyRotations(cow, pose, ageInTicks, rotationYaw, partialTick);
         // IK (Fij, 28.11): як у корів — тулуб за землею під копитами (модель Fij: копита 1 бл. уперед і 15/16 назад, 0,5 убік, нога 1 бл.)
         double k = scaleOf(cow);
-        if (geo.cowModel && (cow.sleepingVisual() || System.getenv("HC_SLEEP_DEBUG") != null)) {   // корова лягла спати — лежить рівно (ноги складає анімація сну)
+        if (cow.lyingVisual() || System.getenv("HC_SLEEP_DEBUG") != null) {   // корова лягла спати — лежить рівно (ноги складає анімація сну)
             if (cow.isUnconsciousVisual()) pose.mulPose(Axis.ZP.rotationDegrees(90F));
             return;
         }

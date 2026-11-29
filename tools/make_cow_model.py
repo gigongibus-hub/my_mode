@@ -33,6 +33,8 @@ NECK_RAISE = 1.0            # … а шия (`sija`) — на 1 пікс. вищ
 EYE_Y = 26                  # низ ока
 EYES = {'l': -3, 'r': 1}    # лівий край білка (білок 2 пікс. завширшки)
 FRONT_Z = -27
+# Fij (29.11: «у білка якась сіра сітка»): білок/зіниця/більмо/повіка були за 0,02–0,06 пікс. від лиця — гра малювала їх упереміш
+# з лицем (z-fighting, смуги). Тепер 0,12 / 0,22 / 0,26 / 0,32 пікс.
 # кольори в куті текстури (u, v) → колір; для бокових граней (box UV, товщина 0) колір має бути на рядку v + глибина
 WHITE = (0x75, 0x7f, 0x78, 255)   # білок — той самий сірий, що в Fij
 PUPIL = (0x00, 0x00, 0x00, 255)
@@ -98,13 +100,13 @@ def main():
     y = EYE_Y - HEAD_DROP
     for side, x0 in EYES.items():
         out.append({'name': 'oko_' + side, 'parent': 'morda', 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
-                    'cubes': [{'origin': [x0, y, FRONT_Z - 0.02], 'size': [2, 1, 0], 'uv': list(UV_WHITE)}]})
+                    'cubes': [{'origin': [x0, y, FRONT_Z - 0.12], 'size': [2, 1, 0], 'uv': list(UV_WHITE)}]})
         out.append({'name': 'zinycja_' + side, 'parent': 'oko_' + side, 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
-                    'cubes': [{'origin': [x0 + 0.5, y, FRONT_Z - 0.04], 'size': [1, 1, 0], 'uv': list(UV_PUPIL)}]})
+                    'cubes': [{'origin': [x0 + 0.5, y, FRONT_Z - 0.22], 'size': [1, 1, 0], 'uv': list(UV_PUPIL)}]})
         out.append({'name': 'bilmo_' + side, 'parent': 'oko_' + side, 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
-                    'cubes': [{'origin': [x0 + 0.25, y, FRONT_Z - 0.045], 'size': [1.5, 1, 0], 'uv': list(UV_CLOUDY)}]})
+                    'cubes': [{'origin': [x0 + 0.25, y, FRONT_Z - 0.26], 'size': [1.5, 1, 0], 'uv': list(UV_CLOUDY)}]})
         out.append({'name': 'povika_' + side, 'parent': 'morda', 'pivot': [x0 + 1, y + 1, FRONT_Z],
-                    'cubes': [{'origin': [x0 - 0.05, y, FRONT_Z - 0.06], 'size': [2.1, 1.05, 0], 'uv': list(UV_SKIN)}]})
+                    'cubes': [{'origin': [x0 - 0.05, y, FRONT_Z - 0.32], 'size': [2.1, 1.05, 0], 'uv': list(UV_SKIN)}]})
     g['bones'] = out
     json.dump(geo, open(os.path.join(RES, 'geo', 'cow.geo.json'), 'w'), indent=1)
 
