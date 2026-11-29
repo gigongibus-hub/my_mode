@@ -564,6 +564,7 @@ public class SleepGoal extends Goal {
             double range = e instanceof Player p && p.isCrouching() ? HEAR_SNEAK : HEAR_RANGE;
             if (cow.distanceToSqr(e) > range * range) continue;
             if (e instanceof Player p && p.isSpectator()) continue;
+            if (HungryCow.hidden(e) && !e.isSprinting()) continue;   // невидимий будить, лише якщо біжить (Fij)
             if (e instanceof net.minecraft.world.entity.ambient.AmbientCreature
                     && (cow.distanceToSqr(e) > BAT_HEAR * BAT_HEAR || cow.getRandom().nextDouble() >= BAT_WAKE_CHANCE)) continue;
             heard = e;

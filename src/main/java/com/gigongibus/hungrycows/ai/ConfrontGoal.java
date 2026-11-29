@@ -207,7 +207,7 @@ public class ConfrontGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        return phase != Phase.NONE && target != null && target.isAlive() && !target.isCreative() && !target.isSpectator();
+        return phase != Phase.NONE && target != null && target.isAlive() && !target.isCreative() && !HungryCow.hidden(target);
     }
 
     @Override

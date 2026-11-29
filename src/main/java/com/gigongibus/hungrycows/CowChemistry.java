@@ -146,7 +146,7 @@ public class CowChemistry {
         double oxyBase = OXYTOCIN_BASE * g(Gene.OXYTOCIN_BASE);
         double oxyRise = Math.min(3, company) * OXYTOCIN_PER_COW;
         for (Player p : cow.level().players()) {
-            if (cow.distanceToSqr(p) < COMPANY_RADIUS * COMPANY_RADIUS && cow.trustOf(p) >= CowTrust.FRIEND_FROM) {
+            if (!HungryCow.hidden(p) && cow.distanceToSqr(p) < COMPANY_RADIUS * COMPANY_RADIUS && cow.trustOf(p) >= CowTrust.FRIEND_FROM) {
                 oxyRise += OXYTOCIN_PER_COW;
                 break;
             }

@@ -45,7 +45,7 @@ public class MushroomRageGoal extends Goal {
     private boolean valid(LivingEntity e) {
         if (e == null || e == cow || !e.isAlive()) return false;
         if (SPARE_CALVES && e.isBaby()) return false;
-        if (e instanceof Player p && (p.isCreative() || p.isSpectator())) return false;
+        if (e instanceof Player p && (p.isCreative() || HungryCow.hidden(p))) return false;
         if (NON_LETHAL && e.getHealth() - cow.ramDamage() < SPARE_HEALTH) return false;   // удар не має добити
         Vec3 c = Vec3.atCenterOf(cow.rageCenter);
         return e.distanceToSqr(c) <= HungryCow.RAGE_RADIUS * HungryCow.RAGE_RADIUS;

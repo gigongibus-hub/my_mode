@@ -118,7 +118,7 @@ public class CowSmell {
         long now = level.getGameTime();
         while (!trails.isEmpty() && now - trails.peekFirst().time() > TRAIL_SECONDS * 20L) trails.pollFirst();
         for (Player p : level.players()) {
-            if (p.isSpectator()) continue;
+            if (HungryCow.hidden(p)) continue;   // невидимого не чує носом (Fij, 29.11)
             trails.addLast(new Trail(keyOf(p), nameOf(p), p.position(), now, p.getUUID()));
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(64),
                     e -> e instanceof net.minecraft.world.entity.monster.Enemy || e instanceof net.minecraft.world.entity.animal.Wolf)) {
@@ -244,9 +244,9 @@ public class CowSmell {
         values.replaceAll((k, v) -> v > 0 ? Math.max(0, v - FORGET_PER_SECOND) : Math.min(0, v + FORGET_PER_SECOND));
         values.values().removeIf(v -> v == 0);
 
-        // 1. істоти довкола (і невидимі — нюх не обдуриш)
+        // 1. істоти довкола (невидимі моби — так, нюх не обдуриш; невидимого гравця — ні, Fij 29.11)
         List<LivingEntity> around = level.getEntitiesOfClass(LivingEntity.class, cow.getBoundingBox().inflate(Wind.RANGE_WITH),
-                e -> e != cow && e.isAlive() && !(e instanceof Player p && p.isSpectator()));
+                e -> e != cow && e.isAlive() && !HungryCow.hidden(e));
         around.sort(Comparator.comparingDouble(cow::distanceToSqr));
         int sniffs = 0;
         for (LivingEntity e : around) {

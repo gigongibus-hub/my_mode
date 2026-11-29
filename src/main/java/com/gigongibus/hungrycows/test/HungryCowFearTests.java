@@ -256,6 +256,42 @@ public class HungryCowFearTests {
         h.runAfterDelay(HIT_TIMEOUT - 1, () -> removePlayer(h, p));
     }
 
+    // 5. Невидимий гравець (Fij, 29.11): поруч і йде до корови — не боїться, не чує носом, не бачить; біжить — чує кроки (повертає голову)
+    @GameTest(template = ARENA, batch = "invisible", timeoutTicks = 200)
+    public static void invisiblePlayerIgnoredUnlessRunning(GameTestHelper h) {
+        HungryCow cow = spawnCow(h);
+        TestPlayer p = makePlayer(h);
+        p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.INVISIBILITY, 1000, 0, false, false));
+        Vec3 c = cow.position();
+        int[] maxFear = { 0 };
+        boolean[] glancedWalking = { false }, glancedRunning = { false };
+        int[] t = { 0 };
+        h.onEachTick(() -> {
+            if (p.isRemoved()) return;
+            int k = t[0]++;
+            if (k < 80) {                     // 4 с: іде повільно з 4 бл. до 1,5 бл. перед мордою
+                p.setSprinting(false);
+                placePlayer(p, cow, c.add(0, 0, -4 + 2.5 * k / 80.0));
+                if (cow.vision.glance() == p) glancedWalking[0] = true;
+            } else if (k < 160) {             // 4 с: біжить колом на 5 бл. (0,3 бл. за тік)
+                p.setSprinting(true);
+                double a = (k - 80) * 0.06;
+                placePlayer(p, cow, c.add(5 * Math.sin(a), 0, 5 * Math.cos(a)));
+                if (cow.vision.glance() == p) glancedRunning[0] = true;
+            }
+            maxFear[0] = Math.max(maxFear[0], cow.fear);
+        });
+        h.runAfterDelay(165, () -> {
+            removePlayer(h, p);
+            LOG.info("[тест] invisible: страх {}, помітила ходу {}, почула біг {}, бачить {}", maxFear[0], glancedWalking[0], glancedRunning[0], cow.vision.canSee(p));
+            h.assertTrue(maxFear[0] <= 2, "невидимий гравець налякав корову: страх " + maxFear[0]);
+            h.assertTrue(!glancedWalking[0], "корова помітила невидимого, що йде повільно");
+            h.assertTrue(glancedRunning[0], "корова не почула, як біжить невидимий гравець");
+            h.assertTrue(!cow.vision.canSee(p), "корова бачить невидимого");
+            h.succeed();
+        });
+    }
+
     // 4. Сильний удар гравця (від 2 сердець) — фобія до нього з одного разу; слабкий — ні (Fij)
     @GameTest(template = ARENA, batch = "phobia", timeoutTicks = 40)
     public static void strongHitMakesPhobia(GameTestHelper h) {

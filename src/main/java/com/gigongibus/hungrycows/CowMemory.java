@@ -268,7 +268,7 @@ public class CowMemory {
         // 2. звикання до гравців поруч
         java.util.Set<UUID> near = new java.util.HashSet<>();
         for (Player p : cow.level().players()) {
-            if (p.isSpectator() || cow.distanceToSqr(p) > HABITUATE_RANGE * HABITUATE_RANGE) continue;
+            if (HungryCow.hidden(p) || cow.distanceToSqr(p) > HABITUATE_RANGE * HABITUATE_RANGE) continue;
             near.add(p.getUUID());
             boolean scary = p.isSprinting() || (!p.onGround() && !p.getAbilities().flying);
             double d = scary ? -HABIT_LOSS_SCARE : HABITUATE_RATE;

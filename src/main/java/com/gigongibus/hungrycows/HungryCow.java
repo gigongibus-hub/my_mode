@@ -1790,6 +1790,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     }
 
     private void attackPlayer(Player player, float damage) {
+        if (hidden(player)) return;   // невидимого не б'є (Fij)
         // у творчому режимі й на «Мирній» складності удар не проходить, тоді й не відкидаємо
         // ген «сила удару»: ±30%; бик — удвічі сильніше
         damage = (float) (damage * gene(CowGenes.Gene.KICK_STRENGTH) * (isBull() ? BULL_DAMAGE : 1.0));
@@ -1833,7 +1834,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     // кого зараз б'є, захищаючи теля (null, якщо нікого)
     public Player defendTarget() {
-        if (defendTarget == null || !defendTarget.isAlive() || this.tickCount >= defendUntil) return null;
+        if (defendTarget == null || !defendTarget.isAlive() || this.tickCount >= defendUntil || hidden(defendTarget)) return null;
         return defendTarget;
     }
 
@@ -1865,7 +1866,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     private void giveFriendEffect() {
         if (this.isBaby()) return;
         for (Player p : this.level().players()) {
-            if (p.isSpectator() || this.distanceToSqr(p) > FRIEND_EFFECT_RANGE * FRIEND_EFFECT_RANGE) continue;
+            if (hidden(p) || this.distanceToSqr(p) > FRIEND_EFFECT_RANGE * FRIEND_EFFECT_RANGE) continue;
             if (trustOf(p) >= CowTrust.BOND_FROM) {
                 p.addEffect(new MobEffectInstance(ModEffects.COW_FRIEND.get(), FRIEND_EFFECT_TICKS, 0, false, true, true));
             }
@@ -2222,6 +2223,15 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     // ===================== СТРАХ =====================
 
+    /**
+     * НЕВИДИМИЙ ГРАВЕЦЬ (Fij, 29.11: «хай корови не реагують і не чіпають гравця в невидимості, але чують, коли він біжить»):
+     * гравець-глядач або з ефектом невидимості — корова його не бачить, не чує носом, не боїться, не б'є, не звикає й не радіє йому;
+     * чує лише кроки, коли він біжить (`CowHearing`, `SleepGoal` — повертає голову / прокидається).
+     */
+    public static boolean hidden(net.minecraft.world.entity.Entity e) {
+        return e instanceof Player p && (p.isSpectator() || p.hasEffect(MobEffects.INVISIBILITY));
+    }
+
     // Хто лякає корову
     public boolean isScary(LivingEntity e) {
         if (e instanceof Player p) {
@@ -2385,7 +2395,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     // Шанс напасти на загрозу замість утечі: бик 80%, корова 40%, ± риси; теля, друг, крипер, ендермен — 0
     public double fightChance(LivingEntity threat) {
-        if (this.isBaby() || threat == null) return 0;
+        if (this.isBaby() || threat == null || hidden(threat)) return 0;
         if (threat instanceof HungryCow) return 0;   // корову в грибній люті лише бояться (Fij), не б'ються з нею
         if (threat instanceof Creeper || threat instanceof EnderMan || threat instanceof net.minecraft.world.entity.npc.Villager) return 0;
         if (threat instanceof Player p && (trustOf(p) >= CowTrust.FRIEND_FROM || p.isCreative() || p.isSpectator())) return 0;
@@ -2410,6 +2420,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     }
 
     public void ram(LivingEntity target) {
+        if (hidden(target)) return;   // невидимого не б'є (Fij)
         float damage = ramDamage();
         this.lookAt(target, 30F, 30F);
         this.swing(net.minecraft.world.InteractionHand.MAIN_HAND);

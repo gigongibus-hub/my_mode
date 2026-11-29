@@ -193,12 +193,13 @@ public class CowHearing {
         Map<Integer, Vec3> nowPos = new HashMap<>();
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, cow.getBoundingBox().inflate(STEP_RUN),
                 e -> e != cow && e.isAlive() && !(e instanceof HungryCow) && !(e instanceof Player p && p.isSpectator()))) {
+            boolean ghost = HungryCow.hidden(e);   // невидимий гравець — чути лише, коли біжить (Fij)
             nowPos.put(e.getId(), e.position());
             Vec3 before = lastPos.get(e.getId());
             if (before == null || !e.onGround()) continue;
             double speed = before.distanceTo(e.position()) / EVERY;
             double range = speed > RUN_SPEED || e.isSprinting() ? STEP_RUN : speed > WALK_SPEED ? (e.isCrouching() ? STEP_SNEAK : STEP_WALK) : 0;
-            if (range <= 0) continue;
+            if (range <= 0 || ghost && range < STEP_RUN) continue;
             if (blocked(level, e.position().add(0, 0.2, 0), ear)) range *= MUFFLE;
             if (e.distanceTo(cow) > range) continue;
             // кроки не лякають, лише привертають увагу: незнайоме, чого не бачить, — повертає голову
