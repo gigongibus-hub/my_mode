@@ -61,6 +61,13 @@ public class HungryCowModel extends CowModel<Cow> {
      * Кути коліна для потрібної довжини ноги (частка: 1 — звичайна). Вертає {кут стегна, кут коліна, видовження}.
      * front — передня (коліно вперед), інакше задня (суглоб назад). Знак — як у ванільної моделі (мінус — низ уперед).
      */
+    /** Нога довжини length: зігнута в коліні на частку w (0 — пряма, коротша/довша; 1 — повний згин), між ними — плавно */
+    public static float[] bendBlend(float length, boolean front, float w) {
+        if (w <= 0.001F) return new float[] { 0, 0, length - 1 };
+        float[] b = bend(length, front), st = { 0, 0, length - 1 };
+        return new float[] { st[0] + (b[0] - st[0]) * w, st[1] + (b[1] - st[1]) * w, st[2] + (b[2] - st[2]) * w };
+    }
+
     public static float[] bend(float length, boolean front) {
         if (length >= 1) return new float[] { 0, 0, length - 1 };
         float a = (float) Math.acos(Mth.clamp(length, Math.cos(MAX_BEND), 1));
@@ -81,7 +88,7 @@ public class HungryCowModel extends CowModel<Cow> {
         for (int i = 0; i < 4; i++) {
             float len = 1 + s.stretch[i] - CowIK.LIFT_UP * s.lift[i];   // підняла копито — нога коротша …
             // Fij (28.11): коліно згинається ЛИШЕ коли нога ступає вниз; інакше — як раніше (нога коротшає/довшає)
-            float[] b = s.bending(i) ? bend(len, i < 2) : new float[] { 0, 0, len - 1 };
+            float[] b = bendBlend(len, i < 2, s.bendW[i]);
             legs[i].yScale = 1 + b[2];
             legs[i].xRot += counter + b[0] - CowIK.LIFT_SWING * s.lift[i];   // … і трохи винесена вперед
             legs[i].getChild(KNEE).xRot = b[1];

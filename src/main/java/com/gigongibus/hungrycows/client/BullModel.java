@@ -83,7 +83,7 @@ public class BullModel extends GeoModel<HungryCow> {
             if (leg == null) continue;
             // Fij (28.11): коротша нога — згинається в коліні (кістка `…_kolino`), довша — трохи видовжується; підняла копито — коліно
             float len = 1 + ik.stretch[i] - CowIK.LIFT_UP * ik.lift[i];
-            float[] b = ik.bending(i) ? HungryCowModel.bend(len, i < 2) : new float[] { 0, 0, len - 1 };   // згин лише кроком униз
+            float[] b = HungryCowModel.bendBlend(len, i < 2, ik.bendW[i]);   // згин лише кроком униз
             if (i < 2 && (ik.kneel > 0.01F || ik.bow > 0.01F)) {
                 // перед опущено (CowIK): нахилилась — коліна злегка згинаються до землі; на колінах — нижня половина ноги
                 // складається назад (лягає на землю), верхня — майже прямовисна, коліно (зап'ястя) на землі

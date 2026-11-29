@@ -37,6 +37,8 @@ public final class CowIK {
     public static final int IDLE_MIN = 20 * 4, IDLE_MAX = 20 * 10;   // стоїть спокійно — раз на 4–10 с переступає однією ногою
     public static final int EDGE_MIN = 20, EDGE_MAX = 50;            // нога над уступом — «мацає» його частіше: раз на 1–2,5 с
     public static final float IDLE_LIFT = 0.6F;        // переступ на місці — нижчий (60% кроку)
+    // Fij (29.11: «нога може різко вигнутись назад»): згин коліна вмикався/вимикався за один кадр — тепер плавно, ~0,2 с
+    public static final float BEND_SPEED = 0.25F;      // частка згину за тік (0 → 1 за 4 тіки)
     public static final double DOWN_FROM = 0.05;       // крок униз — нова земля нижча хоч на 0,05 бл. (лише тоді згин коліна)
     // ПАДІННЯ З КРАЮ (Fij, 28.11, `CowEdge`): у польоті тулуб хилиться в бік руху, на землі — плавно назад
     public static final float FALL_TILT = 160F;        // градусів на 1 бл./тік руху вбік …
@@ -60,6 +62,7 @@ public final class CowIK {
         public final float[] lift = new float[4];
         final float[] planted = new float[4];
         final boolean[] down = new boolean[4];          // крок униз
+        public final float[] bendW = new float[4];     // наскільки зараз зігнуте коліно (0…1, плавно)
         public float kneel, bow;        // 0…1: на колінах / трохи нахилилась (плавно)
         public float fallPitch, fallRoll;               // нахил у польоті (падає з краю), градуси          // де копито стоїть зараз (висота землі відносно ніг, бл.)      // піднято копито (0 — стоїть, 1 — найвище в кроці)
         final float[] from = new float[4], to = new float[4], amp = new float[4];
@@ -127,6 +130,8 @@ public final class CowIK {
         if (KNEEL_DEBUG) { int ph = (int) (t / 60) % 3; kk = ph == 2 ? 1 : 0; bb = ph == 1 ? 1 : 0; }   // по 3 с: стоїть, нахил, коліна
         s.kneel += Mth.clamp(kk - s.kneel, -KNEEL_SPEED * Math.max(dt, 0.3F), KNEEL_SPEED * Math.max(dt, 0.3F));
         s.bow += Mth.clamp(bb - s.bow, -KNEEL_SPEED * Math.max(dt, 0.3F), KNEEL_SPEED * Math.max(dt, 0.3F));
+        for (int i = 0; i < 4; i++)
+            s.bendW[i] += Mth.clamp((s.bending(i) ? 1 : 0) - s.bendW[i], -BEND_SPEED * dt, BEND_SPEED * dt);
         if (walking) {                                        // іде — копита одразу за землею (крок і так іде анімацією ходи)
             for (int i = 0; i < 4; i++) {
                 s.planted[i] += ((float) dy[i] - s.planted[i]) * SMOOTH;
