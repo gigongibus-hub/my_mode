@@ -82,6 +82,11 @@ public class BullModel extends GeoModel<HungryCow> {
             RagdollView.applyBones(this, cow, state.getPartialTick());
             return;
         }
+        // після падіння тілом (ragdoll) нога лишалась відведеною вбік (Fij, 29.11: «вивертаються копита») — щокадру назад
+        for (String name : LEGS) {
+            CoreGeoBone l = getAnimationProcessor().getBone(name);
+            if (l != null) l.setRotZ(l.getInitialSnapshot().getRotZ());
+        }
         for (int i = 0; i < 4 && !lying; i++) {
             CoreGeoBone leg = getAnimationProcessor().getBone(LEGS[i]);
             if (leg == null) continue;
