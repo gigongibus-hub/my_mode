@@ -1015,7 +1015,35 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     public boolean face(int bit) { return (this.entityData.get(DATA_FACE) & bit) != 0; }
 
-    public boolean sleepingVisual() { return face(FACE_SLEEP); }
+    // СОН БЕЗ СМИКАННЯ (Fij, 29.11: «то встає, то лягає, різко вигинається назад; корови не повинні рухати тіло, коли сплять»)
+    public static final int SLEEP_VISUAL_HOLD = 10;   // гравцю: сон «тримається» ще 0,5 с після того, як біт згас (одна-дві хибні мить не
+                                                      // перезапускають анімацію «лягає» з початку)
+    private int lastSleepFace = -1000;
+    private float sleepYaw = Float.NaN;               // куди повернута, коли заснула (тулуб і голова не крутяться)
+
+    public boolean sleepingVisual() {
+        if (face(FACE_SLEEP)) { lastSleepFace = this.tickCount; return true; }
+        return this.level().isClientSide && this.tickCount - lastSleepFace < SLEEP_VISUAL_HOLD;
+    }
+
+    /** Спить: не повертається, не переступає, голова лежить рівно, не ковзає (сервер, щотіку) */
+    private void holdStillAsleep() {
+        if (!sleeping) { sleepYaw = Float.NaN; return; }
+        if (Float.isNaN(sleepYaw)) sleepYaw = this.yBodyRot;
+        this.getNavigation().stop();
+        this.setYRot(sleepYaw); this.yBodyRot = sleepYaw; this.yBodyRotO = sleepYaw;
+        this.setYHeadRot(sleepYaw); this.yHeadRotO = sleepYaw; this.setXRot(0);
+        bodyYaw = sleepYaw;
+        if (!Float.isNaN(rearYaw)) { rearYaw = Float.NaN; setBend(0); }
+        net.minecraft.world.phys.Vec3 v = this.getDeltaMovement();
+        this.setDeltaMovement(0, v.y, 0);
+    }
+
+    // спляча корова — не штовхається (сусідки не зсувають її з місця)
+    @Override
+    public boolean isPushable() {
+        return !sleeping && super.isPushable();
+    }
 
     /** Лічильник звуків, гучний, кут від морди (−180…180) */
     public int earData() { return this.entityData.get(DATA_EAR); }
@@ -1448,8 +1476,9 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         if (!this.level().isClientSide && this.tickCount < chewUntil) anim(Anim.CHEW);
         if (!this.level().isClientSide) unstickPath();
         if (!this.level().isClientSide) updateFace();
+        if (!this.level().isClientSide) holdStillAsleep();    // Fij (29.11): спить — тіло не рухається
         if (!this.level().isClientSide) CowEdge.tick(this);   // центр ваги над порожнечею — зісковзує з краю (Fij)
-        if (!this.level().isClientSide) CowBody.tick(this);   // довге тіло: морда й зад не заходять у блоки (своя рамка, крок 2)
+        if (!this.level().isClientSide && !sleeping) CowBody.tick(this);   // довге тіло: морда й зад не заходять у блоки (своя рамка, крок 2)
         placeParts();   // голова й зад для кліків і ударів (і в гравця)
         if (!this.level().isClientSide) updateStarLight();
         if (!this.level().isClientSide) updateAnimState();

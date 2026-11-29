@@ -33,6 +33,7 @@ import java.util.Set;
 public class SleepGoal extends Goal {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     private static final double HOME_REACH = 1.0;        // «на своєму місці» = ближче цього
+    private static final double ASLEEP_REACH = 1.8;      // уже спить — не встає, поки не далі цього (Fij: «то встає, то лягає»)
     private static final int SPOT_RADIUS = 5;            // своє місце шукає до 5 блоків від спільного
     private static final double CLAIM_RANGE = 16;        // чиї зайняті місця враховує
     private static final double BULL_CLAIM_SPACE = 9.0;  // біля бика (довгий) — між місцями 3 бл.
@@ -201,7 +202,8 @@ public class SleepGoal extends Goal {
         // шкала сну повна, а корова ще не вдома: раніше засинала, де є; тепер (Fij) іде далі, але вдвічі повільніше (CowSleep)
 
         // 3. Іде до свого місця
-        if (claimed != null && walkTicks < MAX_WALK_TICKS && !atSpot(claimed)) {
+        if (claimed != null && walkTicks < MAX_WALK_TICKS && !atSpot(claimed)
+                && !(cow.sleeping && cow.distanceToSqr(claimed.getX() + 0.5, claimed.getY(), claimed.getZ() + 0.5) <= ASLEEP_REACH * ASLEEP_REACH)) {
             walkTicks++;
             awake();
             cow.sleepClaim = claimed;
