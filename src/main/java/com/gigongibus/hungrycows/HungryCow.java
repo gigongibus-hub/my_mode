@@ -1053,7 +1053,12 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public static final double ICE_SLIP_RUN = 0.01, ICE_SLIP_WALK = 0.002;   // шанс посковзнутись на льоду за тік: біжить / іде
     public static final double ICE_RUN_SPEED = 0.2, ICE_WALK_SPEED = 0.06;   // бл./тік
     public static final int LIE_MIN = 20, LIE_MAX = 80;      // жива полежить 1–4 с (сильніший удар — довше) …
-    public static final int GETUP_TICKS = 30;                // … і встає 1,5 с (спершу передні ноги, потім задні)
+    public static final int GETUP_TICKS = 60;                // … і встає 3 с (Fij: «надто швидко встає»): на живіт, передні ноги, задні
+    public static final double KNOCK_TURN_DEG = 25;          // напрям удару щоразу трохи інший (±25°)
+    public static final double KNOCK_TOP_MIN = 0.6, KNOCK_TOP_MAX = 1.3;   // і сила у верх тулуба ×0,6…1,3
+    public static final double KNEEL_FALL_CHANCE = 0.25, SIT_FALL_CHANCE = 0.2;   // падає спершу на коліна / сідає задом
+    public static final double BUCKLE_SPEED = 0.12;          // як швидко підкошуються ноги, бл./тік
+    public static final int STAGGER_MIN = 6, STAGGER_MAX = 16;   // 0,3–0,8 с ноги ще тримають — хитається, потім падає
     public static final int DEATH_HOLD_TICKS = 40;           // мертва лежить ще 2 с, перш ніж зникне (разом 3 с)
     public static final double TOP_PUSH = 0.9;               // верх тулуба від удару — ще +90% (перекидається на бік)
     public static final double KNOCK_MAX = 0.3, KNOCK_MAX_UP = 0.15;   // поштовх, що збиває, не більше 0,3 бл./тік убік і 0,15 угору
@@ -1110,15 +1115,32 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         double h = Math.hypot(push.x, push.z);
         if (h > KNOCK_MAX) push = new Vec3(push.x * KNOCK_MAX / h, push.y, push.z * KNOCK_MAX / h);
         push = new Vec3(push.x, Math.min(push.y, KNOCK_MAX_UP), push.z);
+        // щоразу трохи інакше (Fij: «заплановано»): напрям ±25°, сила у верх тулуба ×0,6…1,3, інколи підкошуються передні / задні ноги
+        double turn = Math.toRadians((this.random.nextDouble() * 2 - 1) * KNOCK_TURN_DEG);
+        push = new Vec3(push.x * Math.cos(turn) - push.z * Math.sin(turn), push.y, push.x * Math.sin(turn) + push.z * Math.cos(turn));
         Vec3 side = new Vec3(push.x, 0, push.z);
-        startRagdoll(push.scale(KNOCK_BODY), side.scale(TOP_PUSH), side.scale(-KNOCK_BODY * KNOCK_HOOF_KEEP), lie);
+        double top = TOP_PUSH * (KNOCK_TOP_MIN + this.random.nextDouble() * (KNOCK_TOP_MAX - KNOCK_TOP_MIN));
+        startRagdoll(push.scale(KNOCK_BODY), side.scale(top), side.scale(-KNOCK_BODY * KNOCK_HOOF_KEEP), lie);
+        if (ragdoll != null && ragdollPhase == 1 && ragdoll.ticks == 0) {
+            ragdoll.stagger = STAGGER_MIN + this.random.nextInt(STAGGER_MAX - STAGGER_MIN + 1);
+            double r = this.random.nextDouble();
+            if (r < KNEEL_FALL_CHANCE) ragdoll.buckle(true, BUCKLE_SPEED);
+            else if (r < KNEEL_FALL_CHANCE + SIT_FALL_CHANCE) ragdoll.buckle(false, BUCKLE_SPEED);
+        }
     }
 
     /** Знепритомніла чи загинула — обм'якає (трохи хилиться вбік) */
     private void collapse() {
         double yr = Math.toRadians(this.yBodyRot);
         Vec3 right = new Vec3(-Math.cos(yr), 0, -Math.sin(yr)).scale(this.random.nextBoolean() ? 1 : -1);
-        startRagdoll(Vec3.ZERO, right.scale(0.05), Vec3.ZERO, LIE_MIN);
+        startRagdoll(Vec3.ZERO, right.scale(0.02 + this.random.nextDouble() * 0.05), Vec3.ZERO, LIE_MIN);
+        if (ragdoll != null && ragdollPhase == 1 && ragdoll.ticks == 0) {
+            // без тями — ще трохи хитається; смерть — майже одразу; часто спершу підкошуються передні (на коліна) або задні ноги
+            ragdoll.stagger = this.isAlive() ? STAGGER_MIN + this.random.nextInt(STAGGER_MAX) : this.random.nextInt(STAGGER_MIN);
+            double r = this.random.nextDouble();
+            if (r < 0.4) ragdoll.buckle(true, BUCKLE_SPEED * 0.7);
+            else if (r < 0.7) ragdoll.buckle(false, BUCKLE_SPEED * 0.7);
+        }
     }
 
     private boolean canGetUp() {

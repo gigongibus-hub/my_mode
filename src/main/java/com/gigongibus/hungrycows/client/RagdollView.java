@@ -51,18 +51,40 @@ public final class RagdollView {
         R.set(F).cross(U).normalize();   // праворуч = F × U
         Quaternionf q = new Quaternionf().setFromNormalized(new Matrix3f(R.x, R.y, R.z, U.x, U.y, U.z, -F.x, -F.y, -F.z));
         Vector3f off = new Vector3f(p[0], p[1], p[2]);
-        float e = smooth(getup(cow, partial));
-        if (e > 0) {
+        float g = getup(cow, partial);
+        if (g > 0) {
+            // встає (Fij: «надто швидко встає»): 1) перекочується на живіт (тулуб рівно, ще внизу); 2) передні ноги — перед угору;
+            // 3) задні — зад угору, рівно
+            float e1 = smooth(g / ROLL_PART), wf = frontUp(g), wh = hindUp(g);
             double yr = Math.toRadians(rotationYaw);
             Vector3f F0 = new Vector3f((float) -Math.sin(yr), 0, (float) Math.cos(yr)), U0 = new Vector3f(0, 1, 0);
             Vector3f R0 = new Vector3f(F0).cross(U0);
             Quaternionf q0 = new Quaternionf().setFromNormalized(new Matrix3f(R0.x, R0.y, R0.z, 0, 1, 0, -F0.x, -F0.y, -F0.z));
-            q.slerp(q0, e);
-            off.mul(1 - e);
+            q.slerp(q0, e1);
+            float lowY = Math.min(off.y, -0.0F);
+            float up = (wf + wh) / 2;
+            off.set(off.x * (1 - e1), lowY * (1 - up), off.z * (1 - e1));
+            ps.translate(off.x, off.y, off.z);
+            ps.mulPose(q);
+            // перед уже піднявся, а зад ще ні — тулуб нахилений передом угору (довкола задніх ніг)
+            float pitch = (wf - wh) * GETUP_PITCH_DEG;
+            if (pitch != 0) {
+                float hind = 0.8F * cow.sizeScale();   // задні копита ~0,8 бл. позаду середини
+                ps.translate(0, 0, hind);
+                ps.mulPose(com.mojang.math.Axis.XP.rotationDegrees(pitch));
+                ps.translate(0, 0, -hind);
+            }
+            return;
         }
         ps.translate(off.x, off.y, off.z);
         ps.mulPose(q);
     }
+
+    public static final float ROLL_PART = 0.35F, FRONT_END = 0.7F;   // частки вставання: перекочується / передні / задні
+    public static final float GETUP_PITCH_DEG = 18F;                 // перед піднявся раніше — нахил тулуба
+
+    static float frontUp(float g) { return smooth((g - ROLL_PART) / (FRONT_END - ROLL_PART)); }
+    static float hindUp(float g) { return smooth((g - FRONT_END) / (1 - FRONT_END)); }
 
     /** Ноги, коліна, голова з шиєю (з `BullModel.setCustomAnimations`) */
     public static void applyBones(GeoModel<HungryCow> model, HungryCow cow, float partial) {
@@ -70,7 +92,7 @@ public final class RagdollView {
         if (p == null) return;
         float g = getup(cow, partial);
         for (int i = 0; i < 4; i++) {
-            float w = i < 2 ? smooth(g * 2) : smooth(g * 2 - 1);   // встає: спершу передні, потім задні
+            float w = g <= 0 ? 0 : i < 2 ? frontUp(g) : hindUp(g);   // встає: спершу передні, потім задні
             float k = 1 - w;
             CoreGeoBone leg = model.getAnimationProcessor().getBone(LEGS[i]);
             CoreGeoBone knee = model.getAnimationProcessor().getBone(LEGS[i] + "_kolino");
@@ -91,7 +113,7 @@ public final class RagdollView {
         }
         CoreGeoBone head = model.getAnimationProcessor().getBone(HEAD);
         if (head != null) {
-            float k = 1 - smooth(g);
+            float k = 1 - smooth(g / ROLL_PART);
             head.setRotX(head.getInitialSnapshot().getRotX() + p[24] * k);    // + — угору
             head.setRotY(head.getInitialSnapshot().getRotY() - p[25] * k);    // праворуч — мінус
         }

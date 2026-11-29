@@ -37,6 +37,8 @@ public final class CowRagdoll {
     public static final double HEAD_UP_DEG = 25, HEAD_DOWN_DEG = 45, HEAD_SIDE_DEG = 35;   // межі голови (від звичайного)
     // ТОНУС: ноги й голова за кожен прохід тягнуться до звичайної пози на цю частку (жива — пружніша, мертва / без тями — м'якше)
     public static final double TONE_ALIVE = 0.035, TONE_LIMP = 0.01;
+    // Fij (29.11: «падають заплановано й різко»): перші тіки ноги ще тримають (корова хитається, спотикається), потім підкошуються
+    public static final double STAGGER_TONE = 0.12;
     public static final double SETTLE_SPEED = 0.02;     // усі точки повільніші за це (бл./тік) …
     public static final double REST_SPEED = 0.06;       // майже лежить (повільніше за це) — рух гаситься сильніше …
     public static final double REST_DRAG = 0.6;         // … лишається 60% за тік (без цього тіло дрібно тремтіло)
@@ -79,7 +81,8 @@ public final class CowRagdoll {
     public boolean settled = false;
     public boolean inWater = false;
     private final boolean[] touching = new boolean[COUNT];   // точка торкалась землі/блока в минулому під-кроці
-    public double tone = TONE_ALIVE;               // тонус м'язів (`HungryCow` ставить TONE_LIMP для мертвої / непритомної)
+    public double tone = TONE_ALIVE;
+    public int stagger = 0;                        // скільки тіків на початку ноги ще тримають (хитається)               // тонус м'язів (`HungryCow` ставить TONE_LIMP для мертвої / непритомної)
     private final org.joml.Quaterniond torsoQ = new org.joml.Quaterniond();   // поворот тулуба (для жорсткості, з минулого кроку)
 
     /** Розміри моделі в пікселях (Fij, `geo/cow.geo.json` і `geo/bull.geo.json`) */
@@ -192,6 +195,27 @@ public final class CowRagdoll {
         pos.set(NOSE, pos.get(NECK).add(f.world(new Vec3(Math.sin(yaw) * Math.cos(down), Math.sin(down), Math.cos(yaw) * Math.cos(down)).scale(len))));
         for (int i = 0; i < COUNT; i++) prev.set(i, pos.get(i));
         settled = true;
+    }
+
+    /**
+     * Підкошуються ноги: front — передні (корова падає на коліна: перед униз, коліна вперед), інакше задні (сідає задом:
+     * зад униз, скакальні суглоби назад). amount — швидкість, бл./тік.
+     */
+    public void buckle(boolean front, double amount) {
+        Frame f = frame();
+        Vec3 down = new Vec3(0, -amount, 0), fwd = f.F().scale(amount * (front ? 1 : -1));
+        for (int i = 0; i < COUNT; i++) {
+            boolean isFront;
+            if (i < 8) isFront = rest[i].z > restCenter.z;
+            else if (i == NECK || i == NOSE) isFront = true;
+            else {
+                int leg = i >= HOOF ? i - HOOF : i >= KNEE ? i - KNEE : i - HIP;   // 0, 1 — передні; 2, 3 — задні
+                isFront = leg < 2;
+            }
+            if (isFront != front) continue;
+            Vec3 v = (i >= KNEE && i < KNEE + 4) ? fwd.add(down) : down;
+            prev.set(i, prev.get(i).subtract(v.scale(1.0 / SUBSTEPS)));
+        }
     }
 
     /** Ще один поштовх тілу, що вже лежить: vel — усім точкам, top — верху тулуба й голові */
@@ -402,6 +426,7 @@ public final class CowRagdoll {
 
     /** Тонус зараз: тіло вже лежить і ледь ворушиться — слабшає (ноги не тиснуть у землю й не тремтять) */
     private double toneNow() {
+        if (ticks < stagger) return STAGGER_TONE;
         return calm > 5 ? tone * 0.2 : tone;
     }
 
