@@ -1064,6 +1064,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public int ragdollPhase = 0;            // 0 — стоїть, 1 — лежить тілом, 2 — встає (сервер; гравцю — DATA_RAGDOLL)
     private int ragdollGetup = 0, ragdollLieUntil = 0, ragdollLie = 40, deathHold = 0;
     private boolean ragdollQueued = false;
+    public boolean ragdollPoseTest = false;   // налагодження (`/hungrycows ragdoll pose`): застигла поза, не встає
     private float[] ragdollFrozen;
     private static final EntityDataAccessor<CompoundTag> DATA_RAGDOLL =
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.COMPOUND_TAG);
@@ -1127,6 +1128,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     private void tickRagdoll() {
         if (ragdoll == null) { ragdollPhase = 0; syncRagdoll(); return; }
         if (ragdollPhase == 1) {
+            ragdoll.tone = canGetUp() ? com.gigongibus.hungrycows.ragdoll.CowRagdoll.TONE_ALIVE : com.gigongibus.hungrycows.ragdoll.CowRagdoll.TONE_LIMP;
+            if (ragdollPoseTest) { ragdoll.settled = true; ragdollLieUntil = Integer.MAX_VALUE; }
             if (!ragdoll.settled || !canGetUp()) {
                 if (!ragdoll.settled) ragdoll.tick(this.level());
             }

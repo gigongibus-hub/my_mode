@@ -132,6 +132,7 @@ public class ModForgeEvents {
                 .then(Commands.literal("blind").executes(c -> spawnBlind(c.getSource())))
                 // падає тілом (Fij, 29.11): /hungrycows ragdoll [сила 1–10] — найближчу корову (до 16 бл.) штовхнути від гравця й збити з ніг
                 .then(Commands.literal("ragdoll").executes(c -> ragdollNearest(c.getSource(), 3))
+                        .then(Commands.literal("pose").executes(c -> ragdollPose(c.getSource())))
                         .then(Commands.argument("сила", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 10))
                                 .executes(c -> ragdollNearest(c.getSource(), com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "сила")))))
                 .then(Commands.literal("info").executes(c -> cowInfo(c.getSource())))
@@ -266,6 +267,19 @@ public class ModForgeEvents {
     public static final java.util.List<String> SET_FIELDS = java.util.List.of("hunger", "thirst", "fatigue", "fear", "heat", "sleep");
 
     // /hungrycows blind — сліпа від народження корова (вроджена вада)
+    /** Налагодження: найближча корова застигає у відомій позі (`CowRagdoll.debugPose`), щоб перевірити напрямки кісток */
+    private static int ragdollPose(net.minecraft.commands.CommandSourceStack src) {
+        net.minecraft.world.phys.Vec3 at = src.getPosition();
+        HungryCow best = null;
+        for (HungryCow c : src.getLevel().getEntitiesOfClass(HungryCow.class, new net.minecraft.world.phys.AABB(at, at).inflate(16)))
+            if (best == null || c.distanceToSqr(at) < best.distanceToSqr(at)) best = c;
+        if (best == null) return 0;
+        best.ragdollPoseTest = true;
+        best.startRagdoll(net.minecraft.world.phys.Vec3.ZERO, net.minecraft.world.phys.Vec3.ZERO, net.minecraft.world.phys.Vec3.ZERO, 40);
+        best.ragdoll.debugPose();
+        return 1;
+    }
+
     private static int ragdollNearest(net.minecraft.commands.CommandSourceStack src, int power) {
         net.minecraft.world.phys.Vec3 at = src.getPosition();
         HungryCow best = null;

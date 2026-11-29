@@ -27,15 +27,21 @@ public final class CowRagdoll {
     public static final int SUBSTEPS = 4;               // під-кроки за тік
     public static final int ITERATIONS = 8;             // скільки разів за під-крок «підтягувати» кістки
     public static final double AIR_DRAG = 0.985;        // гасіння руху в повітрі (за тік)
-    public static final double GROUND_FRICTION = 0.55;  // на землі за тік лишається 45% руху вбік (тертя)
+    public static final double GROUND_FRICTION = 0.85;  // на землі за тік лишається 15% руху вбік (тертя; з 45% корова їхала 4 бл., як по льоду)
     public static final double WATER_DRAG = 0.8;        // у воді
-    public static final double KNEE_MAX_DEG = 150;      // коліно згинається не більше 150°
-    public static final double HIP_PITCH_MAX_DEG = 110; // нога вперед/назад від прямовисного — до 110°
-    public static final double HIP_ROLL_MAX_DEG = 50;   // нога вбік — до 50°
-    public static final double HEAD_UP_DEG = 45, HEAD_DOWN_DEG = 80, HEAD_SIDE_DEG = 75;   // межі голови (від звичайного)
+    // Fij (29.11: «тіло надто дивно згинається — хай буде цілісним і зв'язаним»): межі вужчі, ніж були (150° / 110° / 50° / 80°)
+    public static final double KNEE_MAX_DEG = 100;      // коліно згинається не більше 100°
+    public static final double HIP_PITCH_MAX_DEG = 60;  // нога вперед/назад від прямовисного — до 60°
+    public static final double HIP_ROLL_MAX_DEG = 25;   // нога назовні — до 25° (усередину — 5°)
+    public static final double HIP_ROLL_IN_DEG = 5;
+    public static final double HEAD_UP_DEG = 25, HEAD_DOWN_DEG = 45, HEAD_SIDE_DEG = 35;   // межі голови (від звичайного)
+    // ТОНУС: ноги й голова за кожен прохід тягнуться до звичайної пози на цю частку (жива — пружніша, мертва / без тями — м'якше)
+    public static final double TONE_ALIVE = 0.035, TONE_LIMP = 0.01;
     public static final double SETTLE_SPEED = 0.02;     // усі точки повільніші за це (бл./тік) …
     public static final double REST_SPEED = 0.06;       // майже лежить (повільніше за це) — рух гаситься сильніше …
     public static final double REST_DRAG = 0.6;         // … лишається 60% за тік (без цього тіло дрібно тремтіло)
+    public static final double JOINT_FRICTION = 0.8;    // за під-крок лишається 80% швидкості ноги відносно тулуба (~40% за тік)
+    public static final int CALM_SETTLE_TICKS = 30;     // повільніше REST_SPEED 1,5 с — вляглося
     public static final double BACK_NARROW = 0.8;       // спина вужча за живіт (80%): на спині не лежить — скочується на бік
     public static final int SETTLE_TICKS = 15;          // … 0,75 с — тіло вляглося
     public static final int MAX_TICKS = 200;            // не довше 10 с (далі вважається, що вляглося)
@@ -67,9 +73,13 @@ public final class CowRagdoll {
     final Vec3 headRestDir;                          // звичайний напрям голови (від основи шиї до носа)
     final boolean bull;
 
-    public int ticks = 0, still = 0;
+    public int ticks = 0, still = 0, calm = 0;
+    private List<Vec3> lastMoved;
     public boolean settled = false;
     public boolean inWater = false;
+    private final boolean[] touching = new boolean[COUNT];   // точка торкалась землі/блока в минулому під-кроці
+    public double tone = TONE_ALIVE;               // тонус м'язів (`HungryCow` ставить TONE_LIMP для мертвої / непритомної)
+    private final org.joml.Quaterniond torsoQ = new org.joml.Quaterniond();   // поворот тулуба (для жорсткості, з минулого кроку)
 
     /** Розміри моделі в пікселях (Fij, `geo/cow.geo.json` і `geo/bull.geo.json`) */
     private static final class Dims {
@@ -121,6 +131,7 @@ public final class CowRagdoll {
         // у світ
         double yr = Math.toRadians(yaw);
         Vec3 F = new Vec3(-Math.sin(yr), 0, Math.cos(yr)), U = new Vec3(0, 1, 0), R = new Vec3(-F.z, 0, F.x);
+        torsoQ.setFromNormalized(new org.joml.Matrix3d(R.x, R.y, R.z, U.x, U.y, U.z, F.x, F.y, F.z));
         for (int i = 0; i < COUNT; i++) {
             Vec3 r = rest[i];
             Vec3 w = feet.add(R.scale(r.x)).add(U.scale(r.y)).add(F.scale(r.z));
@@ -157,6 +168,31 @@ public final class CowRagdoll {
         boneLen.add(pos.get(a).distanceTo(pos.get(b)));
     }
 
+    /**
+     * НАЛАГОДЖЕННЯ: відома поза, щоб у грі перевірити, чи кожна кістка гнеться туди, куди треба: тулуб стоїть рівно, права передня
+     * нога — уперед 45°, ліва передня — коліно зігнуте на 60° (копито назад), права задня — назовні 25°, ліва задня — пряма,
+     * голова — праворуч 30° і вниз 30°.
+     */
+    public void debugPose() {
+        Frame f = frame();
+        for (int i = 0; i < 4; i++) {
+            Vec3 hip = pos.get(HIP + i);
+            double pitch = 0, roll = 0, knee = 0;
+            if (i == 0) pitch = Math.toRadians(45);
+            if (i == 1) knee = Math.toRadians(-60);
+            if (i == 2) roll = Math.toRadians(25);
+            Vec3 u = new Vec3(Math.sin(roll), -Math.cos(roll) * Math.cos(pitch), Math.cos(roll) * Math.sin(pitch)).scale(upper);
+            Vec3 l = new Vec3(Math.sin(roll), -Math.cos(roll) * Math.cos(pitch + knee), Math.cos(roll) * Math.sin(pitch + knee)).scale(lower);
+            pos.set(KNEE + i, hip.add(f.world(u)));
+            pos.set(HOOF + i, pos.get(KNEE + i).add(f.world(l)));
+        }
+        double yaw = Math.toRadians(30), down = Math.toRadians(-30) + Math.atan2(headRestDir.y, headRestDir.z);
+        double len = pos.get(NOSE).distanceTo(pos.get(NECK));
+        pos.set(NOSE, pos.get(NECK).add(f.world(new Vec3(Math.sin(yaw) * Math.cos(down), Math.sin(down), Math.cos(yaw) * Math.cos(down)).scale(len))));
+        for (int i = 0; i < COUNT; i++) prev.set(i, pos.get(i));
+        settled = true;
+    }
+
     /** Ще один поштовх тілу, що вже лежить: vel — усім точкам, top — верху тулуба й голові */
     public void kick(Vec3 vel, Vec3 top) {
         double mid = restCenter.y;
@@ -172,13 +208,17 @@ public final class CowRagdoll {
     /** Один тік фізики. Повертає true, коли тіло вляглося */
     public boolean tick(Level level) {
         ticks++;
+        List<Vec3> before = new ArrayList<>(pos);
         for (int s = 0; s < SUBSTEPS; s++) substep(level);
-        double maxSpeed = 0;
-        for (int i = 0; i < COUNT; i++) maxSpeed = Math.max(maxSpeed, pos.get(i).distanceTo(prev.get(i)) * SUBSTEPS);
+        double maxSpeed = 0;   // справжній зсув за тік (не pos − prev: там і поправки обмежень)
+        for (int i = 0; i < COUNT; i++) maxSpeed = Math.max(maxSpeed, pos.get(i).distanceTo(before.get(i)));
+        lastMoved = before;
         if (maxSpeed < REST_SPEED && ticks > 10) {   // майже лежить — гасимо дрібне тремтіння
             for (int i = 0; i < COUNT; i++) prev.set(i, pos.get(i).add(prev.get(i).subtract(pos.get(i)).scale(REST_DRAG)));
         }
         still = maxSpeed < SETTLE_SPEED ? still + 1 : 0;
+        calm = maxSpeed < REST_SPEED ? calm + 1 : 0;
+        if (calm >= CALM_SETTLE_TICKS) settled = true;   // ледь ворушиться 1,5 с — теж вляглося
         if (still >= SETTLE_TICKS || ticks >= MAX_TICKS) settled = true;
         return settled;
     }
@@ -186,6 +226,9 @@ public final class CowRagdoll {
     private void substep(Level level) {
         double g = GRAVITY / (SUBSTEPS * SUBSTEPS);
         double drag = Math.pow(inWater ? WATER_DRAG : AIR_DRAG, 1.0 / SUBSTEPS);
+        // тертя в суглобах: швидкість ноги / голови відносно того, до чого вона прикріплена, гаситься (зв'язки, м'язи)
+        for (int i = 0; i < 4; i++) { jointFriction(HIP + i, KNEE + i); jointFriction(KNEE + i, HOOF + i); }
+        jointFriction(NECK, NOSE);
         for (int i = 0; i < COUNT; i++) {
             Vec3 p = pos.get(i), v = p.subtract(prev.get(i)).scale(drag);
             prev.set(i, p);
@@ -194,14 +237,61 @@ public final class CowRagdoll {
         for (int it = 0; it < ITERATIONS; it++) {
             for (int b = 0; b < bones.size(); b++) solve(bones.get(b)[0], bones.get(b)[1], boneLen.get(b), false);
             for (int b = 0; b < minLinks.size(); b++) solve(minLinks.get(b)[0], minLinks.get(b)[1], minLen.get(b), true);
-            if (it % 2 == 1) joints();
+            rigidTorso();
+            joints();
         }
         boolean wet = false;
         for (int i = 0; i < COUNT; i++) {
-            if (radius.get(i) > 0) collide(level, i);
+            touching[i] = radius.get(i) > 0 && collide(level, i);
             if (i < 8 && level.getFluidState(BlockPos.containing(pos.get(i))).isSource()) wet = true;
         }
         inWater = wet;
+    }
+
+    /**
+     * Тулуб — ЖОРСТКИЙ (Fij «цілісним»): 13 точок тулуба ставляться точно у свою форму стоячи, повернуту й зсунуту так, як найкраще
+     * підходить до того, де вони зараз (shape matching, поворот — ітераціями Мюллера). Без цього тулуб трохи перекошувався.
+     */
+    private void rigidTorso() {
+        int n = NECK + 1;
+        double cx = 0, cy = 0, cz = 0, rx = 0, ry = 0, rz = 0;
+        for (int i = 0; i < n; i++) { Vec3 p = pos.get(i); cx += p.x; cy += p.y; cz += p.z; rx += rest[i].x; ry += rest[i].y; rz += rest[i].z; }
+        cx /= n; cy /= n; cz /= n; rx /= n; ry /= n; rz /= n;
+        // A = Σ (p − c)(r − c0)ᵀ
+        org.joml.Matrix3d A = new org.joml.Matrix3d().zero();
+        for (int i = 0; i < n; i++) {
+            Vec3 p = pos.get(i);
+            double px = p.x - cx, py = p.y - cy, pz = p.z - cz, qx = rest[i].x - rx, qy = rest[i].y - ry, qz = rest[i].z - rz;
+            A.m00 += px * qx; A.m10 += px * qy; A.m20 += px * qz;
+            A.m01 += py * qx; A.m11 += py * qy; A.m21 += py * qz;
+            A.m02 += pz * qx; A.m12 += pz * qy; A.m22 += pz * qz;
+        }
+        org.joml.Vector3d[] a = { new org.joml.Vector3d(), new org.joml.Vector3d(), new org.joml.Vector3d() };
+        A.getColumn(0, a[0]); A.getColumn(1, a[1]); A.getColumn(2, a[2]);
+        org.joml.Matrix3d R = new org.joml.Matrix3d();
+        org.joml.Vector3d r0 = new org.joml.Vector3d();
+        for (int k = 0; k < 10; k++) {
+            R.set(torsoQ);
+            org.joml.Vector3d om = new org.joml.Vector3d();
+            double den = 0;
+            for (int c = 0; c < 3; c++) {
+                R.getColumn(c, r0);
+                om.add(new org.joml.Vector3d(r0).cross(a[c]));
+                den += r0.dot(a[c]);
+            }
+            om.mul(1.0 / (Math.abs(den) + 1e-9));
+            double w = om.length();
+            if (w < 1e-9) break;
+            torsoQ.premul(new org.joml.Quaterniond().fromAxisAngleRad(om.x / w, om.y / w, om.z / w, w)).normalize();
+        }
+        R.set(torsoQ);
+        org.joml.Vector3d v = new org.joml.Vector3d();
+        for (int i = 0; i < n; i++) {
+            v.set(rest[i].x - rx, rest[i].y - ry, rest[i].z - rz);
+            R.transform(v);
+            Vec3 target = new Vec3(cx + v.x, cy + v.y, cz + v.z);
+            pos.set(i, target);   // як і кістки, рух не гасимо — тулуб лише тримає форму
+        }
     }
 
     private void solve(int a, int b, double len, boolean minOnly) {
@@ -227,7 +317,7 @@ public final class CowRagdoll {
             double pitch = Math.atan2(u.z, -u.y), roll = Math.atan2(u.x, Math.hypot(u.y, u.z));
             double pm = Math.toRadians(HIP_PITCH_MAX_DEG), rm = Math.toRadians(HIP_ROLL_MAX_DEG);
             double rollOut = i % 2 == 0 ? roll : -roll;   // «назовні» — від тулуба
-            double cp = Mth.clamp(pitch, -pm, pm), cr = Mth.clamp(rollOut, -rm * 0.4, rm);
+            double cp = Mth.clamp(pitch, -pm, pm), cr = Mth.clamp(rollOut, -Math.toRadians(HIP_ROLL_IN_DEG), rm);
             if (cp != pitch || cr != rollOut) {
                 double r2 = i % 2 == 0 ? cr : -cr;
                 Vec3 nu = new Vec3(Math.sin(r2), -Math.cos(r2) * Math.cos(cp), Math.cos(r2) * Math.sin(cp)).scale(upper);
@@ -250,6 +340,21 @@ public final class CowRagdoll {
                 }
             }
         }
+        // тонус: нога тягнеться прямо вниз від тулуба (як стоячи), голова — уперед
+        for (int i = 0; i < 4; i++) {
+            if (touching[HOOF + i] || touching[KNEE + i]) continue;   // нога на землі — розслаблена (інакше «пішла» б лежачи)
+            Vec3 hip = pos.get(HIP + i), knee = pos.get(KNEE + i);
+            Vec3 kt = hip.add(f.world(new Vec3(0, -upper, 0)));
+            pull(HIP + i, KNEE + i, kt.subtract(knee).scale(toneNow()));
+            knee = pos.get(KNEE + i);
+            Vec3 ht = knee.add(f.world(new Vec3(0, -lower, 0)));
+            pull(KNEE + i, HOOF + i, ht.subtract(pos.get(HOOF + i)).scale(toneNow()));
+        }
+        if (!touching[NOSE]) {
+            Vec3 nk = pos.get(NECK), ns = pos.get(NOSE);
+            Vec3 nt = nk.add(f.world(headRestDir.scale(ns.distanceTo(nk))));
+            pull(NECK, NOSE, nt.subtract(ns).scale(toneNow()));
+        }
         // голова
         Vec3 neck = pos.get(NECK), nose = pos.get(NOSE);
         Vec3 h = f.local(nose.subtract(neck));
@@ -268,9 +373,20 @@ public final class CowRagdoll {
         }
     }
 
+    private void jointFriction(int parent, int child) {
+        Vec3 vp = pos.get(parent).subtract(prev.get(parent)), vc = pos.get(child).subtract(prev.get(child));
+        Vec3 v = vp.add(vc.subtract(vp).scale(JOINT_FRICTION));
+        prev.set(child, pos.get(child).subtract(v));
+    }
+
+    /** Тонус зараз: тіло вже лежить і ледь ворушиться — слабшає (ноги не тиснуть у землю й не тремтять) */
+    private double toneNow() {
+        return calm > 5 ? tone * 0.2 : tone;
+    }
+
     /** Зсунути b на d, а a — у протилежний бік за вагою (рух тіла в цілому не з'являється з нічого — без цього тіло повзло саме) */
     private void pull(int a, int b, Vec3 d) {
-        double wa = invMass.get(a), wb = invMass.get(b), w = wa + wb;
+        double wa = a <= NECK ? 0 : invMass.get(a), wb = invMass.get(b), w = wa + wb;   // тулуб жорсткий — його не зсуваємо
         Vec3 db = d.scale(wb / w), da = d.scale(-wa / w);
         pos.set(b, pos.get(b).add(db));
         pos.set(a, pos.get(a).add(da));
@@ -280,13 +396,13 @@ public final class CowRagdoll {
     }
 
     /** Точка в блоці — виштовхнути найкоротшим шляхом; на землі — тертя */
-    private void collide(Level level, int i) {
+    private boolean collide(Level level, int i) {
         Vec3 p = pos.get(i);
         double r = radius.get(i);
         AABB box = new AABB(p.x - r, p.y - r, p.z - r, p.x + r, p.y + r, p.z + r);
         int x0 = Mth.floor(box.minX), x1 = Mth.floor(box.maxX), y0 = Mth.floor(box.minY), y1 = Mth.floor(box.maxY);
         int z0 = Mth.floor(box.minZ), z1 = Mth.floor(box.maxZ);
-        boolean ground = false;
+        boolean ground = false, touchedAny = false, hitX = false, hitY = false, hitZ = false;
         BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
         for (int bx = x0; bx <= x1; bx++) for (int by = y0; by <= y1; by++) for (int bz = z0; bz <= z1; bz++) {
             m.set(bx, by, bz);
@@ -316,16 +432,23 @@ public final class CowRagdoll {
                     case 4 -> new Vec3(0, 0, -push); default -> new Vec3(0, 0, push);
                 };
                 if (best == 3) ground = true;
+                if (best < 2) hitX = true; else if (best < 4) hitY = true; else hitZ = true;
                 p = p.add(dv);
+                touchedAny = true;
                 box = box.move(dv);
             }
         }
         pos.set(i, p);
+        if (touchedAny) {   // дотик без відскоку: уздовж того, куди виштовхнуло, швидкість зникає (інакше тіло повзло)
+            Vec3 pr = prev.get(i);
+            prev.set(i, new Vec3(hitX ? p.x : pr.x, hitY ? p.y : pr.y, hitZ ? p.z : pr.z));
+        }
         if (ground) {   // тертя: менше руху вбік
             Vec3 pr = prev.get(i);
             double keep = Math.pow(1 - GROUND_FRICTION, 1.0 / SUBSTEPS);
             prev.set(i, new Vec3(p.x - (p.x - pr.x) * keep, pr.y, p.z - (p.z - pr.z) * keep));
         }
+        return touchedAny;
     }
 
     // ------------------------------------------------------------------ поза
@@ -412,7 +535,7 @@ public final class CowRagdoll {
 
     public String debugSpeeds() {
         StringBuilder sb = new StringBuilder("still " + still + ": ");
-        for (int i = 0; i < COUNT; i++) sb.append(i).append('=').append(String.format("%.3f", pos.get(i).distanceTo(prev.get(i)) * SUBSTEPS)).append(' ');
+        for (int i = 0; i < COUNT; i++) sb.append(i).append('=').append(String.format("%.3f", lastMoved == null ? 0 : pos.get(i).distanceTo(lastMoved.get(i)))).append(' ');
         return sb.toString();
     }
 
