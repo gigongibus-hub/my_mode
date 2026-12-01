@@ -48,6 +48,16 @@ public class BullRenderer extends GeoEntityRenderer<HungryCow> {
         super.render(cow, yaw, partialTick, pose, buffers, light);
     }
 
+    /** Мокре новонароджене — темніше (Fij, 01.12), висихає — світлішає */
+    @Override
+    public software.bernie.geckolib.core.object.Color getRenderColor(HungryCow cow, float partialTick, int packedLight) {
+        software.bernie.geckolib.core.object.Color c = super.getRenderColor(cow, partialTick, packedLight);
+        int wet = cow.wetNow();
+        if (wet <= 0) return c;
+        float k = 1 - 0.35F * wet / 100F;
+        return software.bernie.geckolib.core.object.Color.ofRGBA(c.getRedFloat() * k, c.getGreenFloat() * k, c.getBlueFloat() * k, c.getAlphaFloat());
+    }
+
     @Override
     protected void applyRotations(HungryCow cow, PoseStack pose, float ageInTicks, float rotationYaw, float partialTick) {
         if (cow.ragdollVisual()) {   // падає тілом (Fij, 29.11) — тулуб за фізикою, звичайний поворот і смерть-«на бік» не потрібні

@@ -21,7 +21,8 @@ public class DrinkMilkGoal extends Goal {
     private int drinkTicks = 0;
     private int runTicks = 0;
     private int cooldown = 0;
-    private boolean refused = false;   // мати не дала смоктати (відлучення, Fij 01.12)
+    private boolean refused = false;
+    private int udderSearch = 0;   // мати не дала смоктати (відлучення, Fij 01.12)
 
     public DrinkMilkGoal(HungryCow cow) {
         this.cow = cow;
@@ -46,10 +47,13 @@ public class DrinkMilkGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (!cow.isBaby() || !cow.shouldSeekFood()) return false;
+        if (!cow.isBaby() || !cow.shouldSeekFood() || cow.ragdollPhase != 0) return false;   // лежить тілом (новонароджене) — ще не встало
         if (cooldown > 0) { cooldown--; return false; }
         cooldown = 20;
         mother = cow.family.findMother();
+        // заховане теля (Fij, 01.12) само до матері не йде — п'є, коли вона прийшла
+        if (mother != null && com.gigongibus.hungrycows.CowCalfhood.stage(cow) == com.gigongibus.hungrycows.CowCalfhood.Stage.HIDING
+                && cow.distanceTo(mother) > 3.5) return false;
         return motherOk();
     }
 
@@ -72,6 +76,19 @@ public class DrinkMilkGoal extends Goal {
         if (cow.distanceToSqr(mother) > REACH * REACH) {
             runTicks++;
             if (runTicks == 1 || runTicks % 10 == 0) cow.getNavigation().moveTo(mother, 1.2);
+            return;
+        }
+        // новонароджене вперше шукає вим'я: обнюхує живіт, тицяється з різних боків (3–7 с), потім знаходить
+        if (!cow.foundUdder) {
+            if (udderSearch == 0) udderSearch = com.gigongibus.hungrycows.CowCalfhood.UDDER_SEARCH_MIN
+                    + cow.getRandom().nextInt(com.gigongibus.hungrycows.CowCalfhood.UDDER_SEARCH_MAX - com.gigongibus.hungrycows.CowCalfhood.UDDER_SEARCH_MIN);
+            mother.nurseUntil = mother.tickCount + 10;
+            if (--udderSearch <= 0) { cow.foundUdder = true; return; }
+            if (udderSearch % 25 == 0) {
+                double a = cow.getRandom().nextDouble() * Math.PI * 2;
+                cow.getNavigation().moveTo(mother.getX() + Math.cos(a) * 0.9, mother.getY(), mother.getZ() + Math.sin(a) * 0.9, 0.6);
+                cow.sniff();
+            }
             return;
         }
         cow.getNavigation().stop();

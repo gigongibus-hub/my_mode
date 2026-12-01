@@ -328,6 +328,7 @@ public class CowReproduction {
             HungryCow father = findFather();
             if (father != null) father.family.addChild(baby.family.name);
             cow.level().addFreshEntity(baby);
+            baby.startNewborn();   // мокре, лежить, кілька разів падає, поки встане (Fij, 01.12)
             cow.level().broadcastEntityEvent(cow, (byte) 18);
             say("Народилося теля " + baby.family.name + "!");
             alive++;

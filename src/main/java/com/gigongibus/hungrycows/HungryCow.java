@@ -890,7 +890,12 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     /** Лежить чи встає (анімацією) — ноги й погляд веде анімація, не IK (лише в грі гравця) */
     public boolean lyingVisual() {
-        return sleepingVisual() || this.tickCount < wakeAnimUntil;
+        return sleepingVisual() || hidingVisual() || this.tickCount < wakeAnimUntil;
+    }
+
+    /** Теля лежить у схованці (лежить, як уві сні, але очі відкриті) */
+    public boolean hidingVisual() {
+        return face(FACE_HIDE);
     }
     public float headYawNow = 0, headPitchNow = 0;       // лише в грі гравця: плавний поворот голови                       // лише в грі гравця: плавна швидкість програвання
     private final software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache geoCache =
@@ -1008,6 +1013,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     private static final EntityDataAccessor<org.joml.Vector3f> DATA_LOOK =
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.VECTOR3);
     public static final int FACE_SLEEP = 1, FACE_SNIFF = 2, FACE_TIRED = 4, FACE_SICK = 8, FACE_SCARED = 16, FACE_ANGRY = 32, FACE_BLIND = 64, FACE_KNEEL = 128, FACE_BOW = 256;
+    public static final int FACE_HIDE = 512;   // теля лежить у схованці (очі відкриті; Fij 01.12)
     // ================= ТАБЛИЦЯ ЧИСЕЛ (обличчя, сервер) =================
     public static final int SNIFF_TICKS = 40;          // почула запах — нюхає 2 с
     public static final int TIRED_FROM = 70;           // сонна (шкала сну) чи втома від 70 — очі напівзакриті
@@ -1223,6 +1229,18 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
             }
         } else if (ragdollPhase == 2) {
             ragdollGetup++;
+            // новонароджене (Fij, 01.12): підводиться передом, хитається й падає — і так кілька разів
+            if (newbornTries > 0 && ragdollGetup >= newbornFailAt) {
+                newbornTries--;
+                newbornFalls++;
+                ragdoll = null; ragdollPhase = 0; ragdollFrozen = null;
+                double yr = Math.toRadians(this.yBodyRot);
+                Vec3 side = new Vec3(-Math.cos(yr), 0, -Math.sin(yr)).scale(this.random.nextBoolean() ? 0.06 : -0.06);
+                startRagdoll(Vec3.ZERO, side, Vec3.ZERO, CowCalfhood.NEWBORN_LIE_MIN + this.random.nextInt(CowCalfhood.NEWBORN_LIE_MAX - CowCalfhood.NEWBORN_LIE_MIN + 1));
+                if (ragdoll != null) { ragdoll.stagger = 0; ragdoll.buckle(this.random.nextBoolean(), BUCKLE_SPEED); }
+                syncRagdoll();
+                return;
+            }
             if (ragdollGetup >= GETUP_TICKS) { ragdoll = null; ragdollPhase = 0; ragdollFrozen = null; }
         }
         syncRagdoll();
@@ -1250,6 +1268,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         ragdollFrozen = ragdoll.pose(this.position());
         ragdollPhase = 2;
         ragdollGetup = 0;
+        newbornFailAt = (int) (GETUP_TICKS * (CowCalfhood.FAIL_AT_MIN + this.random.nextDouble() * (CowCalfhood.FAIL_AT_MAX - CowCalfhood.FAIL_AT_MIN)));
     }
 
     private void syncRagdoll() {
@@ -1363,6 +1382,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     private void updateFace() {
         int f = 0;
         if (sleeping) f |= FACE_SLEEP;
+        if (hiding) f |= FACE_HIDE;
         if (this.tickCount < sniffUntil) f |= FACE_SNIFF;
         if (sleep.sleepiness >= TIRED_FROM || fatigue >= TIRED_FROM) f |= FACE_TIRED;
         if (disease.sick() || infection.ill()) f |= FACE_SICK;
@@ -1428,6 +1448,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         this.entityData.define(DATA_RAGDOLL, new CompoundTag());
         this.entityData.define(DATA_MISSING, 0);
         this.entityData.define(DATA_GROWTH, 0F);
+        this.entityData.define(DATA_WET, 0);
         this.entityData.define(DATA_BLEEDING, false);
     }
 
@@ -1441,6 +1462,54 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     public float sizeScale() {
         return this.entityData.get(DATA_SIZE);
+    }
+
+    // ===================== НОВОНАРОДЖЕНЕ І ХОВАННЯ (Fij, 01.12; `CowCalfhood`, крок 2) =====================
+    private static final EntityDataAccessor<Integer> DATA_WET =
+            SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.INT);   // мокре 0…100 (гравцю: темніше)
+    public double wet = 0;                 // сервер: наскільки мокре новонароджене
+    public int newbornTries = 0;           // скільки разів ще впаде, поки встане
+    private int newbornFailAt = 0;         // на якому тіку вставання впаде (з 60)
+    public boolean hiding = false;         // лежить у схованці (етап «ховається»)
+    public boolean foundUdder = false;     // уже знаходило вим'я (новонароджене спершу шукає)
+    public static int newbornFalls = 0;    // для тестів: скільки разів падали новонароджені
+
+    public int wetNow() { return this.entityData.get(DATA_WET); }
+
+    /** Щойно народилось: мокре, лежить на боці, кілька разів падає, поки встане; голодне — шукатиме вим'я */
+    public void startNewborn() {
+        if (this.level().isClientSide) return;
+        wet = CowCalfhood.WET_MAX;
+        newbornTries = CowCalfhood.NEWBORN_TRIES_MIN + this.random.nextInt(CowCalfhood.NEWBORN_TRIES_MAX - CowCalfhood.NEWBORN_TRIES_MIN + 1)
+                + (inbreeding.anomaly != CowInbreeding.Anomaly.NONE ? 2 : 0);
+        hunger = Math.max(hunger, CowCalfhood.NEWBORN_HUNGER);
+        foundUdder = false;
+        double yr = Math.toRadians(this.yBodyRot);
+        Vec3 right = new Vec3(-Math.cos(yr), 0, -Math.sin(yr)).scale(this.random.nextBoolean() ? 1 : -1);
+        startRagdoll(Vec3.ZERO, right.scale(0.06), Vec3.ZERO,
+                CowCalfhood.NEWBORN_FIRST_LIE_MIN + this.random.nextInt(CowCalfhood.NEWBORN_FIRST_LIE_MAX - CowCalfhood.NEWBORN_FIRST_LIE_MIN + 1));
+        if (ragdoll != null) ragdoll.stagger = 0;
+    }
+
+    /** Раз на секунду: сохне (мати вилизує — швидше); від мокрого йде пара */
+    /** Заховане теля: злі моби, що вже гнались за ним, «гублять» його (лежить у траві — не видно) */
+    private void loseHunters() {
+        for (net.minecraft.world.entity.Mob m : level().getEntitiesOfClass(net.minecraft.world.entity.Mob.class, getBoundingBox().inflate(32),
+                m -> m instanceof net.minecraft.world.entity.monster.Enemy && m.getTarget() == this)) m.setTarget(null);
+    }
+
+    private void tickWet() {
+        if (wet <= 0) { if (wetNow() != 0) this.entityData.set(DATA_WET, 0); return; }
+        wet = Math.max(0, wet - CowCalfhood.WET_DRY_PER_SEC);
+        if (wet > 30 && this.level() instanceof net.minecraft.server.level.ServerLevel sl)
+            sl.sendParticles(net.minecraft.core.particles.ParticleTypes.CLOUD, getX(), getY() + getBbHeight() * 0.7, getZ(), 1, 0.15, 0.05, 0.15, 0.002);
+        int w = (int) Math.round(wet);
+        if (w != wetNow()) this.entityData.set(DATA_WET, w);
+    }
+
+    /** Мати вилизує (сервер, щосекунди) */
+    public void lickedByMother() {
+        wet = Math.max(0, wet - CowCalfhood.WET_LICK_PER_SEC);
     }
 
     // ===================== РІСТ ТЕЛЯТИ (Fij, 01.12; `CowCalfhood`) =====================
@@ -1565,7 +1634,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     private void geneSecondTick() {
         updateActivity();
         // спрага: ген × сонце × спека × біг × молоко
-        double sleepK = sleeping ? SLEEP_NEEDS : 1.0;   // уві сні — удвічі повільніше
+        double sleepK = sleeping || hiding ? SLEEP_NEEDS : 1.0;   // уві сні (і заховане теля лежить) — удвічі повільніше
         thirstCarry += gene(CowGenes.Gene.THIRST_RATE) * thirstRate() * sleepK / THIRST_EVERY_SECONDS;
         while (thirstCarry >= 1.0) {
             thirstCarry -= 1.0;
@@ -1613,6 +1682,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
                 this.setAge(Math.min(-1, this.getAge() + whole));
             }
             updateGrowth();
+            tickWet();
+            if (hiding) loseHunters();
         }
     }
 
@@ -1632,6 +1703,10 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         this.goalSelector.addGoal(3, new FearGoal(this));                  // страх і напади ворожої корови
         this.goalSelector.addGoal(4, new FirePanicGoal(this));             // паніка лише від вогню й морозу
         this.goalSelector.addGoal(5, new NurseGoal(this));                 // мати стоїть, поки теля п'є
+        this.goalSelector.addGoal(4, new com.gigongibus.hungrycows.ai.NewbornCareGoal(this));   // мати біля новонародженого: нюхає, вилизує (Fij, 01.12)
+        this.goalSelector.addGoal(6, new com.gigongibus.hungrycows.ai.MotherVisitGoal(this));   // мати захованого: пасеться поруч, приходить 1–6 разів на добу
+        this.goalSelector.addGoal(7, new com.gigongibus.hungrycows.ai.HideGoal(this));          // теля ховається в траві й лежить
+        this.goalSelector.addGoal(20, new com.gigongibus.hungrycows.ai.MotherGlanceGoal(this)); // мати поглядає на своє теля
         this.goalSelector.addGoal(6, new DrinkMilkGoal(this));             // теля йде пити молоко
         this.goalSelector.addGoal(6, new DrinkWaterGoal(this));            // доросла йде пити воду (ідея 10)
         this.goalSelector.addGoal(7, new SeekGrassGoal(this));             // пошук їжі

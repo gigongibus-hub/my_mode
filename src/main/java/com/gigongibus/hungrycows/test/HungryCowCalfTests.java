@@ -112,4 +112,89 @@ public class HungryCowCalfTests {
             h.succeed();
         });
     }
+
+    /** Новонароджене (крок 2): лежить мокре, кілька разів падає, поки встане; мати поруч вилизує (сохне швидше); потім шукає вим'я й п'є */
+    @GameTest(template = "arena", batch = "calf_newborn", timeoutTicks = 3600)
+    public static void newbornStandsAndSuckles(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        HungryCow mother = TestWorld.cow(h, new BlockPos(7, 2, 7));
+        mother.setAge(0);
+        mother.hunger = 0;
+        HungryCow calf = TestWorld.cow(h, new BlockPos(8, 2, 7));
+        calf.setBaby(true);
+        calf.family.setupNewborn(mother, null);
+        calf.aging.newborn();
+        calf.updateGrowth();
+        mother.family.addChild(calf.family.name);
+        mother.cycle.onBirth();
+        mother.milk.startLactation(true);
+        int falls0 = HungryCow.newbornFalls;
+        calf.startNewborn();
+        int tries = calf.newbornTries;
+        int[] stoodAt = { -1 }, drankAt = { -1 };
+        double[] maxMotherDist = { 0 };
+        h.onEachTick(() -> {
+            mother.hunger = 0;
+            if (calf.ragdollPhase == 0 && calf.newbornTries == 0 && stoodAt[0] < 0) stoodAt[0] = (int) h.getTick();
+            if (stoodAt[0] > 0) maxMotherDist[0] = Math.max(maxMotherDist[0], mother.distanceTo(calf));
+            if (drankAt[0] < 0 && calf.foundUdder && calf.hunger < 30) drankAt[0] = (int) h.getTick();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(drankAt[0] > 0, "ще не попило (спроб " + tries + ", падінь " + (HungryCow.newbornFalls - falls0) + ", фаза " + calf.ragdollPhase
+                    + ", мокре " + calf.wetNow() + ", голод " + calf.hunger + ", знайшло вим'я " + calf.foundUdder + ")");
+            int falls = HungryCow.newbornFalls - falls0;
+            LOG.info("[тест] новонароджене: падало {} разів (задумано {}), встало на {} с, попило на {} с, мокре {}, мати відходила до {} бл.",
+                    falls, tries, stoodAt[0] / 20.0, drankAt[0] / 20.0, calf.wetNow(), String.format("%.1f", maxMotherDist[0]));
+            h.assertTrue(falls >= 2, "не падало: " + falls);
+            h.assertTrue(calf.wetNow() < 50, "мати не вилизала (мокре " + calf.wetNow() + ")");
+            mother.discard(); calf.discard();
+        });
+    }
+
+    /** Заховане теля (крок 2): ховається в траві й лежить; зомбі його не бере за ціль; мати приходить і теля п'є */
+    @GameTest(template = "arena", batch = "calf_hide", timeoutTicks = 1600)
+    public static void hiddenCalfLiesAndIsVisited(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        for (int x = 9; x <= 12; x++) for (int z = 9; z <= 12; z++) {
+            h.setBlock(new BlockPos(x, 1, z), net.minecraft.world.level.block.Blocks.GRASS_BLOCK);
+            h.setBlock(new BlockPos(x, 2, z), net.minecraft.world.level.block.Blocks.TALL_GRASS.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.DoublePlantBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER));
+            h.setBlock(new BlockPos(x, 3, z), net.minecraft.world.level.block.Blocks.TALL_GRASS.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.DoublePlantBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+        }
+        HungryCow[] p = pair(h, new BlockPos(3, 2, 3), new BlockPos(8, 2, 8), 1);
+        p[0].hunger = 0;
+        p[1].hunger = 0;
+        com.gigongibus.hungrycows.ai.MotherVisitGoal.TEST_INTERVAL = 600;
+        int visits0 = com.gigongibus.hungrycows.ai.MotherVisitGoal.visits;
+        int[] hidAt = { -1 };
+        boolean[] zombieTookCalf = { false };
+        net.minecraft.world.entity.monster.Zombie[] z = { null };
+        h.onEachTick(() -> {
+            p[0].hunger = 0;
+            if (p[1].hiding && hidAt[0] < 0 && h.getTick() > 0) {
+                hidAt[0] = (int) h.getTick();
+                z[0] = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, new BlockPos(5, 2, 12));
+                z[0].setInvulnerable(true);
+            }
+            if (z[0] != null && p[1].hiding && h.getTick() > hidAt[0] + 40 && z[0].getTarget() == p[1]) zombieTookCalf[0] = true;
+            if (z[0] != null && h.getTick() > hidAt[0] + 200) { z[0].discard(); z[0] = null; }   // далі зомбі лякав би матір
+            if (h.getTick() == 1000) p[1].hunger = 40;   // зголодніло — мати прийде, і воно встане попити
+        });
+        h.runAfterDelay(1550, () -> {
+            int visits = com.gigongibus.hungrycows.ai.MotherVisitGoal.visits - visits0;
+            LOG.info("[тест] заховане: лягло на {} с у траві {}, зомбі взяв за ціль {}, мати приходила {} разів, голод теляти {}",
+                    hidAt[0] / 20.0, p[1].level().getBlockState(p[1].blockPosition()).getBlock() + " " + h.relativePos(p[1].blockPosition()), zombieTookCalf[0], visits, p[1].hunger);
+            com.gigongibus.hungrycows.ai.MotherVisitGoal.TEST_INTERVAL = -1;
+            h.assertTrue(hidAt[0] > 0, "теля не сховалось");
+            h.assertTrue(!zombieTookCalf[0], "зомбі побачив заховане теля");
+            h.assertTrue(visits > 0, "мати не приходила");
+            h.assertTrue(p[1].hunger < 40, "теля не попило, коли мати прийшла (голод " + p[1].hunger + ")");
+            if (z[0] != null) z[0].discard();
+            p[0].discard(); p[1].discard();
+            h.succeed();
+        });
+    }
 }

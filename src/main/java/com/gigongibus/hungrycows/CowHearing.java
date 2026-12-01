@@ -225,6 +225,9 @@ public class CowHearing {
             HungryCow m = cow.family.findMother();
             // кличе, лише коли відійшло далі своєї межі за віком (Fij, 01.12: дитсадок спокійно ходить за 25 бл.); відлучене не кличе
             double far = CowCalfhood.maxDistance(cow), callFrom = Math.max(CALF_CALL_FROM, far);
+            boolean hidingQuiet = CowCalfhood.stage(cow) == CowCalfhood.Stage.HIDING && cow.hunger < CowCalfhood.HIDING_HUNGRY_CALL;   // заховане мовчить, поки не голодне
+            if (hidingQuiet) callFrom = Double.MAX_VALUE / 4;
+            else if (CowCalfhood.stage(cow) == CowCalfhood.Stage.HIDING) callFrom = 3;
             if (m != null && far >= 0 && cow.distanceToSqr(m) > callFrom * callFrom) {
                 cow.playSound(SoundEvents.COW_AMBIENT, CALF_CALL_VOLUME, 1.6F);   // клич теляти (високий голос)
                 cow.tell("Теля " + cow.family.name + " кличе матір (" + m.family.name + ", " + Math.round(cow.distanceTo(m)) + " бл.)");

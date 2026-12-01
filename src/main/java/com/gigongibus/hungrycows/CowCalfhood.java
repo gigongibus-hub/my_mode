@@ -33,6 +33,42 @@ public final class CowCalfhood {
     public static final float BORN_SCALE = 0.4F;
     public static final float HEAD_BIG = 0.35F;
 
+    // ================= КРОК 2: НОВОНАРОДЖЕНЕ І ХОВАННЯ (Fij, 01.12; ПРОПОЗИЦІЯ) =================
+    public static final int NEWBORN_TRIES_MIN = 2, NEWBORN_TRIES_MAX = 5;   // скільки разів падає, поки встане (слабке з вадою — +2)
+    public static final int NEWBORN_FIRST_LIE_MIN = 400, NEWBORN_FIRST_LIE_MAX = 800;   // лежить мокре 20–40 с до першої спроби
+    public static final int NEWBORN_LIE_MIN = 60, NEWBORN_LIE_MAX = 160;    // між спробами 3–8 с
+    public static final double FAIL_AT_MIN = 0.45, FAIL_AT_MAX = 0.8;       // падає посеред вставання (передом / задом)
+    public static final int NEWBORN_HUNGER = 50;                            // народилось голодним — шукає вим'я
+    public static final int WET_MAX = 100;                                  // мокре: 100 → 0
+    public static final double WET_DRY_PER_SEC = 0.4, WET_LICK_PER_SEC = 3; // саме сохне ~4 хв; мати вилизує — швидко
+    public static final int UDDER_SEARCH_MIN = 60, UDDER_SEARCH_MAX = 140;  // уперше шукає вим'я 3–7 с (тицяється в живіт)
+    public static final double HIDE_SEARCH = 8;                             // де сховатись — у 8 бл.
+    public static final double MOTHER_STAY = 20;                            // мати, поки теля ховається, пасеться не далі 20 бл.
+    public static final int VISITS_MIN = 1, VISITS_MAX = 6;                 // мати приходить 1–6 разів на добу (за материнським інстинктом)
+    public static final int GLANCE_MIN = 400, GLANCE_MAX = 1200;            // озирається на схованку раз на 20–60 с …
+    public static final int GLANCE_TICKS = 40;                              // … на 2 с
+    public static final int HIDING_HUNGRY_CALL = 50;                        // заховане кличе матір, лише коли голодне (50+)
+
+    /** Скільки разів на добу мати приходить до захованого теляти: 1…6 за материнським інстинктом */
+    public static int visitsPerDay(HungryCow mother) {
+        double f = mother.character.fraction(CowCharacter.Trait.MATERNAL);
+        return (int) Math.round(VISITS_MIN + (VISITS_MAX - VISITS_MIN) * f);
+    }
+
+    /** Своє теля потрібного етапу поруч (найближче) або null */
+    public static HungryCow ownCalf(HungryCow mother, double radius, Stage... stages) {
+        if (mother.isBaby()) return null;
+        HungryCow best = null;
+        for (HungryCow c : mother.level().getEntitiesOfClass(HungryCow.class, mother.getBoundingBox().inflate(radius),
+                c -> c.isAlive() && c.isBaby() && mother.isMotherOf(c))) {
+            Stage st = stage(c);
+            boolean ok = stages.length == 0;
+            for (Stage s : stages) ok |= s == st;
+            if (ok && (best == null || c.distanceToSqr(mother) < best.distanceToSqr(mother))) best = c;
+        }
+        return best;
+    }
+
     /** Скільки діб теляті (доросла — понад 100) */
     public static double days(HungryCow cow) {
         if (!cow.isBaby()) return HungryCow.CALF_GROW_DAYS + 1;

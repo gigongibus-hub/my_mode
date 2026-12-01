@@ -1188,6 +1188,17 @@
   Книга: «Вік: теля, дослідник (доба 5 з 100)», «пробує траву (бере 10%)». Тести `HungryCowCalfTests` (партія "calfhood"):
   stagesAndGrowth (0,40 → 0,94), olderCalfRoamsFurther (новонароджене повернулось, дитсадок за 10 бл. не пішов), grassAndWeaning
   (шанс 0,86–0,95, відмова є). Стабільно 3/3. У грі НЕ дивився. Числа — ПРОПОЗИЦІЯ.
+  КРОК 2 ЗРОБЛЕНО (новонароджене й ховання): `HungryCow.startNewborn` (з пологів і `/hungrycows calf`) — народжується МОКРЕ
+  (`DATA_WET` 100, темніше до 35% — `BullRenderer.getRenderColor`, пара), голодне (50), лежить на боці тілом (ragdoll) 20–40 с і
+  встає 2–5 разів, падаючи посеред вставання (`newbornTries`, `newbornFailAt`; передом/задом), потім 3–7 с шукає вим'я (`foundUdder`,
+  `DrinkMilkGoal`). Саме сохне ~4 хв, мати вилизує (`ai/NewbornCareGoal` 4: стоїть поруч, нюхає, лиже — сохне 3/с, низько мукає).
+  Ховання (доби 0,5–3): `ai/HideGoal` (7) — укриття в 8 бл. (висока трава, папороть, кущі, листя згори), лягає (`hiding`, біт
+  `FACE_HIDE`, лежить як уві сні, голод ×0,5); злі моби не беруть за ціль (`ModForgeEvents.onChangeTarget`), а ті, що вже гнались,
+  «гублять» (`loseHunters`, раз на с); мовчить, кличе лише голодне (50+). Мати (`ai/MotherVisitGoal` 6): пасеться не далі 20 бл.,
+  приходить 1–6 разів на добу (`visitsPerDay` за материнським інстинктом), тихо мукає, теля встає й п'є (п'є лише коли мати ближче
+  3,5); `ai/MotherGlanceGoal` (20) — раз на 20–60 с озирається на своє теля далі 3 бл. Тести: newbornStandsAndSuckles (партія
+  "calf_newborn": падало 4, встало ~62 с, попило ~76 с, мокре 0), hiddenCalfLiesAndIsVisited ("calf_hide": лягло у високій траві,
+  зомбі не взяв, мати прийшла 2 рази, попило). Пов'язані партії 33/33. У грі НЕ дивився.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

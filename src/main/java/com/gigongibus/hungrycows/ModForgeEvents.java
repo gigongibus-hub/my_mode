@@ -57,6 +57,13 @@ public class ModForgeEvents {
         }
     }
 
+    /** Заховане теля (Fij, 01.12: «злі моби справді не повинні їх бачити») — злий моб не бере його за ціль */
+    @SubscribeEvent
+    public static void onChangeTarget(net.minecraftforge.event.entity.living.LivingChangeTargetEvent event) {
+        if (event.getNewTarget() instanceof HungryCow calf && calf.hiding && event.getEntity() instanceof net.minecraft.world.entity.monster.Enemy)
+            event.setCanceled(true);
+    }
+
     // Зомбі (і кадавр, утоплений, зомбі-селянин) полюють на корів. Зомбований піглін — ні: він не ворожий сам по собі.
     @SubscribeEvent
     public static void onEntityJoin(EntityJoinLevelEvent event) {
@@ -366,6 +373,7 @@ public class ModForgeEvents {
         mother.milk.startLactation(true);
         source.getLevel().addFreshEntity(mother);
         source.getLevel().addFreshEntity(calf);
+        calf.startNewborn();
         source.sendSuccess(() -> Component.literal(mother.family.name + " і її теля " + calf.family.name), true);
         return 1;
     }
