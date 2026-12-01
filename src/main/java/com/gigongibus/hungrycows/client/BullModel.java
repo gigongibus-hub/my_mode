@@ -89,7 +89,9 @@ public class BullModel extends GeoModel<HungryCow> {
         boolean lying = cow.lyingVisual() || System.getenv("HC_SLEEP_DEBUG") != null;   // лежить / встає — ноги веде анімація   // корова лягла спати — ноги складає анімація сну Fij
         if (cowModel) {
             CoreGeoBone h = getAnimationProcessor().getBone(HEAD);
-            if (h != null) { h.setScaleX(COW_HEAD_SCALE); h.setScaleY(COW_HEAD_SCALE); h.setScaleZ(COW_HEAD_SCALE); }
+            // теля (Fij, 01.12): голова відносно більша, що менше теля (до +35%)
+            float hs = COW_HEAD_SCALE * (1 + com.gigongibus.hungrycows.CowCalfhood.HEAD_BIG * (1 - cow.growth()));
+            if (h != null) { h.setScaleX(hs); h.setScaleY(hs); h.setScaleZ(hs); }
         }
         CowFace.apply(this, cow, state);   // очі, повіки, вуха, ніс — корові й (Fij, 29.11) бику
         hideMissing(cow.missing());        // відірване вибухом (Fij, 29.11) — не малюється

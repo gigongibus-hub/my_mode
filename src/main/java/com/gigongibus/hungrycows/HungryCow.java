@@ -870,7 +870,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     void placeParts() {
         if (parts == null) return;
         boolean bull = bullModel();
-        double k = sizeScale() * (isBaby() ? 0.5 : 1);
+        double k = sizeScale() * ageScale();
         double yaw = Math.toRadians(yBodyRot), fx = -Math.sin(yaw), fz = Math.cos(yaw);
         float[][] at = bull ? new float[][] { BULL_HEAD, BULL_REAR } : new float[][] { COW_HEAD, COW_REAR };
         for (int i = 0; i < parts.length; i++) {
@@ -1142,7 +1142,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     }
 
     private double modelScale() {
-        return (bullModel() ? 0.95 : 0.85) * sizeScale() * (this.isBaby() ? 0.5 : 1);
+        return (bullModel() ? 0.95 : 0.85) * sizeScale() * ageScale();
     }
 
     /** Почати падати тілом (або, якщо вже лежить, штовхнути тіло): vel — усьому, top — верху тулуба, hoof — копитам */
@@ -1427,6 +1427,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         this.entityData.define(DATA_BULL, false);
         this.entityData.define(DATA_RAGDOLL, new CompoundTag());
         this.entityData.define(DATA_MISSING, 0);
+        this.entityData.define(DATA_GROWTH, 0F);
         this.entityData.define(DATA_BLEEDING, false);
     }
 
@@ -1442,10 +1443,33 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         return this.entityData.get(DATA_SIZE);
     }
 
+    // ===================== РІСТ ТЕЛЯТИ (Fij, 01.12; `CowCalfhood`) =====================
+    private static final EntityDataAccessor<Float> DATA_GROWTH =
+            SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.FLOAT);   // 0…1 — скільки виросло (гравцю теж)
+
+    /** 0…1 — скільки теля виросло (доросла — 1) */
+    public float growth() {
+        return isBaby() ? this.entityData.get(DATA_GROWTH) : 1F;
+    }
+
+    /** Розмір за віком: новонароджене 0,4 дорослої → поступово 1,0 (раніше теля завжди половинка) */
+    public float ageScale() {
+        return isBaby() ? CowCalfhood.scale(growth()) : 1F;
+    }
+
+    /** Сервер: оновити ріст (раз на секунду); змінився помітно — нова рамка */
+    public void updateGrowth() {
+        float g = CowCalfhood.progress(this);
+        if (Math.abs(g - this.entityData.get(DATA_GROWTH)) >= 0.01F || (g >= 1F) != (this.entityData.get(DATA_GROWTH) >= 1F)) {
+            this.entityData.set(DATA_GROWTH, g);
+            this.refreshDimensions();
+        }
+    }
+
     // хітбокс (розмір для зіткнень) теж більший чи менший
     @Override
     public float getScale() {
-        return super.getScale() * sizeScale();
+        return ageScale() * sizeScale();   // теля — за віком (`ageScale`), не ванільна половинка
     }
 
     // Fij (14.11, «великий бик»): дорослий бик для гри 1,4 × 1,95 бл. (як кінь; модель ≈1,2 × 2 × 2,8) — потребує проходів
@@ -1485,7 +1509,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
-        if (DATA_SIZE.equals(key) || DATA_BULL.equals(key)) this.refreshDimensions();
+        if (DATA_SIZE.equals(key) || DATA_BULL.equals(key) || DATA_GROWTH.equals(key)) this.refreshDimensions();
         if (DATA_RAGDOLL.equals(key) && this.level().isClientSide) readRagdollData();
         super.onSyncedDataUpdated(key);
     }
@@ -1588,6 +1612,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
                 growthCarry -= whole;
                 this.setAge(Math.min(-1, this.getAge() + whole));
             }
+            updateGrowth();
         }
     }
 
@@ -2246,6 +2271,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     @Override
     public void setBaby(boolean baby) {
         this.setAge(baby ? -CALF_GROW_TICKS : 0);
+        if (!this.level().isClientSide) updateGrowth();
     }
 
     // Теля виросло.
@@ -2968,6 +2994,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         setMissing(tag.getInt("Missing"));
         bleedTicks = tag.getInt("Bleed");
         colostrum = tag.contains("Colostrum") ? tag.getDouble("Colostrum") : 1.0;
+        updateGrowth();
         setBleeding(bleedTicks > 0);
         updateLegSpeed();
         hunger = tag.getInt("Hunger");

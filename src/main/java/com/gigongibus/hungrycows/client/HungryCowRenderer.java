@@ -58,7 +58,7 @@ public class HungryCowRenderer extends CowRenderer {
         super.setupRotations(cow, poseStack, ageInTicks, rotationYaw, partialTick);
         // IK (Fij, 28.11): тулуб нахиляється за землею під передніми й задніми копитами, тіло трохи опускається
         if (cow instanceof HungryCow hungry && this.model instanceof HungryCowModel m) {
-            double k = hungry.sizeScale() * (cow.isBaby() ? 0.5 : 1);
+            double k = hungry.sizeScale() * hungry.ageScale();
             CowIK.State s = CowIK.update(hungry, partialTick, m.front() * k, m.hind() * k, m.side() * k, HungryCowModel.LEG * k);
             float mid = (float) ((m.hind() - m.front()) * k / 2);   // середина між ногами (уперед — мінус z)
             poseStack.translate(0, s.drop, mid);

@@ -36,29 +36,40 @@ public class FollowMotherGoal extends Goal {
         return p != null && !p.isSpectator() ? p : null;
     }
 
+    /** Межа за етапом дитинства (Fij, 01.12): що старше теля, то далі відходить; відлучене — не тримається матері */
+    private double far() {
+        return com.gigongibus.hungrycows.CowCalfhood.maxDistance(cow);
+    }
+
     private boolean inRange(double dist) {
         if (cow.inbreeding.blind) dist *= BLIND_CLOSER;
         double d = cow.distanceToSqr(mother);
         // далі, ніж бачить, — іде на запах матері (теля запам'ятало його після народження)
-        return (d <= CowFamily.MOTHER_RANGE * CowFamily.MOTHER_RANGE || cow.smell.smellsMother(mother)) && d > dist * dist;
+        double kr = cow.family.knowRange();
+        return (d <= kr * kr || cow.smell.smellsMother(mother)) && d > dist * dist;
     }
 
     @Override
     public boolean canUse() {
         if (!cow.isBaby()) return false;
+        double far = far();
+        if (far < 0) return false;   // відлучене — саме по собі (у стаді)
         mother = findMother();
         if (mother == null) return false;
-        // з мозком: іде до матері, коли мозок вибрав «до рідних», або завжди, якщо відійшло далі ALWAYS_DISTANCE
-        if (CowBrain.enabled && !cow.brain.is(CowBrain.Action.FAMILY)
-                && cow.distanceToSqr(mother) < sq(ALWAYS_DISTANCE * (cow.inbreeding.blind ? BLIND_CLOSER : 1))) return false;
-        return inRange(START_DISTANCE);
+        // межа за віком: новонароджене — як було (5–6 бл.), дослідник 12, дитсадок 25, підліток 40
+        double start = Math.max(START_DISTANCE, far), always = Math.max(ALWAYS_DISTANCE, far + 1);
+        // з мозком: іде до матері, коли мозок вибрав «до рідних» (і далі за половину межі), або завжди, якщо далі межі
+        if (CowBrain.enabled && cow.brain.is(CowBrain.Action.FAMILY)) return inRange(Math.min(start, Math.max(START_DISTANCE, far * 0.5)));
+        if (cow.distanceToSqr(mother) < sq(always * (cow.inbreeding.blind ? BLIND_CLOSER : 1))) return false;
+        return inRange(start);
     }
 
     private static double sq(double v) { return v * v; }
 
     @Override
     public boolean canContinueToUse() {
-        return cow.isBaby() && mother != null && mother.isAlive() && inRange(STOP_DISTANCE);
+        return cow.isBaby() && mother != null && mother.isAlive() && far() >= 0
+                && inRange(Math.max(STOP_DISTANCE, far() * 0.4));   // старше — не впритул, а ближче половини межі
     }
 
     @Override

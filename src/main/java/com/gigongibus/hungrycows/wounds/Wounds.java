@@ -120,7 +120,7 @@ public final class Wounds {
 
     /** Де частина на тілі зараз (приблизно, за поворотом корови) */
     public static Vec3 partPos(HungryCow cow, int part) {
-        double s = cow.sizeScale() * (cow.bullModel() ? 1.1 : 1.0) * (cow.isBaby() ? 0.5 : 1);
+        double s = cow.sizeScale() * (cow.bullModel() ? 1.1 : 1.0) * cow.ageScale();
         double yr = Math.toRadians(cow.yBodyRot);
         Vec3 f = new Vec3(-Math.sin(yr), 0, Math.cos(yr)), right = new Vec3(-f.z, 0, f.x);
         Vec3 c = cow.position();

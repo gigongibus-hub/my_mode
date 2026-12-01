@@ -223,7 +223,9 @@ public class CowHearing {
         if (cow.isBaby() && --calfCallIn <= 0) {
             calfCallIn = CALF_CALL_EVERY * 20 / EVERY;
             HungryCow m = cow.family.findMother();
-            if (m != null && cow.distanceToSqr(m) > CALF_CALL_FROM * CALF_CALL_FROM) {
+            // кличе, лише коли відійшло далі своєї межі за віком (Fij, 01.12: дитсадок спокійно ходить за 25 бл.); відлучене не кличе
+            double far = CowCalfhood.maxDistance(cow), callFrom = Math.max(CALF_CALL_FROM, far);
+            if (m != null && far >= 0 && cow.distanceToSqr(m) > callFrom * callFrom) {
                 cow.playSound(SoundEvents.COW_AMBIENT, CALF_CALL_VOLUME, 1.6F);   // клич теляти (високий голос)
                 cow.tell("Теля " + cow.family.name + " кличе матір (" + m.family.name + ", " + Math.round(cow.distanceTo(m)) + " бл.)");
                 if (cow.level() instanceof net.minecraft.server.level.ServerLevel sl) {
@@ -280,7 +282,10 @@ public class CowHearing {
             comeWhy = kind.title;
         }
         // теля чує мукання матері (вона кличе) — іде до неї (етап 8: «кликати теля»)
-        if (kind == Kind.MOO && cow.isBaby() && source instanceof HungryCow m && m.isMotherOf(cow)) {
+        // старше теля (Fij, 01.12) на кожне мукання матері не біжить — лише коли вже далеко (понад 60% межі свого віку)
+        if (kind == Kind.MOO && cow.isBaby() && source instanceof HungryCow m && m.isMotherOf(cow)
+                && (CowCalfhood.maxDistance(cow) <= CowCalfhood.FAR_NEWBORN
+                    || cow.distanceTo(m) > CowCalfhood.maxDistance(cow) * 0.6)) {
             comeTo = m.position();
             comeUntil = cow.tickCount + COME_TICKS;
             comeWhy = "кличе мати " + m.family.name;

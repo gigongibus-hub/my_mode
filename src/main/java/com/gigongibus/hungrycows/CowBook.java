@@ -31,7 +31,7 @@ public final class CowBook {
         boolean female = cow.repro.isFemale();
         out.add("#" + cow.family.name);
         out.add("Стать: " + (female ? "самка" : "бик"));
-        out.add("Вік: " + (cow.isBaby() ? "теля" : "доросла"));
+        out.add("Вік: " + (cow.isBaby() ? "теля, " + CowCalfhood.stage(cow).title + " (доба " + (int) CowCalfhood.days(cow) + " з " + HungryCow.CALF_GROW_DAYS + ")" : "доросла"));
         out.add(cow.aging.line());
         out.add("Порода: " + BREED);
         out.add("Масть: " + cow.genes.coatName());
@@ -61,7 +61,7 @@ public final class CowBook {
         // 1. Загальне
         out.add("#" + cow.family.name);
         out.add("Стать: " + (female ? "самка" : "бик"));
-        out.add("Вік: " + (cow.isBaby() ? "теля" : "доросла"));
+        out.add("Вік: " + (cow.isBaby() ? "теля, " + CowCalfhood.stage(cow).title + " (доба " + (int) CowCalfhood.days(cow) + " з " + HungryCow.CALF_GROW_DAYS + ")" : "доросла"));
         out.add(cow.aging.line());
         out.add("Порода: " + BREED);
         out.add("Масть: " + cow.genes.coatName());
@@ -96,7 +96,7 @@ public final class CowBook {
         out.add(cow.disease.line());
         if (cow.infection.line() != null) out.add(cow.infection.line());
         if (cow.choking) out.add("ПОДАВИЛАСЯ! Вдар її, щоб урятувати");
-        if (cow.isBaby()) out.add("Теля п'є лише молоко");
+        if (cow.isBaby()) out.add(CowCalfhood.grassShare(cow) <= 0 ? "Теля п'є лише молоко" : "Теля п'є молоко й пробує траву (бере з неї " + Math.round(CowCalfhood.grassShare(cow) * 100) + "%)");
 
         // 2б. Самопочуття і речовини
         out.addAll(cow.chem.lines());

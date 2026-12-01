@@ -21,6 +21,7 @@ public class DrinkMilkGoal extends Goal {
     private int drinkTicks = 0;
     private int runTicks = 0;
     private int cooldown = 0;
+    private boolean refused = false;   // мати не дала смоктати (відлучення, Fij 01.12)
 
     public DrinkMilkGoal(HungryCow cow) {
         this.cow = cow;
@@ -35,7 +36,7 @@ public class DrinkMilkGoal extends Goal {
     private boolean motherOk() {
         return mother != null && mother.isAlive()
                 && mother.milk.amount() >= drinkUnits() && mother.milk.isLactating()
-                && cow.distanceToSqr(mother) <= CowFamily.MOTHER_RANGE * CowFamily.MOTHER_RANGE;
+                && cow.distanceToSqr(mother) <= Math.min(cow.family.knowRange(), 64) * Math.min(cow.family.knowRange(), 64);
     }
 
     // скільки одиниць випиває за раз: 5 × ген теляти «скільки випиває теля»
@@ -54,13 +55,14 @@ public class DrinkMilkGoal extends Goal {
 
     @Override
     public boolean canContinueToUse() {
-        return motherOk() && drinkTicks < DRINK_TICKS && runTicks < MAX_RUN_TICKS;
+        return !refused && motherOk() && drinkTicks < DRINK_TICKS && runTicks < MAX_RUN_TICKS;
     }
 
     @Override
     public void start() {
         drinkTicks = 0;
         runTicks = 0;
+        refused = false;
     }
 
     @Override
@@ -73,6 +75,11 @@ public class DrinkMilkGoal extends Goal {
             return;
         }
         cow.getNavigation().stop();
+        // відлучення (Fij, 01.12): підліток і старше — мати дедалі частіше не дає смоктати (рішення одне на підхід)
+        if (drinkTicks == 0 && cow.getRandom().nextDouble() < com.gigongibus.hungrycows.CowCalfhood.refuseChance(cow, mother)) {
+            refuse();
+            return;
+        }
         mother.nurseUntil = mother.tickCount + 10;   // мати стоїть, поки теля п'є
         drinkTicks++;
         if (drinkTicks % 40 == 0) cow.playSound(SoundEvents.GENERIC_DRINK, 0.5F, 1.2F);
@@ -87,6 +94,25 @@ public class DrinkMilkGoal extends Goal {
                     + " (лишилось " + mother.milk.amount() + ")");
         }
     }
+
+    /** Мати відвертається й легенько відганяє теля головою; теля пів хвилини не пробує */
+    private void refuse() {
+        refused = true;
+        cooldown = com.gigongibus.hungrycows.CowCalfhood.REFUSE_COOLDOWN;
+        mother.getLookControl().setLookAt(cow, 30F, 30F);
+        net.minecraft.world.phys.Vec3 push = cow.position().subtract(mother.position());
+        push = new net.minecraft.world.phys.Vec3(push.x, 0, push.z);
+        if (push.lengthSqr() > 1e-4) cow.setDeltaMovement(cow.getDeltaMovement().add(push.normalize().scale(0.3)).add(0, 0.1, 0));
+        // мати робить крок геть (відвертається)
+        net.minecraft.world.phys.Vec3 away = mother.position().subtract(cow.position()).normalize().scale(2.5).add(mother.position());
+        mother.getNavigation().moveTo(away.x, away.y, away.z, 0.8);
+        mother.playSound(SoundEvents.COW_AMBIENT, 0.6F, 0.7F);   // невдоволене низьке мукання
+        cow.tell(mother.family.name + " не дала " + cow.family.name + " смоктати");
+        weanRefusals++;
+    }
+
+    /** Скільки разів матері відмовляли (для тестів) */
+    public static int weanRefusals = 0;
 
     @Override
     public void stop() {

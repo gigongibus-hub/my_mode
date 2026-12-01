@@ -36,7 +36,7 @@ public class BullRenderer extends GeoEntityRenderer<HungryCow> {
 
     /** Масштаб моделі: бик / корова / теля × ген розміру */
     public float scaleOf(HungryCow cow) {
-        return (geo.cowModel ? COW_MODEL_SCALE : MODEL_SCALE) * cow.sizeScale() * (cow.isBaby() ? CALF_SCALE : 1);
+        return (geo.cowModel ? COW_MODEL_SCALE : MODEL_SCALE) * cow.sizeScale() * cow.ageScale();
     }
 
     @Override

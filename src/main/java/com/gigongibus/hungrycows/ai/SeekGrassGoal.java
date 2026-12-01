@@ -114,7 +114,8 @@ public class SeekGrassGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (cow.isBaby()) return false;  // теля, поки мале, п'є лише молоко
+        // теля (Fij, 01.12): до дослідника лише молоко; далі пробує траву, з віком бере з неї дедалі більше (`CowCalfhood`)
+        if (cow.isBaby() && com.gigongibus.hungrycows.CowCalfhood.grassShare(cow) <= 0) return false;
         if (cow.choking) return false;   // подавлена корова не шукає їжі
         // тяга до вогняного гриба (Fij): з'їла раніше — іде до нього, навіть не голодна (лише до гриба)
         int crave = cow.fungusCraveHunger();
@@ -290,6 +291,16 @@ public class SeekGrassGoal extends Goal {
     private static final int PASTURE_FROM_ROOF = 6;   // трава «на пасовищі» = до найближчого даху понад 6 блоків (радість, дофамін)
 
     private void eatTarget(BlockState state) {
+        int before = cow.hunger;
+        eatTarget0(state);
+        // теля бере з трави лише частку (етап дитинства): дослідник 10%, дитсадок 30%, підліток 70%
+        if (cow.isBaby() && cow.hunger < before) {
+            double share = com.gigongibus.hungrycows.CowCalfhood.grassShare(cow);
+            cow.hunger = before - (int) Math.round((before - cow.hunger) * share);
+        }
+    }
+
+    private void eatTarget0(BlockState state) {
         Block block = state.getBlock();
         cow.graze(target);   // IK (Fij, 28.11): голова тягнеться до трави й ще трохи жує
         cow.onAte();   // для ремигання

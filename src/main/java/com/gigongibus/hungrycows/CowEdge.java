@@ -41,7 +41,7 @@ public final class CowEdge {
     /** Щотіку на сервері (з `HungryCow.aiStep`) */
     public static void tick(HungryCow cow) {
         if (cow.isPassenger() || cow.isNoAi() || cow.isUnconsciousVisual()) { cow.hangTicks = 0; return; }
-        double k = cow.sizeScale() * (cow.isBaby() ? 0.5 : 1);
+        double k = cow.sizeScale() * cow.ageScale();
         boolean bull = cow.bullModel();
         double yaw = Math.toRadians(cow.yBodyRot);
         double fx = -Math.sin(yaw), fz = Math.cos(yaw);   // уперед

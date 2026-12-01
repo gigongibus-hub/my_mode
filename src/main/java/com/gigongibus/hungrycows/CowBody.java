@@ -58,7 +58,7 @@ public final class CowBody {
 
     /** Зігнуте тіло: морда — за frontDeg, зад — за rearDeg (обидва від середини корови) */
     public static int overlap(net.minecraft.world.level.BlockGetter level, HungryCow cow, float frontDeg, float rearDeg, double x, double y, double z) {
-        double k = cow.sizeScale() * (cow.isBaby() ? 0.5 : 1);
+        double k = cow.sizeScale() * cow.ageScale();
         boolean bull = cow.bullModel();
         double nose = (bull ? BULL_NOSE : COW_NOSE) * k, headW = (bull ? BULL_HEAD_W : COW_HEAD_W) * k;
         double rear = (bull ? BULL_REAR : COW_REAR) * k, bodyW = (bull ? BULL_BODY_W : COW_BODY_W) * k;
@@ -259,7 +259,7 @@ public final class CowBody {
     }
 
     static boolean noseInBlock(HungryCow cow, float yawDeg) {
-        double k = cow.sizeScale() * (cow.isBaby() ? 0.5 : 1);
+        double k = cow.sizeScale() * cow.ageScale();
         boolean bull = cow.bullModel();
         double nose = (bull ? BULL_NOSE : COW_NOSE) * k, headW = (bull ? BULL_HEAD_W : COW_HEAD_W) * k;
         double yaw = Math.toRadians(yawDeg), fx = -Math.sin(yaw), fz = Math.cos(yaw), rx = -fz, rz = fx;

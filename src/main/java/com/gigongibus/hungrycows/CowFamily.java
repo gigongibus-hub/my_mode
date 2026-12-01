@@ -117,11 +117,19 @@ public class CowFamily {
         cow.tell(player.getName().getString() + " тепер мати теляти " + name);
     }
 
+    /** Звідки теля ще «тримає зв'язок» з матір'ю: щонайменше 25 бл., старше — межа свого віку + 10 (`CowCalfhood`) */
+    public double knowRange() {
+        double far = CowCalfhood.maxDistance(cow);
+        return far < 0 ? Double.MAX_VALUE : Math.max(MOTHER_RANGE, far + 10);
+    }
+
     // Раз на секунду: теля, яке довго не бачило матір, забуває її
     public void secondTick() {
         if (!cow.isBaby() || motherId == null) return;
+        if (CowCalfhood.maxDistance(cow) < 0) { separatedSeconds = 0; return; }   // відлучене: уже не тримається матері, але й не забуває
         HungryCow mother = findMother();
-        if (mother != null && (cow.distanceToSqr(mother) <= MOTHER_RANGE * MOTHER_RANGE || cow.smell.smellsMother(mother))) {   // чує запах — не загубилось
+        double kr = knowRange();
+        if (mother != null && (cow.distanceToSqr(mother) <= kr * kr || cow.smell.smellsMother(mother))) {   // чує запах — не загубилось
             separatedSeconds = 0;
             return;
         }
