@@ -134,7 +134,15 @@ public class HungryCowCalfTests {
         int tries = calf.newbornTries;
         int[] stoodAt = { -1 }, drankAt = { -1 };
         double[] maxMotherDist = { 0 };
+        java.util.List<String> hurts = new java.util.ArrayList<>();
+        float[] hp = { calf.getHealth() };
         h.onEachTick(() -> {
+            if (calf.getHealth() < hp[0] - 0.01F) {
+                var src = calf.getLastDamageSource();
+                hurts.add(String.format("%.1f с: −%.1f від %s (фаза %d)", h.getTick() / 20.0, hp[0] - calf.getHealth(),
+                        src == null ? "?" : src.getMsgId() + (src.getEntity() != null ? " " + src.getEntity().getName().getString() : ""), calf.ragdollPhase));
+            }
+            hp[0] = calf.getHealth();
             mother.hunger = 0;
             if (calf.ragdollPhase == 0 && calf.newbornTries == 0 && stoodAt[0] < 0) stoodAt[0] = (int) h.getTick();
             if (stoodAt[0] > 0) maxMotherDist[0] = Math.max(maxMotherDist[0], mother.distanceTo(calf));
@@ -147,6 +155,8 @@ public class HungryCowCalfTests {
             LOG.info("[тест] новонароджене: падало {} разів (задумано {}), встало на {} с, попило на {} с, мокре {}, мати відходила до {} бл.",
                     falls, tries, stoodAt[0] / 20.0, drankAt[0] / 20.0, calf.wetNow(), String.format("%.1f", maxMotherDist[0]));
             h.assertTrue(falls >= 2, "не падало: " + falls);
+            LOG.info("[тест] новонароджене поранене: {}", hurts);
+            h.assertTrue(hurts.isEmpty(), "новонароджене поранилось: " + hurts);
             h.assertTrue(calf.wetNow() < 50, "мати не вилизала (мокре " + calf.wetNow() + ")");
             mother.discard(); calf.discard();
         });

@@ -10,7 +10,10 @@
 Що змінюється (як у корови, tools/make_cow_model.py):
  1) кожна нога — дві кістки: верх `…_kopyto` і низ `…_kopyto_kolino`, копито — дитина коліна (згин у коліні, падіння тілом);
  2) очі — окремі деталі на лиці (білок, зіниця, більмо, повіка), намальовані очі замальовано кольором шкіри під ними;
- 3) анімації корови — без кісток, яких у теляти немає (`wyma` вим'я, `veki` повіки). Ноги теляти такої ж довжини, як у корови
+ 3) ШАРНІРИ (Fij, 02.12: «анімація зламана» — лежачи ноги й голова розліталися): у файлі Fij шарніри стоять не там, де частини
+    (нога — за 7 пікс. убік), а анімації й падіння тілом крутять частину довкола шарніра; тепер — як у корови: нога — угорі
+    посередині, коліно — посередині ноги, голова — на стику з шиєю, вуха — де кріпляться, хвіст — угорі, ніс — посередині;
+ 4) анімації корови — без кісток, яких у теляти немає (`wyma` вим'я, `veki` повіки). Ноги теляти такої ж довжини, як у корови
     (17 пікс.), тож позиції в анімаціях (лягає на 13 пікс.) лишаються як є.
 Запуск: python3 tools/make_calf_model.py
 """
@@ -50,12 +53,37 @@ def tex(src, dst):
     im.save(dst)
 
 
+# шарніри (пікселі моделі): частина обертається довкола них
+PIVOTS = {
+    'byk': [0, 25, 0], 'tilo': [0, 0, -8], 'tilo1': [0, 15, -8], 'nogi': [0, 2, -14], 'peredni': [0, 0, 2], 'zadne': [0, 0, 2],
+    'golowa': [0, 22, -10],          # шия + голова: на стику з тулубом
+    'sija': [0, 21, -10],
+    'golowabez': [0, 23, -11],       # голова: на стику з шиєю (морда — z −16…−10)
+    'morda': [0, 23, -11],
+    'nis': [0, 21.5, -16.5],
+    'vuho1': [3.5, 24.5, -13], 'vuho2': [-3.5, 24.5, -13],
+    'hwist': [0, 24, 10.5],          # хвіст — угорі
+}
+
+
+def fix_pivots(by):
+    for name, pv in PIVOTS.items():
+        if name in by: by[name]['pivot'] = pv
+    for leg in LEGS:                  # нога — угорі посередині
+        (c,) = by[leg]['cubes']
+        ox, oy, oz = c['origin']; sx, sy, sz = c['size']
+        by[leg]['pivot'] = [ox + sx / 2, oy + sy, oz + sz / 2]
+        hoof = by[HOOVES[leg]]
+        hoof['pivot'] = [ox + sx / 2, oy, oz + sz / 2]
+
+
 def main():
     geo = json.load(open(os.path.join(SRC, 'calf.geo.json')))
     g = geo['minecraft:geometry'][0]
     g['description']['identifier'] = 'geometry.calf'
     bones = g['bones']
     by = {b['name']: b for b in bones}
+    fix_pivots(by)
     out = []
     for b in bones:
         out.append(b)
@@ -66,7 +94,7 @@ def main():
             upper_h = round(sy / 2)
             knee_y = top - upper_h
             b['cubes'] = [{'origin': [ox, knee_y, oz], 'size': [sx, upper_h, sz], 'uv': [u, v]}]
-            knee = {'name': b['name'] + '_kolino', 'parent': b['name'], 'pivot': [b['pivot'][0], knee_y, b['pivot'][2]],
+            knee = {'name': b['name'] + '_kolino', 'parent': b['name'], 'pivot': [ox + sx / 2, knee_y, oz + sz / 2],
                     'cubes': [{'origin': [ox, oy, oz], 'size': [sx, knee_y - oy, sz], 'uv': [u, v + upper_h]}]}
             out.append(knee)
             by[HOOVES[b['name']]]['parent'] = knee['name']
