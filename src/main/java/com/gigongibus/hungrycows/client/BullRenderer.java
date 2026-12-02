@@ -17,6 +17,11 @@ public class BullRenderer extends GeoEntityRenderer<HungryCow> {
     // ≈ 1,7 бл. заввишки й 2,4 завдовжки (бик ≈ 2 і 2,85) — корова ~84% бика. Теля — половина.
     public static final float COW_MODEL_SCALE = 0.85F;
     public static final float CALF_SCALE = 0.5F;
+    // Теля Fij (02.12): холка моделі 24 пікс., у корови 31 × 0,85 ≈ 26,4 → ×1,1 — наприкінці дитинства теля заввишки як доросла;
+    // менше — за віком (`ageScale`: новонароджене 0,4), як рамка
+    public static final float CALF_MODEL_SCALE = 1.1F;
+    // Fij (02.12): теля «з часом темніє все більше» — наприкінці дитинства на 30% темніше (ПРОПОЗИЦІЯ), потім доросла шкура
+    public static final float CALF_DARKEN = 0.3F;
 
     private final BullModel geo;
 
@@ -36,7 +41,7 @@ public class BullRenderer extends GeoEntityRenderer<HungryCow> {
 
     /** Масштаб моделі: бик / корова / теля × ген розміру */
     public float scaleOf(HungryCow cow) {
-        return (geo.cowModel ? COW_MODEL_SCALE : MODEL_SCALE) * cow.sizeScale() * cow.ageScale();
+        return (geo.calfModel ? CALF_MODEL_SCALE : geo.cowModel ? COW_MODEL_SCALE : MODEL_SCALE) * cow.sizeScale() * cow.ageScale();
     }
 
     @Override
@@ -53,8 +58,9 @@ public class BullRenderer extends GeoEntityRenderer<HungryCow> {
     public software.bernie.geckolib.core.object.Color getRenderColor(HungryCow cow, float partialTick, int packedLight) {
         software.bernie.geckolib.core.object.Color c = super.getRenderColor(cow, partialTick, packedLight);
         int wet = cow.wetNow();
-        if (wet <= 0) return c;
         float k = 1 - 0.35F * wet / 100F;
+        if (geo.calfModel) k *= 1 - CALF_DARKEN * cow.growth();   // теля темніє з віком (Fij, 02.12)
+        if (k >= 0.999F) return c;
         return software.bernie.geckolib.core.object.Color.ofRGBA(c.getRedFloat() * k, c.getGreenFloat() * k, c.getBlueFloat() * k, c.getAlphaFloat());
     }
 

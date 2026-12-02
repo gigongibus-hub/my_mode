@@ -15,6 +15,7 @@ import software.bernie.geckolib.model.data.EntityModelData;
 public class BullModel extends GeoModel<HungryCow> {
     private final ResourceLocation MODEL, TEXTURE, ANIMATIONS;
     public final boolean cowModel;
+    public final boolean calfModel;   // теля Fij (02.12): своя модель на все дитинство, той самий скелет
     public final double front, hind, side, leg;
     // кістки моделі Fij: golowa = шия + голова разом (жодна анімація її не крутить), golowabez = лише голова (її крутять
     // анімації «спокій 1» і «підготовка»; шарнір — на стику з шиєю). Fij: шия НЕ гнеться ні від погляду, ні коли їсть чи п'є —
@@ -32,22 +33,30 @@ public class BullModel extends GeoModel<HungryCow> {
     // корова Fij (28.11): копита 16 пікс. уперед і 14 назад, 6,5 убік, нога 17 пікс.
     public static final float COW_HEAD_SCALE = 1.25F;   // Fij (28.11): голова корови замала — ×1,25 (від шиї; очі, вуха, роги разом)
     public static final double COW_FRONT = 16 / 16.0, COW_HIND = 14 / 16.0, COW_SIDE = 6.5 / 16.0, COW_LEG = 17 / 16.0;
+    // теля Fij (02.12): копита 8,5 пікс. уперед і назад, 2,5 убік, нога 17 пікс. (15 + копито 2)
+    public static final double CALF_FRONT = 8.5 / 16.0, CALF_HIND = 8.5 / 16.0, CALF_SIDE = 2.5 / 16.0, CALF_LEG = 17 / 16.0;
 
     public BullModel() {
-        this("bull", "bull", false, FRONT, HIND, SIDE, LEG);
+        this("bull", "bull", false, false, FRONT, HIND, SIDE, LEG);
     }
 
-    private BullModel(String geo, String texture, boolean cowModel, double front, double hind, double side, double leg) {
+    private BullModel(String geo, String texture, boolean cowModel, boolean calfModel, double front, double hind, double side, double leg) {
         MODEL = new ResourceLocation(HungryCowsMod.MODID, "geo/" + geo + ".geo.json");
         TEXTURE = new ResourceLocation(HungryCowsMod.MODID, "textures/entity/" + texture + ".png");
         ANIMATIONS = new ResourceLocation(HungryCowsMod.MODID, "animations/" + geo + ".animation.json");
         this.cowModel = cowModel;
+        this.calfModel = calfModel;
         this.front = front; this.hind = hind; this.side = side; this.leg = leg;
     }
 
     /** Корова Fij (порода «Древенська-степова», поки одна масть) */
     public static BullModel cow() {
-        return new BullModel("cow", "cow_model", true, COW_FRONT, COW_HIND, COW_SIDE, COW_LEG);
+        return new BullModel("cow", "cow_model", true, false, COW_FRONT, COW_HIND, COW_SIDE, COW_LEG);
+    }
+
+    /** Теля Fij (02.12): на все дитинство; обличчя, коліна, анімації — як у корови (скелет той самий) */
+    public static BullModel calf() {
+        return new BullModel("calf", "calf_model", true, true, CALF_FRONT, CALF_HIND, CALF_SIDE, CALF_LEG);
     }
     private static final String[] LEGS = { "prawa_perednr_kopyto", "liwa_peredne_kopyto", "prawa_zadne_kopyto", "liwe_zadne_kopyto" };
 
@@ -58,7 +67,7 @@ public class BullModel extends GeoModel<HungryCow> {
 
     @Override
     public ResourceLocation getTextureResource(HungryCow cow) {
-        return cowModel ? CowCoatMix.texture(cow, TEXTURE) : TEXTURE;   // корова — суміш 8 текстур Fij (бик — своя)
+        return cowModel && !calfModel ? CowCoatMix.texture(cow, TEXTURE) : TEXTURE;   // теля — своя текстура Fij   // корова — суміш 8 текстур Fij (бик — своя)
     }
 
     /** Відірвані частини (біти `Wounds`): нижче коліна, голова, хвіст, вуха — сховати; решту — показати (кістки спільні для всіх корів) */
@@ -87,7 +96,7 @@ public class BullModel extends GeoModel<HungryCow> {
         super.setCustomAnimations(cow, instanceId, state);
         CowIK.State ik = cow.ik;   // ноги до землі, прямовисні при нахилі тулуба
         boolean lying = cow.lyingVisual() || System.getenv("HC_SLEEP_DEBUG") != null;   // лежить / встає — ноги веде анімація   // корова лягла спати — ноги складає анімація сну Fij
-        if (cowModel) {
+        if (cowModel && !calfModel) {   // у теляти голова й так велика (модель Fij)
             CoreGeoBone h = getAnimationProcessor().getBone(HEAD);
             // теля (Fij, 01.12): голова відносно більша, що менше теля (до +35%)
             float hs = COW_HEAD_SCALE * (1 + com.gigongibus.hungrycows.CowCalfhood.HEAD_BIG * (1 - cow.growth()));

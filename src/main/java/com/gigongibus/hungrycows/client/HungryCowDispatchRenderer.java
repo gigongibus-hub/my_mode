@@ -13,6 +13,7 @@ public class HungryCowDispatchRenderer extends EntityRenderer<HungryCow> {
     private final HungryCowRenderer cow;
     private final BullRenderer bull;
     private final BullRenderer cowGeo;
+    private final BullRenderer calfGeo;   // теля Fij (02.12)
     // Fij (28.11): корови й телята — нова модель Fij (GeckoLib); false — стара ванільна з мастями (вона лишається, «нічого не ламати»)
     public static boolean NEW_COW_MODEL = true;
 
@@ -21,19 +22,21 @@ public class HungryCowDispatchRenderer extends EntityRenderer<HungryCow> {
         this.cow = new HungryCowRenderer(context);
         this.bull = new BullRenderer(context);
         this.cowGeo = new BullRenderer(context, BullModel.cow());
+        this.calfGeo = new BullRenderer(context, BullModel.calf());
         this.shadowRadius = 0.7F;
     }
 
     @Override
     public void render(HungryCow e, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
         if (e.bullModel()) bull.render(e, yaw, partialTick, pose, buffers, light);
+        else if (NEW_COW_MODEL && e.isBaby()) calfGeo.render(e, yaw, partialTick, pose, buffers, light);
         else if (NEW_COW_MODEL) cowGeo.render(e, yaw, partialTick, pose, buffers, light);
         else cow.render(e, yaw, partialTick, pose, buffers, light);
     }
 
     @Override
     public ResourceLocation getTextureLocation(HungryCow e) {
-        return e.bullModel() ? bull.getTextureLocation(e) : NEW_COW_MODEL ? cowGeo.getTextureLocation(e) : cow.getTextureLocation(e);
+        return e.bullModel() ? bull.getTextureLocation(e) : NEW_COW_MODEL ? (e.isBaby() ? calfGeo : cowGeo).getTextureLocation(e) : cow.getTextureLocation(e);
     }
 
     // зірочник: корова (і бик) світиться в темряві

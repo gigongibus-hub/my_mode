@@ -1207,6 +1207,17 @@
   датапак під назвою `bulltest`, бо світ вмикає саме його; камера йде за телям; тег гравця в level.dat — міняти `ct6` на новий, щоб
   налаштування спрацювало знову): лежить на землі, мати вилизує, перекочується, встає, стоїть під матір'ю. stagesAndGrowth —
   рамку порівнює без гена розміру (падав випадково). calfhood + calf_newborn 3 × 4/4.
+  МОДЕЛЬ ТЕЛЯТИ FIJ (02.12; Blockbench → GeckoLib, оригінали `models_todo/calf/` + README; стиль Майнкрафта — Fij: «не гіперреалізм»,
+  поради про тонші ноги/смуги не потрібні): та сама будова кісток, що в корови, без вимені й повік; рогів у моделі НЕМАЄ.
+  Відповіді Fij: модель — на все дитинство (далі доросла), з часом темніє, роги ростуть, анімації — коров'ячі.
+  `tools/make_calf_model.py` → `geo/calf.geo.json`, `textures/entity/calf_model.png` (64×64), `animations/calf.animation.json`
+  (анімації корови Fij без `wyma`/`veki`; ноги теляти теж 17 пікс., тож позиції сну ті самі): коліна, очі (як у корови, на лиці
+  x −3…−1 / 1…3, y 23, z −16; намальовані замальовано, кольори деталей — у прозорому низу текстури, рядок 60).
+  Код: `BullModel.calf()` (`calfModel`; копита 8,5/8,5/2,5, нога 17 пікс.; своя текстура, голова без ×1,25), `HungryCowDispatchRenderer` —
+  теля (`isBaby`) малює `calfGeo`; `BullRenderer.CALF_MODEL_SCALE` 1,1 × `ageScale` (наприкінці — заввишки як доросла), темніє
+  `CALF_DARKEN` 30% × ріст (ПРОПОЗИЦІЯ; до чого темніти — Fij не відповів). ЧЕКАЮ: роги в модель (окрема кістка, повного розміру —
+  я зменшуватиму за віком). Відірвані частини (рани) й падіння тілом у теляти рахуються за моделлю корови — трохи не збігаються.
+  У грі (runClient): руде теля Fij лежить тілом, встає, стоїть під матір'ю. Тести calf/ragdoll/rare 14/14.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
