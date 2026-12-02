@@ -1224,6 +1224,12 @@
   шиєю, вуха — де кріпляться, хвіст — угорі. Самі куби не зсунуто. ЯКЩО Fij ОНОВИТЬ МОДЕЛЬ — запустити скрипт знову. У грі: падіння тілом
   і сон (`HC_SLEEP_DEBUG`, gradle `--no-daemon`) — теля ціле. newbornStandsAndSuckles тепер пише й вимагає, щоб новонароджене не
   поранилось (у грі раз почервоніло — тест 2 × без поранень, причину не знайдено).
+  ЛЯГАННЯ ТЕЛЯТИ (Fij, 02.12: його `lagaj` (models_todo/calf/calf.animation.json) рухала кістки `bone/bone3/bone4/bone6`, яких у
+  моделі немає, — «доробити, щоб ноги йшли як у корів, і покращити»): своя анімація в `make_calf_model.py` (`calf_lie`), у грі —
+  `slepp_2` теляти (заміняє коров'ячу): хитається й нюхає землю → на передні коліна (низ передніх ніг назад по землі, зад стоїть,
+  тіло нахилене довкола стегон — шарнір `tilo` [0, 17, 8,5]) → зад униз (задні: стегно назад, низ уперед під живіт) → лягає на груди,
+  передні під груди; 4,5 с. Перевіряв без гри: малювальник збоку (скрипт у scratchpad — не в репо; кути GeckoLib: x і y навпаки,
+  +x у файлі = низ ноги назад). У грі (`HC_SLEEP_DEBUG`, теля 50 діб через `summon … {Age:-1200000}`): коліна → лягає — так.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
