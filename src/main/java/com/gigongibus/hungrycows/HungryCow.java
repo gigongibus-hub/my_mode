@@ -1077,12 +1077,16 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     private boolean ragdollQueued = false;
     public boolean ragdollPoseTest = false;   // налагодження (`/hungrycows ragdoll pose`): застигла поза, не встає
     private float[] ragdollFrozen;
+    private boolean frozenTuck;   // уставати почала з підгнутими ногами
     private static final EntityDataAccessor<CompoundTag> DATA_RAGDOLL =
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.COMPOUND_TAG);
     // гравцю: попередня й теперішня поза (між тіками — плавно)
     public float[] rdPrev, rdCur;
     public int rdPhase;
     public float rdProgPrev, rdProg;
+    public float rdTuckPrev, rdTuck, rdTuckTarget;   // лежачи підгинає ноги (0…1, плавно)
+    public static final float TUCK_SPEED = 0.08F;
+    public static final int TUCK_CALM_TICKS = 10;    // тіло ледь ворушиться 0,5 с — можна підгинати    // за тік: підігнути ноги ~0,6 с (ПРОПОЗИЦІЯ)
     private boolean rdFresh;
 
     // ===================== РАНИ ВІД ВИБУХУ (Fij, 29.11; `wounds/Wounds`) =====================
@@ -1268,6 +1272,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         bodyYaw = yaw;
         rearYaw = Float.NaN;
         setBend(0);
+        frozenTuck = this.isAlive() && !heat.unconscious;   // встаючи, спершу підбирає ноги під себе
         ragdollFrozen = ragdoll.pose(this.position());
         ragdollPhase = 2;
         ragdollGetup = 0;
@@ -1283,14 +1288,20 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
             for (int i = 0; i < p.length; i++) bits[i] = Float.floatToIntBits(p[i]);
             t.putIntArray("p", bits);
             t.putFloat("g", ragdollPhase == 2 ? ragdollGetup / (float) GETUP_TICKS : 0F);
+            t.putBoolean("tk", ragdollPhase == 2 ? frozenTuck : ragdollTucks());
         }
         if (!t.equals(this.entityData.get(DATA_RAGDOLL))) this.entityData.set(DATA_RAGDOLL, t);
+    }
+
+    /** Fij (02.12: «ноги стирчать палицями»): жива, тіло вляглося — підгинає ноги під себе (мертва / без тями — ні) */
+    private boolean ragdollTucks() {
+        return ragdoll != null && (ragdoll.settled || ragdoll.calm >= TUCK_CALM_TICKS) && this.isAlive() && !this.isDeadOrDying() && !heat.unconscious;
     }
 
     private void readRagdollData() {
         CompoundTag t = this.entityData.get(DATA_RAGDOLL);
         int ph = t.getByte("ph");
-        if (ph == 0) { rdPhase = 0; rdPrev = rdCur = null; return; }
+        if (ph == 0) { rdPhase = 0; rdPrev = rdCur = null; rdTuck = rdTuckPrev = rdTuckTarget = 0; return; }
         int[] bits = t.getIntArray("p");
         float[] p = new float[bits.length];
         for (int i = 0; i < bits.length; i++) p[i] = Float.intBitsToFloat(bits[i]);
@@ -1298,6 +1309,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         rdCur = p;
         rdProgPrev = rdPhase == 0 ? 0 : rdProg;
         rdProg = t.getFloat("g");
+        rdTuckTarget = t.getBoolean("tk") ? 1F : 0F;
+        if (rdPhase == 0) rdTuck = rdTuckPrev = 0;
         rdPhase = ph;
         rdFresh = true;
     }
@@ -1878,6 +1891,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         if (this.level().isClientSide) {   // поза тіла не змінилась за тік — лишається, без смикання між старою й новою
             if (!rdFresh) { rdPrev = rdCur; rdProgPrev = rdProg; }
             rdFresh = false;
+            rdTuckPrev = rdTuck;
+            rdTuck += net.minecraft.util.Mth.clamp(rdTuckTarget - rdTuck, -TUCK_SPEED, TUCK_SPEED);
         }
         if (!this.level().isClientSide) { vision.tick(); smell.tick(); hearing.tick(); }
         super.aiStep();

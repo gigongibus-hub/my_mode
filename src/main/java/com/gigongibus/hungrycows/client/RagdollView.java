@@ -87,22 +87,34 @@ public final class RagdollView {
     static float hindUp(float g) { return smooth((g - FRONT_END) / (1 - FRONT_END)); }
 
     /** Ноги, коліна, голова з шиєю (з `BullModel.setCustomAnimations`) */
+    // Fij (02.12): лежачи жива корова/теля підгинає ноги (як у анімації сну), а не лежить із прямими «палицями».
+    // Кути в градусах (ПРОПОЗИЦІЯ): на грудях — стегно 80°, коліно 160° (складена); на боці — 25° / 60°.
+    static final float TUCK_CHEST_LEG = 80, TUCK_CHEST_KNEE = 160, TUCK_SIDE_LEG = 25, TUCK_SIDE_KNEE = 60;
+    static final float TUCK_CHEST_UP = 0.75F, TUCK_SIDE_UP = 0.3F;   // вісь «угору» тулуба (y): від 0,75 — на грудях, до 0,3 — на боці
+
     public static void applyBones(GeoModel<HungryCow> model, HungryCow cow, float partial) {
         float[] p = pose(cow, partial);
         if (p == null) return;
         float g = getup(cow, partial);
+        float tuck = smooth(Mth.lerp(partial, cow.rdTuckPrev, cow.rdTuck));
+        // на грудях (спина вгору) — ноги під себе повністю, на боці — лише трохи зігнуті, лежать одна на одній
+        float upright = smooth((p[7] - TUCK_SIDE_UP) / (TUCK_CHEST_UP - TUCK_SIDE_UP));
         for (int i = 0; i < 4; i++) {
             float w = g <= 0 ? 0 : i < 2 ? frontUp(g) : hindUp(g);   // встає: спершу передні, потім задні
             float k = 1 - w;
             CoreGeoBone leg = model.getAnimationProcessor().getBone(LEGS[i]);
             CoreGeoBone knee = model.getAnimationProcessor().getBone(LEGS[i] + "_kolino");
+            float sgn = i < 2 ? 1 : -1;   // передні: стегно вперед, коліно назад; задні — навпаки
+            float tp = sgn * Mth.lerp(upright, TUCK_SIDE_LEG, TUCK_CHEST_LEG) * Mth.DEG_TO_RAD;
+            float tk = -sgn * Mth.lerp(upright, TUCK_SIDE_KNEE, TUCK_CHEST_KNEE) * Mth.DEG_TO_RAD;
+            float pitch = Mth.lerp(tuck, p[12 + i * 3], tp), roll = Mth.lerp(tuck, p[13 + i * 3], 0), bend = Mth.lerp(tuck, p[14 + i * 3], tk);
             if (leg != null) {
                 leg.setScaleY(1);
-                leg.setRotX(leg.getInitialSnapshot().getRotX() + p[12 + i * 3] * k);   // + — копито вперед
-                float out = p[13 + i * 3] * k;                                          // + — назовні
+                leg.setRotX(leg.getInitialSnapshot().getRotX() + pitch * k);   // + — копито вперед
+                float out = roll * k;                                            // + — назовні
                 leg.setRotZ(leg.getInitialSnapshot().getRotZ() + (i % 2 == 0 ? out : -out));
             }
-            if (knee != null) knee.setRotX(knee.getInitialSnapshot().getRotX() + p[14 + i * 3] * k);
+            if (knee != null) knee.setRotX(knee.getInitialSnapshot().getRotX() + bend * k);
         }
         // Fij (29.11, знімок: шия стирчала від тулуба): шия — частина тіла, завжди рівна; повертається лише голова
         CoreGeoBone neck = model.getAnimationProcessor().getBone(NECK);

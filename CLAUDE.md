@@ -1237,6 +1237,11 @@
   — суглоби тягли ноги туди, де в корови копита. Тепер `CowRagdoll(bull, calf, …)` — свої розміри теляти (`dims`), масштаб
   `CowCalfhood.MODEL_SCALE` 1,1 × ген × вік (рани/відірвані частини — як було, за коровою). У грі: лежить компактно, ноги вздовж тіла,
   встає. Тести calf/ragdoll/wounds 11/11.
+  Fij (02.12: «не смішно», теля лежало з прямими ногами-палицями): падіння тілом — фізика, ноги лишались прямими. Тепер жива корова/теля,
+  щойно тіло вляглося (або 0,5 с ледь ворушиться, `TUCK_CALM_TICKS`), ПІДГИНАЄ НОГИ (`RagdollView.TUCK_*`: на грудях — стегно 80°, коліно 160°;
+  на боці — 25° / 60°; плавно ~0,6 с, `HungryCow.TUCK_SPEED`; тег `tk` у `DATA_RAGDOLL`, `rdTuck`), встаючи — розгинає (спершу передні);
+  мертва й без тями — ні. Лише вигляд. У грі (calftest): лежить компактно, встає. Нестабільне: fallLandsAsBody, newbornStandsAndSuckles
+  (голодне — «starve») — по 1 разу з 3.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
