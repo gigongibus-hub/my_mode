@@ -19,7 +19,7 @@ public class BullRenderer extends GeoEntityRenderer<HungryCow> {
     public static final float CALF_SCALE = 0.5F;
     // Теля Fij (02.12): холка моделі 24 пікс., у корови 31 × 0,85 ≈ 26,4 → ×1,1 — наприкінці дитинства теля заввишки як доросла;
     // менше — за віком (`ageScale`: новонароджене 0,4), як рамка
-    public static final float CALF_MODEL_SCALE = 1.1F;
+    public static final float CALF_MODEL_SCALE = com.gigongibus.hungrycows.CowCalfhood.MODEL_SCALE;
     // Fij (02.12): теля «з часом темніє все більше» — наприкінці дитинства на 30% темніше (ПРОПОЗИЦІЯ), потім доросла шкура
     public static final float CALF_DARKEN = 0.3F;
 

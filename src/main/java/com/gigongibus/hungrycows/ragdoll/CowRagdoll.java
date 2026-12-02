@@ -90,9 +90,13 @@ public final class CowRagdoll {
         double halfW, bottom, top, back, front, hipX, hipFrontZ, hipBackZ, hipY, kneeY, neckY, neckZ, noseDy, noseDz;
     }
 
-    private static Dims dims(boolean bull) {
+    private static Dims dims(boolean bull, boolean calf) {
         Dims d = new Dims();
-        if (bull) {
+        if (calf) {   // теля Fij (02.12, `geo/calf.geo.json`): тулуб 8 × 20, ноги 17 (коліно на 9), голова на стику з шиєю (z 11, y 23)
+            d.halfW = 4; d.bottom = 16.5; d.top = 24; d.back = -10; d.front = 10;
+            d.hipX = 2.5; d.hipFrontZ = 8.5; d.hipBackZ = -8.5; d.hipY = 17; d.kneeY = 9;
+            d.neckY = 23; d.neckZ = 11; d.noseDy = -1; d.noseDz = 5.5;
+        } else if (bull) {
             d.halfW = 9.5; d.bottom = 17.5; d.top = 32.5; d.back = -17.5; d.front = 17.5;
             d.hipX = 8; d.hipFrontZ = 15.5; d.hipBackZ = -15; d.hipY = 16.5; d.kneeY = 9.5;
             d.neckY = 28; d.neckZ = 21; d.noseDy = -2; d.noseDz = 7.5;
@@ -110,8 +114,13 @@ public final class CowRagdoll {
      * (щоб перекинулось), hoofVel — додатково копитам (ковзнули на льоду).
      */
     public CowRagdoll(boolean bull, double scale, Vec3 feet, float yaw, Vec3 vel, Vec3 topVel, Vec3 hoofVel, Random rnd) {
+        this(bull, false, scale, feet, yaw, vel, topVel, hoofVel, rnd);
+    }
+
+    /** calf — модель теляти Fij (свої розміри; scale — масштаб моделі теляти) */
+    public CowRagdoll(boolean bull, boolean calf, double scale, Vec3 feet, float yaw, Vec3 vel, Vec3 topVel, Vec3 hoofVel, Random rnd) {
         this.bull = bull;
-        Dims d = dims(bull);
+        Dims d = dims(bull, calf);
         double k = scale / 16.0;
         // кути тулуба
         int n = 0;

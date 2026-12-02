@@ -32,6 +32,8 @@ public final class CowCalfhood {
     // ріст тіла: новонароджене 0,4 дорослої, виросло — 1,0; голова в малого більша (до +35%)
     public static final float BORN_SCALE = 0.4F;
     public static final float HEAD_BIG = 0.35F;
+    // модель теляти Fij (02.12): холка 24 пікс., у корови 31 × 0,85 ≈ 26,4 → ×1,1 — наприкінці дитинства заввишки як доросла
+    public static final float MODEL_SCALE = 1.1F;
 
     // ================= КРОК 2: НОВОНАРОДЖЕНЕ І ХОВАННЯ (Fij, 01.12; ПРОПОЗИЦІЯ) =================
     public static final int NEWBORN_TRIES_MIN = 2, NEWBORN_TRIES_MAX = 5;   // скільки разів падає, поки встане (слабке з вадою — +2)

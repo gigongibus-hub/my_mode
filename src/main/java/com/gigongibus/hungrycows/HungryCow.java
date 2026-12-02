@@ -1162,7 +1162,10 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
             ragdollLie = Math.max(ragdollLie, lie);
             return;
         }
-        ragdoll = new com.gigongibus.hungrycows.ragdoll.CowRagdoll(bullModel(), modelScale(), this.position(), this.yBodyRot,
+        // теля — розміри його власної моделі Fij (з коров'ячими ноги розліталися палицями, Fij 02.12)
+        boolean calfModel = this.isBaby() && !bullModel();
+        ragdoll = new com.gigongibus.hungrycows.ragdoll.CowRagdoll(bullModel(), calfModel,
+                calfModel ? CowCalfhood.MODEL_SCALE * sizeScale() * ageScale() : modelScale(), this.position(), this.yBodyRot,
                 vel, top, hoof, new java.util.Random(this.random.nextLong()));
         ragdollPhase = 1;
         ragdollLieUntil = 0;

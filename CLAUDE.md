@@ -1232,6 +1232,11 @@
   +x у файлі = низ ноги назад). У грі (`HC_SLEEP_DEBUG`, теля 50 діб через `summon … {Age:-1200000}`): коліна → лягає — так.
   Fij (02.12): нова текстура теляти (копита рівно сірі, без блакитних/жовтих плям) — `models_todo/calf/calf.png`, скрипт запущено;
   очі на тому самому місці (рядок 38).
+  Fij (02.12, знімок: «модель все одно зламана» — новонароджене лежало тілом, ноги стирчали палицями вперед/назад): падіння тілом
+  (`CowRagdoll`) рахувалось за розмірами КОРОВИ (тулуб 34 пікс., шия далеко попереду), а малювалась модель теляти (тулуб 20, коліно на 9)
+  — суглоби тягли ноги туди, де в корови копита. Тепер `CowRagdoll(bull, calf, …)` — свої розміри теляти (`dims`), масштаб
+  `CowCalfhood.MODEL_SCALE` 1,1 × ген × вік (рани/відірвані частини — як було, за коровою). У грі: лежить компактно, ноги вздовж тіла,
+  встає. Тести calf/ragdoll/wounds 11/11.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
