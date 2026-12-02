@@ -146,7 +146,7 @@ public class HungryCowCalfTests {
             mother.hunger = 0;
             if (calf.ragdollPhase == 0 && calf.newbornTries == 0 && stoodAt[0] < 0) stoodAt[0] = (int) h.getTick();
             if (stoodAt[0] > 0) maxMotherDist[0] = Math.max(maxMotherDist[0], mother.distanceTo(calf));
-            if (drankAt[0] < 0 && calf.foundUdder && calf.hunger < 30) drankAt[0] = (int) h.getTick();
+            if (drankAt[0] < 0 && calf.lastDrankTick > 0) drankAt[0] = (int) h.getTick();
         });
         h.succeedWhen(() -> {
             h.assertTrue(drankAt[0] > 0, "ще не попило (спроб " + tries + ", падінь " + (HungryCow.newbornFalls - falls0) + ", фаза " + calf.ragdollPhase
@@ -155,7 +155,8 @@ public class HungryCowCalfTests {
             LOG.info("[тест] новонароджене: падало {} разів (задумано {}), встало на {} с, попило на {} с, мокре {}, мати відходила до {} бл.",
                     falls, tries, stoodAt[0] / 20.0, drankAt[0] / 20.0, calf.wetNow(), String.format("%.1f", maxMotherDist[0]));
             h.assertTrue(falls >= 2, "не падало: " + falls);
-            LOG.info("[тест] новонароджене поранене: {}", hurts);
+            LOG.info("[тест] новонароджене поранене: {}; морда від вимені, коли пило: {}", hurts, String.format("%.2f", calf.lastDrinkUdder));
+            h.assertTrue(calf.lastDrinkUdder < 0.7, "пило далеко від вимені: " + String.format("%.2f", calf.lastDrinkUdder) + " бл.");
             h.assertTrue(hurts.isEmpty(), "новонароджене поранилось: " + hurts);
             h.assertTrue(calf.wetNow() < 50, "мати не вилизала (мокре " + calf.wetNow() + ")");
             mother.discard(); calf.discard();

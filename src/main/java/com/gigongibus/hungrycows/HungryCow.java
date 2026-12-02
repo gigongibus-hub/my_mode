@@ -943,6 +943,13 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         return false;
     }
 
+    /** Голову до точки (вилизує теля): плавно, без «сходинок» від клітинок блоків */
+    public void graze(net.minecraft.world.phys.Vec3 at) {
+        grazeAt = at;
+        grazeUntil = this.tickCount + GRAZE_TICKS;
+        reachDown(at.subtract(0, 0.3, 0), GRAZE_TICKS);
+    }
+
     public boolean kneelingVisual() { return face(FACE_KNEEL); }
     public boolean bowingVisual() { return face(FACE_BOW); }
 
@@ -1078,6 +1085,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public boolean ragdollPoseTest = false;   // налагодження (`/hungrycows ragdoll pose`): застигла поза, не встає
     private float[] ragdollFrozen;
     private boolean frozenTuck;   // уставати почала з підгнутими ногами
+    private boolean keepTuck;     // новонароджене впало посеред вставання — ноги так і лишаються підібганими
     private static final EntityDataAccessor<CompoundTag> DATA_RAGDOLL =
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.COMPOUND_TAG);
     // гравцю: попередня й теперішня поза (між тіками — плавно)
@@ -1243,12 +1251,13 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
                 ragdoll = null; ragdollPhase = 0; ragdollFrozen = null;
                 double yr = Math.toRadians(this.yBodyRot);
                 Vec3 side = new Vec3(-Math.cos(yr), 0, -Math.sin(yr)).scale(this.random.nextBoolean() ? 0.06 : -0.06);
+                keepTuck = true;   // впало на підібгані ноги — не розпрямляти їх «палицями» (Fij 02.12: «ламаються ноги»)
                 startRagdoll(Vec3.ZERO, side, Vec3.ZERO, CowCalfhood.NEWBORN_LIE_MIN + this.random.nextInt(CowCalfhood.NEWBORN_LIE_MAX - CowCalfhood.NEWBORN_LIE_MIN + 1));
                 if (ragdoll != null) { ragdoll.stagger = 0; ragdoll.buckle(this.random.nextBoolean(), BUCKLE_SPEED); }
                 syncRagdoll();
                 return;
             }
-            if (ragdollGetup >= GETUP_TICKS) { ragdoll = null; ragdollPhase = 0; ragdollFrozen = null; }
+            if (ragdollGetup >= GETUP_TICKS) { ragdoll = null; ragdollPhase = 0; ragdollFrozen = null; keepTuck = false; }
         }
         syncRagdoll();
     }
@@ -1295,7 +1304,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     /** Fij (02.12: «ноги стирчать палицями»): жива, тіло вляглося — підгинає ноги під себе (мертва / без тями — ні) */
     private boolean ragdollTucks() {
-        return ragdoll != null && (ragdoll.settled || ragdoll.calm >= TUCK_CALM_TICKS) && this.isAlive() && !this.isDeadOrDying() && !heat.unconscious;
+        return ragdoll != null && (keepTuck || ragdoll.settled || ragdoll.calm >= TUCK_CALM_TICKS) && this.isAlive() && !this.isDeadOrDying() && !heat.unconscious;
     }
 
     private void readRagdollData() {
@@ -1487,6 +1496,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public int newbornTries = 0;           // скільки разів ще впаде, поки встане
     private int newbornFailAt = 0;         // на якому тіку вставання впаде (з 60)
     public boolean hiding = false;         // лежить у схованці (етап «ховається»)
+    public int lastDrankTick = -1;         // коли востаннє попило молока (для тестів)
+    public double lastDrinkUdder = -1;     // як далеко (по горизонталі) від вимені була морда, коли пило (для тестів)
     public boolean foundUdder = false;     // уже знаходило вим'я (новонароджене спершу шукає)
     public static int newbornFalls = 0;    // для тестів: скільки разів падали новонароджені
 
@@ -1679,7 +1690,9 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
                 fatigue += TIME_SPEED;
             }
         }
-        if (hunger > STARVE_AT) {
+        // новонароджене, що ще не знайшло вим'я, від голоду не страждає (Fij 02.12: «коли народжується, отримує урон»)
+        boolean newbornGrace = this.isBaby() && !foundUdder && CowCalfhood.stage(this) == CowCalfhood.Stage.NEWBORN;
+        if (hunger > STARVE_AT && !newbornGrace) {
             int starveEvery = Math.max(1, (int) Math.round(STARVE_DAMAGE_SECONDS * gene(CowGenes.Gene.STARVE_RESIST)));
             if (++starveTimer >= starveEvery) {
                 starveTimer = 0;

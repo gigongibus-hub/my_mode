@@ -20,11 +20,15 @@ public class NewbornCareGoal extends Goal {
     private static final int SWITCH_MIN = 40, SWITCH_MAX = 100;   // нюхає / лиже по 2–5 с по черзі
     private static final int MOO_EVERY = 300;       // тихо мукає раз на ~15 с
     private static final int HUNGRY_BREAK = 70;     // дуже голодна — йде поїсти
+    // Fij (02.12: «мати, вилизуючи, час від часу різко повертає голову»): голова водить уздовж теляти від голови до хвоста й назад
+    private static final int LICK_SWEEP_TICKS = 120;   // за 6 с — від голови до хвоста й назад
+    private static final float LICK_POINT_SMOOTH = 0.15F;  // точка, куди дивиться, наздоганяє за кадр на 15% (без ривків)
 
     private final HungryCow cow;
     private HungryCow calf;
     private int ticks, nextSwitch, mooAt;
     private boolean licking;
+    private net.minecraft.world.phys.Vec3 lookPoint;
 
     public NewbornCareGoal(HungryCow cow) {
         this.cow = cow;
@@ -53,6 +57,7 @@ public class NewbornCareGoal extends Goal {
     public void start() {
         ticks = 0;
         nextSwitch = 0;
+        lookPoint = null;
         mooAt = cow.tickCount + 40;
     }
 
@@ -60,8 +65,13 @@ public class NewbornCareGoal extends Goal {
     public void tick() {
         if (calf == null) return;
         ticks++;
-        cow.getLookControl().setLookAt(calf.getX(), calf.getY() + calf.getBbHeight() * 0.5, calf.getZ(), 30F, 40F);
+        // куди тягнеться мордою: точка вздовж теляти (голова ↔ хвіст), плавно
+        double r = Math.toRadians(calf.yBodyRot), half = calf.getBbWidth() * 0.6;
+        double t = Math.sin(ticks * Math.PI * 2 / LICK_SWEEP_TICKS);
+        net.minecraft.world.phys.Vec3 want = calf.position().add(-Math.sin(r) * half * t, calf.getBbHeight() * 0.6, Math.cos(r) * half * t);
+        lookPoint = lookPoint == null ? want : lookPoint.add(want.subtract(lookPoint).scale(LICK_POINT_SMOOTH));
         if (cow.distanceTo(calf) > STAND + 0.6) {
+            cow.getLookControl().setLookAt(lookPoint.x, lookPoint.y, lookPoint.z, 10F, 40F);
             if (ticks % 10 == 1) cow.getNavigation().moveTo(calf, 0.7);
             return;
         }
@@ -71,7 +81,7 @@ public class NewbornCareGoal extends Goal {
             nextSwitch = ticks + SWITCH_MIN + cow.getRandom().nextInt(SWITCH_MAX - SWITCH_MIN);
             if (!licking) cow.sniff();   // обнюхує (ніс сіпається)
         }
-        cow.graze(calf.blockPosition());   // голова донизу, до теляти
+        cow.graze(lookPoint);   // голова донизу, до теляти, плавно
         if (licking && ticks % 20 == 0) {
             calf.lickedByMother();
             if (cow.level() instanceof ServerLevel s)

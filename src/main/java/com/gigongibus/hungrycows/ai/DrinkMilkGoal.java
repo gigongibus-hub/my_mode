@@ -16,6 +16,13 @@ public class DrinkMilkGoal extends Goal {
     private static final int DRINK_HUNGER = 35;       // скільки голоду знімає один раз (5 одиниць молока)
     private static final double REACH = 2.0;          // з якої відстані п'є
     private static final int MAX_RUN_TICKS = 600;     // скільки максимум іти до матері (30 сек)
+    // Fij (02.12: «теля п'є надто далеко від вим'я»): вим'я — під животом, ближче до задніх ніг; теля стає збоку,
+    // головою до вимені (ПРОПОЗИЦІЯ, бл. для дорослої корови, × ген розміру матері)
+    private static final double UDDER_BACK = 0.45;    // вим'я — на 0,45 бл. позаду середини матері
+    private static final double UDDER_Y = 0.55;       // і на 0,55 бл. над землею
+    private static final double SIDE = 0.65;          // теля стоїть збоку на 0,65 бл. від вимені (ближче не пускає тіло матері)
+    private static final float TURN_STEP = 8F;         // біля вимені повертається до нього на 8° за тік
+    private static final double AT_UDDER = 0.25;      // ближче 0,25 бл. до свого місця — п'є
     private final HungryCow cow;
     private HungryCow mother;
     private int drinkTicks = 0;
@@ -76,10 +83,19 @@ public class DrinkMilkGoal extends Goal {
     @Override
     public void tick() {
         if (mother == null) return;
-        cow.getLookControl().setLookAt(mother, 30.0F, 30.0F);
         if (cow.distanceToSqr(mother) > REACH * REACH) {
+            cow.getLookControl().setLookAt(mother, 30.0F, 30.0F);
             runTicks++;
             if (runTicks == 1 || runTicks % 10 == 0) cow.getNavigation().moveTo(mother, 1.2);
+            return;
+        }
+        net.minecraft.world.phys.Vec3 udder = udder(), spot = spot(udder);
+        cow.getLookControl().setLookAt(udder.x, udder.y, udder.z, 20.0F, 40.0F);
+        if (cow.foundUdder && horiz(cow.position(), spot) > AT_UDDER) {   // уже знає, де вим'я, — підходить під нього
+            runTicks++;
+            mother.nurseUntil = mother.tickCount + 10;
+            if (runTicks % 10 == 1) cow.getNavigation().moveTo(spot.x, mother.getY(), spot.z, 0.6);
+            if (cow.getNavigation().isDone()) cow.getMoveControl().setWantedPosition(spot.x, mother.getY(), spot.z, 0.4);
             return;
         }
         // новонароджене вперше шукає вим'я: обнюхує живіт, тицяється з різних боків (3–7 с), потім знаходить
@@ -89,13 +105,18 @@ public class DrinkMilkGoal extends Goal {
             mother.nurseUntil = mother.tickCount + 10;
             if (--udderSearch <= 0) { cow.foundUdder = true; return; }
             if (udderSearch % 25 == 0) {
-                double a = cow.getRandom().nextDouble() * Math.PI * 2;
-                cow.getNavigation().moveTo(mother.getX() + Math.cos(a) * 0.9, mother.getY(), mother.getZ() + Math.sin(a) * 0.9, 0.6);
+                // тицяється вздовж живота матері — то ближче до передніх ніг, то до вимені
+                net.minecraft.world.phys.Vec3 back = back(mother).scale((cow.getRandom().nextDouble() - 0.3) * mother.sizeScale());
+                cow.getNavigation().moveTo(spot.x - back.x, mother.getY(), spot.z - back.z, 0.6);
                 cow.sniff();
             }
             return;
         }
         cow.getNavigation().stop();
+        // повертається мордою до вимені (тулубом, потроху)
+        float want = (float) Math.toDegrees(Math.atan2(-(udder.x - cow.getX()), udder.z - cow.getZ()));
+        float turn = net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.wrapDegrees(want - cow.getYRot()), -TURN_STEP, TURN_STEP);
+        if (Math.abs(turn) > 0.5F) { float y = cow.getYRot() + turn; cow.setYRot(y); cow.yBodyRot = y; cow.bodyYaw = y; }
         // відлучення (Fij, 01.12): підліток і старше — мати дедалі частіше не дає смоктати (рішення одне на підхід)
         if (drinkTicks == 0 && cow.getRandom().nextDouble() < com.gigongibus.hungrycows.CowCalfhood.refuseChance(cow, mother)) {
             refuse();
@@ -108,12 +129,39 @@ public class DrinkMilkGoal extends Goal {
             cow.hunger = Math.max(0, cow.hunger - (int) Math.round(DRINK_HUNGER * cow.gene(CowGenes.Gene.CALF_DRINK)));
             cow.thirst = Math.max(0, cow.thirst - HungryCow.CALF_MILK_THIRST);   // молоко гасить і спрагу
             cow.chem.onNursing();
-            cow.drankColostrum(mother);   // молозиво: перші доби — захист від хвороб
+            cow.drankColostrum(mother);
+            cow.lastDrankTick = cow.tickCount;
+            net.minecraft.world.phys.Vec3 u = udder();
+            double r = Math.toRadians(cow.yHeadRot), mouth = 0.45 * cow.sizeScale() * cow.ageScale();
+            cow.lastDrinkUdder = Math.hypot(cow.getX() - Math.sin(r) * mouth - u.x, cow.getZ() + Math.cos(r) * mouth - u.z);   // молозиво: перші доби — захист від хвороб
             cow.onAte();
             mother.chem.onNursing();
             cow.tell("Теля " + cow.family.name + " попило молока в " + mother.family.name
                     + " (лишилось " + mother.milk.amount() + ")");
         }
+    }
+
+    /** Напрям «назад» від морди матері (горизонтально) */
+    private static net.minecraft.world.phys.Vec3 back(HungryCow m) {
+        double r = Math.toRadians(m.yBodyRot);
+        return new net.minecraft.world.phys.Vec3(Math.sin(r), 0, -Math.cos(r));
+    }
+
+    private net.minecraft.world.phys.Vec3 udder() {
+        double k = mother.sizeScale();
+        return mother.position().add(back(mother).scale(UDDER_BACK * k)).add(0, UDDER_Y * k, 0);
+    }
+
+    /** Де стати: збоку від вимені, з того боку, де теля зараз */
+    private net.minecraft.world.phys.Vec3 spot(net.minecraft.world.phys.Vec3 udder) {
+        net.minecraft.world.phys.Vec3 b = back(mother), side = new net.minecraft.world.phys.Vec3(-b.z, 0, b.x);
+        net.minecraft.world.phys.Vec3 to = cow.position().subtract(udder);
+        if (to.x * side.x + to.z * side.z < 0) side = side.scale(-1);
+        return udder.add(side.scale(SIDE * mother.sizeScale()));
+    }
+
+    private static double horiz(net.minecraft.world.phys.Vec3 a, net.minecraft.world.phys.Vec3 b) {
+        return Math.hypot(a.x - b.x, a.z - b.z);
     }
 
     /** Мати відвертається й легенько відганяє теля головою; теля пів хвилини не пробує */

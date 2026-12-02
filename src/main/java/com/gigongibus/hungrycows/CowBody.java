@@ -169,6 +169,7 @@ public final class CowBody {
      *  лише якщо тіло влазить */
     static void idleTurn(HungryCow cow) {
         if (!Float.isNaN(cow.rearYaw) || !cow.getNavigation().isDone()) return;
+        if (cow.tickCount < cow.nurseUntil) return;   // теля шукає вим'я / п'є — мати стоїть рівно, озирається лише головою
         if (cow.getDeltaMovement().horizontalDistanceSqr() > IDLE_STILL * IDLE_STILL) return;
         float yaw = cow.getYRot(), d = Mth.wrapDegrees(cow.getYHeadRot() - yaw);
         if (Math.abs(d) < IDLE_TURN_FROM) return;

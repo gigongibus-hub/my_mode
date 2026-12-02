@@ -40,7 +40,8 @@ public final class CowCalfhood {
     public static final int NEWBORN_FIRST_LIE_MIN = 400, NEWBORN_FIRST_LIE_MAX = 800;   // лежить мокре 20–40 с до першої спроби
     public static final int NEWBORN_LIE_MIN = 60, NEWBORN_LIE_MAX = 160;    // між спробами 3–8 с
     public static final double FAIL_AT_MIN = 0.45, FAIL_AT_MAX = 0.8;       // падає посеред вставання (передом / задом)
-    public static final int NEWBORN_HUNGER = 50;                            // народилось голодним — шукає вим'я
+    public static final int NEWBORN_HUNGER = 25;                            // народилось трохи голодним — шукає вим'я (Fij 02.12: з 50 за
+                                                                            // хвилину лежання доходило до 60 і теля отримувало урон від голоду)
     public static final int WET_MAX = 100;                                  // мокре: 100 → 0
     public static final double WET_DRY_PER_SEC = 0.4, WET_LICK_PER_SEC = 3; // саме сохне ~4 хв; мати вилизує — швидко
     public static final int UDDER_SEARCH_MIN = 60, UDDER_SEARCH_MAX = 140;  // уперше шукає вим'я 3–7 с (тицяється в живіт)
