@@ -39,6 +39,13 @@ public final class BullAnimations {
 
     static final boolean SLEEP_DEBUG = System.getenv("HC_SLEEP_DEBUG") != null;   // налагодження: усі корови лежать
 
+    // НОВОНАРОДЖЕНЕ (Fij, 02.12): анімації падіння Fij, розрізані в `tools/make_calf_model.py` (FALL_CUTS)
+    private static final RawAnimation CALF_FALL_SPLAY = RawAnimation.begin().thenPlayAndHold("calf_fall_splay");
+    private static final RawAnimation CALF_FALL_SIDE = RawAnimation.begin().thenPlayAndHold("calf_fall_side");
+    private static final RawAnimation CALF_LIE_SPLAY = RawAnimation.begin().thenLoop("calf_lie_splay");
+    private static final RawAnimation CALF_LIE_SIDE = RawAnimation.begin().thenLoop("calf_lie_side");
+    private static final RawAnimation CALF_RISE = RawAnimation.begin().thenPlayAndHold("calf_rise");
+
     private static RawAnimation[] set(String... names) {
         RawAnimation[] a = new RawAnimation[names.length];
         for (int i = 0; i < names.length; i++) a[i] = RawAnimation.begin().thenLoop(names[i]);
@@ -58,6 +65,16 @@ public final class BullAnimations {
         HungryCow cow = state.getAnimatable();
         RawAnimation[] A = cow.bullModel() ? BULL : COW;
         if (cow.ragdollVisual()) { cow.animSpeed = 1.0F; return PlayState.STOP; }   // падає тілом — без анімацій
+        if (cow.isBaby() && !cow.bullModel()) {      // новонароджене вчиться стояти
+            boolean side = cow.newbornSideVisual();
+            switch (cow.newbornVisual()) {
+                case HungryCow.NB_LIE -> { return play(state, cow, side ? CALF_LIE_SIDE : CALF_LIE_SPLAY, 1.0F); }
+                case HungryCow.NB_RISE -> { return play(state, cow, CALF_RISE, 1.0F); }
+                case HungryCow.NB_FALL -> { return play(state, cow, side ? CALF_FALL_SIDE : CALF_FALL_SPLAY, 1.0F); }
+                case HungryCow.NB_WOBBLE -> { cow.animSpeed = 1.0F; return PlayState.STOP; }   // стоїть (хитається)
+                default -> { }
+            }
+        }
         if (!cow.bullModel() && (cow.sleepingVisual() || cow.hidingVisual() || SLEEP_DEBUG)) return play(state, cow, COW_SLEEP, 1.0F);   // заховане теля лежить
         if (cow.bullModel()) {
             if (cow.sleepingVisual() || SLEEP_DEBUG) {

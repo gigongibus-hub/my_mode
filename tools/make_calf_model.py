@@ -20,6 +20,12 @@
     Тіло нахиляється довкола стегон — шарнір `tilo` біля задніх ніг. Оригінал Fij — models_todo/calf/calf.animation.json;
  5) анімації корови — без кісток, яких у теляти немає (`wyma` вим'я, `veki` повіки). Ноги теляти такої ж довжини, як у корови
     (17 пікс.), тож позиції в анімаціях (лягає на 13 пікс.) лишаються як є.
+ 6) ПАДІННЯ НОВОНАРОДЖЕНОГО (Fij, 02.12: «нові анімації падіння; одну можеш розділити — там є нормальна версія і зворотня; якісь
+    прискорити, якісь навпаки»): з models_todo/calf/fall_2222.animation.json (`animation2222`, 7 с: ноги роз'їжджаються, падає на живіт,
+    лежить і трясе головою, встає) — три: `calf_fall_splay` (0–1,5 с, прискорено), `calf_lie_splay` (1,5–4,75 с, по колу),
+    `calf_rise` (4,75–6,5 с, сповільнено — новонародженому важко); з fall_2223.animation.json (`animation2223`, 3 с: хилиться й падає
+    на бік) — `calf_fall_side` (0–2 с) і `calf_lie_side` (2–3 с, кивання, сповільнено, по колу). У Fij рух шиї й морди записано на
+    `sija` і `morda`, а вуха (діти `golowabez`) лишались висіти в повітрі — переносимо на `golowa` (усю голову) і `golowabez`.
 Запуск: python3 tools/make_calf_model.py
 """
 import json, os, sys
@@ -109,6 +115,62 @@ def calf_lie():
     return {'animation_length': 4.5, 'bones': B}
 
 
+# ---- падіння новонародженого (пункт 6): (файл, анімація, назва в нас, від с, до с, швидкість)
+FALL_CUTS = [
+    ('fall_2222.animation.json', 'animation2222', 'calf_fall_splay', 0.0, 1.5, 1.25, 1.0),
+    ('fall_2222.animation.json', 'animation2222', 'calf_lie_splay', 1.5, 4.75, 1.0, 1.0),
+    ('fall_2222.animation.json', 'animation2222', 'calf_rise', 4.75, 6.5, 0.6, 1.0),
+    # останнє число — скільки лишити від зсуву самої голови відносно шиї: на боці голова Fij їхала під землю (з нашими шарнірами)
+    ('fall_2223.animation.json', 'animation2223', 'calf_fall_side', 0.0, 2.0, 1.15, 0.35),
+    ('fall_2223.animation.json', 'animation2223', 'calf_lie_side', 2.0, 3.0, 0.5, 0.35),
+]
+
+
+def _keys(ch):
+    if ch is None: return []
+    if isinstance(ch, list) or (isinstance(ch, dict) and 'vector' in ch): return [(0.0, ch['vector'] if isinstance(ch, dict) else ch)]
+    out = []
+    for k, v in ch.items():
+        out.append((float(k), v['vector'] if isinstance(v, dict) and 'vector' in v else (v.get('post') if isinstance(v, dict) else v)))
+    return sorted(out)
+
+
+def _at(keys, t):
+    if not keys: return [0, 0, 0]
+    if t <= keys[0][0]: return list(keys[0][1])
+    for (t0, a), (t1, b) in zip(keys, keys[1:]):
+        if t0 <= t <= t1:
+            f = (t - t0) / (t1 - t0) if t1 > t0 else 0
+            return [a[i] + (b[i] - a[i]) * f for i in range(3)]
+    return list(keys[-1][1])
+
+
+def _cut(src, t0, t1, speed, head_shift=1.0):
+    """кусок анімації [t0, t1] з початку, у `speed` раз швидше; голова — цілою (див. пункт 6)"""
+    bones = {b: {c: _keys(v) for c, v in ch.items()} for b, ch in src['bones'].items()}
+    # шия й морда → уся голова (golowa) і сама голова (golowabez): вуха й очі їдуть разом
+    neck, muz = bones.pop('sija', {}), bones.pop('morda', {})
+    head, top = {}, {}
+    for c in ('position', 'rotation'):
+        nk, mk = neck.get(c, []), muz.get(c, [])
+        if nk: head[c] = nk
+        if mk:
+            ts = sorted({t for t, _ in nk} | {t for t, _ in mk})
+            k = head_shift if c == 'position' else 1.0
+            top[c] = [(t, [(m - n) * k for m, n in zip(_at(mk, t), _at(nk, t))]) for t in ts]
+    if head: bones['golowa'] = head
+    if top: bones['golowabez'] = top
+    out = {}
+    for b, ch in bones.items():
+        o = {}
+        for c, keys in ch.items():
+            if not keys: continue
+            ts = [t0] + [t for t, _ in keys if t0 < t < t1] + [t1]
+            o[c] = {('%.4f' % ((t - t0) / speed)).rstrip('0').rstrip('.') or '0': {'vector': [round(x, 3) for x in _at(keys, t)]} for t in ts}
+        if o: out[b] = o
+    return {'animation_length': round((t1 - t0) / speed, 4), 'bones': out}
+
+
 def main():
     geo = json.load(open(os.path.join(SRC, 'calf.geo.json')))
     g = geo['minecraft:geometry'][0]
@@ -148,6 +210,11 @@ def main():
         for gone in ('veki', 'wyma'):
             a.get('bones', {}).pop(gone, None)
     an['animations']['slepp_2'] = calf_lie()   # теля лягає по-своєму
+    for file, name, ours, t0, t1, speed, head_shift in FALL_CUTS:
+        src = json.load(open(os.path.join(SRC, file)))['animations'][name]
+        a = _cut(src, t0, t1, speed, head_shift)
+        if ours.startswith('calf_lie'): a['loop'] = True
+        an['animations'][ours] = a
     json.dump(an, open(os.path.join(RES, 'animations', 'calf.animation.json'), 'w'), indent=1)
     print('ok:', len(out), 'кісток')
 

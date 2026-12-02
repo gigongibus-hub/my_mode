@@ -1260,6 +1260,18 @@
   (calftest; камера — датапак, предикат `calftest:baby`): мати мордою над телям. Як саме «погано встає» — НЕ відтворив, спитати Fij.
   ПОМІТИВ: теля з `NoAI:1b` після /summon лежить тілом (фаза 1) і невидиме — не досліджено.
   Fij (02.12): очі на 24 — «якийсь відсталий, зроби як було» → `EYE_Y` знову 23 (більші відступи від лиця лишились).
+  ПАДІННЯ НОВОНАРОДЖЕНОГО АНІМАЦІЯМИ FIJ (02.12: «нові анімації падіння; одну можеш розділити — нормальна й зворотна версія; якісь
+  прискорити, якісь навпаки»; файли Fij — `models_todo/calf/fall_2222.animation.json` (7 с) і `fall_2223.animation.json` (3 с, новіша)):
+  `make_calf_model.py` (`FALL_CUTS`, `_cut`) ріже: `calf_fall_splay` (2222: 0–1,5 с, ×1,25 → 1,2 с, ноги роз'їжджаються, падає на живіт),
+  `calf_lie_splay` (1,5–4,75, лежить і трясе головою, по колу), `calf_rise` (4,75–6,5, сповільнено ×0,6 → 2,9 с), `calf_fall_side` (2223:
+  0–2 с, ×1,15 → 1,74 с, на бік), `calf_lie_side` (2–3 с, ×0,5, кивання, по колу). Рух шиї/морди Fij (`sija`/`morda`) перенесено на
+  `golowa`/`golowabez` — інакше вуха висіли в повітрі (і в моделі Fij); на боці зсув голови ×0,35 (голова йшла під землю).
+  Код: новонароджене БІЛЬШЕ НЕ падає тілом (ragdoll) — `HungryCow.tickNewborn` (стани `NB_LIE/RISE/WOBBLE/FALL`, `DATA_NEWBORN` =
+  стан | 8 на бік): народилось — лежить на боці 20–40 с → встає 2,9 с → хитається 0,5–2 с → падає (50% на бік / на живіт, `NB_SIDE_CHANCE`)
+  → лежить 3–8 с → … → встало (`newbornTries`); числа — `CowCalfhood.NB_*` (ПРОПОЗИЦІЯ). `isImmobile`, `newbornBusy()` (DrinkMilk,
+  NewbornStay, Hide), `lyingLow()` (вилизування), `lyingVisual()` (IK і погляд вимкнено). `BullAnimations`: теля → `CALF_*`.
+  Перевірено малюнками моделі (front.py у scratchpad), тести calf 8/8 (падало 4, встало 66 с). У ГРІ анімації НЕ дивився (камера
+  датапака не наводилась). Поза «лежить на боці» з файлу Fij — тіло навскіс (40°), не пласко.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

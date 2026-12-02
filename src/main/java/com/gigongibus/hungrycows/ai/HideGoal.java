@@ -45,7 +45,7 @@ public class HideGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (!cow.isBaby() || CowCalfhood.stage(cow) != CowCalfhood.Stage.HIDING || cow.ragdollPhase != 0) return false;
+        if (!cow.isBaby() || CowCalfhood.stage(cow) != CowCalfhood.Stage.HIDING || cow.ragdollPhase != 0 || cow.newbornBusy()) return false;
         if (cow.family.findMother() == null || motherWants() || cow.isInWater()) return false;
         if (cow.getRandom().nextInt(10) != 0) return false;   // не одразу після того, як попило
         spot = findSpot();

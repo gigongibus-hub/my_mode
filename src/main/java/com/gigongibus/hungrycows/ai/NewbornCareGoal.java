@@ -71,7 +71,7 @@ public class NewbornCareGoal extends Goal {
         // куди тягнеться мордою: точка вздовж теляти (голова ↔ хвіст), плавно
         double r = Math.toRadians(calf.yBodyRot), half = calf.getBbWidth() * 0.6;
         double t = Math.sin(ticks * Math.PI * 2 / LICK_SWEEP_TICKS);
-        net.minecraft.world.phys.Vec3 want = calf.position().add(-Math.sin(r) * half * t, (calf.ragdollPhase != 0 ? 0.2 * calf.ageScale() : calf.getBbHeight() * 0.6), Math.cos(r) * half * t);
+        net.minecraft.world.phys.Vec3 want = calf.position().add(-Math.sin(r) * half * t, (calf.lyingLow() ? 0.2 * calf.ageScale() : calf.getBbHeight() * 0.6), Math.cos(r) * half * t);
         lookPoint = lookPoint == null ? want : lookPoint.add(want.subtract(lookPoint).scale(LICK_POINT_SMOOTH));
         // своє місце: на лінії «теля → мати», за LICK_REACH від теляти
         net.minecraft.world.phys.Vec3 away = new net.minecraft.world.phys.Vec3(cow.getX() - calf.getX(), 0, cow.getZ() - calf.getZ());

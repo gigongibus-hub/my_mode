@@ -40,6 +40,13 @@ public final class CowCalfhood {
     public static final int NEWBORN_FIRST_LIE_MIN = 400, NEWBORN_FIRST_LIE_MAX = 800;   // лежить мокре 20–40 с до першої спроби
     public static final int NEWBORN_LIE_MIN = 60, NEWBORN_LIE_MAX = 160;    // між спробами 3–8 с
     public static final double FAIL_AT_MIN = 0.45, FAIL_AT_MAX = 0.8;       // падає посеред вставання (передом / задом)
+    // Fij (02.12, «нові анімації падіння»): новонароджене встає й падає АНІМАЦІЯМИ Fij (а не тілом). Тривалості — як у
+    // `tools/make_calf_model.py` (FALL_CUTS), у тіках (ПРОПОЗИЦІЯ):
+    public static final int NB_RISE_TICKS = 58;                              // встає 2,9 с (сповільнено: новонародженому важко)
+    public static final int NB_WOBBLE_MIN = 10, NB_WOBBLE_MAX = 40;          // постоїть, хитаючись, 0,5–2 с — і падає
+    public static final int NB_FALL_SPLAY_TICKS = 24;                        // падає на живіт, ноги роз'їжджаються (1,2 с)
+    public static final int NB_FALL_SIDE_TICKS = 35;                         // падає на бік (1,75 с)
+    public static final double NB_SIDE_CHANCE = 0.5;                         // падає на бік — половина разів, інакше ноги роз'їжджаються
     public static final int NEWBORN_HUNGER = 25;                            // народилось трохи голодним — шукає вим'я (Fij 02.12: з 50 за
                                                                             // хвилину лежання доходило до 60 і теля отримувало урон від голоду)
     public static final int WET_MAX = 100;                                  // мокре: 100 → 0

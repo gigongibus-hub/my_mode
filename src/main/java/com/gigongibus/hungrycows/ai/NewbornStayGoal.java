@@ -34,7 +34,7 @@ public class NewbornStayGoal extends Goal {
     }
 
     private boolean needed() {
-        return cow.isBaby() && cow.ragdollPhase == 0 && CowCalfhood.stage(cow) == CowCalfhood.Stage.NEWBORN
+        return cow.isBaby() && cow.ragdollPhase == 0 && !cow.newbornBusy() && CowCalfhood.stage(cow) == CowCalfhood.Stage.NEWBORN
                 && (!cow.foundUdder || cow.wetNow() > DRY_ENOUGH);
     }
 

@@ -890,7 +890,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     /** Лежить чи встає (анімацією) — ноги й погляд веде анімація, не IK (лише в грі гравця) */
     public boolean lyingVisual() {
-        return sleepingVisual() || hidingVisual() || this.tickCount < wakeAnimUntil;
+        return sleepingVisual() || hidingVisual() || this.tickCount < wakeAnimUntil || (newbornVisual() != NB_NONE && newbornVisual() != NB_WOBBLE);
     }
 
     /** Теля лежить у схованці (лежить, як уві сні, але очі відкриті) */
@@ -1349,7 +1349,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     @Override
     public boolean isImmobile() {
-        return super.isImmobile() || ragdollPhase != 0;
+        return super.isImmobile() || ragdollPhase != 0 || nbState != NB_NONE;
     }
 
     @Override
@@ -1474,6 +1474,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         this.entityData.define(DATA_MISSING, 0);
         this.entityData.define(DATA_GROWTH, 0F);
         this.entityData.define(DATA_WET, 0);
+        this.entityData.define(DATA_NEWBORN, 0);
         this.entityData.define(DATA_BLEEDING, false);
     }
 
@@ -1503,6 +1504,53 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     public int wetNow() { return this.entityData.get(DATA_WET); }
 
+    // НОВОНАРОДЖЕНЕ АНІМАЦІЯМИ FIJ (02.12): лежить → встає → хитається → падає (на живіт чи на бік) → лежить → … → встало
+    public static final int NB_NONE = 0, NB_LIE = 1, NB_RISE = 2, NB_WOBBLE = 3, NB_FALL = 4;
+    private static final EntityDataAccessor<Integer> DATA_NEWBORN =
+            SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.INT);
+    private int nbState = NB_NONE, nbTimer = 0;
+    private boolean nbSide = true;   // лежить / падає на бік (інакше — на живіт, ноги роз'їхались)
+
+    /** Новонароджене зараз лежить / встає / хитається / падає (не ходить) — сервер */
+    public boolean newbornBusy() { return nbState != NB_NONE; }
+    /** Те саме для гравця: стан (NB_*) і чи на бік */
+    public int newbornVisual() { return this.entityData.get(DATA_NEWBORN) & 7; }
+    public boolean newbornSideVisual() { return (this.entityData.get(DATA_NEWBORN) & 8) != 0; }
+    /** Лежить на землі (а не стоїть) — для вилизування матері */
+    public boolean lyingLow() { return ragdollPhase != 0 || nbState == NB_LIE || nbState == NB_FALL; }
+
+    private void setNewborn(int state, int ticks) {
+        nbState = state;
+        nbTimer = ticks;
+        int v = state | (nbSide ? 8 : 0);
+        if (this.entityData.get(DATA_NEWBORN) != v) this.entityData.set(DATA_NEWBORN, v);
+    }
+
+    /** Щотіку (сервер): новонароджене вчиться стояти */
+    private void tickNewborn() {
+        if (nbState == NB_NONE) return;
+        if (!this.isAlive() || ragdollPhase != 0) { setNewborn(NB_NONE, 0); return; }
+        this.getNavigation().stop();
+        this.setDeltaMovement(0, this.getDeltaMovement().y, 0);
+        if (--nbTimer > 0) return;
+        switch (nbState) {
+            case NB_LIE -> setNewborn(NB_RISE, CowCalfhood.NB_RISE_TICKS);
+            case NB_RISE -> {
+                if (newbornTries > 0) setNewborn(NB_WOBBLE, CowCalfhood.NB_WOBBLE_MIN + this.random.nextInt(CowCalfhood.NB_WOBBLE_MAX - CowCalfhood.NB_WOBBLE_MIN + 1));
+                else setNewborn(NB_NONE, 0);   // устояло!
+            }
+            case NB_WOBBLE -> {
+                newbornTries--;
+                newbornFalls++;
+                nbSide = this.random.nextDouble() < CowCalfhood.NB_SIDE_CHANCE;
+                setNewborn(NB_FALL, nbSide ? CowCalfhood.NB_FALL_SIDE_TICKS : CowCalfhood.NB_FALL_SPLAY_TICKS);
+                this.playSound(net.minecraft.sounds.SoundEvents.WOOL_FALL, 0.6F, 1.3F);   // гупнуло
+            }
+            case NB_FALL -> setNewborn(NB_LIE, CowCalfhood.NEWBORN_LIE_MIN + this.random.nextInt(CowCalfhood.NEWBORN_LIE_MAX - CowCalfhood.NEWBORN_LIE_MIN + 1));
+            default -> setNewborn(NB_NONE, 0);
+        }
+    }
+
     /** Щойно народилось: мокре, лежить на боці, кілька разів падає, поки встане; голодне — шукатиме вим'я */
     public void startNewborn() {
         if (this.level().isClientSide) return;
@@ -1511,11 +1559,9 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
                 + (inbreeding.anomaly != CowInbreeding.Anomaly.NONE ? 2 : 0);
         hunger = Math.max(hunger, CowCalfhood.NEWBORN_HUNGER);
         foundUdder = false;
-        double yr = Math.toRadians(this.yBodyRot);
-        Vec3 right = new Vec3(-Math.cos(yr), 0, -Math.sin(yr)).scale(this.random.nextBoolean() ? 1 : -1);
-        startRagdoll(Vec3.ZERO, right.scale(0.06), Vec3.ZERO,
-                CowCalfhood.NEWBORN_FIRST_LIE_MIN + this.random.nextInt(CowCalfhood.NEWBORN_FIRST_LIE_MAX - CowCalfhood.NEWBORN_FIRST_LIE_MIN + 1));
-        if (ragdoll != null) ragdoll.stagger = 0;
+        // народилось — лежить на боці (кінцева поза анімації Fij «падає на бік»), потім пробує встати
+        nbSide = true;
+        setNewborn(NB_LIE, CowCalfhood.NEWBORN_FIRST_LIE_MIN + this.random.nextInt(CowCalfhood.NEWBORN_FIRST_LIE_MAX - CowCalfhood.NEWBORN_FIRST_LIE_MIN + 1));
     }
 
     /** Раз на секунду: сохне (мати вилизує — швидше); від мокрого йде пара */
@@ -1911,7 +1957,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         if (!this.level().isClientSide) { vision.tick(); smell.tick(); hearing.tick(); }
         super.aiStep();
         if (!this.level().isClientSide) com.gigongibus.hungrycows.wounds.Wounds.tick(this);   // кровить
-        if (!this.level().isClientSide) { ragdollTriggers(); if (ragdollPhase != 0 || ragdoll != null) tickRagdoll(); }
+        if (!this.level().isClientSide) { ragdollTriggers(); if (ragdollPhase != 0 || ragdoll != null) tickRagdoll(); tickNewborn(); }
         boolean rd = ragdollPhase != 0;   // падає / лежить / встає тілом — рух, мозок і шар простою не діють
         if (!this.level().isClientSide && !rd) brain.tick();
         if (!this.level().isClientSide && !rd) life.tick();       // шар простою: переступає, озирається, коротко зупиняється (Fij «жвавість»)

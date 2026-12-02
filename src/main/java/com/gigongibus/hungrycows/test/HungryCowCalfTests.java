@@ -144,7 +144,7 @@ public class HungryCowCalfTests {
             }
             hp[0] = calf.getHealth();
             mother.hunger = 0;
-            if (calf.ragdollPhase == 0 && calf.newbornTries == 0 && stoodAt[0] < 0) stoodAt[0] = (int) h.getTick();
+            if (calf.ragdollPhase == 0 && !calf.newbornBusy() && calf.newbornTries == 0 && stoodAt[0] < 0) stoodAt[0] = (int) h.getTick();
             if (stoodAt[0] > 0) maxMotherDist[0] = Math.max(maxMotherDist[0], mother.distanceTo(calf));
             if (drankAt[0] < 0 && calf.lastDrankTick > 0) drankAt[0] = (int) h.getTick();
         });

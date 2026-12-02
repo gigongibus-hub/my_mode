@@ -54,7 +54,7 @@ public class DrinkMilkGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (!cow.isBaby() || cow.ragdollPhase != 0) return false;   // лежить тілом (новонароджене) — ще не встало
+        if (!cow.isBaby() || cow.ragdollPhase != 0 || cow.newbornBusy()) return false;   // лежить тілом (новонароджене) — ще не встало
         // новонароджене, що ще не знайшло вим'я, шукає його одразу, щойно хоч трохи голодне (не чекає мозку)
         boolean firstMeal = !cow.foundUdder && com.gigongibus.hungrycows.CowCalfhood.stage(cow) == com.gigongibus.hungrycows.CowCalfhood.Stage.NEWBORN
                 && cow.hunger >= 15;
