@@ -1230,6 +1230,8 @@
   тіло нахилене довкола стегон — шарнір `tilo` [0, 17, 8,5]) → зад униз (задні: стегно назад, низ уперед під живіт) → лягає на груди,
   передні під груди; 4,5 с. Перевіряв без гри: малювальник збоку (скрипт у scratchpad — не в репо; кути GeckoLib: x і y навпаки,
   +x у файлі = низ ноги назад). У грі (`HC_SLEEP_DEBUG`, теля 50 діб через `summon … {Age:-1200000}`): коліна → лягає — так.
+  Fij (02.12): нова текстура теляти (копита рівно сірі, без блакитних/жовтих плям) — `models_todo/calf/calf.png`, скрипт запущено;
+  очі на тому самому місці (рядок 38).
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
