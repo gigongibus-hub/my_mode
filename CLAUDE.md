@@ -1259,6 +1259,7 @@
   (0,08 / 0,14 / 0,16 / 0,2 пікс. — теля мале, з 0,03 могли «битися»). Перевірено малюнком морди спереду (скрипт у scratchpad). У грі
   (calftest; камера — датапак, предикат `calftest:baby`): мати мордою над телям. Як саме «погано встає» — НЕ відтворив, спитати Fij.
   ПОМІТИВ: теля з `NoAI:1b` після /summon лежить тілом (фаза 1) і невидиме — не досліджено.
+  Fij (02.12): очі на 24 — «якийсь відсталий, зроби як було» → `EYE_Y` знову 23 (більші відступи від лиця лишились).
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
