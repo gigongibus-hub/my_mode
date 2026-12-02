@@ -46,6 +46,9 @@ public final class CowCalfhood {
     public static final int NB_WOBBLE_MIN = 10, NB_WOBBLE_MAX = 40;          // постоїть, хитаючись, 0,5–2 с — і падає
     public static final int NB_FALL_SPLAY_TICKS = 24;                        // падає на живіт, ноги роз'їжджаються (1,2 с)
     public static final int NB_FALL_SIDE_TICKS = 35;                         // падає на бік (1,75 с)
+    // Fij (02.12: «наприкінці падіння телята трохи рухають мордою — здивовані від несподіванки», частинки «!» і «?»):
+    public static final int NB_QUESTION_MIN = 20, NB_QUESTION_MAX = 35;      // впало — одразу «!», а через 1–1,75 с «?»
+    public static final int NB_BIRTH_QUESTION = 60;                          // щойно народилось — «?» через 3 с
     public static final double NB_SIDE_CHANCE = 0.5;                         // падає на бік — половина разів, інакше ноги роз'їжджаються
     public static final int NEWBORN_HUNGER = 25;                            // народилось трохи голодним — шукає вим'я (Fij 02.12: з 50 за
                                                                             // хвилину лежання доходило до 60 і теля отримувало урон від голоду)

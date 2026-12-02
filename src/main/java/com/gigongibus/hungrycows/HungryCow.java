@@ -1510,6 +1510,16 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.INT);
     private int nbState = NB_NONE, nbTimer = 0;
     private boolean nbSide = true;   // лежить / падає на бік (інакше — на живіт, ноги роз'їхались)
+    private int nbQuestionAt = -1;   // коли показати «?» (тік), -1 — не треба
+
+    /** «!» чи «?» над головою (видно всім гравцям поруч) */
+    private void calfMark(boolean surprised) {
+        if (!(this.level() instanceof net.minecraft.server.level.ServerLevel sl)) return;
+        double r = Math.toRadians(this.yBodyRot), k = this.ageScale();
+        double x = getX() - Math.sin(r) * 0.35 * k, z = getZ() + Math.cos(r) * 0.35 * k;
+        sl.sendParticles((surprised ? com.gigongibus.hungrycows.wounds.Wounds.CALF_EXCLAMATION : com.gigongibus.hungrycows.wounds.Wounds.CALF_QUESTION).get(),
+                x, getY() + 0.9 * k, z, 1, 0, 0, 0, 0);
+    }
 
     /** Новонароджене зараз лежить / встає / хитається / падає (не ходить) — сервер */
     public boolean newbornBusy() { return nbState != NB_NONE; }
@@ -1530,6 +1540,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     private void tickNewborn() {
         if (nbState == NB_NONE) return;
         if (!this.isAlive() || ragdollPhase != 0) { setNewborn(NB_NONE, 0); return; }
+        if (nbQuestionAt >= 0 && this.tickCount >= nbQuestionAt) { nbQuestionAt = -1; calfMark(false); }
         this.getNavigation().stop();
         this.setDeltaMovement(0, this.getDeltaMovement().y, 0);
         if (--nbTimer > 0) return;
@@ -1546,7 +1557,11 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
                 setNewborn(NB_FALL, nbSide ? CowCalfhood.NB_FALL_SIDE_TICKS : CowCalfhood.NB_FALL_SPLAY_TICKS);
                 this.playSound(net.minecraft.sounds.SoundEvents.WOOL_FALL, 0.6F, 1.3F);   // гупнуло
             }
-            case NB_FALL -> setNewborn(NB_LIE, CowCalfhood.NEWBORN_LIE_MIN + this.random.nextInt(CowCalfhood.NEWBORN_LIE_MAX - CowCalfhood.NEWBORN_LIE_MIN + 1));
+            case NB_FALL -> {
+                calfMark(true);   // гуп! — «!», потім «?»
+                nbQuestionAt = this.tickCount + CowCalfhood.NB_QUESTION_MIN + this.random.nextInt(CowCalfhood.NB_QUESTION_MAX - CowCalfhood.NB_QUESTION_MIN + 1);
+                setNewborn(NB_LIE, CowCalfhood.NEWBORN_LIE_MIN + this.random.nextInt(CowCalfhood.NEWBORN_LIE_MAX - CowCalfhood.NEWBORN_LIE_MIN + 1));
+            }
             default -> setNewborn(NB_NONE, 0);
         }
     }
@@ -1561,6 +1576,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         foundUdder = false;
         // народилось — лежить на боці (кінцева поза анімації Fij «падає на бік»), потім пробує встати
         nbSide = true;
+        nbQuestionAt = this.tickCount + CowCalfhood.NB_BIRTH_QUESTION;
         setNewborn(NB_LIE, CowCalfhood.NEWBORN_FIRST_LIE_MIN + this.random.nextInt(CowCalfhood.NEWBORN_FIRST_LIE_MAX - CowCalfhood.NEWBORN_FIRST_LIE_MIN + 1));
     }
 

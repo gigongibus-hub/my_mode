@@ -1272,6 +1272,11 @@
   NewbornStay, Hide), `lyingLow()` (вилизування), `lyingVisual()` (IK і погляд вимкнено). `BullAnimations`: теля → `CALF_*`.
   Перевірено малюнками моделі (front.py у scratchpad), тести calf 8/8 (падало 4, встало 66 с). У ГРІ анімації НЕ дивився (камера
   датапака не наводилась). Поза «лежить на боці» з файлу Fij — тіло навскіс (40°), не пласко.
+  «!» І «?» (Fij, 02.12: «наприкінці падіння телята рухають мордою — здивовані від несподіванки»; текстури Fij 16×16, сірі —
+  `textures/particle/calf_exclamation|question.png`, оригінали `models_todo/calf/particles/`): частинки `Wounds.CALF_EXCLAMATION/QUESTION`
+  (реєстр частинок спільний — `Glue.PARTICLES`), `client/CalfMarkParticle` (вискакує за 0,2 с, пливе вгору, тане, 1,5 с; кольору не
+  міняє). `HungryCow.calfMark`: новонароджене впало (кінець `NB_FALL`) — «!» над головою, через 1–1,75 с «?» (`NB_QUESTION_*`); щойно
+  народилось — «?» через 3 с. Коли «?» / «!» — ПРОПОЗИЦІЯ (Fij не уточнював). У грі не дивився (завантаження без помилок).
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

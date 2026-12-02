@@ -64,6 +64,11 @@ public final class Wounds {
                             .sized(0.35F, 0.3F).clientTrackingRange(8).updateInterval(1).build("severed_part"));
 
     /** Крапля крові з рани (гравцю; `client/BloodDripParticle`) */
+    // «!» і «?» над головою новонародженого (текстури Fij; `client/CalfMarkParticle`, пускає `HungryCow.tickNewborn`)
+    public static final RegistryObject<net.minecraft.core.particles.SimpleParticleType> CALF_EXCLAMATION =
+            com.gigongibus.hungrycows.glue.Glue.PARTICLES.register("calf_exclamation", () -> new net.minecraft.core.particles.SimpleParticleType(false));
+    public static final RegistryObject<net.minecraft.core.particles.SimpleParticleType> CALF_QUESTION =
+            com.gigongibus.hungrycows.glue.Glue.PARTICLES.register("calf_question", () -> new net.minecraft.core.particles.SimpleParticleType(false));
     public static final RegistryObject<net.minecraft.core.particles.SimpleParticleType> BLOOD_DRIP =
             com.gigongibus.hungrycows.glue.Glue.PARTICLES.register("blood_drip", () -> new net.minecraft.core.particles.SimpleParticleType(false));
 

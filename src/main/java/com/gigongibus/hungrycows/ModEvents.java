@@ -122,6 +122,8 @@ public class ModEvents {
         public static void registerParticles(net.minecraftforge.client.event.RegisterParticleProvidersEvent event) {
             event.registerSpriteSet(com.gigongibus.hungrycows.glue.Glue.RESIN_BUBBLE.get(), com.gigongibus.hungrycows.client.ResinBubbleParticle.Provider::new);
             event.registerSpriteSet(com.gigongibus.hungrycows.wounds.Wounds.BLOOD_DRIP.get(), com.gigongibus.hungrycows.client.BloodDripParticle.Provider::new);   // кров з рани
+            event.registerSpriteSet(com.gigongibus.hungrycows.wounds.Wounds.CALF_EXCLAMATION.get(), com.gigongibus.hungrycows.client.CalfMarkParticle.Provider::new);   // «!» теляти
+            event.registerSpriteSet(com.gigongibus.hungrycows.wounds.Wounds.CALF_QUESTION.get(), com.gigongibus.hungrycows.client.CalfMarkParticle.Provider::new);      // «?» теляти
         }
 
         // розрубка (Fij): шкала сили біля прицілу
