@@ -34,7 +34,7 @@ COW = os.path.join(ROOT, 'models_todo', 'cow')
 RES = os.path.join(ROOT, 'src', 'main', 'resources', 'assets', 'hungrycows')
 
 # ---- очі (пікселі моделі): морда — куб [-3,20,-16] 6×6×6, лице на z = -16; очі Fij — 2×1 на висоті 23, x −3…−1 і 1…3
-EYE_Y = 23
+EYE_Y = 24   # Fij 02.12: «очі й морда стикаються» — на 23 низ ока лежав на верху носа; тепер 1 пікс. щілини
 EYES = {'l': -3, 'r': 1}
 FRONT_Z = -16
 EYE_ROW = 38                     # рядок текстури з очима (лице морди: uv [0,30] + 6 → рядки 36..41, стовпці 6..11)
@@ -133,13 +133,13 @@ def main():
     y = EYE_Y
     for side, x0 in EYES.items():
         out.append({'name': 'oko_' + side, 'parent': 'morda', 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
-                    'cubes': [{'origin': [x0, y, FRONT_Z - 0.03], 'size': [2, 1, 0], 'uv': front(UV_WHITE, 2, 1)}]})
+                    'cubes': [{'origin': [x0, y, FRONT_Z - 0.08], 'size': [2, 1, 0], 'uv': front(UV_WHITE, 2, 1)}]})
         out.append({'name': 'zinycja_' + side, 'parent': 'oko_' + side, 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
-                    'cubes': [{'origin': [x0 + 0.5, y, FRONT_Z - 0.06], 'size': [1, 1, 0], 'uv': front(UV_PUPIL, 1, 1)}]})
+                    'cubes': [{'origin': [x0 + 0.5, y, FRONT_Z - 0.14], 'size': [1, 1, 0], 'uv': front(UV_PUPIL, 1, 1)}]})
         out.append({'name': 'bilmo_' + side, 'parent': 'oko_' + side, 'pivot': [x0 + 1, y + 0.5, FRONT_Z],
-                    'cubes': [{'origin': [x0 + 0.25, y, FRONT_Z - 0.07], 'size': [1.5, 1, 0], 'uv': front(UV_CLOUDY, 1.5, 1)}]})
+                    'cubes': [{'origin': [x0 + 0.25, y, FRONT_Z - 0.16], 'size': [1.5, 1, 0], 'uv': front(UV_CLOUDY, 1.5, 1)}]})
         out.append({'name': 'povika_' + side, 'parent': 'morda', 'pivot': [x0 + 1, y + 1, FRONT_Z],
-                    'cubes': [{'origin': [x0 - 0.05, y, FRONT_Z - 0.09], 'size': [2.1, 1.05, 0], 'uv': front(UV_SKIN, 2.1, 1.05)}]})
+                    'cubes': [{'origin': [x0 - 0.05, y, FRONT_Z - 0.2], 'size': [2.1, 1.05, 0], 'uv': front(UV_SKIN, 2.1, 1.05)}]})
     g['bones'] = out
     json.dump(geo, open(os.path.join(RES, 'geo', 'calf.geo.json'), 'w'), indent=1)
     tex(os.path.join(SRC, 'calf.png'), os.path.join(RES, 'textures', 'entity', 'calf_model.png'))

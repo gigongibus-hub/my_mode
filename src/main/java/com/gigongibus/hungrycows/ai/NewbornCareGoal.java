@@ -16,7 +16,10 @@ import java.util.EnumSet;
 public class NewbornCareGoal extends Goal {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     private static final double FIND = 16;          // своє новонароджене — у 16 бл.
-    private static final double STAND = 1.6;        // стоїть на 1,6 бл. від теляти
+    // Fij (02.12, відео: «мати стоїть на теляті, лиже землю»): стає МОРДОЮ ДО ТЕЛЯТИ — так, щоб опущена голова діставала до нього
+    private static final double LICK_REACH = 1.05;  // середина матері — за 1,05 бл. від теляти (× ген розміру): морда якраз над ним
+    private static final double AT_SPOT = 0.35;     // ближче 0,35 бл. до свого місця — стоїть
+    private static final float TURN_STEP = 6F;      // тулубом до теляти — до 6° за тік
     private static final int SWITCH_MIN = 40, SWITCH_MAX = 100;   // нюхає / лиже по 2–5 с по черзі
     private static final int MOO_EVERY = 300;       // тихо мукає раз на ~15 с
     private static final int HUNGRY_BREAK = 70;     // дуже голодна — йде поїсти
@@ -68,24 +71,31 @@ public class NewbornCareGoal extends Goal {
         // куди тягнеться мордою: точка вздовж теляти (голова ↔ хвіст), плавно
         double r = Math.toRadians(calf.yBodyRot), half = calf.getBbWidth() * 0.6;
         double t = Math.sin(ticks * Math.PI * 2 / LICK_SWEEP_TICKS);
-        net.minecraft.world.phys.Vec3 want = calf.position().add(-Math.sin(r) * half * t, calf.getBbHeight() * 0.6, Math.cos(r) * half * t);
+        net.minecraft.world.phys.Vec3 want = calf.position().add(-Math.sin(r) * half * t, (calf.ragdollPhase != 0 ? 0.2 * calf.ageScale() : calf.getBbHeight() * 0.6), Math.cos(r) * half * t);
         lookPoint = lookPoint == null ? want : lookPoint.add(want.subtract(lookPoint).scale(LICK_POINT_SMOOTH));
-        if (cow.distanceTo(calf) > STAND + 0.6) {
-            cow.getLookControl().setLookAt(lookPoint.x, lookPoint.y, lookPoint.z, 10F, 40F);
-            if (ticks % 10 == 1) cow.getNavigation().moveTo(calf, 0.7);
+        // своє місце: на лінії «теля → мати», за LICK_REACH від теляти
+        net.minecraft.world.phys.Vec3 away = new net.minecraft.world.phys.Vec3(cow.getX() - calf.getX(), 0, cow.getZ() - calf.getZ());
+        if (away.lengthSqr() < 1e-4) away = new net.minecraft.world.phys.Vec3(Math.sin(Math.toRadians(cow.yBodyRot)), 0, -Math.cos(Math.toRadians(cow.yBodyRot)));
+        net.minecraft.world.phys.Vec3 spot = calf.position().add(away.normalize().scale(LICK_REACH * cow.sizeScale()));
+        cow.graze(lookPoint);   // голова до теляти весь час (і поки підходить — без стрибка нахилу)
+        if (Math.hypot(cow.getX() - spot.x, cow.getZ() - spot.z) > AT_SPOT) {
+            if (ticks % 10 == 1) cow.getNavigation().moveTo(spot.x, cow.getY(), spot.z, 0.6);
             return;
         }
         cow.getNavigation().stop();
+        // тулубом — мордою до теляти, потроху
+        float face = (float) Math.toDegrees(Math.atan2(-(calf.getX() - cow.getX()), calf.getZ() - cow.getZ()));
+        float turn = net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.wrapDegrees(face - cow.getYRot()), -TURN_STEP, TURN_STEP);
+        if (Math.abs(turn) > 0.5F) { float y = cow.getYRot() + turn; cow.setYRot(y); cow.yBodyRot = y; cow.bodyYaw = y; }
         if (ticks >= nextSwitch) {
             licking = !licking || cow.getRandom().nextFloat() < 0.4F;
             nextSwitch = ticks + SWITCH_MIN + cow.getRandom().nextInt(SWITCH_MAX - SWITCH_MIN);
             if (!licking) cow.sniff();   // обнюхує (ніс сіпається)
         }
-        cow.graze(lookPoint);   // голова донизу, до теляти, плавно
         if (licking && ticks % 20 == 0) {
             calf.lickedByMother();
             if (cow.level() instanceof ServerLevel s)
-                s.sendParticles(ParticleTypes.SPLASH, calf.getX(), calf.getY() + calf.getBbHeight() * 0.6, calf.getZ(), 3, 0.15, 0.1, 0.15, 0);
+                s.sendParticles(ParticleTypes.SPLASH, lookPoint.x, lookPoint.y, lookPoint.z, 2, 0.05, 0.03, 0.05, 0);   // слина там, де лиже
         }
         if (cow.tickCount >= mooAt) {
             mooAt = cow.tickCount + MOO_EVERY + cow.getRandom().nextInt(MOO_EVERY);

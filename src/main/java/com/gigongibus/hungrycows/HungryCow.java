@@ -1528,8 +1528,9 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     private void tickWet() {
         if (wet <= 0) { if (wetNow() != 0) this.entityData.set(DATA_WET, 0); return; }
         wet = Math.max(0, wet - CowCalfhood.WET_DRY_PER_SEC);
-        if (wet > 30 && this.level() instanceof net.minecraft.server.level.ServerLevel sl)
-            sl.sendParticles(net.minecraft.core.particles.ParticleTypes.CLOUD, getX(), getY() + getBbHeight() * 0.7, getZ(), 1, 0.15, 0.05, 0.15, 0.002);
+        // мокре — з шерсті капає (Fij 02.12: великі хмарки «пари» виглядали погано)
+        if (wet > 30 && this.random.nextInt(2) == 0 && this.level() instanceof net.minecraft.server.level.ServerLevel sl)
+            sl.sendParticles(net.minecraft.core.particles.ParticleTypes.FALLING_WATER, getX(), getY() + getBbHeight() * 0.5, getZ(), 1, getBbWidth() * 0.3, 0.05, getBbWidth() * 0.3, 0);
         int w = (int) Math.round(wet);
         if (w != wetNow()) this.entityData.set(DATA_WET, w);
     }
