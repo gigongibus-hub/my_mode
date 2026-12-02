@@ -69,7 +69,7 @@ public final class RagdollView {
             // перед уже піднявся, а зад ще ні — тулуб нахилений передом угору (довкола задніх ніг)
             float pitch = (wf - wh) * GETUP_PITCH_DEG;
             if (pitch != 0) {
-                float hind = 0.8F * cow.sizeScale();   // задні копита ~0,8 бл. позаду середини
+                float hind = 0.8F * cow.sizeScale() * cow.ageScale();   // задні копита ~0,8 бл. позаду середини (теля — менше: інакше, встаючи, «злітало»)
                 ps.translate(0, 0, hind);
                 ps.mulPose(com.mojang.math.Axis.XP.rotationDegrees(pitch));
                 ps.translate(0, 0, -hind);

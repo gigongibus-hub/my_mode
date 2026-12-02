@@ -1705,7 +1705,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         this.goalSelector.addGoal(5, new NurseGoal(this));                 // мати стоїть, поки теля п'є
         this.goalSelector.addGoal(4, new com.gigongibus.hungrycows.ai.NewbornCareGoal(this));   // мати біля новонародженого: нюхає, вилизує (Fij, 01.12)
         this.goalSelector.addGoal(6, new com.gigongibus.hungrycows.ai.MotherVisitGoal(this));   // мати захованого: пасеться поруч, приходить 1–6 разів на добу
-        this.goalSelector.addGoal(7, new com.gigongibus.hungrycows.ai.HideGoal(this));          // теля ховається в траві й лежить
+        this.goalSelector.addGoal(7, new com.gigongibus.hungrycows.ai.HideGoal(this));
+        this.goalSelector.addGoal(7, new com.gigongibus.hungrycows.ai.NewbornStayGoal(this));   // щойно встало — стоїть біля матері (Fij, 02.12)          // теля ховається в траві й лежить
         this.goalSelector.addGoal(20, new com.gigongibus.hungrycows.ai.MotherGlanceGoal(this)); // мати поглядає на своє теля
         this.goalSelector.addGoal(6, new DrinkMilkGoal(this));             // теля йде пити молоко
         this.goalSelector.addGoal(6, new DrinkWaterGoal(this));            // доросла йде пити воду (ідея 10)

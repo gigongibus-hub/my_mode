@@ -47,10 +47,10 @@ public class HungryCowCalfTests {
             c.setBaby(true);
             c.setAge(-HungryCow.CALF_GROW_TICKS + (int) (days[i] * 24000));
             c.updateGrowth();
-            float w = c.getBbWidth();
+            float w = c.getBbWidth() / c.sizeScale();   // без гена розміру (у кожної корови свій)
             log.append(CowCalfhood.stage(c)).append(" ").append(String.format("%.2f", c.ageScale())).append(" ").append(String.format("%.2f", w)).append("; ");
             h.assertTrue(CowCalfhood.stage(c).name().equals(want[i]), "етап " + days[i] + " діб: " + CowCalfhood.stage(c));
-            h.assertTrue(w >= lastW, "рамка менша: " + log);
+            h.assertTrue(w >= lastW - 0.001F, "рамка менша: " + log);
             lastW = w;
             c.discard();
         }
