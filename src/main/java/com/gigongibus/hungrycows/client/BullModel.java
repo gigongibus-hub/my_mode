@@ -15,7 +15,9 @@ import software.bernie.geckolib.model.data.EntityModelData;
 public class BullModel extends GeoModel<HungryCow> {
     private final ResourceLocation MODEL, TEXTURE, ANIMATIONS;
     public final boolean cowModel;
-    public final boolean calfModel;   // теля Fij (02.12): своя модель на все дитинство, той самий скелет
+    public final boolean calfModel;
+    /** модель падіння новонародженого (скелет Fij): кістки рухає ЛИШЕ його анімація — без IK, погляду, обличчя, скидання кутів */
+    public boolean fallModel = false;   // теля Fij (02.12): своя модель на все дитинство, той самий скелет
     public final double front, hind, side, leg;
     // кістки моделі Fij: golowa = шия + голова разом (жодна анімація її не крутить), golowabez = лише голова (її крутять
     // анімації «спокій 1» і «підготовка»; шарнір — на стику з шиєю). Fij: шия НЕ гнеться ні від погляду, ні коли їсть чи п'є —
@@ -66,7 +68,9 @@ public class BullModel extends GeoModel<HungryCow> {
     /** Теля, поки новонароджене падає й встає (Fij, 03.12: «візьми скелет»): ті самі деталі, але СКЕЛЕТ Fij, на якому він робив
      *  анімації падіння (шарніри, вуха на морді, шия з горлом окремо) — анімації грають як у Blockbench (tools/make_calf_model.py) */
     public static BullModel calfFall() {
-        return new BullModel("calf_fall", "calf", "calf_model", true, true, CALF_FRONT, CALF_HIND, CALF_SIDE, CALF_LEG);
+        BullModel m = new BullModel("calf_fall", "calf", "calf_model", true, true, CALF_FRONT, CALF_HIND, CALF_SIDE, CALF_LEG);
+        m.fallModel = true;
+        return m;
     }
     private static final String[] LEGS = { "prawa_perednr_kopyto", "liwa_peredne_kopyto", "prawa_zadne_kopyto", "liwe_zadne_kopyto" };
 
@@ -104,6 +108,10 @@ public class BullModel extends GeoModel<HungryCow> {
     @Override
     public void setCustomAnimations(HungryCow cow, long instanceId, AnimationState<HungryCow> state) {
         super.setCustomAnimations(cow, instanceId, state);
+        if (fallModel) {   // Fij (03.12, «анімація зламана»): код нижче щокадру скидав нахил ніг убік (у Fij — 77–90°), вирівнював шию,
+            hideMissing(cow.missing());   // тягнув ноги до землі, крутив голову за поглядом і вуха — поверх його анімації
+            return;
+        }
         CowIK.State ik = cow.ik;   // ноги до землі, прямовисні при нахилі тулуба
         boolean lying = cow.lyingVisual() || System.getenv("HC_SLEEP_DEBUG") != null;   // лежить / встає — ноги веде анімація   // корова лягла спати — ноги складає анімація сну Fij
         if (cowModel && !calfModel) {   // у теляти голова й так велика (модель Fij)
