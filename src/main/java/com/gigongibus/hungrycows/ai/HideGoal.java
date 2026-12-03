@@ -68,11 +68,13 @@ public class HideGoal extends Goal {
     public void tick() {
         if (spot == null) spot = cow.blockPosition();
         if (!cow.hiding) {
+            cow.goingToHide = true;   // іде в схованку — не спотикається (інакше падало посеред дороги й лягало на видноті)
             double d = Math.sqrt(cow.distanceToSqr(spot.getX() + 0.5, cow.getY(), spot.getZ() + 0.5));
             if (d > ARRIVE && walk++ < MAX_WALK) {
                 if (walk % 20 == 1) cow.getNavigation().moveTo(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5, 0.6);
                 return;
             }
+            cow.goingToHide = false;
             cow.hiding = true;   // лягає (лежить, як уві сні, але очі відкриті)
             cow.status("лежить у схованці");
         }
@@ -82,6 +84,7 @@ public class HideGoal extends Goal {
 
     @Override
     public void stop() {
+        cow.goingToHide = false;
         cow.hiding = false;
         spot = null;
     }

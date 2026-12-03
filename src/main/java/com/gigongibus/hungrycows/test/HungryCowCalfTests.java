@@ -60,7 +60,7 @@ public class HungryCowCalfTests {
     }
 
     /** Новонароджене за 10 бл. повертається до матері; дитсадок (20 діб) за 10 бл. — ні (межа 25) */
-    @GameTest(template = "arena", batch = "calfhood", timeoutTicks = 300)
+    @GameTest(template = "arena", batch = "calfhood", timeoutTicks = 1000)
     public static void olderCalfRoamsFurther(GameTestHelper h) {
         h.getLevel().setDayTime(6000);
         TestWorld.calm(h);
@@ -73,7 +73,7 @@ public class HungryCowCalfTests {
             if (old[1].goalSelector.getRunningGoals().anyMatch(g -> g.getGoal() instanceof com.gigongibus.hungrycows.ai.FollowMotherGoal
                     || g.getGoal() instanceof com.gigongibus.hungrycows.ai.ComeToSoundGoal)) pulled[0] = true;
         });
-        h.runAfterDelay(240, () -> {
+        h.runAfterDelay(900, () -> {   // 45 с: новонароджене дорогою спотикається (раз на 3–8 бл.) і щоразу полежить до 13 с (Fij 03.12)
             double dy = young[1].distanceTo(young[0]), dold = old[1].distanceTo(old[0]);
             LOG.info("[тест] відстань від матері: новонароджене {} бл., дитсадок {} бл.", String.format("%.1f", dy), String.format("%.1f", dold));
             h.assertTrue(dy < 6.5, "новонароджене не повернулось: " + dy);
@@ -178,7 +178,10 @@ public class HungryCowCalfTests {
         HungryCow[] p = pair(h, new BlockPos(3, 2, 3), new BlockPos(8, 2, 8), 1);
         p[0].hunger = 0;
         p[1].hunger = 0;
+        p[1].setInvulnerable(true);
+        p[0].setInvulnerable(true);   // зомбі тесту (для перевірки, що теля не видно) часом убивав матір — теля тужило, «мати не приходила»
         com.gigongibus.hungrycows.ai.MotherVisitGoal.TEST_INTERVAL = 600;
+        TestWorld.Tracer trM = new TestWorld.Tracer(h, p[0], 100), trC = new TestWorld.Tracer(h, p[1], 100);
         int visits0 = com.gigongibus.hungrycows.ai.MotherVisitGoal.visits;
         int[] hidAt = { -1 };
         boolean[] zombieTookCalf = { false };
@@ -199,6 +202,7 @@ public class HungryCowCalfTests {
             LOG.info("[тест] заховане: лягло на {} с у траві {}, зомбі взяв за ціль {}, мати приходила {} разів, голод теляти {}",
                     hidAt[0] / 20.0, p[1].level().getBlockState(p[1].blockPosition()).getBlock() + " " + h.relativePos(p[1].blockPosition()), zombieTookCalf[0], visits, p[1].hunger);
             com.gigongibus.hungrycows.ai.MotherVisitGoal.TEST_INTERVAL = -1;
+            if (visits == 0) LOG.info("[тест] слід матері: {}; теля: {}", trM, trC);
             h.assertTrue(hidAt[0] > 0, "теля не сховалось");
             h.assertTrue(!zombieTookCalf[0], "зомбі побачив заховане теля");
             h.assertTrue(visits > 0, "мати не приходила");

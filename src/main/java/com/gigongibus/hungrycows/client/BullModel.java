@@ -113,14 +113,24 @@ public class BullModel extends GeoModel<HungryCow> {
         boolean closed = cow.newbornEyesClosedVisual();
         boolean dizzy = cow.newbornVisual() == HungryCow.NB_DAZE && !closed;
         boolean blink = !closed && (cow.tickCount % 90) < 3;   // кліпнуло
+        // Fij (03.12): щойно розплющило очі — роззирається: зіниці перебігають у різні боки (кожне око — своє місце)
+        boolean look = cow.newbornLookAroundVisual();
+        if (look && cow.tickCount >= cow.saccadeNext) {
+            cow.saccadeNext = cow.tickCount + com.gigongibus.hungrycows.CowCalfhood.NB_LOOK_MIN
+                    + cow.getRandom().nextInt(com.gigongibus.hungrycows.CowCalfhood.NB_LOOK_MAX - com.gigongibus.hungrycows.CowCalfhood.NB_LOOK_MIN + 1);
+            cow.idleLookX = (cow.getRandom().nextFloat() * 2 - 1) * DIZZY_X;
+            cow.idleLookY = (cow.getRandom().nextFloat() * 2 - 1) * DIZZY_Y;
+        }
         for (String side : new String[] { "l", "r" }) {
             CoreGeoBone lid = getAnimationProcessor().getBone("povika_" + side);
             if (lid != null) { lid.setHidden(!(closed || blink)); lid.setScaleY(1); }
             CoreGeoBone pupil = getAnimationProcessor().getBone("zinycja_" + side);
             if (pupil != null) {
                 float a = t * DIZZY_SPEED * (side.equals("l") ? 1 : -1);   // очі крутяться в різні боки — «запаморочилось»
-                pupil.setPosX(dizzy ? Mth.cos(a) * DIZZY_X : 0);
-                pupil.setPosY(dizzy ? Mth.sin(a) * DIZZY_Y : 0);
+                float lx = side.equals("l") ? cow.idleLookX : -cow.idleLookY / DIZZY_Y * DIZZY_X;   // друге око — в інший бік
+                float ly = side.equals("l") ? cow.idleLookY : cow.idleLookX / DIZZY_X * DIZZY_Y;
+                pupil.setPosX(dizzy ? Mth.cos(a) * DIZZY_X : look ? lx : 0);
+                pupil.setPosY(dizzy ? Mth.sin(a) * DIZZY_Y : look ? ly : 0);
             }
             CoreGeoBone cloud = getAnimationProcessor().getBone("bilmo_" + side);
             if (cloud != null) cloud.setHidden(true);

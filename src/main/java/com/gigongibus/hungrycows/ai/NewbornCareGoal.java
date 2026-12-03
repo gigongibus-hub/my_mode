@@ -24,8 +24,12 @@ public class NewbornCareGoal extends Goal {
     private static final int MOO_EVERY = 300;       // тихо мукає раз на ~15 с
     private static final int HUNGRY_BREAK = 70;     // дуже голодна — йде поїсти
     // Fij (02.12: «мати, вилизуючи, час від часу різко повертає голову»): голова водить уздовж теляти від голови до хвоста й назад
-    private static final int LICK_SWEEP_TICKS = 120;   // за 6 с — від голови до хвоста й назад
-    private static final float LICK_POINT_SMOOTH = 0.15F;  // точка, куди дивиться, наздоганяє за кадр на 15% (без ривків)
+    // Fij (03.12: «мати надто часто повертає голову»): лиже ОДНЕ місце 3–6 с, потім повільно переводить голову на інше
+    // (раніше точка весь час бігала від голови до хвоста й назад за 6 с)
+    private int nextSpot = 0;
+    private double spotT = 0;
+    private static final int LICK_SPOT_MIN = 60, LICK_SPOT_MAX = 120;
+    private static final float LICK_POINT_SMOOTH = 0.05F;  // точка, куди дивиться, наздоганяє на 5% за тік (повільно, без ривків)
 
     private final HungryCow cow;
     private HungryCow calf;
@@ -60,6 +64,7 @@ public class NewbornCareGoal extends Goal {
     public void start() {
         ticks = 0;
         nextSwitch = 0;
+        nextSpot = 0;
         lookPoint = null;
         mooAt = cow.tickCount + 40;
     }
@@ -70,7 +75,11 @@ public class NewbornCareGoal extends Goal {
         ticks++;
         // куди тягнеться мордою: точка вздовж теляти (голова ↔ хвіст), плавно
         double r = Math.toRadians(calf.yBodyRot), half = calf.getBbWidth() * 0.6;
-        double t = Math.sin(ticks * Math.PI * 2 / LICK_SWEEP_TICKS);
+        if (ticks >= nextSpot) {   // нове місце на теляті: від голови (+1) до хвоста (−1)
+            spotT = cow.getRandom().nextDouble() * 2 - 1;
+            nextSpot = ticks + LICK_SPOT_MIN + cow.getRandom().nextInt(LICK_SPOT_MAX - LICK_SPOT_MIN + 1);
+        }
+        double t = spotT;
         net.minecraft.world.phys.Vec3 want = calf.position().add(-Math.sin(r) * half * t, (calf.lyingLow() ? 0.2 * calf.ageScale() : calf.getBbHeight() * 0.6), Math.cos(r) * half * t);
         lookPoint = lookPoint == null ? want : lookPoint.add(want.subtract(lookPoint).scale(LICK_POINT_SMOOTH));
         // своє місце: на лінії «теля → мати», за LICK_REACH від теляти

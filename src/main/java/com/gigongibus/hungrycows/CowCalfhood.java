@@ -36,7 +36,7 @@ public final class CowCalfhood {
     public static final float MODEL_SCALE = 1.1F;
 
     // ================= КРОК 2: НОВОНАРОДЖЕНЕ І ХОВАННЯ (Fij, 01.12; ПРОПОЗИЦІЯ) =================
-    public static final int NEWBORN_TRIES_MIN = 2, NEWBORN_TRIES_MAX = 5;   // скільки разів падає, поки встане (слабке з вадою — +2)
+    public static final int NEWBORN_TRIES_MIN = 1, NEWBORN_TRIES_MAX = 2;   // скільки разів падає, поки встане (Fij 03.12: «надто часто»; було 2–5; з вадою +2)
     public static final int NEWBORN_FIRST_LIE_MIN = 600, NEWBORN_FIRST_LIE_MAX = 1200;  // Fij (03.12): щойно народилось — лежить 60 с (слабке),
                                                                                        // сильне (ген здоров'я 100) — 30 с
     public static final int NEWBORN_FIRST_LIE_JITTER = 100;                 // + до 5 с випадково
@@ -51,13 +51,17 @@ public final class CowCalfhood {
     public static final int NB_FALL_SIDE_TICKS = 35;                         // падає на бік (1,75 с)
     // Fij (02.12: «наприкінці падіння телята трохи рухають мордою — здивовані від несподіванки», частинки «!» і «?»):
     public static final int NB_QUESTION_MIN = 20, NB_QUESTION_MAX = 35;      // впало — одразу «!», а через 1–1,75 с «?»
+    public static final double NB_MARKS_CHANCE = 0.5;                       // Fij (03.12): «!» і «?» лише в половині падінь
+    public static final int NB_LOOK_MIN = 6, NB_LOOK_MAX = 14;              // розплющило очі — зіниці перебігають туди-сюди раз на 0,3–0,7 с
     public static final int NB_MARKS_FALL = 8, NB_MARKS_LATER = 5;          // Fij (03.12): дрібні «!» і «?» упереміш — скільки за раз
     public static final double NB_MARK_SPREAD = 0.22;                       // як широко розсипані над головою (бл.)
     public static final int NB_DAZE_MIN = 60, NB_DAZE_MAX = 100;            // впало — 3–5 с трясе головою, очі крутяться (Fij)
     public static final int NB_EYES_MIN = 100, NB_EYES_MAX = 200;           // щойно народилось — очі закриті 5–10 с (Fij)
     public static final double STUMBLE_DAYS = 3;                            // ідучи, спотикається перші 3 доби (дедалі рідше)
-    public static final double STUMBLE_PER_MIN = 3.0;                       // Fij (03.12: «падати, коли ходить»): щойно стало — ~3 рази на хвилину ходьби
-    public static final double STUMBLE_MIN_SPEED = 0.02;                    // «іде» — швидше 0,03 бл./тік
+    // Fij (03.12: «коли ходить, не падає»): рахуємо ПРОЙДЕНІ блоки — щойно стало, падає через кожні 3–8 бл. ходьби,
+    // до 3 діб відстань між падіннями росте (×1 … ×5), далі не спотикається
+    public static final double STUMBLE_DIST_MIN = 3, STUMBLE_DIST_MAX = 8;
+    public static final double STUMBLE_DIST_GROW = 4;                       // наприкінці — ще ×(1 + 4) = 15–40 бл.
     public static final int NB_BIRTH_QUESTION = 60;                          // щойно народилось — «?» через 3 с
     public static final double NB_SIDE_CHANCE = 0.5;                         // падає на бік — половина разів, інакше ноги роз'їжджаються
     public static final int NEWBORN_HUNGER = 25;                            // народилось трохи голодним — шукає вим'я (Fij 02.12: з 50 за
@@ -68,7 +72,7 @@ public final class CowCalfhood {
     public static final double HIDE_SEARCH = 8;                             // де сховатись — у 8 бл.
     public static final double MOTHER_STAY = 20;                            // мати, поки теля ховається, пасеться не далі 20 бл.
     public static final int VISITS_MIN = 1, VISITS_MAX = 6;                 // мати приходить 1–6 разів на добу (за материнським інстинктом)
-    public static final int GLANCE_MIN = 400, GLANCE_MAX = 1200;            // озирається на схованку раз на 20–60 с …
+    public static final int GLANCE_MIN = 1200, GLANCE_MAX = 3600;           // озирається на схованку раз на 1–3 хв (Fij 03.12: було 20–60 с) …
     public static final int GLANCE_TICKS = 40;                              // … на 2 с
     public static final int HIDING_HUNGRY_CALL = 50;                        // заховане кличе матір, лише коли голодне (50+)
 
