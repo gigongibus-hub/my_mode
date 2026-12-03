@@ -1513,6 +1513,9 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     private boolean nbSide = true;   // лежить / падає на бік (інакше — на живіт, ноги роз'їхались)
     private int nbQuestionAt = -1;   // коли показати «?» (тік), -1 — не треба
     private int nbEyesUntil = -1;    // щойно народилось — очі закриті до цього тіку
+    private int nbLookUntil = -1;    // розплющило очі — роззирається до цього тіку (Fij: 3–5 с)
+    private int nbLickedUntil = -1;  // мати лизнула — морда до неї до цього тіку
+    private HungryCow nbLicker;      // хто лизав (мати)
     private boolean nbFirstLie = false;   // щойно народилось і ще не пробувало встати (розплющивши очі — роззирається)
 
     /** Купка дрібних «!» і «?» упереміш над головою (видно всім гравцям поруч; Fij 03.12: «малі, багато, змішані») */
@@ -1536,13 +1539,31 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public boolean newbornEyesClosedVisual() { return (this.entityData.get(DATA_NEWBORN) & 16) != 0; }
     /** Щойно народилось і вже розплющило очі: роззирається (зіниці перебігають) — гравцю */
     public boolean newbornLookAroundVisual() { return (this.entityData.get(DATA_NEWBORN) & 32) != 0 && !newbornEyesClosedVisual(); }
+    /** Мати вилизує — на скільки градусів теля повернуло морду до неї (від тулуба; NaN — не повертає) — гравцю */
+    public float newbornToMotherVisual() {
+        int v = this.entityData.get(DATA_NEWBORN);
+        return (v & 64) == 0 ? Float.NaN : ((v >> 7) & 127) - 64;
+    }
     /** Лежить на землі (а не стоїть) — для вилизування матері */
     public boolean lyingLow() { return ragdollPhase != 0 || nbState == NB_LIE || nbState == NB_FALL || nbState == NB_DAZE; }
+
+    /** Лежить, роззирання скінчилось, мати лиже — кут (від тулуба) до її морди, не більше NB_TO_MOTHER_DEG; інакше NaN */
+    private float toMotherYaw() {
+        if (nbState != NB_LIE || nbLicker == null || !nbLicker.isAlive() || this.tickCount >= nbLickedUntil
+                || this.tickCount < nbLookUntil || this.tickCount < nbEyesUntil) return Float.NaN;
+        double dx = nbLicker.getEyePosition().x - getX(), dz = nbLicker.getEyePosition().z - getZ();
+        float yaw = (float) (net.minecraft.util.Mth.atan2(dz, dx) * (180F / Math.PI)) - 90F;   // як у LookControl
+        float rel = net.minecraft.util.Mth.wrapDegrees(yaw - this.yBodyRot);
+        return net.minecraft.util.Mth.clamp(rel, -CowCalfhood.NB_TO_MOTHER_DEG, CowCalfhood.NB_TO_MOTHER_DEG);
+    }
 
     private void setNewborn(int state, int ticks) {
         nbState = state;
         nbTimer = ticks;
-        int v = state | (nbSide ? 8 : 0) | (this.tickCount < nbEyesUntil ? 16 : 0) | (nbFirstLie && state == NB_LIE ? 32 : 0);
+        int v = state | (nbSide ? 8 : 0) | (this.tickCount < nbEyesUntil ? 16 : 0)
+                | (nbFirstLie && state == NB_LIE && this.tickCount < nbLookUntil ? 32 : 0);
+        float m = toMotherYaw();
+        if (!Float.isNaN(m)) v |= 64 | ((Math.round(m) + 64) & 127) << 7;
         if (this.entityData.get(DATA_NEWBORN) != v) this.entityData.set(DATA_NEWBORN, v);
     }
 
@@ -1551,7 +1572,10 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         if (nbState == NB_NONE) { maybeStumble(); return; }
         if (!this.isAlive() || ragdollPhase != 0) { setNewborn(NB_NONE, 0); return; }
         if (nbQuestionAt >= 0 && this.tickCount >= nbQuestionAt) { nbQuestionAt = -1; calfMarks(CowCalfhood.NB_MARKS_LATER); }
-        if (this.tickCount == nbEyesUntil) setNewborn(nbState, nbTimer);   // розплющило очі
+        if (this.tickCount == nbEyesUntil) {   // розплющило очі — 3–5 с роззирається
+            nbLookUntil = nbEyesUntil + CowCalfhood.NB_LOOK_FOR_MIN + this.random.nextInt(CowCalfhood.NB_LOOK_FOR_MAX - CowCalfhood.NB_LOOK_FOR_MIN + 1);
+        }
+        setNewborn(nbState, nbTimer);   // очі, роззирання, морда до матері (пишеться гравцю, лише коли змінилось)
         this.getNavigation().stop();
         this.setDeltaMovement(0, this.getDeltaMovement().y, 0);
         if (--nbTimer > 0) return;
@@ -1641,7 +1665,10 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     }
 
     /** Мати вилизує (сервер, щосекунди) */
-    public void lickedByMother() {
+    public void lickedByMother() { lickedByMother(null); }
+
+    public void lickedByMother(HungryCow mother) {
+        if (mother != null) { nbLicker = mother; nbLickedUntil = this.tickCount + CowCalfhood.NB_LICK_MEMORY; }
         wet = Math.max(0, wet - CowCalfhood.WET_LICK_PER_SEC);
     }
 

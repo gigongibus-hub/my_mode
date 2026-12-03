@@ -102,7 +102,7 @@ public class NewbornCareGoal extends Goal {
             if (!licking) cow.sniff();   // обнюхує (ніс сіпається)
         }
         if (licking && ticks % 20 == 0) {
-            calf.lickedByMother();
+            calf.lickedByMother(cow);
             if (cow.level() instanceof ServerLevel s)
                 s.sendParticles(ParticleTypes.SPLASH, lookPoint.x, lookPoint.y, lookPoint.z, 2, 0.05, 0.03, 0.05, 0);   // слина там, де лиже
         }

@@ -105,6 +105,7 @@ public class BullModel extends GeoModel<HungryCow> {
 
     // ОБЛИЧЧЯ ТЕЛЯТИ, ЩО ПАДАЄ (Fij, 03.12): щойно народилось — очі закриті 5–10 с; одразу після падіння очі крутяться колом,
     // як у мультиках; інакше — дивиться прямо й зрідка кліпає
+    public static final float TO_MOTHER_SMOOTH = 0.04F;   // морда до матері повертається повільно (4% за кадр)
     public static final float DIZZY_SPEED = 0.55F;     // обертів зіниць (радіан за тік): ~1 оберт за 0,6 с
     public static final float DIZZY_X = 0.5F, DIZZY_Y = 0.35F;   // наскільки далеко від середини ока ходить зіниця (пікс.)
 
@@ -113,7 +114,7 @@ public class BullModel extends GeoModel<HungryCow> {
         boolean closed = cow.newbornEyesClosedVisual();
         boolean dizzy = cow.newbornVisual() == HungryCow.NB_DAZE && !closed;
         boolean blink = !closed && (cow.tickCount % 90) < 3;   // кліпнуло
-        // Fij (03.12): щойно розплющило очі — роззирається: зіниці перебігають у різні боки (кожне око — своє місце)
+        // Fij (03.12): щойно розплющило очі — 3–5 с роззирається: зіниці перебігають туди-сюди (обидві разом)
         boolean look = cow.newbornLookAroundVisual();
         if (look && cow.tickCount >= cow.saccadeNext) {
             cow.saccadeNext = cow.tickCount + com.gigongibus.hungrycows.CowCalfhood.NB_LOOK_MIN
@@ -121,16 +122,22 @@ public class BullModel extends GeoModel<HungryCow> {
             cow.idleLookX = (cow.getRandom().nextFloat() * 2 - 1) * DIZZY_X;
             cow.idleLookY = (cow.getRandom().nextFloat() * 2 - 1) * DIZZY_Y;
         }
+        // Fij (03.12): «не розкосо» — обидва ока дивляться в один бік разом; потім, поки мати лиже, морда трохи до неї
+        float toMother = cow.newbornToMotherVisual();
+        float want = Float.isNaN(toMother) ? 0 : toMother;
+        cow.headYawNow += (want - cow.headYawNow) * TO_MOTHER_SMOOTH;
+        CoreGeoBone head = getAnimationProcessor().getBone(HEAD);
+        if (head != null) head.setRotY(head.getInitialSnapshot().getRotY() + cow.headYawNow * Mth.DEG_TO_RAD);   // анімації Fij цю кістку не крутять — від початкового
+        float px = look ? cow.idleLookX : Mth.clamp(cow.headYawNow / 30F, -1, 1) * DIZZY_X * CowFace.PUPIL_X_SIGN * 0.6F;   // зіниці теж до матері
+        float py = look ? cow.idleLookY : 0;
         for (String side : new String[] { "l", "r" }) {
             CoreGeoBone lid = getAnimationProcessor().getBone("povika_" + side);
             if (lid != null) { lid.setHidden(!(closed || blink)); lid.setScaleY(1); }
             CoreGeoBone pupil = getAnimationProcessor().getBone("zinycja_" + side);
             if (pupil != null) {
                 float a = t * DIZZY_SPEED * (side.equals("l") ? 1 : -1);   // очі крутяться в різні боки — «запаморочилось»
-                float lx = side.equals("l") ? cow.idleLookX : -cow.idleLookY / DIZZY_Y * DIZZY_X;   // друге око — в інший бік
-                float ly = side.equals("l") ? cow.idleLookY : cow.idleLookX / DIZZY_X * DIZZY_Y;
-                pupil.setPosX(dizzy ? Mth.cos(a) * DIZZY_X : look ? lx : 0);
-                pupil.setPosY(dizzy ? Mth.sin(a) * DIZZY_Y : look ? ly : 0);
+                pupil.setPosX(dizzy ? Mth.cos(a) * DIZZY_X : px);
+                pupil.setPosY(dizzy ? Mth.sin(a) * DIZZY_Y : py);
             }
             CoreGeoBone cloud = getAnimationProcessor().getBone("bilmo_" + side);
             if (cloud != null) cloud.setHidden(true);

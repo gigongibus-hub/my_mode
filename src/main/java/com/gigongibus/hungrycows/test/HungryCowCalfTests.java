@@ -136,7 +136,12 @@ public class HungryCowCalfTests {
         double[] maxMotherDist = { 0 };
         java.util.List<String> hurts = new java.util.ArrayList<>();
         float[] hp = { calf.getHealth() };
+        int[] lookTicks = { 0 }, toMotherTicks = { 0 };
+        float[] maxToMother = { 0 };
         h.onEachTick(() -> {
+            if (calf.newbornLookAroundVisual()) lookTicks[0]++;
+            float tm = calf.newbornToMotherVisual();
+            if (!Float.isNaN(tm)) { toMotherTicks[0]++; maxToMother[0] = Math.max(maxToMother[0], Math.abs(tm)); }
             if (calf.getHealth() < hp[0] - 0.01F) {
                 var src = calf.getLastDamageSource();
                 hurts.add(String.format("%.1f с: −%.1f від %s (фаза %d)", h.getTick() / 20.0, hp[0] - calf.getHealth(),
@@ -159,6 +164,9 @@ public class HungryCowCalfTests {
             h.assertTrue(calf.lastDrinkUdder < 0.7, "пило далеко від вимені: " + String.format("%.2f", calf.lastDrinkUdder) + " бл.");
             h.assertTrue(hurts.isEmpty(), "новонароджене поранилось: " + hurts);
             h.assertTrue(calf.wetNow() < 50, "мати не вилизала (мокре " + calf.wetNow() + ")");
+            LOG.info("[тест] новонароджене роззиралось {} с; морда до матері {} с, кут до {}°", lookTicks[0] / 20.0, toMotherTicks[0] / 20.0, maxToMother[0]);
+            h.assertTrue(lookTicks[0] >= 50 && lookTicks[0] <= 110, "роззиралось не 3–5 с: " + lookTicks[0] + " тіків");
+            h.assertTrue(toMotherTicks[0] > 0, "не повертало морду до матері, поки та лизала");
             mother.discard(); calf.discard();
         });
     }

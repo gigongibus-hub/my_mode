@@ -53,6 +53,10 @@ public final class CowCalfhood {
     public static final int NB_QUESTION_MIN = 20, NB_QUESTION_MAX = 35;      // впало — одразу «!», а через 1–1,75 с «?»
     public static final double NB_MARKS_CHANCE = 0.5;                       // Fij (03.12): «!» і «?» лише в половині падінь
     public static final int NB_LOOK_MIN = 6, NB_LOOK_MAX = 14;              // розплющило очі — зіниці перебігають туди-сюди раз на 0,3–0,7 с
+    public static final int NB_LOOK_FOR_MIN = 60, NB_LOOK_FOR_MAX = 100;    // Fij (03.12): роззирається 3–5 с після того, як розплющило очі
+    // Fij (03.12): «потім трохи повертає морду до матері, поки вона його вилизує»
+    public static final float NB_TO_MOTHER_DEG = 30;                        // морду до матері — не більше 30° убік
+    public static final int NB_LICK_MEMORY = 40;                            // мати лизнула — 2 с ще тримає морду до неї
     public static final int NB_MARKS_FALL = 8, NB_MARKS_LATER = 5;          // Fij (03.12): дрібні «!» і «?» упереміш — скільки за раз
     public static final double NB_MARK_SPREAD = 0.22;                       // як широко розсипані над головою (бл.)
     public static final int NB_DAZE_MIN = 60, NB_DAZE_MAX = 100;            // впало — 3–5 с трясе головою, очі крутяться (Fij)

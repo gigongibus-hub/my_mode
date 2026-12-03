@@ -1311,6 +1311,12 @@
   `newbornLookAroundVisual`, `BullModel.fallFace`). Лежить, як було, 30–60 с. Тести: hiddenCalfLiesAndIsVisited — мати й теля невразливі
   (зомбі тесту вбивав то матір, то теля, що сховалось не в траві — давня нестабільність) + сліди обох у журналі; olderCalfRoamsFurther —
   45 с (новонароджене дорогою спотикається). calfhood/calf_newborn/calf_hide 3 × 5/5. У грі НЕ дивився.
+  Fij (03.12: «не розкосо — просто туди-сюди дивиться, потім трохи повертає морду до матері, поки вона його вилизує»): роззирання —
+  обидві зіниці РАЗОМ в один бік (`BullModel.fallFace`), лише 3–5 с після того, як розплющило очі (`NB_LOOK_FOR_MIN/MAX`, `nbLookUntil`);
+  далі, поки лежить і мати лиже (`NewbornCareGoal` → `calf.lickedByMother(cow)`, пам'ятає 2 с — `NB_LICK_MEMORY`), сервер пише кут до
+  морди матері від тулуба (до ±30°, `NB_TO_MOTHER_DEG`; біт 64 + кут у бітах 7–13 `DATA_NEWBORN`, `newbornToMotherVisual`) — голова
+  `golowabez` моделі `calf_fall` плавно (4%/кадр, `TO_MOTHER_SMOOTH`; від початкового кута — анімації Fij її не крутять), зіниці теж до
+  матері. Тест newbornStandsAndSuckles: роззиралось 4,75 с, морда до матері ~27 с, кут до 30°. У грі НЕ дивився.
   «!» І «?» (Fij, 02.12: «наприкінці падіння телята рухають мордою — здивовані від несподіванки»; текстури Fij 16×16, сірі —
   `textures/particle/calf_exclamation|question.png`, оригінали `models_todo/calf/particles/`): частинки `Wounds.CALF_EXCLAMATION/QUESTION`
   (реєстр частинок спільний — `Glue.PARTICLES`), `client/CalfMarkParticle` (вискакує за 0,2 с, пливе вгору, тане, 1,5 с; кольору не
