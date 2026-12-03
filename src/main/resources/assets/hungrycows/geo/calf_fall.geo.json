@@ -28,7 +28,7 @@
      "parent": "byk",
      "pivot": [
       -3,
-      21,
+      0,
       -8
      ],
      "cubes": [
@@ -142,9 +142,9 @@
      "name": "prawa_perednr_kopyto",
      "parent": "peredni",
      "pivot": [
-      -2.5,
+      -1,
       17,
-      -8.5
+      -12
      ],
      "cubes": [
       {
@@ -228,9 +228,9 @@
      "name": "liwa_peredne_kopyto",
      "parent": "peredni",
      "pivot": [
-      2.5,
+      4,
       17,
-      -8.5
+      -13
      ],
      "cubes": [
       {
@@ -323,9 +323,9 @@
      "name": "prawa_zadne_kopyto",
      "parent": "zadne",
      "pivot": [
-      -2.5,
+      -3,
       17,
-      8.5
+      9
      ],
      "cubes": [
       {
@@ -409,9 +409,9 @@
      "name": "liwe_zadne_kopyto",
      "parent": "zadne",
      "pivot": [
-      2.5,
+      3,
       17,
-      8.5
+      8
      ],
      "cubes": [
       {
@@ -599,9 +599,9 @@
      "name": "vuho1",
      "parent": "morda",
      "pivot": [
-      3,
+      2,
       25,
-      -13
+      -21
      ],
      "rotation": [
       0,
@@ -631,9 +631,9 @@
      "name": "sija",
      "parent": "byk",
      "pivot": [
-      0,
-      23,
-      -8
+      -3,
+      -1,
+      2
      ],
      "cubes": [
       {
