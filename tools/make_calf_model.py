@@ -24,8 +24,9 @@
     прискорити, якісь навпаки»): з models_todo/calf/fall_2222.animation.json (`animation2222`, 7 с: ноги роз'їжджаються, падає на живіт,
     лежить і трясе головою, встає) — три: `calf_fall_splay` (0–1,5 с, прискорено), `calf_lie_splay` (1,5–4,75 с, по колу),
     `calf_rise` (4,75–6,5 с, сповільнено — новонародженому важко); з fall_2223.animation.json (`animation2223`, 3 с: хилиться й падає
-    на бік) — `calf_fall_side` (0–2 с) і `calf_lie_side` (2–3 с, кивання, сповільнено, по колу). У Fij рух шиї й морди записано на
-    `sija` і `morda`, а вуха (діти `golowabez`) лишались висіти в повітрі — переносимо на `golowa` (усю голову) і `golowabez`.
+    на бік) — `calf_fall_side` (0–2 с) і `calf_lie_side` (2–3 с, кивання, сповільнено, по колу). Кістки — як у Fij, без змін;
+    грає їх окрема модель `geo/calf_fall.geo.json` зі СКЕЛЕТОМ Fij (blockbench/ttela.bbmodel: шарніри й батьки — вуха на морді,
+    шия на корені), бо анімації зроблено саме на ньому (Fij 03.12: «ти зламав анімацію, візьми скелет»).
 Запуск: python3 tools/make_calf_model.py
 """
 import json, os, sys
@@ -121,8 +122,8 @@ FALL_CUTS = [
     ('fall_2222.animation.json', 'animation2222', 'calf_lie_splay', 1.5, 4.75, 1.0, 1.0),
     ('fall_2222.animation.json', 'animation2222', 'calf_rise', 4.75, 6.5, 0.6, 1.0),
     # останнє число — скільки лишити від зсуву самої голови відносно шиї: на боці голова Fij їхала під землю (з нашими шарнірами)
-    ('fall_2223.animation.json', 'animation2223', 'calf_fall_side', 0.0, 2.0, 1.15, 0.35),
-    ('fall_2223.animation.json', 'animation2223', 'calf_lie_side', 2.0, 3.0, 0.5, 0.35),
+    ('fall_2223.animation.json', 'animation2223', 'calf_fall_side', 0.0, 2.0, 1.15, 1.0),
+    ('fall_2223.animation.json', 'animation2223', 'calf_lie_side', 2.0, 3.0, 0.5, 1.0),
 ]
 
 
@@ -147,19 +148,9 @@ def _at(keys, t):
 
 def _cut(src, t0, t1, speed, head_shift=1.0):
     """кусок анімації [t0, t1] з початку, у `speed` раз швидше; голова — цілою (див. пункт 6)"""
+    # Fij (03.12: «ти зламав анімацію, візьми скелет»): кістки — ТІ САМІ, що у Fij (без перенесення на інші кістки);
+    # грає їх окрема модель `calf_fall` зі скелетом Fij (blockbench/ttela.bbmodel), див. fall_skeleton()
     bones = {b: {c: _keys(v) for c, v in ch.items()} for b, ch in src['bones'].items()}
-    # шия й морда → уся голова (golowa) і сама голова (golowabez): вуха й очі їдуть разом
-    neck, muz = bones.pop('sija', {}), bones.pop('morda', {})
-    head, top = {}, {}
-    for c in ('position', 'rotation'):
-        nk, mk = neck.get(c, []), muz.get(c, [])
-        if nk: head[c] = nk
-        if mk:
-            ts = sorted({t for t, _ in nk} | {t for t, _ in mk})
-            k = head_shift if c == 'position' else 1.0
-            top[c] = [(t, [(m - n) * k for m, n in zip(_at(mk, t), _at(nk, t))]) for t in ts]
-    if head: bones['golowa'] = head
-    if top: bones['golowabez'] = top
     out = {}
     for b, ch in bones.items():
         o = {}
@@ -169,6 +160,45 @@ def _cut(src, t0, t1, speed, head_shift=1.0):
             o[c] = {('%.4f' % ((t - t0) / speed)).rstrip('0').rstrip('.') or '0': {'vector': [round(x, 3) for x in _at(keys, t)]} for t in ts}
         if o: out[b] = o
     return {'animation_length': round((t1 - t0) / speed, 4), 'bones': out}
+
+
+def fall_skeleton(bones):
+    """модель `calf_fall`: ті самі деталі, але шарніри й батьки — зі скелета Fij, на якому він робив анімації падіння
+    (models_todo/calf/blockbench/ttela.bbmodel; у Blockbench x навпаки, ніж у .geo.json). Коліна й очі — наші, лишаються."""
+    import copy
+    bb = json.load(open(os.path.join(SRC, 'blockbench', 'ttela.bbmodel')))
+    groups = {g['uuid']: g for g in bb.get('groups', [])}
+    els = {e['uuid']: e for e in bb['elements']}
+    sk, owner = {}, {}   # кістка → (батько, шарнір); деталь (за положенням) → кістка, якій вона належить у Fij
+    def walk(nodes, parent):
+        for n in nodes:
+            if isinstance(n, str):
+                e = els[n]
+                owner[(round(-e['to'][0], 2), round(e['from'][1], 2), round(e['from'][2], 2))] = parent
+                continue
+            g = groups.get(n.get('uuid'), n)
+            o = g['origin']
+            sk[g['name']] = (parent, [-o[0], o[1], o[2]])
+            walk(n.get('children', []), g['name'])
+    walk(bb['outliner'], None)
+    out = copy.deepcopy(bones)
+    by = {b['name']: b for b in out}
+    for b in out:
+        if b['name'] in sk:
+            parent, pivot = sk[b['name']]
+            b['pivot'] = pivot
+            if parent: b['parent'] = parent
+            else: b.pop('parent', None)
+    # деталь, яку Fij у цьому скелеті тримає в іншій кістці (шматок шиї знизу — у `sija`, а не в `golowa`), — туди ж
+    for b in out:
+        keep = []
+        for c in b.get('cubes', []):
+            o = c['origin']
+            to = owner.get((round(o[0], 2), round(o[1], 2), round(o[2], 2)))
+            if to and to != b['name'] and to in by: by[to].setdefault('cubes', []).append(c)
+            else: keep.append(c)
+        if 'cubes' in b: b['cubes'] = keep
+    return out
 
 
 def main():
@@ -204,6 +234,11 @@ def main():
                     'cubes': [{'origin': [x0 - 0.05, y, FRONT_Z - 0.2], 'size': [2.1, 1.05, 0], 'uv': front(UV_SKIN, 2.1, 1.05)}]})
     g['bones'] = out
     json.dump(geo, open(os.path.join(RES, 'geo', 'calf.geo.json'), 'w'), indent=1)
+    import copy
+    fall = copy.deepcopy(geo)
+    fall['minecraft:geometry'][0]['bones'] = fall_skeleton(out)
+    fall['minecraft:geometry'][0]['description']['identifier'] = 'geometry.calf_fall'
+    json.dump(fall, open(os.path.join(RES, 'geo', 'calf_fall.geo.json'), 'w'), indent=1)
     tex(os.path.join(SRC, 'calf.png'), os.path.join(RES, 'textures', 'entity', 'calf_model.png'))
     an = json.load(open(os.path.join(COW, 'cow.animation.json')))
     for a in an['animations'].values():

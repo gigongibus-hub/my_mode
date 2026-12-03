@@ -41,9 +41,13 @@ public class BullModel extends GeoModel<HungryCow> {
     }
 
     private BullModel(String geo, String texture, boolean cowModel, boolean calfModel, double front, double hind, double side, double leg) {
+        this(geo, geo, texture, cowModel, calfModel, front, hind, side, leg);
+    }
+
+    private BullModel(String geo, String anims, String texture, boolean cowModel, boolean calfModel, double front, double hind, double side, double leg) {
         MODEL = new ResourceLocation(HungryCowsMod.MODID, "geo/" + geo + ".geo.json");
         TEXTURE = new ResourceLocation(HungryCowsMod.MODID, "textures/entity/" + texture + ".png");
-        ANIMATIONS = new ResourceLocation(HungryCowsMod.MODID, "animations/" + geo + ".animation.json");
+        ANIMATIONS = new ResourceLocation(HungryCowsMod.MODID, "animations/" + anims + ".animation.json");
         this.cowModel = cowModel;
         this.calfModel = calfModel;
         this.front = front; this.hind = hind; this.side = side; this.leg = leg;
@@ -57,6 +61,12 @@ public class BullModel extends GeoModel<HungryCow> {
     /** Теля Fij (02.12): на все дитинство; обличчя, коліна, анімації — як у корови (скелет той самий) */
     public static BullModel calf() {
         return new BullModel("calf", "calf_model", true, true, CALF_FRONT, CALF_HIND, CALF_SIDE, CALF_LEG);
+    }
+
+    /** Теля, поки новонароджене падає й встає (Fij, 03.12: «візьми скелет»): ті самі деталі, але СКЕЛЕТ Fij, на якому він робив
+     *  анімації падіння (шарніри, вуха на морді, шия з горлом окремо) — анімації грають як у Blockbench (tools/make_calf_model.py) */
+    public static BullModel calfFall() {
+        return new BullModel("calf_fall", "calf", "calf_model", true, true, CALF_FRONT, CALF_HIND, CALF_SIDE, CALF_LEG);
     }
     private static final String[] LEGS = { "prawa_perednr_kopyto", "liwa_peredne_kopyto", "prawa_zadne_kopyto", "liwe_zadne_kopyto" };
 

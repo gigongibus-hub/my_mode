@@ -14,6 +14,7 @@ public class HungryCowDispatchRenderer extends EntityRenderer<HungryCow> {
     private final BullRenderer bull;
     private final BullRenderer cowGeo;
     private final BullRenderer calfGeo;   // теля Fij (02.12)
+    private final BullRenderer calfFallGeo;   // новонароджене падає/встає — скелет Fij (03.12)
     // Fij (28.11): корови й телята — нова модель Fij (GeckoLib); false — стара ванільна з мастями (вона лишається, «нічого не ламати»)
     public static boolean NEW_COW_MODEL = true;
 
@@ -23,13 +24,14 @@ public class HungryCowDispatchRenderer extends EntityRenderer<HungryCow> {
         this.bull = new BullRenderer(context);
         this.cowGeo = new BullRenderer(context, BullModel.cow());
         this.calfGeo = new BullRenderer(context, BullModel.calf());
+        this.calfFallGeo = new BullRenderer(context, BullModel.calfFall());
         this.shadowRadius = 0.7F;
     }
 
     @Override
     public void render(HungryCow e, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
         if (e.bullModel()) bull.render(e, yaw, partialTick, pose, buffers, light);
-        else if (NEW_COW_MODEL && e.isBaby()) calfGeo.render(e, yaw, partialTick, pose, buffers, light);
+        else if (NEW_COW_MODEL && e.isBaby()) (e.newbornVisual() != HungryCow.NB_NONE ? calfFallGeo : calfGeo).render(e, yaw, partialTick, pose, buffers, light);
         else if (NEW_COW_MODEL) cowGeo.render(e, yaw, partialTick, pose, buffers, light);
         else cow.render(e, yaw, partialTick, pose, buffers, light);
     }
