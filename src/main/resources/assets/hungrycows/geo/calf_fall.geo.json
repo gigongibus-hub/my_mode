@@ -28,7 +28,7 @@
      "parent": "byk",
      "pivot": [
       -3,
-      0,
+      21,
       -8
      ],
      "cubes": [
@@ -71,8 +71,8 @@
      "parent": "tilo",
      "pivot": [
       -3,
-      15,
-      -8
+      20,
+      -6
      ],
      "cubes": [
       {
@@ -124,9 +124,9 @@
      "name": "nogi",
      "parent": "byk",
      "pivot": [
-      5,
-      2,
-      -14
+      -1,
+      17,
+      0
      ]
     },
     {
@@ -142,9 +142,9 @@
      "name": "prawa_perednr_kopyto",
      "parent": "peredni",
      "pivot": [
-      -1,
+      -2.5,
       17,
-      -12
+      -8.5
      ],
      "cubes": [
       {
@@ -169,9 +169,9 @@
      "name": "bone5",
      "parent": "prawa_perednr_kopyto",
      "pivot": [
-      -3,
+      -2.5,
       2,
-      -8
+      -8.5
      ],
      "cubes": [
       {
@@ -228,9 +228,9 @@
      "name": "liwa_peredne_kopyto",
      "parent": "peredni",
      "pivot": [
-      4,
+      2.5,
       17,
-      -13
+      -8.5
      ],
      "cubes": [
       {
@@ -255,9 +255,9 @@
      "name": "bone2",
      "parent": "liwa_peredne_kopyto",
      "pivot": [
-      2,
+      2.5,
       3,
-      -8
+      -8.5
      ],
      "cubes": [
       {
@@ -323,9 +323,9 @@
      "name": "prawa_zadne_kopyto",
      "parent": "zadne",
      "pivot": [
-      -3,
+      -2.5,
       17,
-      9
+      8.5
      ],
      "cubes": [
       {
@@ -350,9 +350,9 @@
      "name": "bone9",
      "parent": "prawa_zadne_kopyto",
      "pivot": [
-      -3,
+      -2.5,
       2,
-      9
+      8.5
      ],
      "cubes": [
       {
@@ -409,9 +409,9 @@
      "name": "liwe_zadne_kopyto",
      "parent": "zadne",
      "pivot": [
-      3,
+      2.5,
       17,
-      8
+      8.5
      ],
      "cubes": [
       {
@@ -436,9 +436,9 @@
      "name": "bone7",
      "parent": "liwe_zadne_kopyto",
      "pivot": [
+      2.5,
       2,
-      2,
-      9
+      8.5
      ],
      "cubes": [
       {
@@ -504,9 +504,9 @@
      "name": "golowabez",
      "parent": "golowa",
      "pivot": [
-      -3,
-      24,
-      -18
+      0,
+      23,
+      -10
      ]
     },
     {
@@ -540,9 +540,9 @@
      "name": "nis",
      "parent": "morda",
      "pivot": [
-      -3,
-      22,
-      -24
+      0,
+      21.5,
+      -16
      ],
      "cubes": [
       {
@@ -599,9 +599,9 @@
      "name": "vuho1",
      "parent": "morda",
      "pivot": [
-      2,
+      3,
       25,
-      -21
+      -13
      ],
      "rotation": [
       0,
@@ -611,8 +611,8 @@
      "cubes": [
       {
        "origin": [
-        3.06065,
-        20.66831,
+        3.08435,
+        20.88475,
         -14
        ],
        "size": [
@@ -631,9 +631,9 @@
      "name": "sija",
      "parent": "byk",
      "pivot": [
-      -3,
-      -1,
-      2
+      0,
+      23,
+      -8
      ],
      "cubes": [
       {
