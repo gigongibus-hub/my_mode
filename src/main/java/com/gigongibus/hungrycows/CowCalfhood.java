@@ -48,6 +48,13 @@ public final class CowCalfhood {
     public static final int NB_FALL_SIDE_TICKS = 35;                         // падає на бік (1,75 с)
     // Fij (02.12: «наприкінці падіння телята трохи рухають мордою — здивовані від несподіванки», частинки «!» і «?»):
     public static final int NB_QUESTION_MIN = 20, NB_QUESTION_MAX = 35;      // впало — одразу «!», а через 1–1,75 с «?»
+    public static final int NB_MARKS_FALL = 8, NB_MARKS_LATER = 5;          // Fij (03.12): дрібні «!» і «?» упереміш — скільки за раз
+    public static final double NB_MARK_SPREAD = 0.22;                       // як широко розсипані над головою (бл.)
+    public static final int NB_DAZE_MIN = 60, NB_DAZE_MAX = 100;            // впало — 3–5 с трясе головою, очі крутяться (Fij)
+    public static final int NB_EYES_MIN = 100, NB_EYES_MAX = 200;           // щойно народилось — очі закриті 5–10 с (Fij)
+    public static final double STUMBLE_DAYS = 3;                            // ідучи, спотикається перші 3 доби (дедалі рідше)
+    public static final double STUMBLE_PER_MIN = 1.0;                       // щойно народилось — у середньому раз на хвилину ходьби
+    public static final double STUMBLE_MIN_SPEED = 0.03;                    // «іде» — швидше 0,03 бл./тік
     public static final int NB_BIRTH_QUESTION = 60;                          // щойно народилось — «?» через 3 с
     public static final double NB_SIDE_CHANCE = 0.5;                         // падає на бік — половина разів, інакше ноги роз'їжджаються
     public static final int NEWBORN_HUNGER = 25;                            // народилось трохи голодним — шукає вим'я (Fij 02.12: з 50 за

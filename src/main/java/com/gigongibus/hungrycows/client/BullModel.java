@@ -103,6 +103,30 @@ public class BullModel extends GeoModel<HungryCow> {
         return ANIMATIONS;
     }
 
+    // ОБЛИЧЧЯ ТЕЛЯТИ, ЩО ПАДАЄ (Fij, 03.12): щойно народилось — очі закриті 5–10 с; одразу після падіння очі крутяться колом,
+    // як у мультиках; інакше — дивиться прямо й зрідка кліпає
+    public static final float DIZZY_SPEED = 0.55F;     // обертів зіниць (радіан за тік): ~1 оберт за 0,6 с
+    public static final float DIZZY_X = 0.5F, DIZZY_Y = 0.35F;   // наскільки далеко від середини ока ходить зіниця (пікс.)
+
+    private void fallFace(HungryCow cow, float partial) {
+        float t = cow.tickCount + partial;
+        boolean closed = cow.newbornEyesClosedVisual();
+        boolean dizzy = cow.newbornVisual() == HungryCow.NB_DAZE && !closed;
+        boolean blink = !closed && (cow.tickCount % 90) < 3;   // кліпнуло
+        for (String side : new String[] { "l", "r" }) {
+            CoreGeoBone lid = getAnimationProcessor().getBone("povika_" + side);
+            if (lid != null) { lid.setHidden(!(closed || blink)); lid.setScaleY(1); }
+            CoreGeoBone pupil = getAnimationProcessor().getBone("zinycja_" + side);
+            if (pupil != null) {
+                float a = t * DIZZY_SPEED * (side.equals("l") ? 1 : -1);   // очі крутяться в різні боки — «запаморочилось»
+                pupil.setPosX(dizzy ? Mth.cos(a) * DIZZY_X : 0);
+                pupil.setPosY(dizzy ? Mth.sin(a) * DIZZY_Y : 0);
+            }
+            CoreGeoBone cloud = getAnimationProcessor().getBone("bilmo_" + side);
+            if (cloud != null) cloud.setHidden(true);
+        }
+    }
+
     // Кути ставимо ЦІЛІ (від початкового положення), а не додаємо: раніше додавали щокадру — голова крутилась без кінця.
     // У GeckoLib кут нахилу навпаки: «донизу» = мінус (раніше бик, п'ючи, задирав голову — Fij)
     @Override
@@ -110,6 +134,7 @@ public class BullModel extends GeoModel<HungryCow> {
         super.setCustomAnimations(cow, instanceId, state);
         if (fallModel) {   // Fij (03.12, «анімація зламана»): код нижче щокадру скидав нахил ніг убік (у Fij — 77–90°), вирівнював шию,
             hideMissing(cow.missing());   // тягнув ноги до землі, крутив голову за поглядом і вуха — поверх його анімації
+            fallFace(cow, state.getPartialTick());
             return;
         }
         CowIK.State ik = cow.ik;   // ноги до землі, прямовисні при нахилі тулуба

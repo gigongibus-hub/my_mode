@@ -68,7 +68,14 @@ public final class BullAnimations {
         if (cow.isBaby() && !cow.bullModel()) {      // новонароджене вчиться стояти
             boolean side = cow.newbornSideVisual();
             switch (cow.newbornVisual()) {
-                case HungryCow.NB_LIE -> { return play(state, cow, side ? CALF_LIE_SIDE : CALF_LIE_SPLAY, 1.0F); }
+                // Fij (03.12): одразу після падіння 3–5 с трясе головою (анімація лежання Fij), потім просто лежить — та сама
+                // анімація зупинена (швидкість 0), тож теля застигає в тій позі, де було
+                case HungryCow.NB_DAZE -> { return play(state, cow, side ? CALF_LIE_SIDE : CALF_LIE_SPLAY, 1.0F); }
+                case HungryCow.NB_LIE -> {
+                    cow.animSpeed = 0F;
+                    state.setControllerSpeed(0F);
+                    return state.setAndContinue(side ? CALF_LIE_SIDE : CALF_LIE_SPLAY);
+                }
                 case HungryCow.NB_RISE -> { return play(state, cow, CALF_RISE, 1.0F); }
                 case HungryCow.NB_FALL -> { return play(state, cow, side ? CALF_FALL_SIDE : CALF_FALL_SPLAY, 1.0F); }
                 case HungryCow.NB_WOBBLE -> { cow.animSpeed = 1.0F; return PlayState.STOP; }   // стоїть (хитається)

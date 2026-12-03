@@ -1505,20 +1505,24 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public int wetNow() { return this.entityData.get(DATA_WET); }
 
     // НОВОНАРОДЖЕНЕ АНІМАЦІЯМИ FIJ (02.12): лежить → встає → хитається → падає (на живіт чи на бік) → лежить → … → встало
-    public static final int NB_NONE = 0, NB_LIE = 1, NB_RISE = 2, NB_WOBBLE = 3, NB_FALL = 4;
+    public static final int NB_NONE = 0, NB_LIE = 1, NB_RISE = 2, NB_WOBBLE = 3, NB_FALL = 4, NB_DAZE = 5;   // DAZE — впало й трясе головою
     private static final EntityDataAccessor<Integer> DATA_NEWBORN =
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.INT);
     private int nbState = NB_NONE, nbTimer = 0;
     private boolean nbSide = true;   // лежить / падає на бік (інакше — на живіт, ноги роз'їхались)
     private int nbQuestionAt = -1;   // коли показати «?» (тік), -1 — не треба
+    private int nbEyesUntil = -1;    // щойно народилось — очі закриті до цього тіку
 
-    /** «!» чи «?» над головою (видно всім гравцям поруч) */
-    private void calfMark(boolean surprised) {
+    /** Купка дрібних «!» і «?» упереміш над головою (видно всім гравцям поруч; Fij 03.12: «малі, багато, змішані») */
+    private void calfMarks(int count) {
         if (!(this.level() instanceof net.minecraft.server.level.ServerLevel sl)) return;
         double r = Math.toRadians(this.yBodyRot), k = this.ageScale();
         double x = getX() - Math.sin(r) * 0.35 * k, z = getZ() + Math.cos(r) * 0.35 * k;
-        sl.sendParticles((surprised ? com.gigongibus.hungrycows.wounds.Wounds.CALF_EXCLAMATION : com.gigongibus.hungrycows.wounds.Wounds.CALF_QUESTION).get(),
-                x, getY() + 0.9 * k, z, 1, 0, 0, 0, 0);
+        for (int i = 0; i < count; i++) {
+            boolean surprised = this.random.nextBoolean();
+            sl.sendParticles((surprised ? com.gigongibus.hungrycows.wounds.Wounds.CALF_EXCLAMATION : com.gigongibus.hungrycows.wounds.Wounds.CALF_QUESTION).get(),
+                    x, getY() + 0.8 * k, z, 1, CowCalfhood.NB_MARK_SPREAD, CowCalfhood.NB_MARK_SPREAD * 0.6, CowCalfhood.NB_MARK_SPREAD, 0);
+        }
     }
 
     /** Новонароджене зараз лежить / встає / хитається / падає (не ходить) — сервер */
@@ -1526,27 +1530,30 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     /** Те саме для гравця: стан (NB_*) і чи на бік */
     public int newbornVisual() { return this.entityData.get(DATA_NEWBORN) & 7; }
     public boolean newbornSideVisual() { return (this.entityData.get(DATA_NEWBORN) & 8) != 0; }
+    /** Щойно народилось — очі ще закриті (гравцю) */
+    public boolean newbornEyesClosedVisual() { return (this.entityData.get(DATA_NEWBORN) & 16) != 0; }
     /** Лежить на землі (а не стоїть) — для вилизування матері */
-    public boolean lyingLow() { return ragdollPhase != 0 || nbState == NB_LIE || nbState == NB_FALL; }
+    public boolean lyingLow() { return ragdollPhase != 0 || nbState == NB_LIE || nbState == NB_FALL || nbState == NB_DAZE; }
 
     private void setNewborn(int state, int ticks) {
         nbState = state;
         nbTimer = ticks;
-        int v = state | (nbSide ? 8 : 0);
+        int v = state | (nbSide ? 8 : 0) | (this.tickCount < nbEyesUntil ? 16 : 0);
         if (this.entityData.get(DATA_NEWBORN) != v) this.entityData.set(DATA_NEWBORN, v);
     }
 
     /** Щотіку (сервер): новонароджене вчиться стояти */
     private void tickNewborn() {
-        if (nbState == NB_NONE) return;
+        if (nbState == NB_NONE) { maybeStumble(); return; }
         if (!this.isAlive() || ragdollPhase != 0) { setNewborn(NB_NONE, 0); return; }
-        if (nbQuestionAt >= 0 && this.tickCount >= nbQuestionAt) { nbQuestionAt = -1; calfMark(false); }
+        if (nbQuestionAt >= 0 && this.tickCount >= nbQuestionAt) { nbQuestionAt = -1; calfMarks(CowCalfhood.NB_MARKS_LATER); }
+        if (this.tickCount == nbEyesUntil) setNewborn(nbState, nbTimer);   // розплющило очі
         this.getNavigation().stop();
         this.setDeltaMovement(0, this.getDeltaMovement().y, 0);
         if (--nbTimer > 0) return;
         switch (nbState) {
-            case NB_LIE -> setNewborn(NB_RISE, CowCalfhood.NB_RISE_TICKS);
-            case NB_RISE -> {
+            // Fij (03.12): встає ОДРАЗУ (без анімації вставання) — лише падає анімацією
+            case NB_LIE, NB_RISE -> {
                 if (newbornTries > 0) setNewborn(NB_WOBBLE, CowCalfhood.NB_WOBBLE_MIN + this.random.nextInt(CowCalfhood.NB_WOBBLE_MAX - CowCalfhood.NB_WOBBLE_MIN + 1));
                 else setNewborn(NB_NONE, 0);   // устояло!
             }
@@ -1558,12 +1565,30 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
                 this.playSound(net.minecraft.sounds.SoundEvents.WOOL_FALL, 0.6F, 1.3F);   // гупнуло
             }
             case NB_FALL -> {
-                calfMark(true);   // гуп! — «!», потім «?»
+                calfMarks(CowCalfhood.NB_MARKS_FALL);   // гуп! — купка «!» і «?», за мить ще
                 nbQuestionAt = this.tickCount + CowCalfhood.NB_QUESTION_MIN + this.random.nextInt(CowCalfhood.NB_QUESTION_MAX - CowCalfhood.NB_QUESTION_MIN + 1);
-                setNewborn(NB_LIE, CowCalfhood.NEWBORN_LIE_MIN + this.random.nextInt(CowCalfhood.NEWBORN_LIE_MAX - CowCalfhood.NEWBORN_LIE_MIN + 1));
+                // Fij (03.12): одразу після падіння 3–5 с трясе головою й крутить очима, як у мультиках
+                setNewborn(NB_DAZE, CowCalfhood.NB_DAZE_MIN + this.random.nextInt(CowCalfhood.NB_DAZE_MAX - CowCalfhood.NB_DAZE_MIN + 1));
             }
+            case NB_DAZE -> setNewborn(NB_LIE, CowCalfhood.NEWBORN_LIE_MIN + this.random.nextInt(CowCalfhood.NEWBORN_LIE_MAX - CowCalfhood.NEWBORN_LIE_MIN + 1));
             default -> setNewborn(NB_NONE, 0);
         }
+    }
+
+    /** Fij (03.12): мале теля, що вже стоїть, ідучи часом спотикається й падає (анімацією); перша доба — часто, далі рідше */
+    private void maybeStumble() {
+        if (!this.isBaby() || !this.onGround() || this.isInWater() || hiding || this.isPassenger() || this.isLeashed()) return;
+        double d = CowCalfhood.days(this);
+        if (d >= CowCalfhood.STUMBLE_DAYS) return;
+        double v = this.getDeltaMovement().horizontalDistance();
+        if (v < CowCalfhood.STUMBLE_MIN_SPEED) return;
+        double left = 1 - d / CowCalfhood.STUMBLE_DAYS;
+        if (this.random.nextDouble() >= CowCalfhood.STUMBLE_PER_MIN * left * left / 1200.0) return;
+        newbornTries = 0;   // полежить і встане одразу
+        nbSide = this.random.nextDouble() < CowCalfhood.NB_SIDE_CHANCE;
+        newbornFalls++;
+        setNewborn(NB_FALL, nbSide ? CowCalfhood.NB_FALL_SIDE_TICKS : CowCalfhood.NB_FALL_SPLAY_TICKS);
+        this.playSound(net.minecraft.sounds.SoundEvents.WOOL_FALL, 0.6F, 1.3F);
     }
 
     /** Щойно народилось: мокре, лежить на боці, кілька разів падає, поки встане; голодне — шукатиме вим'я */
@@ -1577,6 +1602,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         // народилось — лежить на боці (кінцева поза анімації Fij «падає на бік»), потім пробує встати
         nbSide = true;
         nbQuestionAt = this.tickCount + CowCalfhood.NB_BIRTH_QUESTION;
+        nbEyesUntil = this.tickCount + CowCalfhood.NB_EYES_MIN + this.random.nextInt(CowCalfhood.NB_EYES_MAX - CowCalfhood.NB_EYES_MIN + 1);
         setNewborn(NB_LIE, CowCalfhood.NEWBORN_FIRST_LIE_MIN + this.random.nextInt(CowCalfhood.NEWBORN_FIRST_LIE_MAX - CowCalfhood.NEWBORN_FIRST_LIE_MIN + 1));
     }
 

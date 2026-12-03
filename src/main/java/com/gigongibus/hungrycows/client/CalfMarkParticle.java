@@ -14,16 +14,18 @@ import net.minecraft.core.particles.SimpleParticleType;
  */
 public class CalfMarkParticle extends TextureSheetParticle {
     // ================= ТАБЛИЦЯ ЧИСЕЛ (ПРОПОЗИЦІЯ) =================
-    public static final float SIZE = 0.16F;        // розмір (ванільне серце ~0,1)
-    public static final int LIFE = 30;             // живе 1,5 с
+    public static final float SIZE = 0.045F;       // Fij (03.12): дрібні, ~2 пікселі (було 0,16)
+    public static final int LIFE = 30;             // живе 1,5 с (±0,4 с)
     public static final int POP_TICKS = 4;         // за 0,2 с виростає до повного розміру
     public static final double RISE = 0.008;       // пливе вгору (бл./тік)
+    public static final double DRIFT = 0.01;       // трохи розлітаються вбік
 
     protected CalfMarkParticle(ClientLevel level, double x, double y, double z, SpriteSet sprites) {
         super(level, x, y, z);
-        lifetime = LIFE;
+        lifetime = LIFE - 8 + random.nextInt(17);
         gravity = 0;
-        xd = zd = 0;
+        xd = (random.nextDouble() - 0.5) * DRIFT;
+        zd = (random.nextDouble() - 0.5) * DRIFT;
         yd = RISE;
         hasPhysics = false;
         quadSize = SIZE;
@@ -40,6 +42,7 @@ public class CalfMarkParticle extends TextureSheetParticle {
     public void tick() {
         super.tick();
         yd = RISE;   // без гальмування
+        xd *= 0.96; zd *= 0.96;
         int left = lifetime - age;
         alpha = left < LIFE / 3 ? Math.max(0, left / (LIFE / 3.0F)) : 1.0F;
     }
