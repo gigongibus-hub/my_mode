@@ -1603,7 +1603,12 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         nbSide = true;
         nbQuestionAt = this.tickCount + CowCalfhood.NB_BIRTH_QUESTION;
         nbEyesUntil = this.tickCount + CowCalfhood.NB_EYES_MIN + this.random.nextInt(CowCalfhood.NB_EYES_MAX - CowCalfhood.NB_EYES_MIN + 1);
-        setNewborn(NB_LIE, CowCalfhood.NEWBORN_FIRST_LIE_MIN + this.random.nextInt(CowCalfhood.NEWBORN_FIRST_LIE_MAX - CowCalfhood.NEWBORN_FIRST_LIE_MIN + 1));
+        // Fij (03.12): лежить «хоча б хвилину, або менше, якщо сильне» — 60 с у слабкого, до 30 с у сильного (ген здоров'я), з вадою ×1,5
+        double strong = genes.value(CowGenes.Gene.HEALTH) / 100.0;
+        int lie = (int) (CowCalfhood.NEWBORN_FIRST_LIE_MAX - (CowCalfhood.NEWBORN_FIRST_LIE_MAX - CowCalfhood.NEWBORN_FIRST_LIE_MIN) * strong)
+                + this.random.nextInt(CowCalfhood.NEWBORN_FIRST_LIE_JITTER + 1);
+        if (inbreeding.anomaly != CowInbreeding.Anomaly.NONE) lie = (int) (lie * CowCalfhood.NEWBORN_WEAK_LIE);
+        setNewborn(NB_LIE, lie);
     }
 
     /** Раз на секунду: сохне (мати вилизує — швидше); від мокрого йде пара */

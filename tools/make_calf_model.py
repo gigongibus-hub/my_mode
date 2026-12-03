@@ -218,6 +218,12 @@ def main():
         a = _cut(src, t0, t1, speed, head_shift)
         if ours.startswith('calf_lie'): a['loop'] = True
         an['animations'][ours] = a
+    # Fij (03.12: «теля народжується стоячи, а повинно лежати»): нерухомі пози «лежить» — перший кадр лежання Fij (без руху).
+    # Заморожувати саму анімацію (швидкість 0) не годиться: щойно народжене ще не грало нічого, і GeckoLib так і лишав стоячу позу.
+    for ours in ('calf_lie_side', 'calf_lie_splay'):
+        src = an['animations'][ours]['bones']
+        still = {b: {c: {'0': k[sorted(k, key=float)[0]]} for c, k in ch.items()} for b, ch in src.items()}
+        an['animations'][ours + '_still'] = {'loop': True, 'animation_length': 0.05, 'bones': still}
     json.dump(an, open(os.path.join(RES, 'animations', 'calf.animation.json'), 'w'), indent=1)
     print('ok:', len(out), 'кісток')
 

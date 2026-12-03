@@ -4733,6 +4733,333 @@
     }
    },
    "loop": true
+  },
+  "calf_lie_side_still": {
+   "loop": true,
+   "animation_length": 0.05,
+   "bones": {
+    "tilo": {
+     "rotation": {
+      "0": {
+       "vector": [
+        0.0,
+        0.0,
+        40.0
+       ]
+      }
+     },
+     "position": {
+      "0": {
+       "vector": [
+        2.0,
+        -9.0,
+        0.0
+       ]
+      }
+     }
+    },
+    "hwist": {
+     "rotation": {
+      "0": {
+       "vector": [
+        0.0,
+        0.0,
+        5.0
+       ]
+      }
+     }
+    },
+    "prawa_perednr_kopyto": {
+     "rotation": {
+      "0": {
+       "vector": [
+        0.0,
+        0.0,
+        77.5
+       ]
+      }
+     },
+     "position": {
+      "0": {
+       "vector": [
+        13.0,
+        -11.24,
+        0.0
+       ]
+      }
+     }
+    },
+    "liwa_peredne_kopyto": {
+     "rotation": {
+      "0": {
+       "vector": [
+        0.0,
+        0.0,
+        90.0
+       ]
+      }
+     },
+     "position": {
+      "0": {
+       "vector": [
+        9.0,
+        -17.0,
+        0.0
+       ]
+      }
+     }
+    },
+    "prawa_zadne_kopyto": {
+     "rotation": {
+      "0": {
+       "vector": [
+        0.0,
+        0.0,
+        77.5
+       ]
+      }
+     },
+     "position": {
+      "0": {
+       "vector": [
+        15.0,
+        -9.0,
+        0.0
+       ]
+      }
+     }
+    },
+    "liwe_zadne_kopyto": {
+     "rotation": {
+      "0": {
+       "vector": [
+        0.0,
+        0.0,
+        90.0
+       ]
+      }
+     },
+     "position": {
+      "0": {
+       "vector": [
+        10.0,
+        -17.0,
+        0.0
+       ]
+      }
+     }
+    },
+    "sija": {
+     "rotation": {
+      "0": {
+       "vector": [
+        0.0,
+        0.0,
+        40.0
+       ]
+      }
+     },
+     "position": {
+      "0": {
+       "vector": [
+        1.0,
+        -9.0,
+        0.0
+       ]
+      }
+     }
+    },
+    "morda": {
+     "rotation": {
+      "0": {
+       "vector": [
+        0.0,
+        0.0,
+        25.0
+       ]
+      }
+     },
+     "position": {
+      "0": {
+       "vector": [
+        15.0,
+        -17.0,
+        0.0
+       ]
+      }
+     }
+    },
+    "vuho2": {
+     "rotation": {
+      "0": {
+       "vector": [
+        0.0,
+        0.0,
+        -12.5
+       ]
+      }
+     },
+     "position": {
+      "0": {
+       "vector": [
+        0,
+        0,
+        0
+       ]
+      }
+     }
+    },
+    "vuho1": {
+     "rotation": {
+      "0": {
+       "vector": [
+        0.0,
+        0.0,
+        -15.0
+       ]
+      }
+     }
+    }
+   }
+  },
+  "calf_lie_splay_still": {
+   "loop": true,
+   "animation_length": 0.05,
+   "bones": {
+    "tilo": {
+     "position": {
+      "0": {
+       "vector": [
+        0.0,
+        -14.0,
+        0.0
+       ]
+      }
+     }
+    },
+    "hwist": {
+     "rotation": {
+      "0": {
+       "vector": [
+        35.0,
+        0.0,
+        0.0
+       ]
+      }
+     }
+    },
+    "prawa_perednr_kopyto": {
+     "rotation": {
+      "0": {
+       "vector": [
+        0.0,
+        0.0,
+        90.0
+       ]
+      }
+     },
+     "position": {
+      "0": {
+       "vector": [
+        -3.0,
+        -17.0,
+        0.0
+       ]
+      }
+     }
+    },
+    "liwa_peredne_kopyto": {
+     "rotation": {
+      "0": {
+       "vector": [
+        0.0,
+        0.0,
+        -90.0
+       ]
+      }
+     },
+     "position": {
+      "0": {
+       "vector": [
+        0.0,
+        -14.0,
+        0.0
+       ]
+      }
+     }
+    },
+    "prawa_zadne_kopyto": {
+     "rotation": {
+      "0": {
+       "vector": [
+        0.0,
+        0.0,
+        90.0
+       ]
+      }
+     },
+     "position": {
+      "0": {
+       "vector": [
+        -1.0,
+        -15.0,
+        0.0
+       ]
+      }
+     }
+    },
+    "sija": {
+     "position": {
+      "0": {
+       "vector": [
+        0.0,
+        -14.0,
+        0.0
+       ]
+      }
+     }
+    },
+    "morda": {
+     "rotation": {
+      "0": {
+       "vector": [
+        0.0,
+        0.0,
+        5.0
+       ]
+      }
+     },
+     "position": {
+      "0": {
+       "vector": [
+        0.0,
+        -14.0,
+        0.0
+       ]
+      }
+     }
+    },
+    "liwe_zadne_kopyto": {
+     "rotation": {
+      "0": {
+       "vector": [
+        0.0,
+        0.0,
+        -90.0
+       ]
+      }
+     },
+     "position": {
+      "0": {
+       "vector": [
+        1.0,
+        -15.0,
+        0.0
+       ]
+      }
+     }
+    }
+   }
   }
  }
 }

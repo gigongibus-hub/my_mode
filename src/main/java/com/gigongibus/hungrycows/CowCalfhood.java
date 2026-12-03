@@ -37,7 +37,10 @@ public final class CowCalfhood {
 
     // ================= КРОК 2: НОВОНАРОДЖЕНЕ І ХОВАННЯ (Fij, 01.12; ПРОПОЗИЦІЯ) =================
     public static final int NEWBORN_TRIES_MIN = 2, NEWBORN_TRIES_MAX = 5;   // скільки разів падає, поки встане (слабке з вадою — +2)
-    public static final int NEWBORN_FIRST_LIE_MIN = 400, NEWBORN_FIRST_LIE_MAX = 800;   // лежить мокре 20–40 с до першої спроби
+    public static final int NEWBORN_FIRST_LIE_MIN = 600, NEWBORN_FIRST_LIE_MAX = 1200;  // Fij (03.12): щойно народилось — лежить 60 с (слабке),
+                                                                                       // сильне (ген здоров'я 100) — 30 с
+    public static final int NEWBORN_FIRST_LIE_JITTER = 100;                 // + до 5 с випадково
+    public static final double NEWBORN_WEAK_LIE = 1.5;                      // з вадою від спорідненості лежить у 1,5 раза довше
     public static final int NEWBORN_LIE_MIN = 60, NEWBORN_LIE_MAX = 160;    // між спробами 3–8 с
     public static final double FAIL_AT_MIN = 0.45, FAIL_AT_MAX = 0.8;       // падає посеред вставання (передом / задом)
     // Fij (02.12, «нові анімації падіння»): новонароджене встає й падає АНІМАЦІЯМИ Fij (а не тілом). Тривалості — як у
@@ -53,8 +56,8 @@ public final class CowCalfhood {
     public static final int NB_DAZE_MIN = 60, NB_DAZE_MAX = 100;            // впало — 3–5 с трясе головою, очі крутяться (Fij)
     public static final int NB_EYES_MIN = 100, NB_EYES_MAX = 200;           // щойно народилось — очі закриті 5–10 с (Fij)
     public static final double STUMBLE_DAYS = 3;                            // ідучи, спотикається перші 3 доби (дедалі рідше)
-    public static final double STUMBLE_PER_MIN = 1.0;                       // щойно народилось — у середньому раз на хвилину ходьби
-    public static final double STUMBLE_MIN_SPEED = 0.03;                    // «іде» — швидше 0,03 бл./тік
+    public static final double STUMBLE_PER_MIN = 3.0;                       // Fij (03.12: «падати, коли ходить»): щойно стало — ~3 рази на хвилину ходьби
+    public static final double STUMBLE_MIN_SPEED = 0.02;                    // «іде» — швидше 0,03 бл./тік
     public static final int NB_BIRTH_QUESTION = 60;                          // щойно народилось — «?» через 3 с
     public static final double NB_SIDE_CHANCE = 0.5;                         // падає на бік — половина разів, інакше ноги роз'їжджаються
     public static final int NEWBORN_HUNGER = 25;                            // народилось трохи голодним — шукає вим'я (Fij 02.12: з 50 за

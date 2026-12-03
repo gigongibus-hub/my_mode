@@ -44,6 +44,8 @@ public final class BullAnimations {
     private static final RawAnimation CALF_FALL_SIDE = RawAnimation.begin().thenPlayAndHold("calf_fall_side");
     private static final RawAnimation CALF_LIE_SPLAY = RawAnimation.begin().thenLoop("calf_lie_splay");
     private static final RawAnimation CALF_LIE_SIDE = RawAnimation.begin().thenLoop("calf_lie_side");
+    private static final RawAnimation CALF_LIE_SIDE_STILL = RawAnimation.begin().thenLoop("calf_lie_side_still");
+    private static final RawAnimation CALF_LIE_SPLAY_STILL = RawAnimation.begin().thenLoop("calf_lie_splay_still");
     private static final RawAnimation CALF_RISE = RawAnimation.begin().thenPlayAndHold("calf_rise");
 
     private static RawAnimation[] set(String... names) {
@@ -68,14 +70,10 @@ public final class BullAnimations {
         if (cow.isBaby() && !cow.bullModel()) {      // новонароджене вчиться стояти
             boolean side = cow.newbornSideVisual();
             switch (cow.newbornVisual()) {
-                // Fij (03.12): одразу після падіння 3–5 с трясе головою (анімація лежання Fij), потім просто лежить — та сама
-                // анімація зупинена (швидкість 0), тож теля застигає в тій позі, де було
+                // Fij (03.12): одразу після падіння 3–5 с трясе головою (анімація лежання Fij), потім лежить нерухомо
                 case HungryCow.NB_DAZE -> { return play(state, cow, side ? CALF_LIE_SIDE : CALF_LIE_SPLAY, 1.0F); }
-                case HungryCow.NB_LIE -> {
-                    cow.animSpeed = 0F;
-                    state.setControllerSpeed(0F);
-                    return state.setAndContinue(side ? CALF_LIE_SIDE : CALF_LIE_SPLAY);
-                }
+                // лежить нерухомо — перший кадр лежання Fij (заморожування анімації на швидкості 0 лишало щойно народжене стоячим)
+                case HungryCow.NB_LIE -> { return play(state, cow, side ? CALF_LIE_SIDE_STILL : CALF_LIE_SPLAY_STILL, 1.0F); }
                 case HungryCow.NB_RISE -> { return play(state, cow, CALF_RISE, 1.0F); }
                 case HungryCow.NB_FALL -> { return play(state, cow, side ? CALF_FALL_SIDE : CALF_FALL_SPLAY, 1.0F); }
                 case HungryCow.NB_WOBBLE -> { cow.animSpeed = 1.0F; return PlayState.STOP; }   // стоїть (хитається)
