@@ -25,8 +25,8 @@
     лежить і трясе головою, встає) — три: `calf_fall_splay` (0–1,5 с, прискорено), `calf_lie_splay` (1,5–4,75 с, по колу),
     `calf_rise` (4,75–6,5 с, сповільнено — новонародженому важко); з fall_2223.animation.json (`animation2223`, 3 с: хилиться й падає
     на бік) — `calf_fall_side` (0–2 с) і `calf_lie_side` (2–3 с, кивання, сповільнено, по колу). Кістки — як у Fij, без змін;
-    грає їх окрема модель `geo/calf_fall.geo.json` зі СКЕЛЕТОМ Fij (blockbench/ttela.bbmodel: шарніри й батьки — вуха на морді,
-    шия на корені), бо анімації зроблено саме на ньому (Fij 03.12: «ти зламав анімацію, візьми скелет»).
+    грає їх окрема модель `geo/calf_fall.geo.json` — експорт Fij models_todo/calf/calf_fall.geo.json (його скелет для падіння:
+    вуха на морді, шия з горлом на корені) + наші очі (Fij 03.12: «ти зламав анімацію, візьми скелет», потім надіслав модель).
 Запуск: python3 tools/make_calf_model.py
 """
 import json, os, sys
@@ -162,43 +162,11 @@ def _cut(src, t0, t1, speed, head_shift=1.0):
     return {'animation_length': round((t1 - t0) / speed, 4), 'bones': out}
 
 
-def fall_skeleton(bones):
-    """модель `calf_fall`: ті самі деталі, але шарніри й батьки — зі скелета Fij, на якому він робив анімації падіння
-    (models_todo/calf/blockbench/ttela.bbmodel; у Blockbench x навпаки, ніж у .geo.json). Коліна й очі — наші, лишаються."""
-    import copy
-    bb = json.load(open(os.path.join(SRC, 'blockbench', 'ttela.bbmodel')))
-    groups = {g['uuid']: g for g in bb.get('groups', [])}
-    els = {e['uuid']: e for e in bb['elements']}
-    sk, owner = {}, {}   # кістка → (батько, шарнір); деталь (за положенням) → кістка, якій вона належить у Fij
-    def walk(nodes, parent):
-        for n in nodes:
-            if isinstance(n, str):
-                e = els[n]
-                owner[(round(-e['to'][0], 2), round(e['from'][1], 2), round(e['from'][2], 2))] = parent
-                continue
-            g = groups.get(n.get('uuid'), n)
-            o = g['origin']
-            sk[g['name']] = (parent, [-o[0], o[1], o[2]])
-            walk(n.get('children', []), g['name'])
-    walk(bb['outliner'], None)
-    out = copy.deepcopy(bones)
-    by = {b['name']: b for b in out}
-    for b in out:
-        if b['name'] in sk:
-            parent, pivot = sk[b['name']]
-            b['pivot'] = pivot
-            if parent: b['parent'] = parent
-            else: b.pop('parent', None)
-    # деталь, яку Fij у цьому скелеті тримає в іншій кістці (шматок шиї знизу — у `sija`, а не в `golowa`), — туди ж
-    for b in out:
-        keep = []
-        for c in b.get('cubes', []):
-            o = c['origin']
-            to = owner.get((round(o[0], 2), round(o[1], 2), round(o[2], 2)))
-            if to and to != b['name'] and to in by: by[to].setdefault('cubes', []).append(c)
-            else: keep.append(c)
-        if 'cubes' in b: b['cubes'] = keep
-    return out
+def fall_skeleton(eyes):
+    """модель `calf_fall` — ЕКСПОРТ Fij (03.12, models_todo/calf/calf_fall.geo.json: «модель з кістками, які потрібні для анімацій»):
+    кістки, шарніри й деталі — як у нього, без змін; додаються лише наші очі (білок, зіниця, більмо, повіка — на морді)."""
+    bones = json.load(open(os.path.join(SRC, 'calf_fall.geo.json')))['minecraft:geometry'][0]['bones']
+    return bones + eyes
 
 
 def main():
@@ -236,7 +204,7 @@ def main():
     json.dump(geo, open(os.path.join(RES, 'geo', 'calf.geo.json'), 'w'), indent=1)
     import copy
     fall = copy.deepcopy(geo)
-    fall['minecraft:geometry'][0]['bones'] = fall_skeleton(out)
+    fall['minecraft:geometry'][0]['bones'] = fall_skeleton([b for b in out if b['name'].split('_')[0] in ('oko', 'zinycja', 'bilmo', 'povika')])
     fall['minecraft:geometry'][0]['description']['identifier'] = 'geometry.calf_fall'
     json.dump(fall, open(os.path.join(RES, 'geo', 'calf_fall.geo.json'), 'w'), indent=1)
     tex(os.path.join(SRC, 'calf.png'), os.path.join(RES, 'textures', 'entity', 'calf_model.png'))

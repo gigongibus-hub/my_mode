@@ -29,6 +29,8 @@ public class DrinkMilkGoal extends Goal {
     private int runTicks = 0;
     private int cooldown = 0;
     private boolean refused = false;
+    /** Мати вже вирішила за цей підхід, чи дасть смоктати */
+    private boolean weanDecided = false;
     private int udderSearch = 0;   // мати не дала смоктати (відлучення, Fij 01.12)
 
     public DrinkMilkGoal(HungryCow cow) {
@@ -78,6 +80,7 @@ public class DrinkMilkGoal extends Goal {
         drinkTicks = 0;
         runTicks = 0;
         refused = false;
+        weanDecided = false;
     }
 
     @Override
@@ -88,6 +91,12 @@ public class DrinkMilkGoal extends Goal {
             runTicks++;
             if (runTicks == 1 || runTicks % 10 == 0) cow.getNavigation().moveTo(mother, 1.2);
             return;
+        }
+        // відлучення (Fij, 01.12): підліток і старше — мати дедалі частіше не дає смоктати; вирішує, щойно теля підійшло
+        // (раніше — коли вже стоїть під вименем: велике теля часом туди не протискалось, і мати так і не відмовляла)
+        if (!weanDecided) {
+            weanDecided = true;
+            if (cow.getRandom().nextDouble() < com.gigongibus.hungrycows.CowCalfhood.refuseChance(cow, mother)) { refuse(); return; }
         }
         net.minecraft.world.phys.Vec3 udder = udder(), spot = spot(udder);
         cow.getLookControl().setLookAt(udder.x, udder.y, udder.z, 20.0F, 40.0F);
@@ -117,11 +126,6 @@ public class DrinkMilkGoal extends Goal {
         float want = (float) Math.toDegrees(Math.atan2(-(udder.x - cow.getX()), udder.z - cow.getZ()));
         float turn = net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.wrapDegrees(want - cow.getYRot()), -TURN_STEP, TURN_STEP);
         if (Math.abs(turn) > 0.5F) { float y = cow.getYRot() + turn; cow.setYRot(y); cow.yBodyRot = y; cow.bodyYaw = y; }
-        // відлучення (Fij, 01.12): підліток і старше — мати дедалі частіше не дає смоктати (рішення одне на підхід)
-        if (drinkTicks == 0 && cow.getRandom().nextDouble() < com.gigongibus.hungrycows.CowCalfhood.refuseChance(cow, mother)) {
-            refuse();
-            return;
-        }
         mother.nurseUntil = mother.tickCount + 10;   // мати стоїть, поки теля п'є
         drinkTicks++;
         if (drinkTicks % 40 == 0) cow.playSound(SoundEvents.GENERIC_DRINK, 0.5F, 1.2F);
