@@ -129,6 +129,11 @@ public class HungryCowCalfTests {
         mother.family.addChild(calf.family.name);
         mother.cycle.onBirth();
         mother.milk.startLactation(true);
+        // Fij (04.12): теля з'являється позаду матері (як при пологах)
+        mother.setYRot(0); mother.yBodyRot = 0;
+        net.minecraft.world.phys.Vec3 at = com.gigongibus.hungrycows.CowCalfhood.birthSpot(mother, calf);
+        double behind = -((at.x - mother.getX()) * -Math.sin(0) + (at.z - mother.getZ()) * Math.cos(0));   // > 0 — позаду
+        calf.moveTo(at.x, at.y, at.z, 0, 0);
         int falls0 = HungryCow.newbornFalls;
         calf.startNewborn();
         int tries = calf.newbornTries;
@@ -136,12 +141,18 @@ public class HungryCowCalfTests {
         double[] maxMotherDist = { 0 };
         java.util.List<String> hurts = new java.util.ArrayList<>();
         float[] hp = { calf.getHealth() };
-        int[] lookTicks = { 0 }, toMotherTicks = { 0 };
-        float[] maxToMother = { 0 };
+        int[] lookTicks = { 0 }, facedAt = { -1 };
+        double[] around = { 0, Double.NaN };   // скільки мати обійшла довкола теляти (градусів), попередній кут
         h.onEachTick(() -> {
             if (calf.newbornLookAroundVisual()) lookTicks[0]++;
-            float tm = calf.newbornToMotherVisual();
-            if (!Float.isNaN(tm)) { toMotherTicks[0]++; maxToMother[0] = Math.max(maxToMother[0], Math.abs(tm)); }
+            if (calf.newbornBusy()) {
+                double a = Math.toDegrees(Math.atan2(mother.getZ() - calf.getZ(), mother.getX() - calf.getX()));
+                if (!Double.isNaN(around[1])) around[0] += Math.abs(net.minecraft.util.Mth.wrapDegrees(a - around[1]));
+                around[1] = a;
+                // повернулась мордою до теляти
+                float face = (float) Math.toDegrees(Math.atan2(-(calf.getX() - mother.getX()), calf.getZ() - mother.getZ()));
+                if (facedAt[0] < 0 && Math.abs(net.minecraft.util.Mth.wrapDegrees(face - mother.yBodyRot)) < 20) facedAt[0] = (int) h.getTick();
+            }
             if (calf.getHealth() < hp[0] - 0.01F) {
                 var src = calf.getLastDamageSource();
                 hurts.add(String.format("%.1f с: −%.1f від %s (фаза %d)", h.getTick() / 20.0, hp[0] - calf.getHealth(),
@@ -164,9 +175,12 @@ public class HungryCowCalfTests {
             h.assertTrue(calf.lastDrinkUdder < 0.7, "пило далеко від вимені: " + String.format("%.2f", calf.lastDrinkUdder) + " бл.");
             h.assertTrue(hurts.isEmpty(), "новонароджене поранилось: " + hurts);
             h.assertTrue(calf.wetNow() < 50, "мати не вилизала (мокре " + calf.wetNow() + ")");
-            LOG.info("[тест] новонароджене роззиралось {} с; морда до матері {} с, кут до {}°", lookTicks[0] / 20.0, toMotherTicks[0] / 20.0, maxToMother[0]);
+            LOG.info("[тест] новонароджене роззиралось {} с; з'явилось позаду матері на {} бл.; мати повернулась до нього на {} с, обійшла довкола {}°",
+                    lookTicks[0] / 20.0, String.format("%.2f", behind), facedAt[0] / 20.0, Math.round(around[0]));
             h.assertTrue(lookTicks[0] >= 50 && lookTicks[0] <= 110, "роззиралось не 3–5 с: " + lookTicks[0] + " тіків");
-            h.assertTrue(toMotherTicks[0] > 0, "не повертало морду до матері, поки та лизала");
+            h.assertTrue(behind > 0.8, "теля з'явилось не позаду матері: " + behind);
+            h.assertTrue(facedAt[0] > 0, "мати не повернулась до теляти");
+            h.assertTrue(around[0] > 60, "мати не обходила теля: " + Math.round(around[0]) + "°");
             mother.discard(); calf.discard();
         });
     }

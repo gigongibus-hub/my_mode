@@ -19,7 +19,7 @@ public class NewbornCareGoal extends Goal {
     // Fij (02.12, відео: «мати стоїть на теляті, лиже землю»): стає МОРДОЮ ДО ТЕЛЯТИ — так, щоб опущена голова діставала до нього
     private static final double LICK_REACH = 1.05;  // середина матері — за 1,05 бл. від теляти (× ген розміру): морда якраз над ним
     private static final double AT_SPOT = 0.35;     // ближче 0,35 бл. до свого місця — стоїть
-    private static final float TURN_STEP = 6F;      // тулубом до теляти — до 6° за тік
+    private static final float TURN_STEP = 4F;      // тулубом до теляти — до 4° за тік (повертається поволі)
     private static final int SWITCH_MIN = 40, SWITCH_MAX = 100;   // нюхає / лиже по 2–5 с по черзі
     private static final int MOO_EVERY = 300;       // тихо мукає раз на ~15 с
     private static final int HUNGRY_BREAK = 70;     // дуже голодна — йде поїсти
@@ -27,8 +27,14 @@ public class NewbornCareGoal extends Goal {
     // Fij (03.12: «мати надто часто повертає голову»): лиже ОДНЕ місце 3–6 с, потім повільно переводить голову на інше
     // (раніше точка весь час бігала від голови до хвоста й назад за 6 с)
     private int nextSpot = 0;
-    private double spotT = 0;
     private static final int LICK_SPOT_MIN = 60, LICK_SPOT_MAX = 120;
+    // Fij (04.12: «вона повертається до нього і потихеньку, обходячи його, вилизує»): лиже одне місце 3–6 с, потім робить кілька
+    // кроків довкола теляти — на 30–70° по колу (здебільшого в один бік) — і лиже далі
+    private static final float ORBIT_STEP_MIN = 30F, ORBIT_STEP_MAX = 70F;   // наскільки обходить за раз (градусів довкола теляти)
+    private static final double ORBIT_FLIP = 0.2;                           // 20% — змінює бік обходу
+    private static final double WALK_SPEED = 0.4;                           // обходить повільно
+    private double orbit;      // кут (довкола теляти), де стоїть мати
+    private int orbitDir = 1;
     private static final float LICK_POINT_SMOOTH = 0.05F;  // точка, куди дивиться, наздоганяє на 5% за тік (повільно, без ривків)
 
     private final HungryCow cow;
@@ -67,28 +73,45 @@ public class NewbornCareGoal extends Goal {
         nextSpot = 0;
         lookPoint = null;
         mooAt = cow.tickCount + 40;
+        orbit = calf == null ? 0 : Math.atan2(cow.getZ() - calf.getZ(), cow.getX() - calf.getX());   // починає звідти, де стоїть
+        orbitDir = cow.getRandom().nextBoolean() ? 1 : -1;
     }
 
     @Override
     public void tick() {
         if (calf == null) return;
         ticks++;
-        // куди тягнеться мордою: точка вздовж теляти (голова ↔ хвіст), плавно
-        double r = Math.toRadians(calf.yBodyRot), half = calf.getBbWidth() * 0.6;
-        if (ticks >= nextSpot) {   // нове місце на теляті: від голови (+1) до хвоста (−1)
-            spotT = cow.getRandom().nextDouble() * 2 - 1;
+        if (ticks >= nextSpot) {   // полизала одне місце — обходить далі довкола теляти (перший раз — стоїть, де стала)
+            if (ticks > 1) {
+                if (cow.getRandom().nextDouble() < ORBIT_FLIP) orbitDir = -orbitDir;
+                orbit += orbitDir * Math.toRadians(ORBIT_STEP_MIN + cow.getRandom().nextFloat() * (ORBIT_STEP_MAX - ORBIT_STEP_MIN));
+            }
             nextSpot = ticks + LICK_SPOT_MIN + cow.getRandom().nextInt(LICK_SPOT_MAX - LICK_SPOT_MIN + 1);
         }
-        double t = spotT;
-        net.minecraft.world.phys.Vec3 want = calf.position().add(-Math.sin(r) * half * t, (calf.lyingLow() ? 0.2 * calf.ageScale() : calf.getBbHeight() * 0.6), Math.cos(r) * half * t);
+        // своє місце: на колі довкола теляти, за LICK_REACH
+        double reach = LICK_REACH * cow.sizeScale();
+        net.minecraft.world.phys.Vec3 spot = calf.position().add(Math.cos(orbit) * reach, 0, Math.sin(orbit) * reach);
+        // лиже той бік теляти, що до неї (плавно; точка йде за нею, поки обходить)
+        net.minecraft.world.phys.Vec3 toCow = new net.minecraft.world.phys.Vec3(cow.getX() - calf.getX(), 0, cow.getZ() - calf.getZ());
+        if (toCow.lengthSqr() < 1e-4) toCow = new net.minecraft.world.phys.Vec3(Math.cos(orbit), 0, Math.sin(orbit));
+        net.minecraft.world.phys.Vec3 want = calf.position().add(toCow.normalize().scale(calf.getBbWidth() * 0.3))
+                .add(0, calf.lyingLow() ? 0.2 * calf.ageScale() : calf.getBbHeight() * 0.6, 0);
         lookPoint = lookPoint == null ? want : lookPoint.add(want.subtract(lookPoint).scale(LICK_POINT_SMOOTH));
-        // своє місце: на лінії «теля → мати», за LICK_REACH від теляти
-        net.minecraft.world.phys.Vec3 away = new net.minecraft.world.phys.Vec3(cow.getX() - calf.getX(), 0, cow.getZ() - calf.getZ());
-        if (away.lengthSqr() < 1e-4) away = new net.minecraft.world.phys.Vec3(Math.sin(Math.toRadians(cow.yBodyRot)), 0, -Math.cos(Math.toRadians(cow.yBodyRot)));
-        net.minecraft.world.phys.Vec3 spot = calf.position().add(away.normalize().scale(LICK_REACH * cow.sizeScale()));
         cow.graze(lookPoint);   // голова до теляти весь час (і поки підходить — без стрибка нахилу)
+        // лиже й на ходу, поки теля поруч (обходить, не відриваючись від нього)
+        boolean near = cow.distanceTo(calf) < reach * 1.5;
+        if (ticks >= nextSwitch) {
+            licking = !licking || cow.getRandom().nextFloat() < 0.4F;
+            nextSwitch = ticks + SWITCH_MIN + cow.getRandom().nextInt(SWITCH_MAX - SWITCH_MIN);
+            if (!licking) cow.sniff();   // обнюхує (ніс сіпається)
+        }
+        if (licking && ticks % 20 == 0 && near) {
+            calf.lickedByMother();
+            if (cow.level() instanceof ServerLevel s)
+                s.sendParticles(ParticleTypes.SPLASH, lookPoint.x, lookPoint.y, lookPoint.z, 2, 0.05, 0.03, 0.05, 0);   // слина там, де лиже
+        }
         if (Math.hypot(cow.getX() - spot.x, cow.getZ() - spot.z) > AT_SPOT) {
-            if (ticks % 10 == 1) cow.getNavigation().moveTo(spot.x, cow.getY(), spot.z, 0.6);
+            if (ticks % 10 == 1) cow.getNavigation().moveTo(spot.x, cow.getY(), spot.z, WALK_SPEED);
             return;
         }
         cow.getNavigation().stop();
@@ -96,16 +119,6 @@ public class NewbornCareGoal extends Goal {
         float face = (float) Math.toDegrees(Math.atan2(-(calf.getX() - cow.getX()), calf.getZ() - cow.getZ()));
         float turn = net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.wrapDegrees(face - cow.getYRot()), -TURN_STEP, TURN_STEP);
         if (Math.abs(turn) > 0.5F) { float y = cow.getYRot() + turn; cow.setYRot(y); cow.yBodyRot = y; cow.bodyYaw = y; }
-        if (ticks >= nextSwitch) {
-            licking = !licking || cow.getRandom().nextFloat() < 0.4F;
-            nextSwitch = ticks + SWITCH_MIN + cow.getRandom().nextInt(SWITCH_MAX - SWITCH_MIN);
-            if (!licking) cow.sniff();   // обнюхує (ніс сіпається)
-        }
-        if (licking && ticks % 20 == 0) {
-            calf.lickedByMother(cow);
-            if (cow.level() instanceof ServerLevel s)
-                s.sendParticles(ParticleTypes.SPLASH, lookPoint.x, lookPoint.y, lookPoint.z, 2, 0.05, 0.03, 0.05, 0);   // слина там, де лиже
-        }
         if (cow.tickCount >= mooAt) {
             mooAt = cow.tickCount + MOO_EVERY + cow.getRandom().nextInt(MOO_EVERY);
             cow.playSound(SoundEvents.COW_AMBIENT, 0.4F, 0.7F);   // тихе низьке мукання

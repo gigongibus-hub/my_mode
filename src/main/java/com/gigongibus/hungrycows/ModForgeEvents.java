@@ -371,6 +371,9 @@ public class ModForgeEvents {
         mother.family.addChild(calf.family.name);
         mother.cycle.onBirth();
         mother.milk.startLactation(true);
+        mother.yBodyRot = mother.getYRot();
+        net.minecraft.world.phys.Vec3 at = CowCalfhood.birthSpot(mother, calf);   // Fij (04.12): теля позаду матері
+        calf.moveTo(at.x, at.y, at.z, mother.getRandom().nextFloat() * 360F, 0);
         source.getLevel().addFreshEntity(mother);
         source.getLevel().addFreshEntity(calf);
         calf.startNewborn();

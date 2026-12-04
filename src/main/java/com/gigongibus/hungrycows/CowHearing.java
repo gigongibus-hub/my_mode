@@ -178,7 +178,9 @@ public class CowHearing {
         // 1. звуки гри
         Deque<Sound> q = SOUNDS.get(level);
         if (q != null) {
-            for (Sound s : q) {
+            // копія: почувши, корова може сама відгукнутись (мукання) — звук додається в той самий список (падало ConcurrentModification)
+            long newest = q.isEmpty() ? lastHeard : q.peekLast().seq();
+            for (Sound s : new java.util.ArrayList<>(q)) {
                 if (s.seq() <= lastHeard || s.source() == cow) continue;
                 double range = s.range() * (cow.inbreeding.blind ? BLIND_HEAR : 1);
                 double d = s.pos().distanceTo(ear);
@@ -187,7 +189,7 @@ public class CowHearing {
                 if (d > range) continue;
                 hear(s.id(), s.kind(), s.pos(), s.source(), d / range);
             }
-            if (!q.isEmpty()) lastHeard = Math.max(lastHeard, q.peekLast().seq());
+            lastHeard = Math.max(lastHeard, newest);
         }
         // 2. кроки гравців і мобів поруч
         Map<Integer, Vec3> nowPos = new HashMap<>();

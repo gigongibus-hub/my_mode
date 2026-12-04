@@ -327,6 +327,8 @@ public class CowReproduction {
             cow.family.addChild(baby.family.name);
             HungryCow father = findFather();
             if (father != null) father.family.addChild(baby.family.name);
+            net.minecraft.world.phys.Vec3 at = CowCalfhood.birthSpot(cow, baby);   // Fij (04.12): позаду матері
+            baby.moveTo(at.x, at.y, at.z, cow.getRandom().nextFloat() * 360F, 0.0F);
             cow.level().addFreshEntity(baby);
             baby.startNewborn();   // мокре, лежить, кілька разів падає, поки встане (Fij, 01.12)
             cow.level().broadcastEntityEvent(cow, (byte) 18);

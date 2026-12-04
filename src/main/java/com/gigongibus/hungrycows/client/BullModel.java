@@ -105,7 +105,6 @@ public class BullModel extends GeoModel<HungryCow> {
 
     // ОБЛИЧЧЯ ТЕЛЯТИ, ЩО ПАДАЄ (Fij, 03.12): щойно народилось — очі закриті 5–10 с; одразу після падіння очі крутяться колом,
     // як у мультиках; інакше — дивиться прямо й зрідка кліпає
-    public static final float TO_MOTHER_SMOOTH = 0.04F;   // морда до матері повертається повільно (4% за кадр)
     public static final float DIZZY_SPEED = 0.55F;     // обертів зіниць (радіан за тік): ~1 оберт за 0,6 с
     public static final float DIZZY_X = 0.5F, DIZZY_Y = 0.35F;   // наскільки далеко від середини ока ходить зіниця (пікс.)
 
@@ -122,13 +121,8 @@ public class BullModel extends GeoModel<HungryCow> {
             cow.idleLookX = (cow.getRandom().nextFloat() * 2 - 1) * DIZZY_X;
             cow.idleLookY = (cow.getRandom().nextFloat() * 2 - 1) * DIZZY_Y;
         }
-        // Fij (03.12): «не розкосо» — обидва ока дивляться в один бік разом; потім, поки мати лиже, морда трохи до неї
-        float toMother = cow.newbornToMotherVisual();
-        float want = Float.isNaN(toMother) ? 0 : toMother;
-        cow.headYawNow += (want - cow.headYawNow) * TO_MOTHER_SMOOTH;
-        CoreGeoBone head = getAnimationProcessor().getBone(HEAD);
-        if (head != null) head.setRotY(head.getInitialSnapshot().getRotY() + cow.headYawNow * Mth.DEG_TO_RAD);   // анімації Fij цю кістку не крутять — від початкового
-        float px = look ? cow.idleLookX : Mth.clamp(cow.headYawNow / 30F, -1, 1) * DIZZY_X * CowFace.PUPIL_X_SIGN * 0.6F;   // зіниці теж до матері
+        // Fij (03.12): «не розкосо» — обидва ока дивляться в один бік разом (поворот морди до матері Fij 04.12 прибрав)
+        float px = look ? cow.idleLookX : 0;
         float py = look ? cow.idleLookY : 0;
         for (String side : new String[] { "l", "r" }) {
             CoreGeoBone lid = getAnimationProcessor().getBone("povika_" + side);
