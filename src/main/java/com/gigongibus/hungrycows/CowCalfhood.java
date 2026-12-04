@@ -1,0 +1,172 @@
+package com.gigongibus.hungrycows;
+
+/**
+ * ДИТИНСТВО ТЕЛЯТИ (Fij, 01.12: «телята надто прив'язані; не таке детальне»; план за природною поведінкою, крок 1).
+ * Дитинство — 100 діб гри (≈ 8–12 місяців у природі), поділене на етапи. Від етапу залежить: як далеко теля відходить від матері,
+ * чи їсть траву й скільки з неї бере, чи дає мати смоктати (відлучення), а також ріст тіла (0,4 → 1,0 дорослої).
+ * Нові етапи 1–2 (новонароджене, ховається) поки поводяться як раніше — їх робить крок 2.
+ */
+public final class CowCalfhood {
+    private CowCalfhood() {}
+
+    public enum Stage {
+        NEWBORN("новонароджене"), HIDING("ховається"), EXPLORER("дослідник"), CRECHE("дитсадок"), JUVENILE("підліток"), WEANING("відлучення"), ADULT("доросла");
+        public final String title;
+        Stage(String t) { title = t; }
+    }
+
+    // ================= ТАБЛИЦЯ ЧИСЕЛ (доби гри від народження; ПРОПОЗИЦІЯ, Fij погодив 01.12) =================
+    public static final double NEWBORN_DAYS = 0.5;     // перші ~10 хв
+    public static final double HIDING_DAYS = 3;        // до 3-ї доби ховається
+    public static final double EXPLORER_DAYS = 10;     // дослідник до 10-ї
+    public static final double CRECHE_DAYS = 35;       // дитсадок до 35-ї
+    public static final double JUVENILE_DAYS = 70;     // підліток до 70-ї, далі відлучення до 100-ї (виростає)
+
+    // як далеко від матері може бути (далі — повертається); новонароджене й те, що ховається, — як було
+    public static final double FAR_NEWBORN = 5, FAR_EXPLORER = 12, FAR_CRECHE = 25, FAR_JUVENILE = 40;
+    // скільки голоду знімає трава/сіно в теляти (частка від дорослої)
+    public static final double GRASS_EXPLORER = 0.1, GRASS_CRECHE = 0.3, GRASS_JUVENILE = 0.7, GRASS_WEANING = 1.0;
+    // мати не дає смоктати: від початку підліткового віку 15% до 95% наприкінці дитинства (× материнський інстинкт)
+    public static final double REFUSE_START = 0.15, REFUSE_END = 0.95;
+    public static final int REFUSE_COOLDOWN = 600;     // відігнала — теля 30 с не пробує
+    // ріст тіла: новонароджене 0,4 дорослої, виросло — 1,0; голова в малого більша (до +35%)
+    public static final float BORN_SCALE = 0.4F;
+    public static final float HEAD_BIG = 0.35F;
+    // модель теляти Fij (02.12): холка 24 пікс., у корови 31 × 0,85 ≈ 26,4 → ×1,1 — наприкінці дитинства заввишки як доросла
+    public static final float MODEL_SCALE = 1.1F;
+
+    // ================= КРОК 2: НОВОНАРОДЖЕНЕ І ХОВАННЯ (Fij, 01.12; ПРОПОЗИЦІЯ) =================
+    public static final int NEWBORN_TRIES_MIN = 1, NEWBORN_TRIES_MAX = 2;   // скільки разів падає, поки встане (Fij 03.12: «надто часто»; було 2–5; з вадою +2)
+    public static final int NEWBORN_FIRST_LIE_MIN = 600, NEWBORN_FIRST_LIE_MAX = 1200;  // Fij (03.12): щойно народилось — лежить 60 с (слабке),
+                                                                                       // сильне (ген здоров'я 100) — 30 с
+    public static final int NEWBORN_FIRST_LIE_JITTER = 100;                 // + до 5 с випадково
+    public static final double NEWBORN_WEAK_LIE = 1.5;                      // з вадою від спорідненості лежить у 1,5 раза довше
+    public static final int NEWBORN_LIE_MIN = 60, NEWBORN_LIE_MAX = 160;    // між спробами 3–8 с
+    public static final double FAIL_AT_MIN = 0.45, FAIL_AT_MAX = 0.8;       // падає посеред вставання (передом / задом)
+    // Fij (02.12, «нові анімації падіння»): новонароджене встає й падає АНІМАЦІЯМИ Fij (а не тілом). Тривалості — як у
+    // `tools/make_calf_model.py` (FALL_CUTS), у тіках (ПРОПОЗИЦІЯ):
+    public static final int NB_RISE_TICKS = 58;                              // встає 2,9 с (сповільнено: новонародженому важко)
+    public static final int NB_WOBBLE_MIN = 10, NB_WOBBLE_MAX = 40;          // постоїть, хитаючись, 0,5–2 с — і падає
+    public static final int NB_FALL_SPLAY_TICKS = 24;                        // падає на живіт, ноги роз'їжджаються (1,2 с)
+    public static final int NB_FALL_SIDE_TICKS = 35;                         // падає на бік (1,75 с)
+    // Fij (02.12: «наприкінці падіння телята трохи рухають мордою — здивовані від несподіванки», частинки «!» і «?»):
+    public static final int NB_QUESTION_MIN = 20, NB_QUESTION_MAX = 35;      // впало — одразу «!», а через 1–1,75 с «?»
+    public static final double NB_MARKS_CHANCE = 0.5;                       // Fij (03.12): «!» і «?» лише в половині падінь
+    public static final int NB_LOOK_MIN = 6, NB_LOOK_MAX = 14;              // розплющило очі — зіниці перебігають туди-сюди раз на 0,3–0,7 с
+    public static final int NB_LOOK_FOR_MIN = 60, NB_LOOK_FOR_MAX = 100;    // Fij (03.12): роззирається 3–5 с після того, як розплющило очі
+    // Fij (04.12): «при народженні теля з'являється ЗА матір'ю, вона повертається до нього»
+    public static final double BIRTH_BEHIND = 1.2;                          // теля з'являється за 1,2 бл. позаду середини матері (× ген розміру)
+    public static final int NB_MARKS_FALL = 8, NB_MARKS_LATER = 5;          // Fij (03.12): дрібні «!» і «?» упереміш — скільки за раз
+    public static final double NB_MARK_SPREAD = 0.22;                       // як широко розсипані над головою (бл.)
+    public static final int NB_DAZE_MIN = 60, NB_DAZE_MAX = 100;            // впало — 3–5 с трясе головою, очі крутяться (Fij)
+    public static final int NB_EYES_MIN = 100, NB_EYES_MAX = 200;           // щойно народилось — очі закриті 5–10 с (Fij)
+    public static final double STUMBLE_DAYS = 3;                            // ідучи, спотикається перші 3 доби (дедалі рідше)
+    // Fij (03.12: «коли ходить, не падає»): рахуємо ПРОЙДЕНІ блоки — щойно стало, падає через кожні 3–8 бл. ходьби,
+    // до 3 діб відстань між падіннями росте (×1 … ×5), далі не спотикається
+    public static final double STUMBLE_DIST_MIN = 3, STUMBLE_DIST_MAX = 8;
+    public static final double STUMBLE_DIST_GROW = 4;                       // наприкінці — ще ×(1 + 4) = 15–40 бл.
+    public static final int NB_BIRTH_QUESTION = 60;                          // щойно народилось — «?» через 3 с
+    public static final double NB_SIDE_CHANCE = 0.5;                         // падає на бік — половина разів, інакше ноги роз'їжджаються
+    public static final int NEWBORN_HUNGER = 25;                            // народилось трохи голодним — шукає вим'я (Fij 02.12: з 50 за
+                                                                            // хвилину лежання доходило до 60 і теля отримувало урон від голоду)
+    public static final int WET_MAX = 100;                                  // мокре: 100 → 0
+    public static final double WET_DRY_PER_SEC = 0.4, WET_LICK_PER_SEC = 3; // саме сохне ~4 хв; мати вилизує — швидко
+    public static final int UDDER_SEARCH_MIN = 60, UDDER_SEARCH_MAX = 140;  // уперше шукає вим'я 3–7 с (тицяється в живіт)
+    public static final double HIDE_SEARCH = 8;                             // де сховатись — у 8 бл.
+    public static final double MOTHER_STAY = 20;                            // мати, поки теля ховається, пасеться не далі 20 бл.
+    public static final int VISITS_MIN = 1, VISITS_MAX = 6;                 // мати приходить 1–6 разів на добу (за материнським інстинктом)
+    public static final int GLANCE_MIN = 1200, GLANCE_MAX = 3600;           // озирається на схованку раз на 1–3 хв (Fij 03.12: було 20–60 с) …
+    public static final int GLANCE_TICKS = 40;                              // … на 2 с
+    public static final int HIDING_HUNGRY_CALL = 50;                        // заховане кличе матір, лише коли голодне (50+)
+
+    /** Скільки разів на добу мати приходить до захованого теляти: 1…6 за материнським інстинктом */
+    public static int visitsPerDay(HungryCow mother) {
+        double f = mother.character.fraction(CowCharacter.Trait.MATERNAL);
+        return (int) Math.round(VISITS_MIN + (VISITS_MAX - VISITS_MIN) * f);
+    }
+
+    /** Своє теля потрібного етапу поруч (найближче) або null */
+    public static HungryCow ownCalf(HungryCow mother, double radius, Stage... stages) {
+        if (mother.isBaby()) return null;
+        HungryCow best = null;
+        for (HungryCow c : mother.level().getEntitiesOfClass(HungryCow.class, mother.getBoundingBox().inflate(radius),
+                c -> c.isAlive() && c.isBaby() && mother.isMotherOf(c))) {
+            Stage st = stage(c);
+            boolean ok = stages.length == 0;
+            for (Stage s : stages) ok |= s == st;
+            if (ok && (best == null || c.distanceToSqr(mother) < best.distanceToSqr(mother))) best = c;
+        }
+        return best;
+    }
+
+    /** Скільки діб теляті (доросла — понад 100) */
+    public static double days(HungryCow cow) {
+        if (!cow.isBaby()) return HungryCow.CALF_GROW_DAYS + 1;
+        return (HungryCow.CALF_GROW_TICKS + cow.getAge()) / 24000.0;
+    }
+
+    public static Stage stage(HungryCow cow) {
+        if (!cow.isBaby()) return Stage.ADULT;
+        double d = days(cow);
+        if (d < NEWBORN_DAYS) return Stage.NEWBORN;
+        if (d < HIDING_DAYS) return Stage.HIDING;
+        if (d < EXPLORER_DAYS) return Stage.EXPLORER;
+        if (d < CRECHE_DAYS) return Stage.CRECHE;
+        if (d < JUVENILE_DAYS) return Stage.JUVENILE;
+        return Stage.WEANING;
+    }
+
+    /** 0…1 — скільки виросло (сервер) */
+    public static float progress(HungryCow cow) {
+        if (!cow.isBaby()) return 1;
+        return (float) Math.max(0, Math.min(1, days(cow) / HungryCow.CALF_GROW_DAYS));
+    }
+
+    /** Розмір тіла за віком (для теляти; доросла — 1) з частки росту */
+    public static float scale(float progress) {
+        return BORN_SCALE + (1 - BORN_SCALE) * progress;
+    }
+
+    /** Як далеко теля може бути від матері; < 0 — уже не тримається матері */
+    public static double maxDistance(HungryCow cow) {
+        return switch (stage(cow)) {
+            case NEWBORN, HIDING -> FAR_NEWBORN;
+            case EXPLORER -> FAR_EXPLORER;
+            case CRECHE -> FAR_CRECHE;
+            case JUVENILE -> FAR_JUVENILE;
+            default -> -1;
+        };
+    }
+
+    /** Частка насичення від трави й сіна (0 — не їсть трави взагалі) */
+    public static double grassShare(HungryCow cow) {
+        return switch (stage(cow)) {
+            case NEWBORN, HIDING -> 0;
+            case EXPLORER -> GRASS_EXPLORER;
+            case CRECHE -> GRASS_CRECHE;
+            case JUVENILE -> GRASS_JUVENILE;
+            default -> GRASS_WEANING;
+        };
+    }
+
+    /** Шанс, що мати не дасть смоктати (підліток і далі): росте з віком, менше в корови з сильним материнським інстинктом */
+    public static double refuseChance(HungryCow calf, HungryCow mother) {
+        double d = days(calf);
+        if (d < CRECHE_DAYS) return 0;
+        double t = Math.min(1, (d - CRECHE_DAYS) / (HungryCow.CALF_GROW_DAYS - CRECHE_DAYS));
+        double base = REFUSE_START + (REFUSE_END - REFUSE_START) * t;
+        double instinct = mother.character.fraction(CowCharacter.Trait.MATERNAL);   // 0…1
+        return Math.max(0, Math.min(0.98, base * (1.3 - 0.6 * instinct)));
+    }
+
+    /** Fij (04.12): де з'являється новонароджене — позаду матері (за `BIRTH_BEHIND` × ген розміру); там блок — біля самої матері */
+    public static net.minecraft.world.phys.Vec3 birthSpot(HungryCow mother, HungryCow calf) {
+        double r = Math.toRadians(mother.yBodyRot), d = BIRTH_BEHIND * mother.sizeScale();
+        net.minecraft.world.phys.Vec3 p = new net.minecraft.world.phys.Vec3(mother.getX() + Math.sin(r) * d, mother.getY(), mother.getZ() - Math.cos(r) * d);
+        net.minecraft.world.phys.AABB box = calf.getDimensions(calf.getPose()).makeBoundingBox(p);
+        if (!mother.level().noCollision(calf, box)) return mother.position();
+        // під ногами має бути опора (не з'являтись над прірвою)
+        if (mother.level().noCollision(calf, box.move(0, -0.6, 0))) return mother.position();
+        return p;
+    }
+}
