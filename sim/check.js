@@ -20,7 +20,7 @@ for (const seed of seeds) {
   const c = Sim.counts(w);
   const ms = Date.now() - t0;
   console.log(`зерно ${seed}: ${days} днів (${(days / 360).toFixed(0)} р.) за ${ms} мс | ` +
-    `травоїдні ${c.herb} [${minH}–${maxH}], хижаки ${c.pred} [${minP}–${maxP}], трава ${(c.plants * 100).toFixed(0)}%` +
+    `травоїдні ${c.herb} [${minH}–${maxH}], хижаки ${c.pred} [${minP}–${maxP}], рослини ${(c.plants * 100).toFixed(0)}%` +
     (died ? ` | ✗ ${died}` : ' | ✓'));
   if (died) ok = false;
 }

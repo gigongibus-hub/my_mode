@@ -1,11 +1,44 @@
-// Інтерфейс етапу 0: карта, точки-істоти, повзунок швидкості, графік чисельності.
+// Інтерфейс: карта з шарами, істоти, повзунок швидкості, графік, опис клітинки.
 (function () {
   'use strict';
-  const SCALE = 6; // пікселів на клітинку
-  const SPEEDS = [0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500]; // днів за кадр
+  const SCALE = 3; // пікселів на клітинку
+  const SPEEDS = [0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200]; // днів за кадр
   const $ = (id) => document.getElementById(id);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const ramp = (stops, v) => {
+    if (v <= stops[0][0]) return stops[0][1];
+    for (let k = 1; k < stops.length; k++) if (v <= stops[k][0]) {
+      const [v0, c0] = stops[k - 1], [v1, c1] = stops[k], t = (v - v0) / (v1 - v0);
+      return [lerp(c0[0], c1[0], t), lerp(c0[1], c1[1], t), lerp(c0[2], c1[2], t)];
+    }
+    return stops[stops.length - 1][1];
+  };
+  const SEA = (d) => ramp([[-5000, [12, 30, 70]], [-1500, [20, 60, 120]], [0, [60, 120, 175]]], d);
 
-  let world, paused = false, view = 'plants', selected = null, carry = 0, seed = 1;
+  // Шари карти: колір клітинки + легенда
+  const VIEWS = {
+    terrain: { name: 'Рельєф', min: '0 м', max: '2 000+ м',
+      grad: [[0, [70, 130, 70]], [0.35, [150, 160, 90]], [0.7, [140, 110, 80]], [1, [235, 235, 235]]],
+      color: (w, i) => w.land[i] ? ramp(VIEWS.terrain.grad, w.elev[i] / 2000) : SEA(w.elev[i]) },
+    temp: { name: 'Температура', min: '−40°', max: '+45°',
+      grad: [[0, [60, 70, 200]], [0.35, [150, 200, 255]], [0.47, [245, 245, 245]], [0.7, [255, 200, 90]], [1, [200, 30, 30]]],
+      color: (w, i) => { const c = ramp(VIEWS.temp.grad, (w.temp[i] + 40) / 85); return w.land[i] ? c : c.map((v) => v * 0.72); } },
+    plants: { name: 'Рослини', min: 'голо', max: 'густо',
+      grad: [[0, [150, 125, 95]], [0.5, [120, 170, 80]], [1, [30, 120, 40]]],
+      color: (w, i) => {
+        if (!w.land[i]) return SEA(w.elev[i]);
+        const c = ramp(VIEWS.plants.grad, w.plants[i]);
+        return w.temp[i] < -3 ? c.map((v) => lerp(v, 240, 0.55)) : c;   // сніг
+      } },
+    insects: { name: 'Комахи й черви', min: 'мало', max: 'багато',
+      grad: [[0, [60, 50, 45]], [1, [230, 160, 60]]],
+      color: (w, i) => w.land[i] ? ramp(VIEWS.insects.grad, (w.insects[i] + w.worms[i]) / 1.6) : SEA(w.elev[i]) },
+    plankton: { name: 'Планктон', min: 'мало', max: 'багато',
+      grad: [[0, [15, 25, 60]], [1, [80, 230, 230]]],
+      color: (w, i) => w.land[i] ? [70, 70, 70] : ramp(VIEWS.plankton.grad, w.plankton[i]) },
+  };
+
+  let world, paused = false, view = 'terrain', selected = null, lastCell = null, carry = 0, seed = 1;
   const map = $('map'), ctx = map.getContext('2d');
   const chart = $('chart'), cctx = chart.getContext('2d');
   let bg, bgData;
@@ -15,79 +48,78 @@
     map.width = world.W * SCALE; map.height = world.H * SCALE;
     bg = document.createElement('canvas'); bg.width = world.W; bg.height = world.H;
     bgData = bg.getContext('2d').createImageData(world.W, world.H);
-    selected = null;
-    renderInfo(null);
+    selected = null; lastCell = null;
+    renderInfo();
+    drawBands();
   }
 
-  // ---------- Кольори клітинок ----------
-  function tempColor(t) {
-    // −40 синій → 0 білий → +45 червоний
-    if (t < 0) { const k = Math.min(1, -t / 40); return [255 - 200 * k, 255 - 140 * k, 255]; }
-    const k = Math.min(1, t / 45); return [255, 255 - 200 * k, 255 - 230 * k];
+  function drawBands() {
+    const B = World.BANDS, parts = [[0, B.coldL, 'холодна'], [B.coldL, B.hotL, 'помірна'], [B.hotL, B.hotR, 'жарка'], [B.hotR, B.coldR, 'помірна'], [B.coldR, 1, 'холодна']];
+    $('bands').innerHTML = parts.map(([a, b, n]) => `<div style="width:${(b - a) * 100}%">${n}</div>`).join('');
   }
-  function drawBackground() {
-    const d = bgData.data, { land, plants, temp, height } = world;
-    for (let i = 0; i < land.length; i++) {
-      let r, g, b;
-      if (!land[i]) { r = 22; g = 60; b = 110; }
-      else if (view === 'temp') { [r, g, b] = tempColor(temp[i]); }
-      else {
-        const p = plants[i], h = height[i];
-        r = 120 - 80 * p + h * 60; g = 95 + 80 * p + h * 40; b = 60 - 20 * p + h * 50;
-        if (temp[i] < -5) { const s = Math.min(1, (-5 - temp[i]) / 20) * 0.7; r += (235 - r) * s; g += (240 - g) * s; b += (245 - b) * s; }
-      }
-      d[i * 4] = r; d[i * 4 + 1] = g; d[i * 4 + 2] = b; d[i * 4 + 3] = 255;
-    }
-    bg.getContext('2d').putImageData(bgData, 0, 0);
+
+  function drawLegend() {
+    const v = VIEWS[view], lg = $('legend'), c = lg.getContext('2d');
+    lg.width = 200; lg.height = 1;
+    const img = c.createImageData(200, 1);
+    for (let x = 0; x < 200; x++) { const col = ramp(v.grad, x / 199); img.data.set([col[0], col[1], col[2], 255], x * 4); }
+    c.putImageData(img, 0, 0);
+    $('legendText').innerHTML = `<span>${v.min}</span><span>${v.max}</span>`;
+    document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   }
 
   function drawMap() {
-    drawBackground();
+    const d = bgData.data, colorFn = VIEWS[view].color;
+    for (let i = 0; i < world.N; i++) {
+      const c = colorFn(world, i);
+      d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255;
+    }
+    bg.getContext('2d').putImageData(bgData, 0, 0);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(bg, 0, 0, map.width, map.height);
-    for (const a of world.agents) {
-      ctx.fillStyle = a.type === Sim.HERB ? '#ffd84a' : '#ff4040';
-      const r = a.type === Sim.HERB ? 2 : 3;
-      ctx.fillRect(a.x * SCALE - r, a.y * SCALE - r, r * 2, r * 2);
+    if ($('showAgents').checked) {
+      for (const a of world.agents) {
+        ctx.fillStyle = a.type === Sim.HERB ? '#ffd84a' : '#ff4040';
+        const r = a.type === Sim.HERB ? 1.5 : 2.5;
+        ctx.fillRect(a.x * SCALE - r, a.y * SCALE - r, r * 2, r * 2);
+      }
     }
     if (selected && selected.alive) {
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(selected.x * SCALE, selected.y * SCALE, 8, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(selected.x * SCALE, selected.y * SCALE, 9, 0, Math.PI * 2); ctx.stroke();
     }
   }
 
   function drawChart() {
-    const dpr = window.devicePixelRatio || 1;
-    const w = chart.clientWidth, h = chart.clientHeight;
-    if (chart.width !== w * dpr) { chart.width = w * dpr; chart.height = h * dpr; }
+    const dpr = window.devicePixelRatio || 1, w = chart.clientWidth, h = chart.clientHeight;
+    if (chart.width !== Math.round(w * dpr)) { chart.width = Math.round(w * dpr); chart.height = Math.round(h * dpr); }
     cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     cctx.fillStyle = '#1d2128'; cctx.fillRect(0, 0, w, h);
-    const hist = world.history.slice(-600);
+    const hist = world.history.slice(-720);
     if (hist.length < 2) return;
     let max = 1;
     for (const p of hist) max = Math.max(max, p.herb, p.pred);
-    const line = (key, color, scale) => {
+    const line = (key, color, frac) => {
       cctx.strokeStyle = color; cctx.lineWidth = 1.5; cctx.beginPath();
       hist.forEach((p, k) => {
         const x = (k / (hist.length - 1)) * (w - 8) + 4;
-        const y = h - 18 - (scale ? p[key] * (h - 28) : (p[key] / max) * (h - 28));
+        const y = h - 18 - (frac ? p[key] : p[key] / max) * (h - 28);
         k ? cctx.lineTo(x, y) : cctx.moveTo(x, y);
       });
       cctx.stroke();
     };
-    line('plants', '#3fa34d', true);
-    line('herb', '#ffd84a');
-    line('pred', '#ff4040');
+    line('plants', '#3fa34d', true); line('insects', '#c48a3a', true); line('plankton', '#4fc3d9', true);
+    line('herb', '#ffd84a'); line('pred', '#ff4040');
     cctx.fillStyle = '#9aa3ad'; cctx.font = '11px system-ui';
     const y0 = Math.floor(hist[0].tick / 360) + 1, y1 = Math.floor(hist[hist.length - 1].tick / 360) + 1;
     cctx.fillText(`рік ${y0}`, 4, h - 4);
-    cctx.textAlign = 'right'; cctx.fillText(`рік ${y1} · макс ${max} істот`, w - 4, h - 4); cctx.textAlign = 'left';
+    cctx.textAlign = 'right'; cctx.fillText(`рік ${y1} · шкала істот до ${max}`, w - 4, h - 4); cctx.textAlign = 'left';
   }
 
   function renderStats() {
-    const c = Sim.counts(world), d = Sim.dateOf(world);
+    const c = Sim.counts(world), d = Sim.dateOf(world), pct = (v) => Math.round(v * 100) + '%';
     $('cHerb').textContent = c.herb; $('cPred').textContent = c.pred;
-    $('cPlants').textContent = Math.round(c.plants * 100) + '%';
+    $('cPlants').textContent = pct(c.plants); $('cInsects').textContent = pct(c.insects); $('cPlankton').textContent = pct(c.plankton);
     $('date').textContent = `рік ${d.year}, день ${d.day} · ${d.season}`;
   }
 
@@ -95,57 +127,66 @@
   map.addEventListener('click', (e) => {
     const r = map.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * world.W, y = ((e.clientY - r.top) / r.height) * world.H;
-    let best = null, bd = 2.5 * 2.5;
-    for (const a of world.agents) {
-      const d = (a.x - x) ** 2 + (a.y - y) ** 2;
-      if (d < bd) { bd = d; best = a; }
-    }
-    selected = best;
-    renderInfo({ x, y });
+    let best = null, bd = 2 * 2;
+    for (const a of world.agents) { const d = (a.x - x) ** 2 + (a.y - y) ** 2; if (d < bd) { bd = d; best = a; } }
+    selected = best; lastCell = { x, y };
+    renderInfo();
   });
-  let lastCell = null;
-  function renderInfo(cell) {
-    if (cell) lastCell = cell;
+  const row = (k, v) => `<div class="row"><span class="muted">${k}</span><span>${v}</span></div>`;
+  const OCEAN = { 1: 'океан 1', 2: 'океан 2', 3: 'океан 3', 9: 'озеро / затока' };
+  function renderInfo() {
     const el = $('info');
     if (!world || !lastCell) { el.innerHTML = '<h2>Клітинка / істота</h2><div class="muted">Клацніть на карту.</div>'; return; }
     const i = Sim.cellIndex(world, lastCell.x, lastCell.y);
+    if (i < 0) return;
+    const km = (v) => Math.round(v * world.cellKm).toLocaleString('uk-UA');
     let html = '<h2>Клітинка</h2>';
-    html += row('Місце', `${Math.floor(lastCell.x)}, ${Math.floor(lastCell.y)}`);
-    html += row('Тип', world.land[i] ? 'суша' : 'вода');
-    html += row('Температура', world.temp[i].toFixed(1) + '°');
-    if (world.land[i]) html += row('Рослини', Math.round(world.plants[i] * 100) + '%');
+    html += row('Місце', `${km(Math.floor(lastCell.x))} км, ${km(Math.floor(lastCell.y))} км`);
+    html += row('Кліматична смуга', Sim.bandName((Math.floor(lastCell.x) + 0.5) / world.W));
+    if (world.land[i]) {
+      html += row('Тип', 'суша') + row('Висота', Math.round(world.elev[i]) + ' м');
+      html += row('До моря', km(world.coast[i]) + ' км');
+    } else {
+      html += row('Тип', OCEAN[world.ocean[i]] || 'вода') + row('Глибина', Math.round(-world.elev[i]) + ' м');
+    }
+    html += row('Температура зараз', world.temp[i].toFixed(1) + '°');
+    html += row('Зима / літо', `${world.tWinter[i].toFixed(0)}° / ${world.tSummer[i].toFixed(0)}°`);
+    if (world.land[i]) {
+      html += row('Вологість', Math.round(world.moisture[i] * 100) + '%');
+      html += row('Рослини', Math.round(world.plants[i] * 100) + '%');
+      html += row('Комахи / черви', `${Math.round(world.insects[i] * 100)}% / ${Math.round(world.worms[i] * 100)}%`);
+    } else html += row('Планктон', Math.round(world.plankton[i] * 100) + '%');
+    if (world.carrion[i] > 0.5) html += row('Падаль', world.carrion[i].toFixed(0));
     if (selected) {
       const a = selected, name = a.type === Sim.HERB ? 'Травоїдна істота' : 'Дрібний хижак';
       html += `<h2 style="margin-top:12px">Істота №${a.id}</h2>`;
-      html += row('Вид', name);
-      html += row('Стан', a.alive ? 'жива' : `загинула (${a.cause})`);
-      html += row('Вік', `${a.age} дн. з ~${a.maxAge}`);
-      html += row('Енергія', a.energy.toFixed(1));
-      html += row('Що робить', a.action);
-      html += row('Батько/мати', a.parent ? '№' + a.parent : 'перше покоління');
+      html += row('Вид', name) + row('Стан', a.alive ? 'жива' : `загинула (${a.cause})`);
+      html += row('Вік', `${a.age} дн. з ~${a.maxAge}`) + row('Енергія', a.energy.toFixed(1));
+      html += row('Що робить', a.action) + row('Батько/мати', a.parent ? '№' + a.parent : 'перше покоління');
     }
     el.innerHTML = html;
   }
-  const row = (k, v) => `<div class="row"><span class="muted">${k}</span><span>${v}</span></div>`;
 
   // ---------- Керування ----------
+  $('views').innerHTML = Object.entries(VIEWS).map(([k, v]) => `<button data-view="${k}">${v.name}</button>`).join('');
+  document.querySelectorAll('#views button').forEach((b) => (b.onclick = () => { view = b.dataset.view; drawLegend(); }));
   $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? '▶ Далі' : '⏸ Пауза'; };
   $('restart').onclick = newWorld;
   const speedLabel = () => { const s = SPEEDS[+$('speed').value]; $('speedLabel').textContent = s < 1 ? `1 день за ${Math.round(1 / s)} кадри` : `${s} дн. за кадр`; };
   $('speed').oninput = speedLabel;
-  document.querySelectorAll('[data-view]').forEach((b) => (b.onclick = () => { view = b.dataset.view; }));
 
+  let frameNo = 0;
   function frame() {
     if (!paused) {
       carry += SPEEDS[+$('speed').value];
       const t0 = performance.now();
-      while (carry >= 1 && performance.now() - t0 < 40) { Sim.step(world); carry--; }
+      while (carry >= 1 && performance.now() - t0 < 45) { Sim.step(world); carry--; }
       if (carry > 5) carry = 0; // комп'ютер не встигає — не накопичуємо борг
     }
     drawMap(); drawChart(); renderStats();
-    if (selected && world.tick % 5 === 0) renderInfo();
+    if (lastCell && frameNo++ % 10 === 0) renderInfo();
     requestAnimationFrame(frame);
   }
 
-  newWorld(); speedLabel(); requestAnimationFrame(frame);
+  newWorld(); drawLegend(); speedLabel(); requestAnimationFrame(frame);
 })();
