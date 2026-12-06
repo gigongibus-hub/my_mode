@@ -189,6 +189,12 @@
       insects: new Float32Array(N),    // суша: дрібні комахи (зокрема попелиці)
       worms: new Float32Array(N),      // суша: черви в ґрунті
       carrion: new Float32Array(N),    // падаль (енергія загиблих)
+      soil: new Float32Array(N),       // вода в ґрунті 0..1 (дощ додає, спека й посуха забирають)
+      wTemp: new Float32Array(N),      // погода: зміна температури сьогодні, °C
+      rain: new Float32Array(N),       // погода: дощ/сніг сьогодні 0..1
+      storm: new Float32Array(N),      // погода: буря 0..1 (рухатися важче)
+      dry: new Float32Array(N),        // погода: посуха 0..1
+      weather: [],                     // активні погодні плями
       tick: 0,
     };
   }
@@ -200,7 +206,7 @@
       if (land[i]) {
         t.plantCap[i] = t.moisture[i];
         t.plants[i] = t.plantCap[i] * (0.3 + rng() * 0.5);
-        t.insects[i] = 0.3; t.worms[i] = 0.3;
+        t.insects[i] = 0.3; t.worms[i] = 0.3; t.soil[i] = t.moisture[i];
       } else {
         t.plankton[i] = 0.4;
       }
@@ -211,8 +217,78 @@
   function seasonPhase(t) { return (t.tick % t.cfg.yearLength) / t.cfg.yearLength; } // 0 — середина зими
   function updateTemperature(t) {
     const s = (1 - Math.cos(seasonPhase(t) * Math.PI * 2)) / 2;  // 0 зима … 1 літо
-    const { tWinter, tSummer, temp, N } = t;
-    for (let i = 0; i < N; i++) temp[i] = tWinter[i] + (tSummer[i] - tWinter[i]) * s;
+    const { tWinter, tSummer, temp, wTemp, N } = t;
+    for (let i = 0; i < N; i++) temp[i] = tWinter[i] + (tSummer[i] - tWinter[i]) * s + wTemp[i];
+  }
+
+  // ---------- Погода: плями, що з'являються, пливуть і зникають ----------
+  // Де і як часто — залежить від місця: біля моря й у жаркій смузі дощить частіше,
+  // у сухій глибині материка майже ніколи; посухи — у сухих жарких місцях; морози — взимку.
+  const WEATHER = {
+    rain:    { name: 'дощ',          life: [2, 6],    r: [2, 6] },
+    snow:    { name: 'снігопад',     life: [2, 7],    r: [3, 7] },
+    storm:   { name: 'гроза / шторм', life: [1, 3],   r: [2, 4] },
+    drought: { name: 'посуха',       life: [40, 120], r: [5, 12] },
+    heat:    { name: 'спека',        life: [5, 15],   r: [5, 11] },
+    cold:    { name: 'мороз',        life: [3, 10],   r: [6, 13] },
+  };
+  function spawnWeather(t) {
+    const { rng, W, H, N, land, moisture, tWinter, tSummer } = t;
+    const ph = seasonPhase(t), summer = (1 - Math.cos(ph * Math.PI * 2)) / 2;
+    for (let k = 0; k < 400; k++) {
+      const i = Math.floor(rng() * N), T = tWinter[i] + (tSummer[i] - tWinter[i]) * summer;
+      const wet = land[i] ? moisture[i] : 1, r = rng();
+      let type = null;
+      const pr = 0.5 * Math.pow(wet, 2.5), ps = 0.06 * wet * (T > 22 ? 1 : 0);
+      if (r < pr) type = T > 0 ? 'rain' : 'snow';
+      else if (r < pr + ps) type = 'storm';
+      else if (land[i] && rng() < 0.003 * Math.pow(1 - wet, 2) * (T > 15 ? 1 : 0)) type = 'drought';
+      else if (land[i] && rng() < 0.002 * (T > 24 && summer > 0.6 ? 1 : 0)) type = 'heat';
+      else if (rng() < 0.0025 * (T < 6 && summer < 0.4 ? 1 : 0)) type = 'cold';
+      if (!type) continue;
+      const d = WEATHER[type], L = d.life, R = d.r;
+      const ang = rng() * Math.PI * 2, sp = type === 'drought' ? 0.05 : 0.3 + rng() * 1.2; // клітинок/день
+      t.weather.push({ type, x: i % W + 0.5, y: Math.floor(i / W) + 0.5,
+        r: R[0] + rng() * (R[1] - R[0]), life: Math.round(L[0] + rng() * (L[1] - L[0])), age: 0,
+        dx: Math.cos(ang) * sp, dy: Math.sin(ang) * sp * 0.5, power: 0.6 + rng() * 0.4 });
+    }
+  }
+  function stepWeather(t) {
+    const { W, H, wTemp, rain, storm, dry } = t;
+    wTemp.fill(0); rain.fill(0); storm.fill(0); dry.fill(0);
+    spawnWeather(t);
+    t.weather = t.weather.filter((e) => e.age < e.life);
+    for (const e of t.weather) {
+      e.age++; e.x = ((e.x + e.dx) % W + W) % W; e.y += e.dy;
+      if (e.y < 0 || e.y >= H) { e.dy = -e.dy; e.y = clamp(e.y, 0, H - 1); }
+      // плавно наростає і згасає
+      const life = Math.min(1, e.age / 2, (e.life - e.age + 1) / 2) * e.power;
+      const R = Math.ceil(e.r);
+      for (let oy = -R; oy <= R; oy++) {
+        const y = Math.floor(e.y) + oy; if (y < 0 || y >= H) continue;
+        for (let ox = -R; ox <= R; ox++) {
+          const dist = Math.hypot(ox, oy); if (dist > e.r) continue;
+          const f = (1 - dist / e.r) * life, i = y * W + ((Math.floor(e.x) + ox) % W + W) % W;
+          switch (e.type) {
+            case 'rain': rain[i] = Math.max(rain[i], f); wTemp[i] -= 2 * f; break;
+            case 'snow': rain[i] = Math.max(rain[i], f); wTemp[i] -= 4 * f; break;
+            case 'storm': rain[i] = Math.max(rain[i], f); storm[i] = Math.max(storm[i], f); wTemp[i] -= 3 * f; break;
+            case 'drought': dry[i] = Math.max(dry[i], f); wTemp[i] += 3 * f; break;
+            case 'heat': wTemp[i] += 9 * f; break;
+            case 'cold': wTemp[i] -= 11 * f; break;
+          }
+        }
+      }
+    }
+  }
+  function weatherAt(t, i) {
+    const out = [];
+    if (t.storm[i] > 0.05) out.push('гроза / шторм');
+    else if (t.rain[i] > 0.05) out.push(t.temp[i] - t.wTemp[i] > 0 ? 'дощ' : 'снігопад');
+    if (t.dry[i] > 0.05) out.push('посуха');
+    if (t.wTemp[i] > 2.5 && t.dry[i] < 0.05) out.push('спека');
+    if (t.wTemp[i] < -5 && t.rain[i] < 0.05) out.push('мороз');
+    return out.length ? out.join(', ') : 'ясно';
   }
 
   // Наскільки температура підходить для росту (0..1).
@@ -221,15 +297,20 @@
   // ---------- Один день для світу ----------
   function stepTerrain(t) {
     t.tick++;
+    stepWeather(t);
     updateTemperature(t);
-    const { N, land, temp, plants, plantCap, plankton, insects, worms, carrion, coast, cfg } = t;
+    const { N, land, temp, plants, plantCap, plankton, insects, worms, carrion, coast, cfg, soil, rain, dry, moisture } = t;
     for (let i = 0; i < N; i++) {
       const T = temp[i];
       if (land[i]) {
-        // Рослини: ростуть від коріння, найкраще ~22°, у мороз стоять.
+        // Вода в ґрунті: дощ наповнює, тепло й посуха висушують, з часом повертається до звичного.
+        soil[i] = clamp(soil[i] + rain[i] * 0.12 - (T > 0 ? 0.001 + T * 0.0002 : 0) * (1 + 4 * dry[i]) + (moisture[i] - soil[i]) * 0.03, 0, 1);
+        // Рослини: ростуть від коріння, найкраще ~22°, у мороз стоять; без води не ростуть і сохнуть.
         const cap = plantCap[i], p = plants[i];
-        const g = T <= 0 ? 0 : growthAt(T, 22, 28);
-        plants[i] = clamp(p + cfg.plantGrowth * g * (cap - p) * (0.25 + p / (cap + 1e-6)) + cfg.plantSeed * g, 0, cap);
+        const water = clamp(soil[i] / 0.35, 0, 1);
+        const g = T <= 0 ? 0 : growthAt(T, 22, 28) * water;
+        if (soil[i] < 0.08 && p > 0.05) plants[i] *= 0.99;
+        plants[i] = clamp(plants[i] + cfg.plantGrowth * g * (cap - p) * (0.25 + p / (cap + 1e-6)) + cfg.plantSeed * g, 0, cap);
         if (T < 0 && plants[i] > cap * 0.25) plants[i] *= 0.996;    // взимку надземна частина в'яне
         // Комахи: там, де тепло й є рослини; взимку зникають.
         const gi = T <= 2 ? -0.05 : 0.06 * growthAt(T, 26, 24);
@@ -263,6 +344,6 @@
       season: names[Math.floor(((s + 0.125) % 1) * 4)] };
   }
 
-  const World = { createTerrain, initResources, stepTerrain, terrainStats, dateOf, bandName, mulberry32, clamp, BANDS };
+  const World = { WEATHER, weatherAt, createTerrain, initResources, stepTerrain, terrainStats, dateOf, bandName, mulberry32, clamp, BANDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = World; else root.World = World;
 })(typeof self !== 'undefined' ? self : this);

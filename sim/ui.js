@@ -33,6 +33,17 @@
     insects: { name: 'Комахи й черви', min: 'мало', max: 'багато',
       grad: [[0, [60, 50, 45]], [1, [230, 160, 60]]],
       color: (w, i) => w.land[i] ? ramp(VIEWS.insects.grad, (w.insects[i] + w.worms[i]) / 1.6) : SEA(w.elev[i]) },
+    weather: { name: 'Погода', min: 'дощ · гроза · сніг · мороз', max: 'спека · посуха',
+      grad: [[0, [60, 120, 255]], [0.2, [170, 90, 230]], [0.4, [245, 245, 255]], [0.6, [120, 230, 255]], [0.8, [255, 70, 40]], [1, [220, 150, 50]]],
+      color: (w, i) => {
+        let c = w.land[i] ? ramp(VIEWS.terrain.grad, w.elev[i] / 2000).map((v) => v * 0.55) : SEA(w.elev[i]).map((v) => v * 0.6);
+        const mix = (col, f) => { c = c.map((v, k) => lerp(v, col[k], Math.min(1, f))); };
+        if (w.dry[i] > 0.02) mix([220, 150, 50], w.dry[i] * 1.2);
+        if (w.wTemp[i] > 2) mix([255, 70, 40], (w.wTemp[i] - 2) / 7);
+        if (w.wTemp[i] < -5 && w.rain[i] < 0.05) mix([120, 230, 255], (-w.wTemp[i] - 5) / 6);
+        if (w.rain[i] > 0.02) mix(w.storm[i] > 0.05 ? [170, 90, 230] : (w.temp[i] - w.wTemp[i] > 0 ? [60, 120, 255] : [245, 245, 255]), w.rain[i] * 1.3);
+        return c;
+      } },
     plankton: { name: 'Планктон', min: 'мало', max: 'багато',
       grad: [[0, [15, 25, 60]], [1, [80, 230, 230]]],
       color: (w, i) => w.land[i] ? [70, 70, 70] : ramp(VIEWS.plankton.grad, w.plankton[i]) },
@@ -150,6 +161,8 @@
       html += row('Тип', OCEAN[world.ocean[i]] || 'вода') + row('Глибина', Math.round(-world.elev[i]) + ' м');
     }
     html += row('Температура зараз', world.temp[i].toFixed(1) + '°');
+    html += row('Погода', World.weatherAt(world, i));
+    if (world.land[i]) html += row('Вода в ґрунті', Math.round(world.soil[i] * 100) + '%');
     html += row('Зима / літо', `${world.tWinter[i].toFixed(0)}° / ${world.tSummer[i].toFixed(0)}°`);
     if (world.land[i]) {
       html += row('Вологість', Math.round(world.moisture[i] * 100) + '%');
