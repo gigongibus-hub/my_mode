@@ -1,7 +1,7 @@
 // Інтерфейс: карта з шарами, істоти, повзунок швидкості, графік, опис клітинки.
 (function () {
   'use strict';
-  const SCALE = 3; // пікселів на клітинку
+  const SCALE = 5; // пікселів на клітинку (карта 1500×1500)
   const SPEEDS = [0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200]; // днів за кадр
   const $ = (id) => document.getElementById(id);
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -52,14 +52,69 @@
   let world, paused = false, view = 'terrain', selected = null, lastCell = null, carry = 0, seed = 1;
   const map = $('map'), ctx = map.getContext('2d');
   const chart = $('chart'), cctx = chart.getContext('2d');
-  let bg, bgData;
+  let bgLand, bgWater, landData, waterData, comp, nearLand, nearWater;
+  // Детальні береги з мапи Fij (малюються поверх, тому краї чіткі)
+  const landMask = new Image(); let maskReady = false;
+  let detail = null;   // детальна тінь рельєфу + лінія берега (1500×1500), будується один раз
+  landMask.onload = () => { maskReady = true; detail = buildDetail(); };
+
+  function buildDetail() {
+    const N = landMask.width, c = mkCanvas(N, N), x2 = c.getContext('2d');
+    x2.drawImage(landMask, 0, 0);
+    const alpha = x2.getImageData(0, 0, N, N).data;
+    // горбки: кілька шарів плавного шуму
+    const h = new Float32Array(N * N), rnd = World.mulberry32(7);
+    for (const [cell, amp] of [[90, 1], [40, 0.55], [16, 0.3], [6, 0.15]]) {
+      const gw = Math.ceil(N / cell) + 2, g = new Float32Array(gw * gw);
+      for (let k = 0; k < g.length; k++) g[k] = rnd();
+      for (let y = 0; y < N; y++) {
+        const fy = y / cell, iy = fy | 0, ty = fy - iy, sy = ty * ty * (3 - 2 * ty);
+        for (let x = 0; x < N; x++) {
+          const fx = x / cell, ix = fx | 0, tx = fx - ix, sx = tx * tx * (3 - 2 * tx);
+          const a = g[iy * gw + ix], b = g[iy * gw + ix + 1], cc = g[(iy + 1) * gw + ix], d = g[(iy + 1) * gw + ix + 1];
+          h[y * N + x] += amp * ((a + (b - a) * sx) * (1 - sy) + (cc + (d - cc) * sx) * sy);
+        }
+      }
+    }
+    const img = x2.createImageData(N, N), o = img.data;
+    for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
+      const i = y * N + x, A = alpha[i * 4 + 3];
+      const shade = ((h[i - 1] - h[i + 1]) + (h[i - N] - h[i + N])) * 260;   // світло зліва-згори
+      let v = 128 + shade, al = A > 127 ? 255 : 0;
+      // лінія берега: суша поруч із водою
+      if (A > 127 && (alpha[(i - 1) * 4 + 3] < 128 || alpha[(i + 1) * 4 + 3] < 128 || alpha[(i - N) * 4 + 3] < 128 || alpha[(i + N) * 4 + 3] < 128)) v = 40;
+      o[i * 4] = o[i * 4 + 1] = o[i * 4 + 2] = Math.max(0, Math.min(255, v)); o[i * 4 + 3] = al;
+    }
+    x2.clearRect(0, 0, N, N); x2.putImageData(img, 0, 0);
+    return c;
+  }
+  landMask.src = window.SADOCHOK_LAND_HD;
+
+  // Для кожної клітинки — найближча клітинка суші і найближча клітинка води.
+  // Потрібно, щоб кольори суші й моря не «розтікались» одне в одне біля берега.
+  function nearestOf(w, wantLand) {
+    const near = new Int32Array(w.N).fill(-1), q = [];
+    for (let i = 0; i < w.N; i++) if ((w.land[i] === 1) === wantLand) { near[i] = i; q.push(i); }
+    for (let h = 0; h < q.length; h++) {
+      const i = q[h], x = i % w.W, y = (i - x) / w.W;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const ny = y + dy; if (ny < 0 || ny >= w.H) continue;
+        const j = ny * w.W + ((x + dx + w.W) % w.W);
+        if (near[j] < 0) { near[j] = near[i]; q.push(j); }
+      }
+    }
+    return near;
+  }
+  const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
   function newWorld() {
     world = Sim.createWorld({ seed: seed++ });
     window.simWorld = world;   // для перевірок з консолі браузера
     map.width = world.W * SCALE; map.height = world.H * SCALE;
-    bg = document.createElement('canvas'); bg.width = world.W; bg.height = world.H;
-    bgData = bg.getContext('2d').createImageData(world.W, world.H);
+    bgLand = mkCanvas(world.W, world.H); bgWater = mkCanvas(world.W, world.H); comp = mkCanvas(map.width, map.height);
+    landData = bgLand.getContext('2d').createImageData(world.W, world.H);
+    waterData = bgWater.getContext('2d').createImageData(world.W, world.H);
+    if (!nearLand) { nearLand = nearestOf(world, true); nearWater = nearestOf(world, false); }
     selected = null; lastCell = null;
     renderInfo();
     drawBands();
@@ -81,24 +136,45 @@
   }
 
   function drawMap() {
-    const d = bgData.data, colorFn = VIEWS[view].color;
+    const colorFn = VIEWS[view].color, dl = landData.data, dw = waterData.data;
     for (let i = 0; i < world.N; i++) {
-      const c = colorFn(world, i);
-      d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = 255;
+      const cl = colorFn(world, nearLand[i]), cw = colorFn(world, nearWater[i]);
+      dl[i * 4] = cl[0]; dl[i * 4 + 1] = cl[1]; dl[i * 4 + 2] = cl[2]; dl[i * 4 + 3] = 255;
+      dw[i * 4] = cw[0]; dw[i * 4 + 1] = cw[1]; dw[i * 4 + 2] = cw[2]; dw[i * 4 + 3] = 255;
     }
-    bg.getContext('2d').putImageData(bgData, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(bg, 0, 0, map.width, map.height);
+    bgLand.getContext('2d').putImageData(landData, 0, 0);
+    bgWater.getContext('2d').putImageData(waterData, 0, 0);
+    // плавні кольори всередині + чіткі береги
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bgWater, 0, 0, map.width, map.height);
+    if (maskReady) {
+      const c = comp.getContext('2d');
+      c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, comp.width, comp.height);
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+      c.drawImage(bgLand, 0, 0, comp.width, comp.height);
+      c.globalCompositeOperation = 'destination-in';
+      c.drawImage(landMask, 0, 0, comp.width, comp.height);
+      c.globalCompositeOperation = 'source-over';
+      ctx.drawImage(comp, 0, 0);
+      if (detail) {
+        ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = 0.55;
+        ctx.drawImage(detail, 0, 0, map.width, map.height);
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      }
+    } else {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(bgLand, 0, 0, map.width, map.height);
+    }
     if ($('showAgents').checked) {
       for (const a of world.agents) {
         ctx.fillStyle = world.species[a.species].color;
-        const r = a.g.mass > 30 ? 2.5 : a.g.mass > 5 ? 2 : 1.5;
+        const r = a.g.mass > 30 ? 4 : a.g.mass > 5 ? 3.2 : 2.5;
         ctx.fillRect(a.x * SCALE - r, a.y * SCALE - r, r * 2, r * 2);
       }
     }
     if (selected && selected.alive) {
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(selected.x * SCALE, selected.y * SCALE, 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(selected.x * SCALE, selected.y * SCALE, 14, 0, Math.PI * 2); ctx.stroke();
     }
   }
 

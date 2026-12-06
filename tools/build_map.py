@@ -19,3 +19,17 @@ js = ('// Згенеровано tools/build_map.py з мапи Fij. Не ред
       "})(typeof self !== 'undefined' ? self : this);\n")
 open(os.path.join(ROOT, 'sim/map_data.js'), 'w').write(js)
 print('клітинок %d×%d, клітинка %.0f км, суша %.0f%%' % (N, N, 100000 / N, 100 * (grid == 0).mean()))
+
+# ---------- Детальні береги для малювання (окремо від клітинок симуляції) ----------
+import base64
+HD = 1500
+land = (mask == 0).astype(np.float32)
+hd = cv2.resize(land, (HD, HD), interpolation=cv2.INTER_CUBIC)
+hd = cv2.GaussianBlur(hd, (0, 0), 1.2)                       # згладжуємо «сходинки» від розтягування
+alpha = np.clip((hd - 0.5) * 6 + 0.5, 0, 1)                  # чіткий край з легким згладжуванням
+rgba = np.zeros((HD, HD, 4), np.uint8); rgba[..., 3] = (alpha * 255).astype(np.uint8); rgba[..., :3] = 255
+ok, png = cv2.imencode('.png', rgba, [cv2.IMWRITE_PNG_COMPRESSION, 9])
+open(os.path.join(ROOT, 'sim/map_hd.js'), 'w').write(
+    '// Згенеровано tools/build_map.py: детальна маска суші для малювання (%dx%d).\n' % (HD, HD) +
+    "(function (root) { root.SADOCHOK_LAND_HD = 'data:image/png;base64," + base64.b64encode(png.tobytes()).decode() + "'; })(typeof self !== 'undefined' ? self : this);\n")
+print('детальна маска %dx%d, %.0f КБ' % (HD, HD, len(png) / 1024))
