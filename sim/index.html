@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Еволюція-1 · планета Садочок · етап 0</title>
+<style>
+  :root { --bg:#14171c; --panel:#1d2128; --text:#e6e8eb; --muted:#9aa3ad; --line:#2c323b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, sans-serif; }
+  header { padding:12px 16px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  header .sub { color:var(--muted); }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px; padding:16px; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+  canvas { width:100%; display:block; border-radius:6px; background:#000; image-rendering:pixelated; }
+  #map { cursor:crosshair; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:12px; }
+  .panel h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:0 0 8px; }
+  .row { display:flex; justify-content:space-between; gap:8px; padding:2px 0; }
+  .row span:last-child { font-variant-numeric:tabular-nums; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:-1px; }
+  button { background:#2b3340; color:var(--text); border:1px solid #3a4452; border-radius:6px; padding:6px 12px; cursor:pointer; font:inherit; }
+  button:hover { background:#354052; }
+  input[type=range] { width:100%; }
+  .controls { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
+  .muted { color:var(--muted); }
+  #chart { height:140px; margin-top:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Еволюція-1</h1>
+  <span class="sub">планета Садочок · етап 0: маленький перший світ</span>
+  <span class="sub" id="date"></span>
+</header>
+<main>
+  <section>
+    <canvas id="map"></canvas>
+    <canvas id="chart"></canvas>
+  </section>
+  <aside>
+    <div class="panel">
+      <h2>Час</h2>
+      <div class="controls">
+        <button id="pause">⏸ Пауза</button>
+        <button id="restart">↻ Новий світ</button>
+      </div>
+      <label class="muted" for="speed">Швидкість: <b id="speedLabel"></b></label>
+      <input id="speed" type="range" min="0" max="10" step="1" value="3">
+    </div>
+    <div class="panel">
+      <h2>Населення</h2>
+      <div class="row"><span><i class="dot" style="background:#ffd84a"></i>Травоїдна істота</span><span id="cHerb"></span></div>
+      <div class="row"><span><i class="dot" style="background:#ff4040"></i>Дрібний хижак</span><span id="cPred"></span></div>
+      <div class="row"><span><i class="dot" style="background:#3fa34d"></i>Рослини (покрив суші)</span><span id="cPlants"></span></div>
+    </div>
+    <div class="panel">
+      <h2>Вигляд карти</h2>
+      <div class="controls">
+        <button data-view="plants">Рослини</button>
+        <button data-view="temp">Температура</button>
+      </div>
+    </div>
+    <div class="panel" id="info">
+      <h2>Клітинка / істота</h2>
+      <div class="muted">Клацніть на карту.</div>
+    </div>
+  </aside>
+</main>
+<script src="sim.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
