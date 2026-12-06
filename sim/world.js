@@ -310,7 +310,7 @@
         const water = clamp(soil[i] / 0.35, 0, 1);
         const g = T <= 0 ? 0 : growthAt(T, 22, 28) * water;
         if (soil[i] < 0.08 && p > 0.05) plants[i] *= 0.99;
-        plants[i] = clamp(plants[i] + cfg.plantGrowth * g * (cap - p) * (0.25 + p / (cap + 1e-6)) + cfg.plantSeed * g, 0, cap);
+        plants[i] = clamp(plants[i] + cfg.plantGrowth * g * (cap - plants[i]) * 0.6 + cfg.plantSeed * g, 0, cap);   // відростає від коріння
         if (T < 0 && plants[i] > cap * 0.25) plants[i] *= 0.996;    // взимку надземна частина в'яне
         // Комахи: там, де тепло й є рослини; взимку зникають.
         const gi = T <= 2 ? -0.05 : 0.06 * growthAt(T, 26, 24);

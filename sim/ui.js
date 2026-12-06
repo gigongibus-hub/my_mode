@@ -56,6 +56,7 @@
 
   function newWorld() {
     world = Sim.createWorld({ seed: seed++ });
+    window.simWorld = world;   // для перевірок з консолі браузера
     map.width = world.W * SCALE; map.height = world.H * SCALE;
     bg = document.createElement('canvas'); bg.width = world.W; bg.height = world.H;
     bgData = bg.getContext('2d').createImageData(world.W, world.H);
@@ -90,8 +91,8 @@
     ctx.drawImage(bg, 0, 0, map.width, map.height);
     if ($('showAgents').checked) {
       for (const a of world.agents) {
-        ctx.fillStyle = a.type === Sim.HERB ? '#ffd84a' : '#ff4040';
-        const r = a.type === Sim.HERB ? 1.5 : 2.5;
+        ctx.fillStyle = world.species[a.species].color;
+        const r = a.g.mass > 30 ? 2.5 : a.g.mass > 5 ? 2 : 1.5;
         ctx.fillRect(a.x * SCALE - r, a.y * SCALE - r, r * 2, r * 2);
       }
     }
@@ -109,18 +110,19 @@
     const hist = world.history.slice(-720);
     if (hist.length < 2) return;
     let max = 1;
-    for (const p of hist) max = Math.max(max, p.herb, p.pred);
+    for (const p of hist) for (const v of p.pop) max = Math.max(max, v);
     const line = (key, color, frac) => {
       cctx.strokeStyle = color; cctx.lineWidth = 1.5; cctx.beginPath();
       hist.forEach((p, k) => {
         const x = (k / (hist.length - 1)) * (w - 8) + 4;
-        const y = h - 18 - (frac ? p[key] : p[key] / max) * (h - 28);
+        const v = typeof key === 'number' ? p.pop[key] || 0 : p[key];
+        const y = h - 18 - (frac ? v : v / max) * (h - 28);
         k ? cctx.lineTo(x, y) : cctx.moveTo(x, y);
       });
       cctx.stroke();
     };
     line('plants', '#3fa34d', true); line('insects', '#c48a3a', true); line('plankton', '#4fc3d9', true);
-    line('herb', '#ffd84a'); line('pred', '#ff4040');
+    world.species.forEach((sp) => line(sp.id, sp.color));
     cctx.fillStyle = '#9aa3ad'; cctx.font = '11px system-ui';
     const y0 = Math.floor(hist[0].tick / 360) + 1, y1 = Math.floor(hist[hist.length - 1].tick / 360) + 1;
     cctx.fillText(`рік ${y0}`, 4, h - 4);
@@ -129,8 +131,10 @@
 
   function renderStats() {
     const c = Sim.counts(world), d = Sim.dateOf(world), pct = (v) => Math.round(v * 100) + '%';
-    $('cHerb').textContent = c.herb; $('cPred').textContent = c.pred;
-    $('cPlants').textContent = pct(c.plants); $('cInsects').textContent = pct(c.insects); $('cPlankton').textContent = pct(c.plankton);
+    const h = world.history[world.history.length - 1] || {};
+    $('speciesList').innerHTML = world.species.map((sp) =>
+      `<div class="row"><span><i class="dot" style="background:${sp.color}"></i>${sp.name}${sp.extinct !== null ? ' <span class="muted">(вимер)</span>' : ''}</span><span>${c[sp.id]}</span></div>`).join('');
+    $('cPlants').textContent = pct(h.plants || 0); $('cInsects').textContent = pct(h.insects || 0); $('cPlankton').textContent = pct(h.plankton || 0);
     $('date').textContent = `рік ${d.year}, день ${d.day} · ${d.season}`;
   }
 
@@ -171,11 +175,25 @@
     } else html += row('Планктон', Math.round(world.plankton[i] * 100) + '%');
     if (world.carrion[i] > 0.5) html += row('Падаль', world.carrion[i].toFixed(0));
     if (selected) {
-      const a = selected, name = a.type === Sim.HERB ? 'Травоїдна істота' : 'Дрібний хижак';
+      const a = selected, sp = world.species[a.species], g = a.g, ph = a.ph;
+      const f1 = (v) => (Math.abs(v) >= 100 ? Math.round(v) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
       html += `<h2 style="margin-top:12px">Істота №${a.id}</h2>`;
-      html += row('Вид', name) + row('Стан', a.alive ? 'жива' : `загинула (${a.cause})`);
-      html += row('Вік', `${a.age} дн. з ~${a.maxAge}`) + row('Енергія', a.energy.toFixed(1));
-      html += row('Що робить', a.action) + row('Батько/мати', a.parent ? '№' + a.parent : 'перше покоління');
+      html += row('Вид', `<i class="dot" style="background:${sp.color}"></i>${sp.name}`);
+      html += row('Тіло', Genome.BODIES[g.body].name) + row('Стать', a.sex === 'F' ? 'самка' : 'самець');
+      html += row('Стан', a.alive ? 'жива' : `загинула (${a.cause})`);
+      html += row('Вік', `${Math.floor(a.age / 360)} р. ${a.age % 360} дн. (живуть ~${Math.round(g.lifespan / 360)} р.)`);
+      html += row('Енергія', `${Math.round(100 * a.energy / ph.maxEnergy)}%` + (a.energy < ph.maxEnergy * 0.4 ? ' — голодна' : ''));
+      html += row('Що робить', a.action);
+      if (a.pregnant) html += row('Вагітна', `ще ${a.pregnant.left} дн.`);
+      html += row('Мама / тато', `${a.mom ? '№' + a.mom : '—'} / ${a.dad ? '№' + a.dad : '—'}`) + row('Дітей', a.children);
+      html += '<h2 style="margin-top:12px">Тіло з генома</h2>';
+      html += row('Швидкість', Math.round(ph.kmPerDay) + ' км/день') + row('Зір', f1(ph.sight * world.cellKm / 1) + ' км');
+      html += row('Їсть на день', f1(ph.metab) + ' порц.') + row('Запас енергії', `~${Math.round(ph.maxEnergy / ph.metab)} дн.`);
+      html += row('Перетравлює', `рослини ${Math.round(ph.plantEff * 100)}%, м'ясо ${Math.round(ph.meatEff * 100)}%`);
+      html += row('Мозок', Math.round(g.brain) + ' нейронів');
+      html += '<h2 style="margin-top:12px">Геном</h2>';
+      for (const d of Genome.GENES) html += row((d.human ? '★ ' : '') + d.name, f1(g[d.key]) + (d.unit ? ' ' + d.unit : ''));
+      html += '<div class="muted" style="font-size:11px">★ — «людські» риси</div>';
     }
     el.innerHTML = html;
   }

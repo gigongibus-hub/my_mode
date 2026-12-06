@@ -1,81 +1,73 @@
-// «Еволюція-1» — істоти на планеті Садочок.
-// Етап 1: прості істоти з етапу 0 (травоїдна + дрібний хижак) живуть на повній мапі Fij.
-// Справжні геноми, статі й мозок — на етапах 2–4.
+// «Еволюція-1» — істоти (етап 2): геном, тіло, енергія, рух, їжа, розмноження двох батьків.
+// Поведінка поки — простий скрипт, що читає геном. Мозок замість скрипта — етап 4. Мутації — етап 3.
 (function (root) {
   'use strict';
-  const World = typeof module !== 'undefined' && module.exports ? require('./world.js') : root.World;
-  const MAP = typeof module !== 'undefined' && module.exports ? require('./map_data.js') : root.SADOCHOK_MAP;
+  const isNode = typeof module !== 'undefined' && module.exports;
+  const World = isNode ? require('./world.js') : root.World;
+  const MAP = isNode ? require('./map_data.js') : root.SADOCHOK_MAP;
+  const Genome = isNode ? require('./genome.js') : root.Genome;
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
   const DEFAULTS = {
-    startHerbivores: 2500,
-    startPredators: 120,
-    herbivore: {
-      maxEnergy: 100, startEnergy: 50,
-      baseCost: 0.35, moveCost: 0.15,
-      bite: 0.25, foodValue: 12,
-      birthEnergy: 70, childEnergy: 30, birthCost: 40, matureAge: 30,
-      maxAge: 720, comfort: [-15, 38],
-      speed: 1, fear: 3, fleeSpeed: 1.3,
-    },
-    predator: {
-      maxEnergy: 100, startEnergy: 60,
-      baseCost: 0.6, moveCost: 0.2,
-      sight: 6, catchChance: 0.2, foodValue: 30, carrionValue: 20,
-      hungerHunt: 0.7,
-      birthEnergy: 95, childEnergy: 35, birthCost: 70, matureAge: 120,
-      territory: 8, crowdLimit: 2,
-      maxAge: 1100, comfort: [-25, 36],
-      speed: 1.6,
-    },
+    plantUnits: 20,       // порцій їжі в повністю зарослій клітинці (≈ 111 000 км²)
+    insectUnits: 6,       // порцій комах і червів у клітинці
+    planktonUnits: 0.6,     // порцій планктону в клітинці води
+    crowdLimit: 6,        // якщо в клітинці вже стільки істот свого виду — не розмножуються (бракує місця)
+    maxAgents: 20000,     // запобіжник швидкодії
   };
-  const HERB = 0, PRED = 1;
 
+  // ---------- Створення світу з істотами ----------
   function createWorld(opts) {
     opts = opts || {};
     const t = World.createTerrain(MAP, opts);
     World.initResources(t);
+    for (let d = 0; d < 90; d++) World.stepTerrain(t);   // світ «прокидається» до весни, потім з'являються істоти
     const cfg = Object.assign({}, DEFAULTS, opts);
-    cfg.herbivore = Object.assign({}, DEFAULTS.herbivore, opts.herbivore || {});
-    cfg.predator = Object.assign({}, DEFAULTS.predator, opts.predator || {});
-    const world = Object.assign(t, { simCfg: cfg, agents: [], nextId: 1, history: [], deaths: {} });
+    const world = Object.assign(t, { simCfg: cfg, agents: [], nextId: 1, history: [], deaths: {}, species: [] });
 
-    // Стартуємо там, де комфортно (у помірній і жаркій смугах), далі розселяються самі.
-    const ok = [];
-    for (let i = 0; i < t.N; i++) {
-      if (!t.land[i]) continue;
-      const mean = (t.tWinter[i] + t.tSummer[i]) / 2;
-      if (mean > 2 && mean < 30) ok.push(i);
-    }
-    const place = (type, count) => {
-      for (let k = 0; k < count; k++) {
-        const i = ok[Math.floor(t.rng() * ok.length)];
-        spawn(world, type, (i % t.W) + t.rng(), Math.floor(i / t.W) + t.rng(), null);
+    for (const anc of Genome.ANCESTORS) {
+      const sp = { id: world.species.length, key: anc.id, name: anc.name, color: anc.color, body: anc.genome.body,
+        born: 0, parent: null, extinct: null };
+      world.species.push(sp);
+      const g0 = Genome.normalize(Object.assign({}, anc.genome));
+      const cells = [];
+      for (let i = 0; i < t.N; i++) {
+        const okHabitat = anc.start === 'water' ? !t.land[i] : t.land[i];
+        if (!okHabitat) continue;
+        const mean = (t.tWinter[i] + t.tSummer[i]) / 2;
+        if (t.tWinter[i] > g0.tMin + 3 && t.tSummer[i] < g0.tMax - 2 && mean > 0 && (anc.start === 'water' || t.plants[i] > 0.3)) cells.push(i);
       }
-    };
-    place(HERB, cfg.startHerbivores);
-    place(PRED, cfg.startPredators);
+      for (let k = 0; k < anc.count; k++) {
+        const i = cells[Math.floor(t.rng() * cells.length)];
+        // невелика різноманітність усередині виду, щоб було з чого обирати
+        const g = Object.assign({}, g0);
+        for (const d of Genome.GENES) {
+          const j = 1 + (t.rng() - 0.5) * 0.12;
+          g[d.key] = d.log ? g[d.key] * j : g[d.key] + (d.max - d.min) * (j - 1) * 0.5;
+        }
+        const a = spawn(world, sp.id, Genome.normalize(g), (i % t.W) + t.rng(), Math.floor(i / t.W) + t.rng(), null, null);
+        a.age = Math.floor(t.rng() * Math.min(a.g.lifespan * 0.6, a.ph.adultAge * 3));
+        a.energy = a.ph.maxEnergy * (0.7 + t.rng() * 0.2);
+      }
+    }
     record(world);
     return world;
   }
 
-  function params(world, a) { return a.type === HERB ? world.simCfg.herbivore : world.simCfg.predator; }
-
-  function spawn(world, type, x, y, parent) {
-    const p = type === HERB ? world.simCfg.herbivore : world.simCfg.predator;
-    const r = world.rng;
+  function spawn(world, speciesId, g, x, y, mom, dad) {
+    const ph = Genome.phenotype(g);
     const a = {
-      id: world.nextId++, type, x, y,
-      energy: parent ? p.childEnergy : p.startEnergy * (0.7 + r() * 0.6),
-      age: parent ? 0 : Math.floor(r() * p.maxAge * 0.5),
-      maxAge: Math.round(p.maxAge * (0.8 + r() * 0.4)),
-      born: world.tick, parent: parent ? parent.id : 0,
-      alive: true, action: 'народилась',
+      id: world.nextId++, species: speciesId, g, ph, x, y,
+      sex: world.rng() < 0.5 ? 'F' : 'M',
+      energy: ph.maxEnergy * 0.4, age: 0,
+      born: world.tick, mom: mom ? mom.id : 0, dad: dad ? dad.id : 0, momRef: mom || null,
+      children: 0, pregnant: null, alive: true, action: 'народилась',
     };
     world.agents.push(a);
     return a;
   }
 
-  // ---------- Геометрія: світ замкнений по x ----------
+  // ---------- Геометрія (світ замкнений по x) ----------
   const wrapX = (world, x) => ((x % world.W) + world.W) % world.W;
   const wdx = (world, dx) => { const W = world.W; dx = ((dx % W) + W) % W; return dx > W / 2 ? dx - W : dx; };
   function cellIndex(world, x, y) {
@@ -83,161 +75,285 @@
     if (cy < 0 || cy >= world.H) return -1;
     return cy * world.W + Math.floor(wrapX(world, x));
   }
+  function canStand(world, a, i) {
+    if (i < 0) return false;
+    if (a.ph.habitat === 'water') return !world.land[i];
+    if (a.ph.habitat === 'air') return true;
+    return world.land[i] === 1;
+  }
 
-  const BUCKET = 10;
-  function buildGrid(world, type) {
+  const BUCKET = 6;
+  function buildGrid(world) {
     const bw = Math.ceil(world.W / BUCKET), bh = Math.ceil(world.H / BUCKET);
     const grid = new Array(bw * bh);
     for (let i = 0; i < grid.length; i++) grid[i] = [];
+    const cellCount = new Map();
     for (const a of world.agents) {
-      if (a.type !== type || !a.alive) continue;
+      if (!a.alive) continue;
       grid[Math.floor(a.y / BUCKET) * bw + Math.floor(a.x / BUCKET)].push(a);
+      const key = cellIndex(world, a.x, a.y) * 64 + a.species;
+      cellCount.set(key, (cellCount.get(key) || 0) + 1);
     }
-    return { grid, bw, bh };
+    return { grid, bw, bh, cellCount };
   }
-  function forNear(world, g, a, radius, fn) {
-    const by0 = Math.max(0, Math.floor((a.y - radius) / BUCKET)), by1 = Math.min(g.bh - 1, Math.floor((a.y + radius) / BUCKET));
+  function forNear(world, G, a, radius, fn) {
+    const by0 = Math.max(0, Math.floor((a.y - radius) / BUCKET)), by1 = Math.min(G.bh - 1, Math.floor((a.y + radius) / BUCKET));
     const bx0 = Math.floor((a.x - radius) / BUCKET), bx1 = Math.floor((a.x + radius) / BUCKET);
+    const r2 = radius * radius;
     for (let by = by0; by <= by1; by++)
       for (let bxr = bx0; bxr <= bx1; bxr++) {
-        const bx = ((bxr % g.bw) + g.bw) % g.bw;
-        for (const b of g.grid[by * g.bw + bx]) {
+        const bx = ((bxr % G.bw) + G.bw) % G.bw;
+        for (const b of G.grid[by * G.bw + bx]) {
           if (b === a || !b.alive) continue;
           const dx = wdx(world, b.x - a.x), dy = b.y - a.y, d2 = dx * dx + dy * dy;
-          if (d2 < radius * radius) fn(b, dx, dy, d2);
+          if (d2 < r2) fn(b, dx, dy, d2);
         }
       }
   }
-  function nearest(world, g, a, radius) {
-    let best = null, bd = Infinity, bdx = 0, bdy = 0;
-    forNear(world, g, a, radius, (b, dx, dy, d2) => { if (d2 < bd) { bd = d2; best = b; bdx = dx; bdy = dy; } });
-    return best ? { b: best, dx: bdx, dy: bdy, d2: bd } : null;
-  }
-  function countNear(world, g, a, radius) { let n = 0; forNear(world, g, a, radius, () => n++); return n; }
 
-  function tryMove(world, a, dx, dy, speed) {
+  function moveToward(world, a, dx, dy, frac) {
     const len = Math.hypot(dx, dy);
     if (len < 1e-6) return 0;
-    const step = Math.min(speed, len);
+    let step = a.ph.cellsPerDay * (frac || 1);
+    const ci = cellIndex(world, a.x, a.y);
+    if (ci >= 0 && world.storm[ci] > 0.1) step *= 1 - 0.6 * world.storm[ci];   // у бурю йти важко
+    step = Math.min(step, len);
     const nx = wrapX(world, a.x + (dx / len) * step), ny = a.y + (dy / len) * step;
-    const i = cellIndex(world, nx, ny);
-    if (i < 0 || !world.land[i]) return 0;   // вода поки непрохідна (риби й птахи — етап 2)
+    if (!canStand(world, a, cellIndex(world, nx, ny))) return 0;
     a.x = nx; a.y = ny;
     return step;
   }
 
-  // ---------- Поведінка (простий скрипт; мозок — етап 4) ----------
-  function stepHerbivore(world, a, predGrid) {
-    const p = world.simCfg.herbivore, rng = world.rng;
-    let moved = 0;
-    const danger = nearest(world, predGrid, a, p.fear);
-    if (danger) {
-      moved = tryMove(world, a, -danger.dx + rng() - 0.5, -danger.dy + rng() - 0.5, p.fleeSpeed);
-      a.action = 'тікає від хижака';
-      a.energy -= p.baseCost + moved * p.moveCost;
-      return;
-    }
-    const here = cellIndex(world, a.x, a.y);
-    if (world.plants[here] < 0.15) {
-      let bx = 0, by = 0, bv = world.plants[here];
-      for (let k = 0; k < 6; k++) {
-        const ox = Math.floor(rng() * 5) - 2, oy = Math.floor(rng() * 5) - 2;
-        const i = cellIndex(world, a.x + ox, a.y + oy);
-        if (i >= 0 && world.land[i] && world.plants[i] > bv) { bv = world.plants[i]; bx = ox; by = oy; }
+  // ---------- Їжа ----------
+  // Крапка — це гурт, і пасеться він на своїй ділянці: своя клітинка + 8 сусідніх (≈ 1000 × 1000 км).
+  function homeRange(world, a, i) {
+    const out = [], W = world.W, x = i % W, y = (i - x) / W;
+    for (let oy = -1; oy <= 1; oy++) {
+      const yy = y + oy; if (yy < 0 || yy >= world.H) continue;
+      for (let ox = -1; ox <= 1; ox++) {
+        const j = yy * W + ((x + ox + W) % W);
+        if (canStand(world, a, j)) out.push(j);
       }
-      if (bx === 0 && by === 0) { bx = rng() * 2 - 1; by = rng() * 2 - 1; }
-      moved = tryMove(world, a, bx, by, p.speed);
-      a.action = 'шукає їжу';
-    } else {
-      const eat = Math.min(world.plants[here] - 0.05, p.bite);
-      world.plants[here] -= eat;
-      a.energy = Math.min(p.maxEnergy, a.energy + eat * p.foodValue);
-      a.action = 'їсть рослини';
     }
-    a.energy -= p.baseCost + moved * p.moveCost;
-    reproduceIfReady(world, a, p);
+    return out;
+  }
+  // дрібні звірі (до ~30 кг) теж риють червів і ловлять комах; руки допомагають ще більше
+  const insectSkillOf = (a) => clamp(a.g.dexterity * 0.8 + (a.g.mass < 2 ? 0.6 : a.g.mass < 30 ? 0.25 : 0) + (a.g.body === 'bird' ? 0.5 : 0), 0, 1);
+  // Джерела їжі: [масив, мінімум що лишається, порцій на одиницю, ефективність]
+  function foodSources(world, a) {
+    const c = world.simCfg, ph = a.ph;
+    if (ph.habitat === 'water') return [[world.plankton, 0, c.planktonUnits, ph.plantEff]];
+    const ins = ph.meatEff * insectSkillOf(a);
+    return [[world.plants, 0.03, c.plantUnits, ph.plantEff], [world.insects, 0, c.insectUnits, ins],
+      [world.worms, 0, c.insectUnits, ins], [world.carrion, 0, 0.15, ph.meatEff]];
+  }
+  function foodValueAt(world, a, i) {
+    if (i < 0 || !canStand(world, a, i)) return -1;
+    let v = 0;
+    const src = foodSources(world, a);
+    for (const j of homeRange(world, a, i))
+      for (const [arr, keep, units, eff] of src) if (eff > 0) v += Math.max(0, arr[j] - keep) * units * eff;
+    return v;
+  }
+  function eatHere(world, a) {
+    const i = cellIndex(world, a.x, a.y), ph = a.ph;
+    let want = ph.maxEnergy - a.energy, limit = ph.metab * 2;   // за день — не більше, ніж удвічі від потреби
+    if (want <= 0 || i < 0) return 0;
+    const cells = homeRange(world, a, i);
+    let got = 0;
+    // спершу те, що найкраще перетравлює
+    const src = foodSources(world, a).filter((f) => f[3] > 0.05).sort((p, q) => q[3] - p[3]);
+    for (const [arr, keep, units, eff] of src) {
+      if (want <= 0 || limit <= 0) break;
+      let avail = 0;
+      for (const j of cells) avail += Math.max(0, arr[j] - keep);
+      if (avail <= 0) continue;
+      const eat = Math.min(avail * units, Math.min(want, limit) / eff);   // порцій
+      const frac = eat / (avail * units);
+      for (const j of cells) arr[j] -= Math.max(0, arr[j] - keep) * frac;   // з кожної клітинки порівну
+      got += eat * eff; want -= eat * eff; limit -= eat * eff;
+    }
+    a.energy += got;
+    return got;
   }
 
-  function stepPredator(world, a, herbGrid, predGrid) {
-    const p = world.simCfg.predator;
-    const hungry = a.energy < p.maxEnergy * p.hungerHunt;
-    const prey = hungry ? nearest(world, herbGrid, a, p.sight) : null;
-    const here = cellIndex(world, a.x, a.y);
+  // Чи може a полювати на b?
+  function isPrey(a, b, allies) {
+    if (b.species === a.species || a.ph.meatEff < 0.4) return false;
+    if (a.ph.habitat === 'water' ? b.ph.habitat !== 'water' : b.ph.habitat === 'water') return false;
+    const maxMass = a.g.mass * (3 + 3 * a.g.social * Math.min(allies, 4) * 0.5) * (1 + a.g.tools);
+    return b.g.mass <= maxMass && b.g.mass >= a.g.mass * 0.01;
+  }
+
+  // ---------- Один день істоти ----------
+  function stepAgent(world, a, G) {
+    const g = a.g, ph = a.ph, rng = world.rng;
+    a.age++;
+    if (a.alert > 0) a.alert--;
+    let cost = ph.metab;
+    const adult = a.age >= ph.adultAge;
+    const hungry = a.energy < ph.maxEnergy * 0.7;
     let moved = 0;
-    if (prey) {
-      if (prey.d2 <= 1.5 * 1.5) {
-        if (world.rng() < p.catchChance) {
-          prey.b.alive = false; prey.b.cause = "з'їдена хижаком"; prey.b.eaten = true;
-          a.energy = Math.min(p.maxEnergy, a.energy + p.foodValue);
+
+    // Що бачить навколо
+    let danger = null, prey = null, mate = null, allies = 0, cx = 0, cy = 0, kin = 0, nx = 0, ny = 0, close = 0;
+    forNear(world, G, a, ph.sight, (b, dx, dy, d2) => {
+      if (b.species === a.species) {
+        kin++; cx += dx; cy += dy;
+        if (d2 < 4) allies++;
+        if (d2 < 1) { close++; nx += dx; ny += dy; }
+        if (adult && a.sex === 'F' && b.sex === 'M' && b.age >= b.ph.adultAge && (!mate || d2 < mate.d2)) mate = { b, dx, dy, d2 };
+        return;
+      }
+      if (b.ph.meatEff >= 0.4 && isPrey(b, a, 1) && b.energy < b.ph.maxEnergy * 0.7 && (!danger || d2 < danger.d2)) danger = { b, dx, dy, d2 };
+      if (hungry && isPrey(a, b, allies) && (!prey || d2 < prey.d2)) prey = { b, dx, dy, d2 };
+    });
+
+    // Дитина тримається мами, мама підгодовує
+    const mom = a.momRef;
+    if (!adult && mom && mom.alive && a.age < g.childhood) {
+      const dx = wdx(world, mom.x - a.x), dy = mom.y - a.y;
+      if (dx * dx + dy * dy > 0.25) moved += moveToward(world, a, dx, dy);
+      if (a.energy < ph.maxEnergy * 0.6 && mom.energy > mom.ph.maxEnergy * 0.3) {
+        const give = Math.min(ph.metab * 1.5, mom.energy * 0.05);
+        mom.energy -= give; a.energy += give * 0.9;
+      }
+      a.action = 'з мамою';
+    } else if (danger && danger.d2 < 1.7 * 1.7) {
+      moved += moveToward(world, a, -danger.dx + rng() - 0.5, -danger.dy + rng() - 0.5, 1.3);
+      a.action = 'тікає від хижака';
+      a.alert = 3;                                     // насторожі: важче впіймати кілька днів
+      cost += ph.metab * 0.3;
+    } else if (prey) {
+      if (prey.d2 < 2.25) {   // здобич на ділянці хижака
+        const b = prey.b;
+        // шанс упіймати: швидкість, гурт, шипи, інструменти
+        const speedRatio = clamp(ph.kmPerDay / (b.ph.kmPerDay + 1), 0.3, 2);
+        let groupDefense = 0;
+        forNear(world, G, b, 1.2, (c) => { if (c.species === b.species) groupDefense += 0.12 * b.g.social; });
+        const chance = (b.alert > 0 ? 0.6 : 1) * 0.25 * speedRatio * (1 - 0.7 * b.g.spines) * (1 + 0.5 * g.tools) * (1 + 0.15 * allies) / (1 + groupDefense);
+        if (rng() < chance) {
+          b.alive = false; b.cause = 'з\'їдена'; b.eaten = true;
+          a.energy = Math.min(ph.maxEnergy, a.energy + b.g.mass * 0.15 * ph.meatEff + Math.max(0, b.energy) * 0.5);
+          if (b.g.poison > 0.05) a.energy -= ph.maxEnergy * b.g.poison * 0.8;     // отрута
           a.action = 'їсть здобич';
         } else a.action = 'полює (промах)';
+        cost += ph.metab * 0.3;
       } else {
-        moved = tryMove(world, a, prey.dx, prey.dy, p.speed);
+        moved += moveToward(world, a, prey.dx, prey.dy, 1.2);
         a.action = 'переслідує здобич';
       }
-    } else if (hungry && world.carrion[here] > 0.5) {
-      const eat = Math.min(world.carrion[here], p.carrionValue);
-      world.carrion[here] -= eat; a.energy = Math.min(p.maxEnergy, a.energy + eat);
-      a.action = 'їсть падаль';
+    } else if (adult && a.sex === 'F' && !a.pregnant && mate && a.energy > ph.maxEnergy * 0.5) {
+      if (mate.d2 < 1) {
+        a.pregnant = { dad: mate.b, dadG: mate.b.g, left: Math.round(g.gestation) };
+        a.action = 'чекає малят';
+      } else { moved += moveToward(world, a, mate.dx, mate.dy); a.action = 'шукає пару'; }
+    } else if (hungry) {
+      // пасеться тут, а коли тут бідно — йде на краще пасовище (і пам'ятає, куди йде)
+      const here = cellIndex(world, a.x, a.y), vHere = foodValueAt(world, a, here);
+      if (vHere > ph.metab * 15) { a.target = null; a.action = 'пасеться / їсть'; }
+      else {
+        if (a.target) {
+          const dx = wdx(world, a.target.x - a.x), dy = a.target.y - a.y;
+          if (dx * dx + dy * dy < 0.2 || foodValueAt(world, a, cellIndex(world, a.target.x, a.target.y)) <= vHere) a.target = null;
+        }
+        if (!a.target) {
+          let bv = vHere;
+          for (let k = 0; k < 8; k++) {
+            const ang = rng() * Math.PI * 2, r = 0.8 + rng() * ph.sight;
+            const tx = a.x + Math.cos(ang) * r, ty = a.y + Math.sin(ang) * r;
+            const v = foodValueAt(world, a, cellIndex(world, tx, ty));
+            if (v > bv) { bv = v; a.target = { x: wrapX(world, tx), y: ty }; }
+          }
+        }
+        if (a.target) { moved += moveToward(world, a, wdx(world, a.target.x - a.x), a.target.y - a.y); a.action = 'йде на краще пасовище'; }
+        else {
+          if (!a.wander || rng() < 0.05) a.wander = rng() * Math.PI * 2;
+          moved += moveToward(world, a, Math.cos(a.wander), Math.sin(a.wander));
+          if (!moved) a.wander = null;
+          a.action = 'шукає їжу';
+        }
+      }
+    } else if (close >= 2 && a.ph.habitat !== 'water') {
+      // на одному пасовищі тісно — гурти розходяться
+      moved += moveToward(world, a, -nx + rng() - 0.5, -ny + rng() - 0.5, 0.7); a.action = 'шукає вільне пасовище';
+    } else if (kin > 0 && g.social > 0.4 && (cx * cx + cy * cy) / (kin * kin) > 2.5 * 2.5) {
+      moved += moveToward(world, a, cx / kin, cy / kin, 0.5); a.action = 'тримається своїх';
     } else {
-      moved = tryMove(world, a, world.rng() * 2 - 1, world.rng() * 2 - 1, p.speed * 0.6);
-      a.action = hungry ? 'шукає здобич' : 'відпочиває (ситий)';
+      a.action = a.pregnant ? 'чекає малят' : 'відпочиває';
+      cost *= 0.85;
     }
-    a.energy -= p.baseCost + moved * p.moveCost;
-    if (a.energy >= p.birthEnergy && countNear(world, predGrid, a, p.territory) >= p.crowdLimit) return;
-    reproduceIfReady(world, a, p);
+    if (a.action !== 'тікає від хижака' && a.action !== 'їсть здобич') eatHere(world, a);   // пасеться на ходу
+
+    // Вагітність і народження
+    if (a.pregnant) {
+      cost += ph.metab * 0.3;
+      if (--a.pregnant.left <= 0) giveBirth(world, a, G);
+    }
+
+    // Витрати: рух, холод/спека, погода
+    cost += moved * ph.metab * 1.5;
+    const i = cellIndex(world, a.x, a.y), T = i >= 0 ? world.temp[i] : 0;
+    if (T < g.tMin) { cost += ph.metab * 0.06 * (g.tMin - T); a.cold = true; } else a.cold = false;
+    if (T > g.tMax) cost += ph.metab * 0.08 * (T - g.tMax);
+    a.energy -= cost;
+
+    if (a.energy <= 0) { a.alive = false; a.cause = T < g.tMin - 3 ? 'холод' : T > g.tMax + 3 ? 'спека' : 'голод'; }
+    else if (a.age >= g.lifespan) { a.alive = false; a.cause = 'старість'; }
   }
 
-  function reproduceIfReady(world, a, p) {
-    if (a.energy >= p.birthEnergy && a.age > p.matureAge) {
-      a.energy -= p.birthCost;
-      let x = wrapX(world, a.x + world.rng() - 0.5), y = a.y + world.rng() - 0.5;
-      const i = cellIndex(world, x, y);
-      if (i < 0 || !world.land[i]) { x = a.x; y = a.y; }
-      spawn(world, a.type, x, y, a);
+  function giveBirth(world, mom, G) {
+    const p = mom.pregnant; mom.pregnant = null;
+    const ci = cellIndex(world, mom.x, mom.y);
+    if ((G.cellCount.get(ci * 64 + mom.species) || 0) >= world.simCfg.crowdLimit || world.agents.length > world.simCfg.maxAgents) {
+      mom.action = 'малята не вижили (тісно)'; return;
     }
+    const n = Math.max(1, Math.round(mom.g.litter * (0.6 + world.rng() * 0.8)));
+    const share = Math.min(mom.energy * 0.4, mom.ph.maxEnergy * 0.5);
+    mom.energy -= share;
+    for (let k = 0; k < n; k++) {
+      const child = spawn(world, mom.species, Genome.mix(mom.g, p.dadG, world.rng), mom.x, mom.y, mom, p.dad);
+      child.energy = Math.min(child.ph.maxEnergy * 0.8, share / n);
+      mom.children++; if (p.dad) p.dad.children++;
+    }
+    mom.action = `народила ${n}`;
   }
 
-  // ---------- Один день ----------
+  // ---------- Один день світу ----------
   function step(world) {
     World.stepTerrain(world);
-    const herbGrid = buildGrid(world, HERB), predGrid = buildGrid(world, PRED);
+    const G = buildGrid(world);
     const n = world.agents.length;
-    for (let k = 0; k < n; k++) {
-      const a = world.agents[k];
-      if (!a.alive) continue;
-      a.age++;
-      const p = params(world, a);
-      if (a.type === HERB) stepHerbivore(world, a, predGrid); else stepPredator(world, a, herbGrid, predGrid);
-      const T = world.temp[cellIndex(world, a.x, a.y)];
-      if (T < p.comfort[0]) a.energy -= (p.comfort[0] - T) * 0.04;
-      else if (T > p.comfort[1]) a.energy -= (T - p.comfort[1]) * 0.06;
-      if (a.energy <= 0) { a.alive = false; a.cause = T < p.comfort[0] ? 'холод' : 'голод'; }
-      else if (a.age >= a.maxAge) { a.alive = false; a.cause = 'старість'; }
-    }
+    for (let k = 0; k < n; k++) { const a = world.agents[k]; if (a.alive) stepAgent(world, a, G); }
     for (const a of world.agents) if (!a.alive) {
-      const key = (a.type === HERB ? 'травоїдні: ' : 'хижаки: ') + a.cause;
+      const key = world.species[a.species].name + ': ' + a.cause;
       world.deaths[key] = (world.deaths[key] || 0) + 1;
-      if (!a.eaten) { const i = cellIndex(world, a.x, a.y); if (i >= 0) world.carrion[i] += a.type === HERB ? 25 : 35; }
+      if (!a.eaten) { const i = cellIndex(world, a.x, a.y); if (i >= 0) world.carrion[i] += a.g.mass * 0.5; }
+      a.momRef = null;
     }
     world.agents = world.agents.filter((a) => a.alive);
     if (world.tick % 5 === 0) record(world);
   }
 
-  function record(world) {
-    let herb = 0, pred = 0;
-    for (const a of world.agents) a.type === HERB ? herb++ : pred++;
-    const s = World.terrainStats(world);
-    world.history.push({ tick: world.tick, herb, pred, plants: s.plants, insects: s.insects, plankton: s.plankton });
-  }
-
   function counts(world) {
-    let herb = 0, pred = 0;
-    for (const a of world.agents) a.type === HERB ? herb++ : pred++;
-    const h = world.history[world.history.length - 1] || {};
-    return { herb, pred, plants: h.plants || 0, insects: h.insects || 0, plankton: h.plankton || 0 };
+    const by = world.species.map(() => 0);
+    for (const a of world.agents) by[a.species]++;
+    return by;
+  }
+  function record(world) {
+    const s = World.terrainStats(world);
+    world.history.push({ tick: world.tick, pop: counts(world), plants: s.plants, insects: s.insects, plankton: s.plankton });
+    for (const sp of world.species) {
+      const c = world.history[world.history.length - 1].pop[sp.id];
+      if (c === 0 && sp.extinct === null) sp.extinct = world.tick;
+    }
   }
 
-  const Sim = { createWorld, step, counts, dateOf: World.dateOf, cellIndex, bandName: World.bandName, HERB, PRED, DEFAULTS };
-  if (typeof module !== 'undefined' && module.exports) module.exports = Sim; else root.Sim = Sim;
+  // Експорт істоти (зачаток формату для мода; повністю — етап 7)
+  function exportCreature(world, a) {
+    return { format: Genome.GENOME_FORMAT, species: world.species[a.species].name, sex: a.sex, ageDays: a.age, genome: a.g };
+  }
+
+  const Sim = { createWorld, step, counts, dateOf: World.dateOf, cellIndex, bandName: World.bandName, exportCreature, DEFAULTS };
+  if (isNode) module.exports = Sim; else root.Sim = Sim;
 })(typeof self !== 'undefined' ? self : this);
