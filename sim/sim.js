@@ -197,17 +197,22 @@
 
     // Що бачить навколо
     let danger = null, prey = null, mate = null, allies = 0, cx = 0, cy = 0, kin = 0, nx = 0, ny = 0, close = 0;
+    const isMate = (b) => adult && a.sex === 'F' && b.sex === 'M' && b.age >= b.ph.adultAge;
     forNear(world, G, a, ph.sight, (b, dx, dy, d2) => {
       if (b.species === a.species) {
+        if (isMate(b) && (!mate || d2 < mate.d2)) mate = { b, dx, dy, d2 };
         kin++; cx += dx; cy += dy;
         if (d2 < 4) allies++;
         if (d2 < 1) { close++; nx += dx; ny += dy; }
-        if (adult && a.sex === 'F' && b.sex === 'M' && b.age >= b.ph.adultAge && (!mate || d2 < mate.d2)) mate = { b, dx, dy, d2 };
         return;
       }
       if (b.ph.meatEff >= 0.4 && isPrey(b, a, 1) && b.energy < b.ph.maxEnergy * 0.7 && (!danger || d2 < danger.d2)) danger = { b, dx, dy, d2 };
       if (hungry && isPrey(a, b, allies) && (!prey || d2 < prey.d2)) prey = { b, dx, dy, d2 };
     });
+
+    // Самка, що готова до малят, чує й чує запах пари далі, ніж бачить (до ~2300 км)
+    if (!mate && adult && a.sex === 'F' && !a.pregnant && !hungry && ph.sight < 7)
+      forNear(world, G, a, 7, (b, dx, dy, d2) => { if (b.species === a.species && isMate(b) && (!mate || d2 < mate.d2)) mate = { b, dx, dy, d2 }; });
 
     // Дитина тримається мами, мама підгодовує
     const mom = a.momRef;
@@ -279,6 +284,12 @@
       moved += moveToward(world, a, -nx + rng() - 0.5, -ny + rng() - 0.5, 0.7); a.action = 'шукає вільне пасовище';
     } else if (kin > 0 && g.social > 0.4 && (cx * cx + cy * cy) / (kin * kin) > 2.5 * 2.5) {
       moved += moveToward(world, a, cx / kin, cy / kin, 0.5); a.action = 'тримається своїх';
+    } else if (adult && !a.pregnant && kin === 0 && !(a.sex === 'F' && mate)) {
+      // поруч жодного свого — мандрує, шукаючи пару (тримає напрямок)
+      if (a.wander == null || rng() < 0.03) a.wander = rng() * Math.PI * 2;
+      moved += moveToward(world, a, Math.cos(a.wander), Math.sin(a.wander), 0.8);
+      if (!moved) a.wander = null;
+      a.action = 'мандрує, шукає своїх';
     } else {
       a.action = a.pregnant ? 'чекає малят' : 'відпочиває';
       cost *= 0.85;
