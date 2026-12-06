@@ -43,9 +43,8 @@
     return g;
   }
 
-  // Дитина отримує кожен ген від мами, від тата або щось посередині.
-  // (Мутації — нові випадкові зміни — додаються на етапі 3.)
-  function mix(mom, dad, rng) {
+  // Дитина отримує кожен ген від мами, від тата або щось посередині, а потім — мутації.
+  function mix(mom, dad, rng, mutationRate) {
     const child = { body: mom.body };
     for (const d of GENES) {
       const a = mom[d.key], b = dad[d.key], r = rng();
@@ -57,7 +56,71 @@
       }
       child[d.key] = v;
     }
+    mutate(child, rng, mutationRate == null ? MUTATION_RATE : mutationRate);
     return normalize(child);
+  }
+
+  // ---------- Мутації: випадкові невеликі зміни генів у дитини ----------
+  const MUTATION_RATE = 0.08;     // імовірність, що окремий ген зміниться (≈ 1–2 гени на дитину)
+  const MUTATION_SIZE = 0.05;     // середній розмір зміни (частка від діапазону гена)
+  function gauss(rng) { let u = 0, v = 0; while (u === 0) u = rng(); v = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+  function mutate(g, rng, rate) {
+    let n = 0;
+    for (const d of GENES) {
+      if (rng() >= rate) continue;
+      n++;
+      if (d.log) g[d.key] *= Math.exp(gauss(rng) * MUTATION_SIZE * Math.log(d.max / d.min) * 0.5);
+      else g[d.key] += gauss(rng) * MUTATION_SIZE * (d.max - d.min);
+    }
+    return n;
+  }
+
+  // ---------- Наскільки різні два геноми (0 = однакові) ----------
+  function norm(d, v) { return d.log ? Math.log(v / d.min) / Math.log(d.max / d.min) : (v - d.min) / (d.max - d.min); }
+  function vector(g) { return GENES.map((d) => norm(d, g[d.key])); }
+  function distance(a, b) {
+    if (a.body !== b.body) return 1;
+    let s = 0;
+    for (const d of GENES) { const x = norm(d, a[d.key]) - norm(d, b[d.key]); s += x * x; }
+    return Math.sqrt(s);
+  }
+
+  // ---------- Назви нових видів (за рисою, якою найбільше відрізняються від предків) ----------
+  // [більше: жін., чол.], [менше: жін., чол.]
+  const ADJ = {
+    mass: [['Велика', 'Великий'], ['Мала', 'Малий']],
+    speed: [['Прудка', 'Прудкий'], ['Повільна', 'Повільний']],
+    legs: [['Довгонога', 'Довгоногий'], ['Коротконога', 'Коротконогий']],
+    vision: [['Пильноока', 'Пильноокий'], ['Підсліпувата', 'Підсліпуватий']],
+    diet: [['М\'ясоїдна', 'М\'ясоїдний'], ['Рослиноїдна', 'Рослиноїдний']],
+    tMin: [['Теплолюбна', 'Теплолюбний'], ['Холодостійка', 'Холодостійкий']],
+    tMax: [['Жаростійка', 'Жаростійкий'], ['Прохолодна', 'Прохолодний']],
+    spines: [['Шипаста', 'Шипастий'], ['Гладенька', 'Гладенький']],
+    poison: [['Отруйна', 'Отруйний'], ['Неотруйна', 'Неотруйний']],
+    social: [['Стадна', 'Стадний'], ['Самотня', 'Самотній']],
+    lifespan: [['Довговічна', 'Довговічний'], ['Короткожива', 'Короткоживий']],
+    gestation: [['Виношувальна', 'Виношувальний'], ['Скоронароджена', 'Скоронароджений']],
+    litter: [['Плодюча', 'Плодючий'], ['Малоплідна', 'Малоплідний']],
+    brain: [['Кмітлива', 'Кмітливий'], ['Проста', 'Простий']],
+    upright: [['Прямоходяча', 'Прямоходячий'], ['Пригнута', 'Пригнутий']],
+    dexterity: [['Спритнорука', 'Спритнорукий'], ['Незграбна', 'Незграбний']],
+    tools: [['Майстровита', 'Майстровитий'], ['Безрука', 'Безрукий']],
+    language: [['Балакуча', 'Балакучий'], ['Мовчазна', 'Мовчазний']],
+    childhood: [['Дбайлива', 'Дбайливий'], ['Ранньостигла', 'Ранньостиглий']],
+  };
+  // Головна відмінність нового виду від предка: [ключ гена, +1/−1]
+  function mainDifference(child, parent) {
+    let best = null, bv = 0;
+    for (const d of GENES) {
+      const x = norm(d, child[d.key]) - norm(d, parent[d.key]);
+      if (Math.abs(x) > bv) { bv = Math.abs(x); best = [d.key, Math.sign(x)]; }
+    }
+    return best;
+  }
+  function speciesName(base, fem, child, parent) {
+    const [key, sign] = mainDifference(child, parent);
+    const adj = ADJ[key][sign > 0 ? 0 : 1][fem ? 0 : 1];
+    return adj + ' ' + base;
   }
 
   // ---------- Тіло з генома ----------
@@ -91,24 +154,24 @@
 
   // ---------- Прості предки (етап 2). Реальні тварини — на етапі 5. ----------
   const ANCESTORS = [
-    { id: 'herb', name: 'Травоїдна істота', color: '#ffd84a', count: 1500, start: 'land',
+    { id: 'herb', name: 'Травоїдна істота', base: 'травоїдна істота', fem: true, color: '#ffd84a', count: 1500, start: 'land',
       genome: { body: 'quad', mass: 40, speed: 0.45, legs: 1, vision: 0.5, diet: 0.05, tMin: -20, tMax: 38,
         spines: 0.1, poison: 0, social: 0.7, lifespan: 5400, gestation: 150, litter: 1.5, brain: 30,
         upright: 0, dexterity: 0, tools: 0, language: 0.05, childhood: 180 } },
-    { id: 'pred', name: 'Дрібний хижак', color: '#ff4040', count: 120, start: 'land',
+    { id: 'pred', name: 'Дрібний хижак', base: 'хижак', fem: false, color: '#ff4040', count: 120, start: 'land',
       genome: { body: 'quad', mass: 18, speed: 0.7, legs: 1.1, vision: 0.7, diet: 0.92, tMin: -25, tMax: 36,
         spines: 0, poison: 0, social: 0.3, lifespan: 4000, gestation: 60, litter: 3, brain: 45,
         upright: 0, dexterity: 0.05, tools: 0, language: 0.05, childhood: 150 } },
-    { id: 'omni', name: 'Всеїдна істота з руками', color: '#c77dff', count: 300, start: 'land',
+    { id: 'omni', name: 'Всеїдна істота з руками', base: 'всеїдна істота з руками', fem: true, color: '#c77dff', count: 300, start: 'land',
       genome: { body: 'biped', mass: 25, speed: 0.45, legs: 0.9, vision: 0.6, diet: 0.35, tMin: -10, tMax: 40,
         spines: 0, poison: 0, social: 0.6, lifespan: 7000, gestation: 180, litter: 1.2, brain: 60,
         upright: 0.3, dexterity: 0.4, tools: 0.05, language: 0.1, childhood: 500 } },
-    { id: 'fish', name: 'Проста риба', color: '#5ad1ff', count: 1200, start: 'water',
+    { id: 'fish', name: 'Проста риба', base: 'риба', fem: true, color: '#5ad1ff', count: 1200, start: 'water',
       genome: { body: 'fish', mass: 1.5, speed: 0.5, legs: 0.2, vision: 0.4, diet: 0.08, tMin: -2, tMax: 30,
         spines: 0, poison: 0, social: 0.8, lifespan: 1800, gestation: 20, litter: 8, brain: 12,
         upright: 0, dexterity: 0, tools: 0, language: 0, childhood: 10 } },
   ];
 
-  const Genome = { GENOME_FORMAT, GENES, GENE, BODIES, ANCESTORS, mix, normalize, phenotype, CELL_KM };
+  const Genome = { GENOME_FORMAT, GENES, GENE, BODIES, ANCESTORS, mix, mutate, normalize, phenotype, distance, vector, mainDifference, speciesName, ADJ, MUTATION_RATE, CELL_KM };
   if (typeof module !== 'undefined' && module.exports) module.exports = Genome; else root.Genome = Genome;
 })(typeof self !== 'undefined' ? self : this);
