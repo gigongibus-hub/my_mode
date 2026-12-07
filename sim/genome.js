@@ -109,9 +109,11 @@
     childhood: [['Дбайлива', 'Дбайливий'], ['Ранньостигла', 'Ранньостиглий']],
   };
   // Головна відмінність нового виду від предка: [ключ гена, +1/−1]
+  // «Людські» гени дають назву лише істотам з руками (двоногим) — у риби «спритні руки» нічого не значать
   function mainDifference(child, parent) {
     let best = null, bv = 0;
     for (const d of GENES) {
+      if (d.human && child.body !== 'biped') continue;
       const x = norm(d, child[d.key]) - norm(d, parent[d.key]);
       if (Math.abs(x) > bv) { bv = Math.abs(x); best = [d.key, Math.sign(x)]; }
     }
