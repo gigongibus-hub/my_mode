@@ -264,7 +264,7 @@
     if (world.land[i]) {
       html += row('Вологість', Math.round(world.moisture[i] * 100) + '%');
       html += row('Рослини', Math.round(world.plants[i] * 100) + '%');
-      html += row('Комахи / черви', `${Math.round(world.insects[i] * 100)}% / ${Math.round(world.worms[i] * 100)}%`);
+      html += row('Комахи / дощові черв\'яки', `${Math.round(world.insects[i] * 100)}% / ${Math.round(world.worms[i] * 100)}%`);
     } else html += row('Планктон', Math.round(world.plankton[i] * 100) + '%');
     if (world.carrion[i] > 0.5) html += row('Падаль', world.carrion[i].toFixed(0));
     if (selected) {
@@ -272,6 +272,7 @@
       const f1 = (v) => (Math.abs(v) >= 100 ? Math.round(v) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
       html += `<h2 style="margin-top:12px">Істота №${a.id}</h2>`;
       html += row('Вид', `<i class="dot" style="background:${sp.color}"></i>${sp.name}`);
+      if (sp.groupName) html += row('Група', sp.groupName);
       if (sp.parent !== null) html += row('Вид походить від', `${world.species[sp.parent].name} (рік ${Math.floor(sp.born / 360) + 1})`);
       html += row('Тіло', Genome.BODIES[g.body].name) + row('Стать', a.sex === 'F' ? 'самка' : 'самець');
       html += row('Стан', a.alive ? 'жива' : `загинула (${a.cause})`);
@@ -285,7 +286,8 @@
       html += row('Їсть на день', f1(ph.metab) + ' порц.') + row('Запас енергії', `~${Math.round(ph.maxEnergy / ph.metab)} дн.`);
       html += row('Перетравлює', `рослини ${Math.round(ph.plantEff * 100)}%, м'ясо ${Math.round(ph.meatEff * 100)}%`);
       html += row('Мозок', Math.round(g.brain) + ' нейронів');
-      if (Math.abs(ph.herdSize - 1) > 0.05) html += row('Особин у гурті', `×${ph.herdSize.toFixed(2)} від предка`);
+      const n = ph.herdSize;
+      html += row('Крапка — це', n >= 1.5 ? `гурт ≈ ${n >= 1000 ? Math.round(n).toLocaleString('uk-UA') : Math.round(n)} особин` : n >= 0.75 ? 'одна особина' : 'частина стада (рахуємо за 50 кг)');
       html += '<h2 style="margin-top:12px">Геном</h2>';
       for (const d of Genome.GENES) html += row((d.human ? '★ ' : '') + d.name, f1(g[d.key]) + (d.unit ? ' ' + d.unit : ''));
       html += '<div class="muted" style="font-size:11px">★ — «людські» риси</div>';

@@ -187,7 +187,9 @@
       plantCap: new Float32Array(N),
       plankton: new Float32Array(N),   // вода: планктон і криль
       insects: new Float32Array(N),    // суша: дрібні комахи (зокрема попелиці)
-      worms: new Float32Array(N),      // суша: черви в ґрунті
+      worms: new Float32Array(N),      // суша: черви в ґрунті (дощовий черв'як)
+      micro: new Float32Array(N),      // суша: попелиці й дрібнота — їжа лише для крихітних (до 10 г)
+      seeds: new Float32Array(N),      // суша: квіти (нектар) і насіння — їжа лише для дрібних (до 1 кг)
       carrion: new Float32Array(N),    // падаль (енергія загиблих)
       soil: new Float32Array(N),       // вода в ґрунті 0..1 (дощ додає, спека й посуха забирають)
       wTemp: new Float32Array(N),      // погода: зміна температури сьогодні, °C
@@ -206,7 +208,7 @@
       if (land[i]) {
         t.plantCap[i] = t.moisture[i];
         t.plants[i] = t.plantCap[i] * (0.3 + rng() * 0.5);
-        t.insects[i] = 0.3; t.worms[i] = 0.3; t.soil[i] = t.moisture[i];
+        t.insects[i] = 0.3; t.worms[i] = 0.3; t.micro[i] = 0.3; t.seeds[i] = 0.3; t.soil[i] = t.moisture[i];
       } else {
         t.plankton[i] = 0.4;
       }
@@ -318,6 +320,12 @@
         // Черви: вологий ґрунт, не мерзлий, повільно.
         const gw = T <= 0 ? -0.004 : 0.01 * growthAt(T, 15, 20);
         worms[i] = clamp(worms[i] + gw * (t.moisture[i] - worms[i]), 0, 1);
+        // Попелиці й дрібнота: швидко плодяться на рослинах у теплі, взимку зникають.
+        const gm = T <= 2 ? -0.05 : 0.08 * growthAt(T, 24, 22);
+        t.micro[i] = clamp(t.micro[i] + gm * (plants[i] - t.micro[i] * 0.5), 0, 1);
+        // Квіти й насіння: квітнуть у теплу пору, насіння лежить і взимку (повільно пропадає).
+        if (T > 3) t.seeds[i] = clamp(t.seeds[i] + 0.05 * growthAt(T, 20, 24) * (plants[i] * 0.8 - t.seeds[i]), 0, 1);
+        else t.seeds[i] *= 0.998;
       } else {
         // Планктон (разом з крилем): більше біля берегів, де багато поживних речовин.
         const cap = 0.35 + 0.65 * Math.exp(-coast[i] / 6);

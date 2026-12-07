@@ -8,16 +8,21 @@
   const MAP = isNode ? require('./map_data.js') : root.SADOCHOK_MAP;
   const Genome = isNode ? require('./genome.js') : root.Genome;
   const Brain = isNode ? require('./brain.js') : root.Brain;
+  const Animals = isNode ? require('./animals.js') : root.Animals;
   let INSTINCTS = null;
   try { INSTINCTS = isNode ? require('./instincts.js') : root.SADOCHOK_INSTINCTS || null; } catch (e) { INSTINCTS = null; }
   const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
   const DEFAULTS = {
     plantUnits: 20,       // порцій їжі в повністю зарослій клітинці (≈ 111 000 км²)
-    insectUnits: 6,       // порцій комах і червів у клітинці
-    planktonUnits: 0.6,     // порцій планктону в клітинці води
+    insectUnits: 15,      // порцій комах і червів у клітинці
+    planktonUnits: 3,     // порцій планктону й крилю в клітинці води
+    microUnits: 8,        // порцій попелиць і дрібноти (лише для крихітних, до 10 г)
+    seedUnits: 8,         // порцій квітів і насіння (лише для дрібних, до 1 кг)
     crowdLimit: 6,        // якщо в клітинці вже стільки істот свого виду — не розмножуються (бракує місця)
-    brain: true,          // поведінку вирішує мозок (false — старий скрипт етапу 2, для порівняння)
+    brain: true,
+    animals: true,        // справжні тварини зі списку Fij (етап 5); false — лише прості предки
+    maxPerSpecies: 600,  // запобіжник: найбільше крапок одного виду (щоб дрібнота не забрала все місце)          // поведінку вирішує мозок (false — старий скрипт етапу 2, для порівняння)
     maxLand: 12000,       // запобіжник швидкодії: найбільше крапок на суші/в повітрі
     maxWater: 8000,       // і у воді (окремо, щоб риба не забирала місце звірам)
     evolutionSpeed: 7,    // у скільки разів частіше мутації, ніж базово (щоб нові види з'являлися за десятки, а не тисячі років)
@@ -37,27 +42,66 @@
     const cfg = Object.assign({}, DEFAULTS, opts);
     const world = Object.assign(t, { simCfg: cfg, agents: [], nextId: 1, history: [], deaths: {}, species: [] });
 
-    for (const anc of Genome.ANCESTORS) {
+    // Прості предки (етапи 0–4) + справжні тварини зі списку Fij (етап 5)
+    const starters = Genome.ANCESTORS.map((a) => Object.assign({ group: 'ancestor', groupName: 'Прості предки' }, a))
+      .concat(cfg.animals && Animals ? Animals.ANIMALS : [])
+      // спершу розселяємо тих, кого їдять, потім хижаків — щоб хижаки стартували біля здобичі
+      .map((a, k) => [a, k]).sort((p, q) => (p[0].genome.diet >= 0.7) - (q[0].genome.diet >= 0.7) || p[1] - q[1]).map((p) => p[0]);
+    for (const anc of starters) {
       const g0 = Genome.normalize(Object.assign({}, anc.genome));
       const sp = addSpecies(world, { key: anc.id, name: anc.name, base: anc.base, fem: anc.fem, color: anc.color,
-        body: anc.genome.body, parent: null, founder: g0, why: 'предок', herdMass: g0.mass });
-      const cells = [];
-      for (let i = 0; i < t.N; i++) {
-        const okHabitat = anc.start === 'water' ? !t.land[i] : t.land[i];
-        if (!okHabitat) continue;
-        const mean = (t.tWinter[i] + t.tSummer[i]) / 2;
-        if (t.tWinter[i] > g0.tMin + 3 && t.tSummer[i] < g0.tMax - 2 && mean > 0 && (anc.start === 'water' || t.plants[i] > 0.3)) cells.push(i);
+        body: anc.genome.body, parent: null, founder: g0, why: 'предок', group: anc.group, groupName: anc.groupName,
+        herdMass: g0.mass, herdKg: anc.herdKg || Genome.herdKgOf(g0.mass) });
+      // де цей вид може жити на старті
+      const water = Genome.BODIES[g0.body].habitat === 'water';
+      let cells = [];
+      // спершу — де комфортно; якщо такого місця немає, послаблюємо вимоги
+      for (const slack of [0, 4, 8, 15]) {
+        for (let i = 0; i < t.N; i++) {
+          if (water ? t.land[i] : !t.land[i]) continue;
+          const mean = (t.tWinter[i] + t.tSummer[i]) / 2;
+          if (t.tWinter[i] > g0.tMin + 3 - slack && t.tSummer[i] < g0.tMax - 2 + slack && mean > -5 && (water || t.plants[i] > 0.3)) cells.push(i);
+        }
+        if (cells.length >= 20) break;
+        cells = [];
       }
+      if (!cells.length) { console.warn('немає місця для', anc.name); continue; }
+      // вид стартує гуртом у своїй зоні (а не розкиданий по всій планеті), щоб знаходити пару
+      let home = cells;
+      if (anc.group !== 'ancestor') {
+        const near = (i, cx, cy, R) => { const dx = Math.abs((i % t.W) - cx), ddx = Math.min(dx, t.W - dx), dy = Math.floor(i / t.W) - cy; return ddx * ddx + dy * dy < R * R; };
+        let c = cells[Math.floor(t.rng() * cells.length)];
+        if (g0.diet >= 0.7) {
+          // хижак: з кількох місць обираємо те, де найбільше можливої здобичі
+          let best = -1;
+          for (let k = 0; k < 40; k++) {
+            const ci = cells[Math.floor(t.rng() * cells.length)], cx = ci % t.W, cy = Math.floor(ci / t.W);
+            let n = 0;
+            for (const b of world.agents) {
+              if ((b.ph.habitat === 'water') !== water || b.g.mass > g0.mass * 3 || b.g.mass * b.ph.herdSize < g0.mass * 0.01) continue;
+              let dx = Math.abs(b.x - cx); dx = Math.min(dx, t.W - dx);
+              if (dx < 8 && Math.abs(b.y - cy) < 8) n++;
+            }
+            if (n > best) { best = n; c = ci; }
+          }
+        }
+        const cx = c % t.W, cy = Math.floor(c / t.W);
+        // гурт розселяється так, щоб кожна крапка мала свою ділянку (інакше дрібнота одразу все об'їдає)
+        for (let R = 10; R <= 160; R *= 1.5) {
+          home = cells.filter((i) => near(i, cx, cy, R));
+          if (home.length >= anc.count) break;
+        }
+      }
+      const inst = INSTINCTS && (INSTINCTS[anc.id] || INSTINCTS[archetype(g0)]);
       for (let k = 0; k < anc.count; k++) {
-        const i = cells[Math.floor(t.rng() * cells.length)];
+        const i = home[Math.floor(t.rng() * home.length)];
         // невелика різноманітність усередині виду, щоб було з чого обирати
         const g = Object.assign({}, g0);
         for (const d of Genome.GENES) {
-          const j = 1 + (t.rng() - 0.5) * 0.12;
-          g[d.key] = d.log ? g[d.key] * j : g[d.key] + (d.max - d.min) * (j - 1) * 0.5;
+          const jj = 1 + (t.rng() - 0.5) * 0.12;
+          g[d.key] = d.log ? g[d.key] * jj : g[d.key] + (d.max - d.min) * (jj - 1) * 0.5;
         }
         const gg = Genome.normalize(g);
-        const inst = INSTINCTS && INSTINCTS[anc.id];
         const W = inst ? Brain.fromInstinct(inst, Brain.hiddenOf(gg), t.rng, 0.1) : null;
         const a = spawn(world, sp.id, gg, (i % t.W) + t.rng(), Math.floor(i / t.W) + t.rng(), null, null, W);
         a.age = Math.floor(t.rng() * Math.min(a.g.lifespan * 0.6, a.ph.adultAge * 3));
@@ -69,6 +113,11 @@
     return world;
   }
 
+  // До якого «типу поведінки» належить геном (для запасного інстинкту)
+  function archetype(g) {
+    if (Genome.BODIES[g.body].habitat === 'water') return g.diet >= 0.5 ? 'fishpred' : 'fish';
+    return g.diet >= 0.7 ? 'pred' : g.diet >= 0.3 ? 'omni' : 'herb';
+  }
   function addSpecies(world, o) {
     const sp = Object.assign({ id: world.species.length, born: world.tick || 0, extinct: null, count: 0, peak: 0,
       mean: o.founder, children: [] }, o);
@@ -78,7 +127,7 @@
   }
 
   function spawn(world, speciesId, g, x, y, mom, dad, W) {
-    const ph = Genome.phenotype(g, world.species[speciesId].herdMass);
+    const sp = world.species[speciesId], ph = Genome.phenotype(g, sp.herdMass, sp.herdKg);
     const a = {
       id: world.nextId++, species: speciesId, g, ph, v: Genome.vector(g), x, y,
       sex: world.rng() < 0.5 ? 'F' : 'M',
@@ -106,7 +155,7 @@
     return world.land[i] === 1;
   }
 
-  const BUCKET = 6;
+  const BUCKET = 3;
   // Дві окремі сітки: вода і суша/повітря. Риба не бачить звірів, звір — риби (а пошук удвічі швидший).
   function buildGrid(world) {
     const bw = Math.ceil(world.W / BUCKET), bh = Math.ceil(world.H / BUCKET);
@@ -114,30 +163,46 @@
     const water = mk(), dry = mk();
     const cellCount = new Map();
     let nWater = 0, nDry = 0;
+    const spCount = [];
     for (const a of world.agents) {
       if (!a.alive) continue;
       if (a.ph.habitat === 'water') nWater++; else nDry++;
+      spCount[a.species] = (spCount[a.species] || 0) + 1;
       (a.ph.habitat === 'water' ? water : dry)[Math.floor(a.y / BUCKET) * bw + Math.floor(a.x / BUCKET)].push(a);
       const key = cellIndex(world, a.x, a.y) * MAX_SPECIES + a.species;
       cellCount.set(key, (cellCount.get(key) || 0) + 1);
     }
-    return { water, dry, bw, bh, cellCount, nWater, nDry };
+    return { water, dry, bw, bh, cellCount, nWater, nDry, spCount };
   }
-  function forNear(world, G, a, radius, fn) {
+  // Перебрати сусідів у радіусі — спершу найближчі комірки сітки. Якщо fn поверне true — зупинитись.
+  function forNear(world, G, a, radius, fn, maxSeen) {
+    let seen = 0; maxSeen = maxSeen || 1e9;
     const grid = a.ph.habitat === 'water' ? G.water : G.dry;
-    const by0 = Math.max(0, Math.floor((a.y - radius) / BUCKET)), by1 = Math.min(G.bh - 1, Math.floor((a.y + radius) / BUCKET));
-    const bx0 = Math.floor((a.x - radius) / BUCKET), bx1 = Math.floor((a.x + radius) / BUCKET);
-    const r2 = radius * radius;
-    for (let by = by0; by <= by1; by++)
-      for (let bxr = bx0; bxr <= bx1; bxr++) {
-        const bx = ((bxr % G.bw) + G.bw) % G.bw;
-        for (const b of grid[by * G.bw + bx]) {
-          if (b === a || !b.alive) continue;
-          const dx = wdx(world, b.x - a.x), dy = b.y - a.y, d2 = dx * dx + dy * dy;
-          if (d2 < r2) fn(b, dx, dy, d2);
+    const cbx = Math.floor(a.x / BUCKET), cby = Math.floor(a.y / BUCKET);
+    const R = Math.ceil(radius / BUCKET) + 1, r2 = radius * radius, W = world.W, halfW = W / 2;
+    for (let ring = 0; ring <= R; ring++) {
+      for (let oy = -ring; oy <= ring; oy++) {
+        const by = cby + oy; if (by < 0 || by >= G.bh) continue;
+        const edge = Math.abs(oy) === ring;
+        for (let ox = -ring; ox <= ring; ox += edge ? 1 : 2 * ring) {
+          const bx = (((cbx + ox) % G.bw) + G.bw) % G.bw;
+          const cell = grid[by * G.bw + bx];
+          for (let k = 0; k < cell.length; k++) {
+            const b = cell[k];
+            if (++seen > maxSeen) return;
+            const dy = b.y - a.y;
+            if (dy * dy >= r2 || b === a || !b.alive) continue;
+            let dx = b.x - a.x;
+            if (dx > halfW) dx -= W; else if (dx < -halfW) dx += W;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < r2 && fn(b, dx, dy, d2) === true) return;
+          }
+          if (ring === 0) break;
         }
       }
+    }
   }
+
 
   function moveToward(world, a, dx, dy, frac) {
     const len = Math.hypot(dx, dy);
@@ -170,10 +235,16 @@
   // Джерела їжі: [масив, мінімум що лишається, порцій на одиницю, ефективність]
   function foodSources(world, a) {
     const c = world.simCfg, ph = a.ph;
-    if (ph.habitat === 'water') return [[world.plankton, 0, c.planktonUnits, ph.plantEff]];
-    const ins = ph.meatEff * insectSkillOf(a);
-    return [[world.plants, 0.03, c.plantUnits, ph.plantEff], [world.insects, 0, c.insectUnits, ins],
+    // фонова їжа води — «планктон, криль і дрібна риба» (дрібна риба не окремими крапками):
+    // рослиноїдні їдять водорості, м'ясоїдні — криль і дрібну рибу
+    if (ph.habitat === 'water') return [[world.plankton, 0, c.planktonUnits, Math.max(ph.plantEff, ph.meatEff * 0.6)]];
+    const ins = ph.meatEff * insectSkillOf(a), m = a.g.mass;
+    const src = [[world.plants, 0.03, c.plantUnits, ph.plantEff], [world.insects, 0, c.insectUnits, ins],
       [world.worms, 0, c.insectUnits, ins], [world.carrion, 0, 0.15, ph.meatEff]];
+    // своя їжа за розміром рота: великим вона недоступна (ніша дрібних)
+    if (m < 0.01) src.push([world.micro, 0, c.microUnits, ph.meatEff]);
+    if (m < 1) src.push([world.seeds, 0, c.seedUnits, ph.plantEff]);
+    return src;
   }
   // Скільки їжі на ділянці 3×3 навколо клітинки i (швидкий варіант: без створення масивів)
   function foodValueAt(world, a, i) {
@@ -193,34 +264,45 @@
     }
     return v;
   }
+  const homeCells = new Int32Array(9);
   function eatHere(world, a) {
     const i = cellIndex(world, a.x, a.y), ph = a.ph;
     let want = ph.maxEnergy - a.energy, limit = ph.metab * 2;   // за день — не більше, ніж удвічі від потреби
     if (want <= 0 || i < 0) return 0;
-    const cells = homeRange(world, a, i);
+    // ділянка 3×3 (без масивів-сміття)
+    const W = world.W, x = i % W, y = (i - x) / W;
+    let nc = 0;
+    for (let oy = -1; oy <= 1; oy++) {
+      const yy = y + oy; if (yy < 0 || yy >= world.H) continue;
+      for (let ox = -1; ox <= 1; ox++) { const j = yy * W + ((x + ox + W) % W); if (canStand(world, a, j)) homeCells[nc++] = j; }
+    }
     let got = 0;
-    // спершу те, що найкраще перетравлює
-    const src = foodSources(world, a).filter((f) => f[3] > 0.05).sort((p, q) => q[3] - p[3]);
-    for (const [arr, keep, units, eff] of src) {
+    // спершу те, що найкраще перетравлює (список запам'ятовується один раз на життя)
+    let src = a.srcEat;
+    if (!src) src = a.srcEat = foodSources(world, a).filter((f) => f[3] > 0.05).sort((p, q) => q[3] - p[3]);
+    for (let s = 0; s < src.length; s++) {
       if (want <= 0 || limit <= 0) break;
+      const arr = src[s][0], keep = src[s][1], units = src[s][2], eff = src[s][3];
       let avail = 0;
-      for (const j of cells) avail += Math.max(0, arr[j] - keep);
+      for (let c = 0; c < nc; c++) { const r = arr[homeCells[c]] - keep; if (r > 0) avail += r; }
       if (avail <= 0) continue;
       const eat = Math.min(avail * units, Math.min(want, limit) / eff);   // порцій
       const frac = eat / (avail * units);
-      for (const j of cells) arr[j] -= Math.max(0, arr[j] - keep) * frac;   // з кожної клітинки порівну
+      for (let c = 0; c < nc; c++) { const j = homeCells[c], r = arr[j] - keep; if (r > 0) arr[j] -= r * frac; }   // з кожної клітинки порівну
       got += eat * eff; want -= eat * eff; limit -= eat * eff;
     }
     a.energy += got;
     return got;
   }
 
+
   // Чи може a полювати на b?
   function isPrey(a, b, allies) {
     if (b.species === a.species || a.ph.meatEff < 0.4) return false;
     if (a.ph.habitat === 'water' ? b.ph.habitat !== 'water' : b.ph.habitat === 'water') return false;
     const maxMass = a.g.mass * (3 + 3 * a.g.social * Math.min(allies, 4) * 0.5) * (1 + a.g.tools);
-    return b.g.mass <= maxMass && b.g.mass >= a.g.mass * 0.01;
+    // окрема здобич — не більша за мисливця (з гуртом і знаряддям більша), а дрібнота — цілим косяком/гуртом
+    return b.g.mass <= maxMass && b.g.mass * b.ph.herdSize >= a.g.mass * 0.01;
   }
 
   // ---------- Один день істоти: відчути → вирішити (мозок) → зробити ----------
@@ -244,7 +326,10 @@
     const ready = adult && a.sex === 'F' && !a.pregnant;
     const isMate = (b) => ready && b.sex === 'M' && b.age >= b.ph.adultAge && vecD2(a.v, b.v) < mateD2;
     const hunter = ph.meatEff >= 0.4;
+    let seenN = 0;
     forNear(world, G, a, ph.sight, (b, dx, dy, d2) => {
+      // увага обмежена: за день істота помічає щонайбільше ~50 найближчих сусідів
+      if (++seenN > 50) return true;
       if (b.species === a.species) {
         if (ready && d2 < mD && isMate(b)) { mB = b; mX = dx; mY = dy; mD = d2; }
         kin++; cx += dx; cy += dy;
@@ -254,10 +339,14 @@
       }
       if (d2 < dD && b.ph.meatEff >= 0.4 && b.energy < b.ph.maxEnergy * 0.7 && isPrey(b, a, 1)) { dB = b; dX = dx; dY = dy; dD = d2; }
       if (hunter && d2 < pD && isPrey(a, b, allies)) { pB = b; pX = dx; pY = dy; pD = d2; }
-    });
+    }, 150);
     // Самка, що готова до малят, чує запах пари далі, ніж бачить (до ~2300 км)
     if (!mB && ready && !hungry && ph.sight < 7)
-      forNear(world, G, a, 7, (b, dx, dy, d2) => { if (d2 < mD && b.species === a.species && isMate(b)) { mB = b; mX = dx; mY = dy; mD = d2; } });
+      // (пошук від ближчих до дальших; зупиняється на першій знайденій парі)
+      forNear(world, G, a, Math.min(7, ph.sight * 2.5), (b, dx, dy, d2) => {
+        if (b.species === a.species && isMate(b)) { mB = b; mX = dx; mY = dy; mD = d2; return true; }
+        return false;
+      }, 400);
     if (dB) danger = { b: dB, dx: dX, dy: dY, d2: dD };
     if (pB) prey = { b: pB, dx: pX, dy: pY, d2: pD };
     if (mB) mate = { b: mB, dx: mX, dy: mY, d2: mD };
@@ -274,7 +363,7 @@
       }
       if (!a.target) {
         let bv = vHere;
-        for (let k = 0; k < 8; k++) {
+        for (let k = 0; k < 6; k++) {
           const ang = world.rng() * Math.PI * 2, r = 0.8 + world.rng() * ph.sight;
           const tx = a.x + Math.cos(ang) * r, ty = a.y + Math.sin(ang) * r;
           const v = foodValueAt(world, a, cellIndex(world, tx, ty));
@@ -383,7 +472,10 @@
 
     // ЗРОБИТИ
     let moved = 0, ate = false, fled = false;
-    const frac = (out[O.effort] + 1) / 2 * 1.3;
+    // Холоднокровні в холод заціпенівають (зимують): не рухаються і майже не витрачають енергії
+    const warm = g.endothermy == null ? 1 : g.endothermy;
+    const torpid = warm < 0.5 && S.T < g.tMin + 5;
+    const frac = torpid ? 0 : (out[O.effort] + 1) / 2 * 1.3;
     let dx = 0, dy = 0, best = -1, bestW = 0.15;
     for (let k = 0; k < NVEC; k++) {
       const w = out[k];
@@ -400,11 +492,12 @@
     if (fled) { a.alert = 3; cost += ph.metab * 0.3; }
 
     // Напад: лише якщо здобич поруч і мозок вирішив нападати
-    if (out[O.attack] > 0 && S.prey && S.prey.d2 < 2.25) {
+    if (!torpid && out[O.attack] > 0 && S.prey && S.prey.d2 < 2.25) {
       const b = S.prey.b;
       const speedRatio = clamp(ph.kmPerDay / (b.ph.kmPerDay + 1), 0.3, 2);
-      let groupDefense = 0;
-      forNear(world, G, b, 1.2, (c) => { if (c.species === b.species) groupDefense += 0.12 * b.g.social; });
+      // гурт захищає своїх: скільки ще крапок цього виду в клітинці жертви
+      const bc = cellIndex(world, b.x, b.y);
+      const groupDefense = 0.12 * b.g.social * Math.max(0, (G.cellCount.get(bc * MAX_SPECIES + b.species) || 1) - 1);
       const chance = (b.alert > 0 ? 0.6 : 1) * 0.25 * speedRatio * (1 - 0.7 * b.g.spines) * (1 + 0.5 * g.tools) * (1 + 0.15 * S.allies) / (1 + groupDefense);
       if (rng() < chance && b.alive) {
         b.alive = false; b.cause = 'з\'їдена'; b.eaten = true;
@@ -427,8 +520,9 @@
         S.mom.energy -= give; a.energy += give * 0.9;
       }
     }
-    if (!fled && !ate) eatHere(world, a);   // пасеться на ходу
+    if (!fled && !ate && !torpid) eatHere(world, a);   // пасеться на ходу
     if (frac <= 0.08 || !moved) cost *= 0.85;   // відпочинок дешевший
+    if (torpid) label = 'зимує (заціпеніла від холоду)';
     if (!label) label = fled ? 'тікає від хижака' : moved ? LABEL[best] || 'йде' : a.pregnant ? 'чекає малят' : S.vHere > S.need * 0.3 ? 'пасеться / їсть' : 'відпочиває';
     a.action = label;
     if (a.mem) { a.mem[0] = out[O.mem0]; a.mem[1] = out[O.mem1]; }
@@ -442,7 +536,11 @@
     // Витрати: рух, холод/спека
     cost += moved * ph.metab * 1.5;
     const T = S.T;
-    if (T < g.tMin) { cost += ph.metab * 0.06 * (g.tMin - T); a.cold = true; } else a.cold = false;
+    // у холоднокровних витрати залежать від тепла: у теплі вищі, в холоді нижчі
+    if (warm < 1) cost *= warm + (1 - warm) * clamp((T + 5) / 25, 0.2, 1.4) / 0.85;
+    if (torpid) cost = ph.metab * 0.15;
+    const coldLimit = torpid ? g.tMin - 12 : g.tMin;
+    if (T < coldLimit) { cost += ph.metab * 0.06 * (coldLimit - T); a.cold = true; } else a.cold = false;
     if (T > g.tMax) cost += ph.metab * 0.08 * (T - g.tMax);
     a.energy -= cost;
 
@@ -454,17 +552,19 @@
       Brain.learn(a.W, a.H, hid, noise, r - a.rAvg, 0.01 + 0.03 * g.learning);
     }
 
-    if (a.energy <= 0) { a.alive = false; a.cause = T < g.tMin - 3 ? 'холод' : T > g.tMax + 3 ? 'спека' : 'голод'; }
+    if (a.energy <= 0) { a.alive = false; a.cause = T < coldLimit - 3 ? 'холод' : T > g.tMax + 3 ? 'спека' : 'голод'; }
     else if (a.age >= g.lifespan) { a.alive = false; a.cause = 'старість'; }
   }
 
   function giveBirth(world, mom, G) {
     const p = mom.pregnant; mom.pregnant = null;
     const ci = cellIndex(world, mom.x, mom.y);
-    if ((G.cellCount.get(ci * MAX_SPECIES + mom.species) || 0) >= world.simCfg.crowdLimit || (mom.ph.habitat === 'water' ? G.nWater >= world.simCfg.maxWater : G.nDry >= world.simCfg.maxLand)) {
+    if ((G.cellCount.get(ci * MAX_SPECIES + mom.species) || 0) >= world.simCfg.crowdLimit || (mom.ph.habitat === 'water' ? G.nWater >= world.simCfg.maxWater : G.nDry >= world.simCfg.maxLand) || (G.spCount[mom.species] || 0) >= world.simCfg.maxPerSpecies) {
       mom.action = 'малята не вижили (тісно)'; return;
     }
-    const n = Math.max(1, Math.round(mom.g.litter * (0.6 + world.rng() * 0.8)));
+    // Крапка — це гурт: у великих гуртах і колоніях «народження» — це відділення нового гурту,
+    // тому нових крапок менше, ніж малят (мураха з 20 яйцями не дає 20 нових мурашників)
+    const n = Math.max(1, Math.round(mom.g.litter * (0.6 + world.rng() * 0.8) / Math.pow(Math.max(1, mom.ph.herdSize), 0.3)));
     const share = Math.min(mom.energy * 0.4, mom.ph.maxEnergy * 0.5);
     mom.energy -= share;
     for (let k = 0; k < n; k++) {
@@ -571,7 +671,7 @@
       const gNew = meanGenome(go), gOld = meanGenome(stay);
       const name = uniqueName(world, Genome.speciesName(sp.base, sp.fem, gNew, gOld));
       const ns = addSpecies(world, { key: sp.key, name, base: sp.base, fem: sp.fem, color: shiftColor(sp.color, rng),
-        body: sp.body, parent: sp.id, founder: gNew, why: Genome.mainDifference(gNew, gOld), herdMass: sp.herdMass });
+        body: sp.body, parent: sp.id, founder: gNew, why: Genome.mainDifference(gNew, gOld), herdMass: sp.herdMass, herdKg: sp.herdKg, group: sp.group, groupName: sp.groupName });
       for (const a of go) a.species = ns.id;
       ns.count = ns.peak = go.length; ns.mean = gNew;
       sp.count = stay.length; sp.mean = gOld;
@@ -614,6 +714,6 @@
     };
   }
 
-  const Sim = { createWorld, step, counts, census, shiftColor, Brain, dateOf: World.dateOf, cellIndex, bandName: World.bandName, exportCreature, DEFAULTS };
+  const Sim = { createWorld, step, counts, census, shiftColor, Brain, archetype, dateOf: World.dateOf, cellIndex, bandName: World.bandName, exportCreature, DEFAULTS };
   if (isNode) module.exports = Sim; else root.Sim = Sim;
 })(typeof self !== 'undefined' ? self : this);

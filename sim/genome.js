@@ -3,17 +3,18 @@
 // Кожна риса має ціну: швидший = голодніший, більший = потребує більше їжі, більший мозок = більше енергії.
 (function (root) {
   'use strict';
-  const GENOME_FORMAT = 'evolution1-genome/2';   // /2: додано ген learning
+  const GENOME_FORMAT = 'evolution1-genome/3';   // /2: додано ген learning; /3: endothermy
 
   // log: true — ген змінюється «в рази» (маса, тривалість життя), а не «на стільки-то».
   const GENES = [
-    { key: 'mass',      name: 'Розмір (маса)',             unit: 'кг',  min: 0.005, max: 8000, log: true },
+    { key: 'mass',      name: 'Розмір (маса)',             unit: 'кг',  min: 0.000005, max: 8000, log: true },
     { key: 'speed',     name: 'М\'язи (швидкість)',         unit: '',    min: 0, max: 1 },
     { key: 'legs',      name: 'Довжина ніг',               unit: '×',   min: 0.2, max: 2 },
     { key: 'vision',    name: 'Зір',                       unit: '',    min: 0, max: 1 },
     { key: 'diet',      name: 'Раціон (0 рослини … 1 м\'ясо)', unit: '', min: 0, max: 1 },
     { key: 'tMin',      name: 'Витримує холод до',         unit: '°C',  min: -60, max: 30 },
     { key: 'tMax',      name: 'Витримує спеку до',         unit: '°C',  min: 0, max: 60 },
+    { key: 'endothermy', name: 'Теплокровність',           unit: '',    min: 0, max: 1 },
     { key: 'spines',    name: 'Шипи / панцир',             unit: '',    min: 0, max: 1 },
     { key: 'poison',    name: 'Отрута',                    unit: '',    min: 0, max: 1 },
     { key: 'social',    name: 'Життя в групі',             unit: '',    min: 0, max: 1 },
@@ -34,6 +35,9 @@
     biped: { name: 'двоногий',    habitat: 'land' },
     bird:  { name: 'птах',        habitat: 'air' },
     fish:  { name: 'риба',        habitat: 'water' },
+    swimmer: { name: 'водний ссавець', habitat: 'water' },
+    octopus: { name: 'восьминіг (щупальця)', habitat: 'water' },
+    insect:  { name: 'комаха / безхребетне', habitat: 'land' },
   };
   const GENE = Object.fromEntries(GENES.map((g) => [g.key, g]));
   const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -104,6 +108,7 @@
     litter: [['Плодюча', 'Плодючий'], ['Малоплідна', 'Малоплідний']],
     brain: [['Кмітлива', 'Кмітливий'], ['Проста', 'Простий']],
     learning: [['Тямуща', 'Тямущий'], ['Недовчена', 'Недовчений']],
+    endothermy: [['Теплокровна', 'Теплокровний'], ['Холоднокровна', 'Холоднокровний']],
     upright: [['Прямоходяча', 'Прямоходячий'], ['Пригнута', 'Пригнутий']],
     dexterity: [['Спритнорука', 'Спритнорукий'], ['Незграбна', 'Незграбний']],
     tools: [['Майстровита', 'Майстровитий'], ['Безрука', 'Безрукий']],
@@ -130,33 +135,41 @@
   // ---------- Тіло з генома ----------
   // Одиниця енергії — «порція їжі». Середня травоїдна 40 кг з'їдає ~0,3 порції на день.
   const CELL_KM = 100000 / 300;
-  // herdMass — вага однієї особини в предка цієї лінії. Крапка = гурт приблизно однакової загальної ваги:
-  // дрібніші тіла — більше особин у гурті, і гурт їсть більше (у малих тварин обмін швидший на кілограм)
-  // та швидше росте; більші — навпаки. Так зміна розміру тіла має і плюси, і мінуси, як у природі.
-  function phenotype(g, herdMass) {
+  // Крапка = гурт сталої загальної ваги herdKg (у дрібних — рій чи колонія). Дрібніші тіла — більше особин
+  // у гурті, і гурт їсть більше (у малих тварин обмін швидший на кілограм) та швидше росте; більші — навпаки.
+  // m0 — маса особини в предка цієї лінії: від неї рахується темп життя.
+  const herdKgOf = (m) => clamp(m, 5, 50);   // гурт важить від 5 до 50 кг
+  function phenotype(g, m0, herdKg) {
     const m = g.mass;
-    const k = herdMass ? m / herdMass : 1;       // у скільки разів особина важча за предкову
-    const pace = Math.pow(k, 0.25);              // темп життя: дозрівання і вагітність довші у великих
-    const brainCost = g.brain / 100 + 0.4 * g.learning;   // мозок і навчання коштують енергії
+    m0 = m0 || m; herdKg = herdKg || herdKgOf(m0);
+    const n = herdKg / m;                        // особин у крапці-гурті
+    const pace = Math.pow(m / m0, 0.25);         // темп життя: дозрівання і вагітність довші у великих
+    const brainCost = g.brain / 250 + 0.3 * g.learning;   // мозок і навчання коштують енергії
     const tolerance = Math.max(0, (g.tMax - g.tMin) - 35) * 0.01;   // широкий діапазон температур коштує
     const defense = 0.25 * g.spines + 0.2 * g.poison;
     const human = 0.1 * g.dexterity + 0.15 * g.tools + 0.1 * g.language;
-    const metab = 0.02 * Math.pow(m, 0.75) / k * (1 + 0.6 * g.speed + 0.35 * brainCost + tolerance + defense + human);
+    // холоднокровні в середньому потребують ~10 разів менше енергії (а точніше — залежно від тепла, див. sim.js)
+    const warm = g.endothermy == null ? 1 : g.endothermy;
+    const metab = 0.02 * Math.pow(m, 0.75) * n * (warm + 0.1 * (1 - warm)) * (1 + 0.6 * g.speed + 0.35 * brainCost + tolerance + defense + human);
     const body = BODIES[g.body];
     let km = 30 * Math.pow(m / 30, 0.12) * (0.4 + 1.2 * g.speed) * (0.6 + 0.4 * g.legs);
     if (g.body === 'biped') km *= 0.9 + 0.2 * g.upright;
     if (g.body === 'bird') km *= 3;
+    if (body.habitat === 'water') km *= 2;                        // у воді подорожувати легше (міграції)
+    if (g.body === 'swimmer') km *= 1.5;                          // дельфін — до ~100 км на день
+    if (g.body === 'octopus') km *= 0.25;
     if (g.spines > 0.5) km *= 1.15 - 0.3 * g.spines;              // важкий панцир сповільнює
     const reserveDays = 12 + 50 * clamp((Math.log10(m) + 2) / 6, 0, 1);   // скільки днів може голодувати
     return {
       metab,                                                     // порцій на день
       kmPerDay: km,
       cellsPerDay: km / CELL_KM,
-      sight: 1 + 4 * g.vision + (g.body === 'biped' ? g.upright : 0) + (g.body === 'bird' ? 1.5 : 0), // клітинок
+      // клітинок; дрібні бачать (і чують) ближче за великих
+      sight: (1 + 4 * g.vision + (g.body === 'biped' ? g.upright : 0) + (g.body === 'bird' ? 1.5 : 0)) * clamp(Math.pow(m / 40, 0.15), 0.35, 1),
       maxEnergy: metab * reserveDays,
       adultAge: (g.childhood * 1.5 + 20) * pace,
       gestation: g.gestation * pace,
-      herdSize: 1 / k,                                            // особин у гурті відносно предка
+      herdSize: n,                                                // особин у гурті (× маса = вага гурту)
       habitat: body.habitat,
       plantEff: clamp(1.15 - 1.2 * g.diet, 0, 1),                // наскільки добре перетравлює рослини
       meatEff: clamp(1.2 * g.diet - 0.1, 0, 1),                  // наскільки добре перетравлює м'ясо
@@ -165,24 +178,24 @@
 
   // ---------- Прості предки (етап 2). Реальні тварини — на етапі 5. ----------
   const ANCESTORS = [
-    { id: 'herb', name: 'Травоїдна істота', base: 'травоїдна істота', fem: true, color: '#ffd84a', count: 1500, start: 'land',
+    { id: 'herb', name: 'Травоїдна істота', base: 'травоїдна істота', fem: true, color: '#ffd84a', count: 300, start: 'land',
       genome: { body: 'quad', mass: 40, speed: 0.45, legs: 1, vision: 0.5, diet: 0.05, tMin: -20, tMax: 38,
-        spines: 0.1, poison: 0, social: 0.7, lifespan: 5400, gestation: 150, litter: 1.5, brain: 16, learning: 0.05,
+        spines: 0.1, poison: 0, social: 0.7, lifespan: 5400, gestation: 150, litter: 1.5, brain: 16, learning: 0.05, endothermy: 1,
         upright: 0, dexterity: 0, tools: 0, language: 0.05, childhood: 180 } },
-    { id: 'pred', name: 'Дрібний хижак', base: 'хижак', fem: false, color: '#ff4040', count: 120, start: 'land',
+    { id: 'pred', name: 'Дрібний хижак', base: 'хижак', fem: false, color: '#ff4040', count: 30, start: 'land',
       genome: { body: 'quad', mass: 18, speed: 0.7, legs: 1.1, vision: 0.7, diet: 0.92, tMin: -25, tMax: 36,
-        spines: 0, poison: 0, social: 0.3, lifespan: 4000, gestation: 60, litter: 3, brain: 20, learning: 0.1,
+        spines: 0, poison: 0, social: 0.3, lifespan: 4000, gestation: 60, litter: 3, brain: 20, learning: 0.1, endothermy: 1,
         upright: 0, dexterity: 0.05, tools: 0, language: 0.05, childhood: 150 } },
-    { id: 'omni', name: 'Всеїдна істота з руками', base: 'всеїдна істота з руками', fem: true, color: '#c77dff', count: 300, start: 'land',
+    { id: 'omni', name: 'Всеїдна істота з руками', base: 'всеїдна істота з руками', fem: true, color: '#c77dff', count: 60, start: 'land',
       genome: { body: 'biped', mass: 25, speed: 0.45, legs: 0.9, vision: 0.6, diet: 0.35, tMin: -10, tMax: 40,
-        spines: 0, poison: 0, social: 0.6, lifespan: 7000, gestation: 180, litter: 1.2, brain: 32, learning: 0.2,
+        spines: 0, poison: 0, social: 0.6, lifespan: 7000, gestation: 180, litter: 1.2, brain: 32, learning: 0.2, endothermy: 1,
         upright: 0.3, dexterity: 0.4, tools: 0.05, language: 0.1, childhood: 500 } },
-    { id: 'fish', name: 'Проста риба', base: 'риба', fem: true, color: '#5ad1ff', count: 1200, start: 'water',
+    { id: 'fish', name: 'Проста риба', base: 'риба', fem: true, color: '#5ad1ff', count: 300, start: 'water',
       genome: { body: 'fish', mass: 1.5, speed: 0.5, legs: 0.2, vision: 0.4, diet: 0.08, tMin: -2, tMax: 30,
-        spines: 0, poison: 0, social: 0.8, lifespan: 1800, gestation: 20, litter: 8, brain: 10, learning: 0.02,
+        spines: 0, poison: 0, social: 0.8, lifespan: 1800, gestation: 20, litter: 8, brain: 10, learning: 0.02, endothermy: 0,
         upright: 0, dexterity: 0, tools: 0, language: 0, childhood: 10 } },
   ];
 
-  const Genome = { GENOME_FORMAT, GENES, GENE, BODIES, ANCESTORS, mix, mutate, normalize, phenotype, distance, vector, mainDifference, speciesName, ADJ, MUTATION_RATE, CELL_KM };
+  const Genome = { herdKgOf, GENOME_FORMAT, GENES, GENE, BODIES, ANCESTORS, mix, mutate, normalize, phenotype, distance, vector, mainDifference, speciesName, ADJ, MUTATION_RATE, CELL_KM };
   if (typeof module !== 'undefined' && module.exports) module.exports = Genome; else root.Genome = Genome;
 })(typeof self !== 'undefined' ? self : this);
