@@ -9,6 +9,7 @@
   const Genome = isNode ? require('./genome.js') : root.Genome;
   const Brain = isNode ? require('./brain.js') : root.Brain;
   const Animals = isNode ? require('./animals.js') : root.Animals;
+  const Plants = isNode ? require('./plants.js') : root.Plants;
   let INSTINCTS = null;
   try { INSTINCTS = isNode ? require('./instincts.js') : root.SADOCHOK_INSTINCTS || null; } catch (e) { INSTINCTS = null; }
   const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -18,10 +19,12 @@
     insectUnits: 15,      // порцій комах і червів у клітинці
     planktonUnits: 3,     // порцій планктону й крилю в клітинці води
     microUnits: 8,        // порцій попелиць і дрібноти (лише для крихітних, до 10 г)
-    seedUnits: 8,         // порцій квітів і насіння (лише для дрібних, до 1 кг)
+    seedUnits: 8,
+    nectarUnits: 20,       // порцій нектару в клітинці, де все квітне (лише для крихітних, до 10 г)         // порцій квітів і насіння (лише для дрібних, до 1 кг)
     crowdLimit: 6,        // якщо в клітинці вже стільки істот свого виду — не розмножуються (бракує місця)
     brain: true,
-    animals: true,        // справжні тварини зі списку Fij (етап 5); false — лише прості предки
+    animals: true,
+    flora: true,          // 85 видів рослин зі списку Fij (false — рослини одним ресурсом, як раніше)        // справжні тварини зі списку Fij (етап 5); false — лише прості предки
     maxPerSpecies: 600,  // запобіжник: найбільше крапок одного виду (щоб дрібнота не забрала все місце)          // поведінку вирішує мозок (false — старий скрипт етапу 2, для порівняння)
     maxLand: 12000,       // запобіжник швидкодії: найбільше крапок на суші/в повітрі
     maxWater: 8000,       // і у воді (окремо, щоб риба не забирала місце звірам)
@@ -38,8 +41,9 @@
     opts = opts || {};
     const t = World.createTerrain(MAP, opts);
     World.initResources(t);
-    for (let d = 0; d < 90; d++) World.stepTerrain(t);   // світ «прокидається» до весни, потім з'являються істоти
     const cfg = Object.assign({}, DEFAULTS, opts);
+    if (cfg.flora && Plants) Plants.init(t, opts.plants);
+    for (let d = 0; d < 90; d++) { World.stepTerrain(t); if (t.flora) Plants.step(t, cfg.evolutionSpeed); }   // світ «прокидається» до весни, потім з'являються істоти
     const world = Object.assign(t, { simCfg: cfg, agents: [], nextId: 1, history: [], deaths: {}, species: [] });
 
     // Прості предки (етапи 0–4) + справжні тварини зі списку Fij (етап 5)
@@ -54,13 +58,14 @@
         herdMass: g0.mass, herdKg: anc.herdKg || Genome.herdKgOf(g0.mass) });
       // де цей вид може жити на старті
       const water = Genome.BODIES[g0.body].habitat === 'water';
+      const nectarEater = g0.mass < 0.01 && g0.diet < 0.3;   // джміль: стартує там, де квітнуть квіти
       let cells = [];
       // спершу — де комфортно; якщо такого місця немає, послаблюємо вимоги
       for (const slack of [0, 4, 8, 15]) {
         for (let i = 0; i < t.N; i++) {
           if (water ? t.land[i] : !t.land[i]) continue;
           const mean = (t.tWinter[i] + t.tSummer[i]) / 2;
-          if (t.tWinter[i] > g0.tMin + 3 - slack && t.tSummer[i] < g0.tMax - 2 + slack && mean > -5 && (water || t.plants[i] > 0.3)) cells.push(i);
+          if (t.tWinter[i] > g0.tMin + 3 - slack && t.tSummer[i] < g0.tMax - 2 + slack && mean > -5 && (water || (t.flora ? t.plantCap[i] > 0.45 && (!nectarEater || t.nectar[i] > 0.1) : t.plants[i] > 0.3))) cells.push(i);
         }
         if (cells.length >= 20) break;
         cells = [];
@@ -237,12 +242,17 @@
     const c = world.simCfg, ph = a.ph;
     // фонова їжа води — «планктон, криль і дрібна риба» (дрібна риба не окремими крапками):
     // рослиноїдні їдять водорості, м'ясоїдні — криль і дрібну рибу
-    if (ph.habitat === 'water') return [[world.plankton, 0, c.planktonUnits, Math.max(ph.plantEff, ph.meatEff * 0.6)]];
+    if (ph.habitat === 'water') return [[world.plankton, 0, c.planktonUnits, Math.max(ph.plantEff, ph.meatEff * 0.6)],
+      [world.plants, 0.03, c.plantUnits * 0.5, ph.plantEff]];   // водні рослини на мілководді
     const ins = ph.meatEff * insectSkillOf(a), m = a.g.mass;
+    // крихітні рослиноїдні (джміль) живуть з квітів: нектар і пилок, а не листя
+    if (world.nectar && m < 0.01 && a.g.diet < 0.3) return [[world.nectar, 0, c.nectarUnits, ph.plantEff], [world.seeds, 0, c.seedUnits, ph.plantEff * 0.5],
+      [world.micro, 0, c.microUnits, ph.meatEff]];
     const src = [[world.plants, 0.03, c.plantUnits, ph.plantEff], [world.insects, 0, c.insectUnits, ins],
       [world.worms, 0, c.insectUnits, ins], [world.carrion, 0, 0.15, ph.meatEff]];
     // своя їжа за розміром рота: великим вона недоступна (ніша дрібних)
     if (m < 0.01) src.push([world.micro, 0, c.microUnits, ph.meatEff]);
+    if (m < 0.01 && world.nectar) src.push([world.nectar, 0, c.nectarUnits, ph.plantEff]);   // нектар квітів (джміль)
     if (m < 1) src.push([world.seeds, 0, c.seedUnits, ph.plantEff]);
     return src;
   }
@@ -474,7 +484,9 @@
     let moved = 0, ate = false, fled = false;
     // Холоднокровні в холод заціпенівають (зимують): не рухаються і майже не витрачають енергії
     const warm = g.endothermy == null ? 1 : g.endothermy;
-    const torpid = warm < 0.5 && S.T < g.tMin + 5;
+    // крихітні холоднокровні, що живуть з нектару (джміль), зимують, коли квіти відцвітають (холодніше +12°)
+    const torpid = warm < 0.5 && (S.T < g.tMin + 5 || (g.mass < 0.01 && g.diet < 0.3 && S.T < 12));
+    if (torpid && rng() < 0.8) a.age--;   // у сплячці майже не старіє (так зимують джмелиці й плазуни)
     const frac = torpid ? 0 : (out[O.effort] + 1) / 2 * 1.3;
     let dx = 0, dy = 0, best = -1, bestW = 0.15;
     for (let k = 0; k < NVEC; k++) {
@@ -538,7 +550,7 @@
     const T = S.T;
     // у холоднокровних витрати залежать від тепла: у теплі вищі, в холоді нижчі
     if (warm < 1) cost *= warm + (1 - warm) * clamp((T + 5) / 25, 0.2, 1.4) / 0.85;
-    if (torpid) cost = ph.metab * 0.15;
+    if (torpid) cost = ph.metab * (g.body === 'insect' ? 0.02 : 0.05);   // у сплячці майже не витрачає енергії (комахи — у діапаузі — ще менше)
     const coldLimit = torpid ? g.tMin - 12 : g.tMin;
     if (T < coldLimit) { cost += ph.metab * 0.06 * (coldLimit - T); a.cold = true; } else a.cold = false;
     if (T > g.tMax) cost += ph.metab * 0.08 * (T - g.tMax);
@@ -581,6 +593,14 @@
   // ---------- Один день світу ----------
   function step(world) {
     World.stepTerrain(world);
+    if (world.flora) {
+      if (world.tick % 5 === 0) {   // де зараз джмелі (і їхні нащадки) — там запилюються квіти
+        const spots = [];
+        for (const a of world.agents) if (a.alive && world.species[a.species].key === 'bumblebee') spots.push(cellIndex(world, a.x, a.y));
+        Plants.setBees(world, spots);
+      }
+      Plants.step(world, world.simCfg.evolutionSpeed);
+    }
     const G = buildGrid(world);
     const n = world.agents.length;
     for (let k = 0; k < n; k++) { const a = world.agents[k]; if (a.alive) stepAgent(world, a, G); }
@@ -640,6 +660,11 @@
   // Якщо групи розійшлися далеко і всередині кожної істоти схожі між собою — менша група стає новим видом.
   function census(world) {
     const cfg = world.simCfg, rng = world.rng;
+    if (world.flora) {
+      Plants.census(world);
+      if (!world.events) world.events = [];
+      world.events.push(...world.flora.events); world.flora.events.length = 0;
+    }
     const by = world.species.map(() => []);
     for (const a of world.agents) if (a.alive) by[a.species].push(a);
     const nOld = world.species.length;
@@ -687,7 +712,8 @@
   }
   function record(world) {
     const s = World.terrainStats(world);
-    world.history.push({ tick: world.tick, pop: counts(world), plants: s.plants, insects: s.insects, plankton: s.plankton });
+    world.history.push({ tick: world.tick, pop: counts(world), plants: s.plants, insects: s.insects, plankton: s.plankton,
+      flora: world.flora ? Array.from(Plants.quickCounts(world)) : null });
     for (const sp of world.species) {
       const c = world.history[world.history.length - 1].pop[sp.id];
       sp.count = c;
@@ -714,6 +740,6 @@
     };
   }
 
-  const Sim = { createWorld, step, counts, census, shiftColor, Brain, archetype, dateOf: World.dateOf, cellIndex, bandName: World.bandName, exportCreature, DEFAULTS };
+  const Sim = { Plants, createWorld, step, counts, census, shiftColor, Brain, archetype, dateOf: World.dateOf, cellIndex, bandName: World.bandName, exportCreature, DEFAULTS };
   if (isNode) module.exports = Sim; else root.Sim = Sim;
 })(typeof self !== 'undefined' ? self : this);

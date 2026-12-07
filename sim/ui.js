@@ -30,6 +30,16 @@
         const c = ramp(VIEWS.plants.grad, w.plants[i]);
         return w.temp[i] < -3 ? c.map((v) => lerp(v, 240, 0.55)) : c;   // сніг
       } },
+    flora: { name: 'Види рослин', min: 'колір — група рослин (список праворуч)', max: 'блідіше — рідше',
+      grad: [[0, [79, 154, 58]], [0.2, [31, 106, 69]], [0.4, [181, 213, 90]], [0.6, [42, 157, 143]], [0.8, [231, 111, 81]], [1, [201, 180, 88]]],
+      color: (w, i) => {
+        const base = w.land[i] ? [150, 135, 110] : SEA(w.elev[i]);
+        const sp = Sim.Plants && w.flora ? Sim.Plants.dominant(w, i) : null;
+        if (!sp) return base;
+        if (!sp.rgb) { const n = parseInt(sp.color.slice(1), 16); sp.rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+        const f = Math.min(1, (w.land[i] ? w.plants[i] / Math.max(0.05, w.plantCap[i]) : 0.6) * 1.3);
+        return base.map((v, k) => lerp(v, sp.rgb[k], 0.25 + 0.75 * f));
+      } },
     insects: { name: 'Комахи й черви', min: 'мало', max: 'багато',
       grad: [[0, [60, 50, 45]], [1, [230, 160, 60]]],
       color: (w, i) => w.land[i] ? ramp(VIEWS.insects.grad, (w.insects[i] + w.worms[i]) / 1.6) : SEA(w.elev[i]) },
@@ -220,9 +230,26 @@
     }).join('') + (alive.length > TOP ? `<div class="muted">… і ще ${alive.length - TOP} видів</div>` : '') +
       `<div class="muted" style="font-size:11px">% — наскільки вид близький до розділення на два</div>` +
       `<div class="muted" style="margin-top:6px">Видів живих: ${alive.length} · вимерлих: ${dead} · істот: ${world.agents.length}</div>`;
+    if (world.flora) {
+      const F = world.flora, fc = h.flora || Sim.Plants.counts(world), land = world.landCells || (world.landCells = world.land.reduce((s, v) => s + v, 0));
+      const live = F.species.filter((sp) => fc[sp.id] > 0).sort((a, b) => fc[b.id] - fc[a.id]), PT = 10;
+      const POLL = Sim.Plants.POLL;
+      $('plantList').innerHTML = live.slice(0, PT).map((sp) => {
+        const from = sp.parent === null ? '' : `<div class="muted" style="font-size:11px;margin-left:16px">від: ${F.species[sp.parent].name}, рік ${Math.floor(sp.born / 360) + 1}</div>`;
+        return `<div class="row"><span title="${sp.latin} · ${sp.groupName} · запилення: ${POLL[sp.poll]}"><i class="dot" style="background:${sp.color}"></i>${sp.name}</span><span>${(100 * fc[sp.id] / land).toFixed(1)}%</span></div>${from}`;
+      }).join('') + (live.length > PT ? `<div class="muted">… і ще ${live.length - PT} видів</div>` : '') +
+        `<div class="muted" style="font-size:11px">% — яку частку суші займає (може рости разом з іншими)</div>` +
+        `<div class="muted" style="margin-top:6px">Видів рослин живих: ${live.length} · вимерлих: ${F.species.length - live.length} · сортів: ${F.vars.filter((x) => x).length}</div>`;
+    }
     const ev = (world.events || []).slice(-8).reverse();
     $('events').innerHTML = ev.length ? ev.map((e) => {
-      const sp = world.species[e.species], yr = Math.floor(e.tick / 360) + 1;
+      const yr = Math.floor(e.tick / 360) + 1;
+      if (e.plant !== undefined) {
+        const P = world.flora.species, ps = P[e.plant];
+        const txt = e.type === 'нова рослина' ? `з'явилась рослина <b>${ps.name}</b> (${e.cells} клітинок) від «${P[e.parent].name}»: ${ps.why}` : `вимерла рослина ${ps.name}`;
+        return `<div style="padding:2px 0"><span class="muted">рік ${yr}:</span> 🌿 <i class="dot" style="background:${ps.color}"></i>${txt}</div>`;
+      }
+      const sp = world.species[e.species];
       const txt = e.type === 'новий вид' ? `з'явився вид <b>${sp.name}</b> (${e.size} істот) від «${world.species[e.parent].name}»` : `вимер вид ${sp.name}`;
       return `<div style="padding:2px 0"><span class="muted">рік ${yr}:</span> <i class="dot" style="background:${sp.color}"></i>${txt}</div>`;
     }).join('') : '<div class="muted">Поки нічого — нові види з\'являються, коли гурти одного виду довго живуть окремо і їхні геноми розходяться.</div>';
@@ -263,10 +290,21 @@
     html += row('Зима / літо', `${world.tWinter[i].toFixed(0)}° / ${world.tSummer[i].toFixed(0)}°`);
     if (world.land[i]) {
       html += row('Вологість', Math.round(world.moisture[i] * 100) + '%');
-      html += row('Рослини', Math.round(world.plants[i] * 100) + '%');
+      html += row('Рослини (їстівна зелень)', Math.round(world.plants[i] * 100) + '%');
       html += row('Комахи / дощові черв\'яки', `${Math.round(world.insects[i] * 100)}% / ${Math.round(world.worms[i] * 100)}%`);
     } else html += row('Планктон', Math.round(world.plankton[i] * 100) + '%');
     if (world.carrion[i] > 0.5) html += row('Падаль', world.carrion[i].toFixed(0));
+    const flora = Sim.Plants && world.flora ? Sim.Plants.cellInfo(world, i) : [];
+    if (flora.length) {
+      html += '<h2 style="margin-top:12px">Що тут росте</h2>';
+      if (world.nectar) html += row('Нектар квітів / джмелі поруч', `${Math.round(world.nectar[i] * 100)}% / ${world.flora.bee[i] > 0 ? 'так' : 'ні'}`);
+      for (const c of flora) {
+        const sp = c.species;
+        const poll = sp.poll === 'insect' ? (c.vigor >= 0.97 ? 'запилена джмелем' : c.vigor > 0 ? `чекає джмеля (сил ${Math.round(c.vigor * 100)}%)` : 'вичерпалась без джмеля') : 'запилення: ' + Sim.Plants.POLL[sp.poll];
+        html += `<div class="row"><span title="${sp.latin}"><i class="dot" style="background:${sp.color}"></i>${sp.name}</span><span>${Math.round(c.cover * 100)}%</span></div>`;
+        html += `<div class="muted" style="font-size:11px;margin-left:16px">${sp.groupName} · ${Sim.Plants.FORMS[sp.form].name} · ${poll}</div>`;
+      }
+    }
     if (selected) {
       const a = selected, sp = world.species[a.species], g = a.g, ph = a.ph;
       const f1 = (v) => (Math.abs(v) >= 100 ? Math.round(v) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));

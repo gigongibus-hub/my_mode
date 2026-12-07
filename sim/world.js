@@ -308,12 +308,15 @@
         // Вода в ґрунті: дощ наповнює, тепло й посуха висушують, з часом повертається до звичного.
         soil[i] = clamp(soil[i] + rain[i] * 0.12 - (T > 0 ? 0.001 + T * 0.0002 : 0) * (1 + 4 * dry[i]) + (moisture[i] - soil[i]) * 0.03, 0, 1);
         // Рослини: ростуть від коріння, найкраще ~22°, у мороз стоять; без води не ростуть і сохнуть.
-        const cap = plantCap[i], p = plants[i];
-        const water = clamp(soil[i] / 0.35, 0, 1);
-        const g = T <= 0 ? 0 : growthAt(T, 22, 28) * water;
-        if (soil[i] < 0.08 && p > 0.05) plants[i] *= 0.99;
-        plants[i] = clamp(plants[i] + cfg.plantGrowth * g * (cap - plants[i]) * 0.6 + cfg.plantSeed * g, 0, cap);   // відростає від коріння
-        if (T < 0 && plants[i] > cap * 0.25) plants[i] *= 0.996;    // взимку надземна частина в'яне
+        // (коли є окремі види рослин — sim/plants.js — ростуть там; тут лише простий запасний варіант)
+        if (!t.flora) {
+          const cap = plantCap[i], p = plants[i];
+          const water = clamp(soil[i] / 0.35, 0, 1);
+          const g = T <= 0 ? 0 : growthAt(T, 22, 28) * water;
+          if (soil[i] < 0.08 && p > 0.05) plants[i] *= 0.99;
+          plants[i] = clamp(plants[i] + cfg.plantGrowth * g * (cap - plants[i]) * 0.6 + cfg.plantSeed * g, 0, cap);   // відростає від коріння
+          if (T < 0 && plants[i] > cap * 0.25) plants[i] *= 0.996;    // взимку надземна частина в'яне
+        }
         // Комахи: там, де тепло й є рослини; взимку зникають.
         const gi = T <= 2 ? -0.05 : 0.06 * growthAt(T, 26, 24);
         insects[i] = clamp(insects[i] + gi * (plants[i] - insects[i] * 0.5) - (T <= 2 ? 0.02 : 0), 0, 1);
@@ -324,7 +327,7 @@
         const gm = T <= 2 ? -0.05 : 0.08 * growthAt(T, 24, 22);
         t.micro[i] = clamp(t.micro[i] + gm * (plants[i] - t.micro[i] * 0.5), 0, 1);
         // Квіти й насіння: квітнуть у теплу пору, насіння лежить і взимку (повільно пропадає).
-        if (T > 3) t.seeds[i] = clamp(t.seeds[i] + 0.05 * growthAt(T, 20, 24) * (plants[i] * 0.8 - t.seeds[i]), 0, 1);
+        if (T > 3) t.seeds[i] = clamp(t.seeds[i] + 0.05 * growthAt(T, 20, 24) * ((t.seedTarget ? t.seedTarget[i] : plants[i] * 0.8) - t.seeds[i]), 0, 1);
         else t.seeds[i] *= 0.998;
       } else {
         // Планктон (разом з крилем): більше біля берегів, де багато поживних речовин.
