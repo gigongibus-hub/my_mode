@@ -237,6 +237,7 @@
     let best = null, bd = 2 * 2;
     for (const a of world.agents) { const d = (a.x - x) ** 2 + (a.y - y) ** 2; if (d < bd) { bd = d; best = a; } }
     selected = best; lastCell = { x, y };
+    world.watch = best ? best.id : null;
     renderInfo();
   });
   const row = (k, v) => `<div class="row"><span class="muted">${k}</span><span>${v}</span></div>`;
@@ -288,8 +289,69 @@
       html += '<h2 style="margin-top:12px">Геном</h2>';
       for (const d of Genome.GENES) html += row((d.human ? '★ ' : '') + d.name, f1(g[d.key]) + (d.unit ? ' ' + d.unit : ''));
       html += '<div class="muted" style="font-size:11px">★ — «людські» риси</div>';
+      html += brainHtml(a);
     }
     el.innerHTML = html;
+    if (selected && selected.G) drawBrain(selected);
+    const ex = document.getElementById('exportBtn');
+    if (ex) ex.onclick = () => {
+      const blob = new Blob([JSON.stringify(Sim.exportCreature(world, selected), null, 1)], { type: 'application/json' });
+      const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = `istota_${selected.id}.json`; l.click();
+    };
+  }
+
+  // ---------- Мозок істоти ----------
+  const B = Sim.Brain;
+  function brainHtml(a) {
+    let h = '<h2 style="margin-top:12px">Мозок</h2>';
+    if (!a.G) return h + '<div class="muted">Поводиться за старим скриптом.</div>';
+    h += row('Нейронів', `${a.H} у голові + ${B.NIN} чуттів + ${B.NOUT} рішень`);
+    h += row('Зв\'язків', B.connections(a.G));
+    h += row('Здатність учитися', Math.round(a.g.learning * 100) + '%');
+    let changed = 0;
+    if (a.W !== a.G) for (let i = 0; i < a.W.length; i++) if (Math.abs(a.W[i] - a.G[i]) > 0.02) changed++;
+    h += row('Навчилася за життя', changed ? `змінила ${changed} зв'язків` : 'ще нічого');
+    h += '<canvas id="brainCanvas" style="width:100%;height:240px;background:#14171c;border-radius:6px;margin-top:6px"></canvas>';
+    h += '<div class="muted" style="font-size:11px">ліворуч — чуття, посередині — нейрони, праворуч — рішення; зелене — підсилює, червоне — гальмує</div>';
+    if (a.lastIn) {
+      const feel = B.INPUTS.map(([k, n], i) => [n, a.lastIn[i]]).slice(1).filter(([, v]) => Math.abs(v) > 0.05);
+      h += '<div style="margin-top:6px"><b>Відчуває:</b> ' + (feel.filter(([n]) => !n.startsWith('пам')).map(([n, v]) => `${n.split(':')[0]} ${Math.round(v * 100)}%`).join(', ') || 'нічого особливого') + '</div>';
+      const o = a.lastOut, dec = [];
+      B.VECTORS.forEach(([k, n], i) => { if (Math.abs(o[i]) > 0.3 && a.lastVec && a.lastVec[i]) dec.push(`${o[i] < 0 ? 'геть від: ' + n.replace('до ', '') : n} (${Math.round(Math.abs(o[i]) * 100)}%)`); });
+      dec.push(o[B.OUT.effort] > 0 ? 'бігти' : o[B.OUT.effort] > -0.85 ? 'йти' : 'стояти');
+      if (o[B.OUT.attack] > 0) dec.push('нападати');
+      if (o[B.OUT.court] > 0) dec.push('паруватися');
+      h += `<div><b>Вирішила:</b> ${dec.join(', ')}</div>`;
+    }
+    h += '<button id="exportBtn" style="margin-top:8px">⬇ Експорт істоти (геном + мозок)</button>';
+    return h;
+  }
+  function drawBrain(a) {
+    const c = document.getElementById('brainCanvas'); if (!c) return;
+    const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+    c.width = w * dpr; c.height = h * dpr;
+    const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const H = a.H, W = a.W, NI = B.NIN, NO = B.NOUT;
+    const ys = (n, k) => 8 + (k + 0.5) * (h - 16) / n;
+    const X0 = 14, X1 = w / 2, X2 = w - 14;
+    g.lineWidth = 1;
+    const base = H * NI;
+    let m1 = 0.01, m2 = 0.01;
+    for (let i = 0; i < base; i++) m1 = Math.max(m1, Math.abs(W[i]));
+    for (let i = base; i < W.length; i++) m2 = Math.max(m2, Math.abs(W[i]));
+    let mx = m1;
+    const line = (x0, y0, x1, y1, wt) => {
+      if (Math.abs(wt) < mx * 0.15) return;
+      g.strokeStyle = wt > 0 ? `rgba(80,200,120,${Math.min(0.8, Math.abs(wt) / mx)})` : `rgba(240,80,80,${Math.min(0.8, Math.abs(wt) / mx)})`;
+      g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+    };
+    for (let k = 0; k < H; k++) for (let i = 0; i < NI; i++) line(X0, ys(NI, i), X1, ys(H, k), W[k * NI + i]);
+    mx = m2;
+    for (let o = 0; o < NO; o++) for (let k = 0; k < H; k++) line(X1, ys(H, k), X2, ys(NO, o), W[base + o * (H + 1) + 1 + k]);
+    const dot = (x, y, v, r) => { const t = Math.max(-1, Math.min(1, v || 0)); g.fillStyle = t >= 0 ? `rgb(${60 + 190 * t},${60 + 190 * t},90)` : `rgb(${60 - 30 * t},40,${90 - 60 * t})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = '#556'; g.stroke(); };
+    for (let i = 0; i < NI; i++) dot(X0, ys(NI, i), a.lastIn ? a.lastIn[i] : 0, 3.5);
+    for (let k = 0; k < H; k++) dot(X1, ys(H, k), a.lastHid ? a.lastHid[k] : 0, H > 40 ? 2.5 : 4);
+    for (let o = 0; o < NO; o++) dot(X2, ys(NO, o), a.lastOut ? a.lastOut[o] : 0, 4.5);
   }
 
   // ---------- Керування ----------
