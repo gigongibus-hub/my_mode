@@ -215,8 +215,10 @@
     const dead = world.species.length - alive.length, TOP = 14;
     $('speciesList').innerHTML = alive.slice(0, TOP).map((sp) => {
       const from = sp.parent === null ? '' : `<div class="muted" style="font-size:11px;margin-left:16px">від: ${world.species[sp.parent].name}, рік ${Math.floor(sp.born / 360) + 1}</div>`;
-      return `<div class="row"><span><i class="dot" style="background:${sp.color}"></i>${sp.name}</span><span>${c[sp.id]}</span></div>${from}`;
+      const dv = sp.divergence ? `<span class="muted" title="Наскільки гурти цього виду розійшлися між собою (100% — розділяться на два види)"> · ${Math.round(Math.min(1, sp.divergence) * 100)}%</span>` : '';
+      return `<div class="row"><span><i class="dot" style="background:${sp.color}"></i>${sp.name}</span><span>${c[sp.id]}${dv}</span></div>${from}`;
     }).join('') + (alive.length > TOP ? `<div class="muted">… і ще ${alive.length - TOP} видів</div>` : '') +
+      `<div class="muted" style="font-size:11px">% — наскільки вид близький до розділення на два</div>` +
       `<div class="muted" style="margin-top:6px">Видів живих: ${alive.length} · вимерлих: ${dead} · істот: ${world.agents.length}</div>`;
     const ev = (world.events || []).slice(-8).reverse();
     $('events').innerHTML = ev.length ? ev.map((e) => {
@@ -282,6 +284,7 @@
       html += row('Їсть на день', f1(ph.metab) + ' порц.') + row('Запас енергії', `~${Math.round(ph.maxEnergy / ph.metab)} дн.`);
       html += row('Перетравлює', `рослини ${Math.round(ph.plantEff * 100)}%, м'ясо ${Math.round(ph.meatEff * 100)}%`);
       html += row('Мозок', Math.round(g.brain) + ' нейронів');
+      if (Math.abs(ph.herdSize - 1) > 0.05) html += row('Особин у гурті', `×${ph.herdSize.toFixed(2)} від предка`);
       html += '<h2 style="margin-top:12px">Геном</h2>';
       for (const d of Genome.GENES) html += row((d.human ? '★ ' : '') + d.name, f1(g[d.key]) + (d.unit ? ' ' + d.unit : ''));
       html += '<div class="muted" style="font-size:11px">★ — «людські» риси</div>';

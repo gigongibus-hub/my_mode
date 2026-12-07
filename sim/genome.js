@@ -126,13 +126,18 @@
   // ---------- Тіло з генома ----------
   // Одиниця енергії — «порція їжі». Середня травоїдна 40 кг з'їдає ~0,3 порції на день.
   const CELL_KM = 100000 / 300;
-  function phenotype(g) {
+  // herdMass — вага однієї особини в предка цієї лінії. Крапка = гурт приблизно однакової загальної ваги:
+  // дрібніші тіла — більше особин у гурті, і гурт їсть більше (у малих тварин обмін швидший на кілограм)
+  // та швидше росте; більші — навпаки. Так зміна розміру тіла має і плюси, і мінуси, як у природі.
+  function phenotype(g, herdMass) {
     const m = g.mass;
+    const k = herdMass ? m / herdMass : 1;       // у скільки разів особина важча за предкову
+    const pace = Math.pow(k, 0.25);              // темп життя: дозрівання і вагітність довші у великих
     const brainCost = g.brain / 100;
     const tolerance = Math.max(0, (g.tMax - g.tMin) - 35) * 0.01;   // широкий діапазон температур коштує
     const defense = 0.25 * g.spines + 0.2 * g.poison;
     const human = 0.1 * g.dexterity + 0.15 * g.tools + 0.1 * g.language;
-    const metab = 0.02 * Math.pow(m, 0.75) * (1 + 0.6 * g.speed + 0.35 * brainCost + tolerance + defense + human);
+    const metab = 0.02 * Math.pow(m, 0.75) / k * (1 + 0.6 * g.speed + 0.35 * brainCost + tolerance + defense + human);
     const body = BODIES[g.body];
     let km = 30 * Math.pow(m / 30, 0.12) * (0.4 + 1.2 * g.speed) * (0.6 + 0.4 * g.legs);
     if (g.body === 'biped') km *= 0.9 + 0.2 * g.upright;
@@ -145,7 +150,9 @@
       cellsPerDay: km / CELL_KM,
       sight: 1 + 4 * g.vision + (g.body === 'biped' ? g.upright : 0) + (g.body === 'bird' ? 1.5 : 0), // клітинок
       maxEnergy: metab * reserveDays,
-      adultAge: g.childhood * 1.5 + 20,
+      adultAge: (g.childhood * 1.5 + 20) * pace,
+      gestation: g.gestation * pace,
+      herdSize: 1 / k,                                            // особин у гурті відносно предка
       habitat: body.habitat,
       plantEff: clamp(1.15 - 1.2 * g.diet, 0, 1),                // наскільки добре перетравлює рослини
       meatEff: clamp(1.2 * g.diet - 0.1, 0, 1),                  // наскільки добре перетравлює м'ясо

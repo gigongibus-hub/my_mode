@@ -16,7 +16,7 @@
     crowdLimit: 6,        // якщо в клітинці вже стільки істот свого виду — не розмножуються (бракує місця)
     maxLand: 12000,       // запобіжник швидкодії: найбільше крапок на суші/в повітрі
     maxWater: 8000,       // і у воді (окремо, щоб риба не забирала місце звірам)
-    evolutionSpeed: 5,    // у скільки разів частіше мутації, ніж базово (щоб нові види з'являлися за десятки, а не тисячі років)
+    evolutionSpeed: 7,    // у скільки разів частіше мутації, ніж базово (щоб нові види з'являлися за десятки, а не тисячі років)
     mateDistance: 0.3,    // пару утворюють лише генетично близькі (відстань геномів менша за цю)
     censusDays: 120,      // як часто програма «перераховує» види і шукає нові
     splitDistance: 0.22,  // гурти всередині виду розійшлися настільки — це вже два види
@@ -36,7 +36,7 @@
     for (const anc of Genome.ANCESTORS) {
       const g0 = Genome.normalize(Object.assign({}, anc.genome));
       const sp = addSpecies(world, { key: anc.id, name: anc.name, base: anc.base, fem: anc.fem, color: anc.color,
-        body: anc.genome.body, parent: null, founder: g0, why: 'предок' });
+        body: anc.genome.body, parent: null, founder: g0, why: 'предок', herdMass: g0.mass });
       const cells = [];
       for (let i = 0; i < t.N; i++) {
         const okHabitat = anc.start === 'water' ? !t.land[i] : t.land[i];
@@ -71,7 +71,7 @@
   }
 
   function spawn(world, speciesId, g, x, y, mom, dad) {
-    const ph = Genome.phenotype(g);
+    const ph = Genome.phenotype(g, world.species[speciesId].herdMass);
     const a = {
       id: world.nextId++, species: speciesId, g, ph, v: Genome.vector(g), x, y,
       sex: world.rng() < 0.5 ? 'F' : 'M',
@@ -260,7 +260,7 @@
         const chance = (b.alert > 0 ? 0.6 : 1) * 0.25 * speedRatio * (1 - 0.7 * b.g.spines) * (1 + 0.5 * g.tools) * (1 + 0.15 * allies) / (1 + groupDefense);
         if (rng() < chance) {
           b.alive = false; b.cause = 'з\'їдена'; b.eaten = true;
-          a.energy = Math.min(ph.maxEnergy, a.energy + b.g.mass * 0.15 * ph.meatEff + Math.max(0, b.energy) * 0.5);
+          a.energy = Math.min(ph.maxEnergy, a.energy + b.g.mass * b.ph.herdSize * 0.15 * ph.meatEff + Math.max(0, b.energy) * 0.5);
           if (b.g.poison > 0.05) a.energy -= ph.maxEnergy * b.g.poison * 0.8;     // отрута
           a.action = 'їсть здобич';
         } else a.action = 'полює (промах)';
@@ -271,7 +271,7 @@
       }
     } else if (adult && a.sex === 'F' && !a.pregnant && mate && a.energy > ph.maxEnergy * 0.5) {
       if (mate.d2 < 1) {
-        a.pregnant = { dad: mate.b, dadG: mate.b.g, left: Math.round(g.gestation) };
+        a.pregnant = { dad: mate.b, dadG: mate.b.g, left: Math.round(ph.gestation) };
         a.action = 'чекає малят';
       } else { moved += moveToward(world, a, mate.dx, mate.dy); a.action = 'шукає пару'; }
     } else if (hungry) {
@@ -360,7 +360,7 @@
     for (const a of world.agents) if (!a.alive) {
       const key = world.species[a.species].name + ': ' + a.cause;
       world.deaths[key] = (world.deaths[key] || 0) + 1;
-      if (!a.eaten) { const i = cellIndex(world, a.x, a.y); if (i >= 0) world.carrion[i] += a.g.mass * 0.5; }
+      if (!a.eaten) { const i = cellIndex(world, a.x, a.y); if (i >= 0) world.carrion[i] += a.g.mass * a.ph.herdSize * 0.5; }
       a.momRef = null;
     }
     world.agents = world.agents.filter((a) => a.alive);
@@ -436,13 +436,15 @@
       }
       if (ga.length < cfg.minNewSpecies || gb.length < cfg.minNewSpecies) continue;
       const sep = Math.sqrt(vecD2(A, B)), within = Math.max(spread(ga, A), spread(gb, B));
+      // наскільки вид близький до розділення (1 = ділиться)
+      sp.divergence = Math.min(sep / cfg.splitDistance, sep / (1.3 * within));
       if (sep < cfg.splitDistance || sep < 1.3 * within) continue;
       // новий вид — менша група
       const [stay, go] = ga.length >= gb.length ? [ga, gb] : [gb, ga];
       const gNew = meanGenome(go), gOld = meanGenome(stay);
       const name = uniqueName(world, Genome.speciesName(sp.base, sp.fem, gNew, gOld));
       const ns = addSpecies(world, { key: sp.key, name, base: sp.base, fem: sp.fem, color: shiftColor(sp.color, rng),
-        body: sp.body, parent: sp.id, founder: gNew, why: Genome.mainDifference(gNew, gOld) });
+        body: sp.body, parent: sp.id, founder: gNew, why: Genome.mainDifference(gNew, gOld), herdMass: sp.herdMass });
       for (const a of go) a.species = ns.id;
       ns.count = ns.peak = go.length; ns.mean = gNew;
       sp.count = stay.length; sp.mean = gOld;
