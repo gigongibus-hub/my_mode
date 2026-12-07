@@ -108,7 +108,7 @@
   const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
   function newWorld() {
-    world = Sim.createWorld({ seed: seed++ });
+    world = Sim.createWorld({ seed: seed++, evolutionSpeed: +document.getElementById('evo').value });
     window.simWorld = world;   // для перевірок з консолі браузера
     map.width = world.W * SCALE; map.height = world.H * SCALE;
     bgLand = mkCanvas(world.W, world.H); bgWater = mkCanvas(world.W, world.H); comp = mkCanvas(map.width, map.height);
@@ -198,7 +198,10 @@
       cctx.stroke();
     };
     line('plants', '#3fa34d', true); line('insects', '#c48a3a', true); line('plankton', '#4fc3d9', true);
-    world.species.forEach((sp) => line(sp.id, sp.color));
+    // лише найчисленніші живі види, щоб графік читався
+    const last = hist[hist.length - 1].pop;
+    world.species.filter((sp) => (last[sp.id] || 0) > 0).sort((a, b) => last[b.id] - last[a.id]).slice(0, 10)
+      .forEach((sp) => line(sp.id, sp.color));
     cctx.fillStyle = '#9aa3ad'; cctx.font = '11px system-ui';
     const y0 = Math.floor(hist[0].tick / 360) + 1, y1 = Math.floor(hist[hist.length - 1].tick / 360) + 1;
     cctx.fillText(`рік ${y0}`, 4, h - 4);
@@ -208,8 +211,19 @@
   function renderStats() {
     const c = Sim.counts(world), d = Sim.dateOf(world), pct = (v) => Math.round(v * 100) + '%';
     const h = world.history[world.history.length - 1] || {};
-    $('speciesList').innerHTML = world.species.map((sp) =>
-      `<div class="row"><span><i class="dot" style="background:${sp.color}"></i>${sp.name}${sp.extinct !== null ? ' <span class="muted">(вимер)</span>' : ''}</span><span>${c[sp.id]}</span></div>`).join('');
+    const alive = world.species.filter((sp) => c[sp.id] > 0).sort((a, b) => c[b.id] - c[a.id]);
+    const dead = world.species.length - alive.length, TOP = 14;
+    $('speciesList').innerHTML = alive.slice(0, TOP).map((sp) => {
+      const from = sp.parent === null ? '' : `<div class="muted" style="font-size:11px;margin-left:16px">від: ${world.species[sp.parent].name}, рік ${Math.floor(sp.born / 360) + 1}</div>`;
+      return `<div class="row"><span><i class="dot" style="background:${sp.color}"></i>${sp.name}</span><span>${c[sp.id]}</span></div>${from}`;
+    }).join('') + (alive.length > TOP ? `<div class="muted">… і ще ${alive.length - TOP} видів</div>` : '') +
+      `<div class="muted" style="margin-top:6px">Видів живих: ${alive.length} · вимерлих: ${dead} · істот: ${world.agents.length}</div>`;
+    const ev = (world.events || []).slice(-8).reverse();
+    $('events').innerHTML = ev.length ? ev.map((e) => {
+      const sp = world.species[e.species], yr = Math.floor(e.tick / 360) + 1;
+      const txt = e.type === 'новий вид' ? `з'явився вид <b>${sp.name}</b> (${e.size} істот) від «${world.species[e.parent].name}»` : `вимер вид ${sp.name}`;
+      return `<div style="padding:2px 0"><span class="muted">рік ${yr}:</span> <i class="dot" style="background:${sp.color}"></i>${txt}</div>`;
+    }).join('') : '<div class="muted">Поки нічого — нові види з\'являються, коли гурти одного виду довго живуть окремо і їхні геноми розходяться.</div>';
     $('cPlants').textContent = pct(h.plants || 0); $('cInsects').textContent = pct(h.insects || 0); $('cPlankton').textContent = pct(h.plankton || 0);
     $('date').textContent = `рік ${d.year}, день ${d.day} · ${d.season}`;
   }
@@ -255,6 +269,7 @@
       const f1 = (v) => (Math.abs(v) >= 100 ? Math.round(v) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
       html += `<h2 style="margin-top:12px">Істота №${a.id}</h2>`;
       html += row('Вид', `<i class="dot" style="background:${sp.color}"></i>${sp.name}`);
+      if (sp.parent !== null) html += row('Вид походить від', `${world.species[sp.parent].name} (рік ${Math.floor(sp.born / 360) + 1})`);
       html += row('Тіло', Genome.BODIES[g.body].name) + row('Стать', a.sex === 'F' ? 'самка' : 'самець');
       html += row('Стан', a.alive ? 'жива' : `загинула (${a.cause})`);
       html += row('Вік', `${Math.floor(a.age / 360)} р. ${a.age % 360} дн. (живуть ~${Math.round(g.lifespan / 360)} р.)`);
@@ -279,17 +294,27 @@
   document.querySelectorAll('#views button').forEach((b) => (b.onclick = () => { view = b.dataset.view; drawLegend(); }));
   $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? '▶ Далі' : '⏸ Пауза'; };
   $('restart').onclick = newWorld;
+  $('evo').onchange = () => { world.simCfg.evolutionSpeed = +$('evo').value; };
   const speedLabel = () => { const s = SPEEDS[+$('speed').value]; $('speedLabel').textContent = s < 1 ? `1 день за ${Math.round(1 / s)} кадри` : `${s} дн. за кадр`; };
   $('speed').oninput = speedLabel;
 
+  // Турбо: рахуємо майже весь час, а карту малюємо лише раз на секунду
+  let turbo = false, lastDraw = 0;
+  $('turbo').onclick = () => { turbo = !turbo; $('turbo').classList.toggle('on', turbo); };
+
   let frameNo = 0;
   function frame() {
+    const now = performance.now();
     if (!paused) {
-      carry += SPEEDS[+$('speed').value];
-      const t0 = performance.now();
-      while (carry >= 1 && performance.now() - t0 < 45) { Sim.step(world); carry--; }
-      if (carry > 5) carry = 0; // комп'ютер не встигає — не накопичуємо борг
+      if (turbo) { while (performance.now() - now < 200) Sim.step(world); carry = 0; }
+      else {
+        carry += SPEEDS[+$('speed').value];
+        while (carry >= 1 && performance.now() - now < 45) { Sim.step(world); carry--; }
+        if (carry > 5) carry = 0; // комп'ютер не встигає — не накопичуємо борг
+      }
     }
+    if (turbo && !paused && now - lastDraw < 1000) { renderStats(); requestAnimationFrame(frame); return; }
+    lastDraw = now;
     drawMap(); drawChart(); renderStats();
     if (lastCell && frameNo++ % 10 === 0) renderInfo();
     requestAnimationFrame(frame);

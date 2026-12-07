@@ -1,5 +1,6 @@
-// «Еволюція-1» — істоти (етап 2): геном, тіло, енергія, рух, їжа, розмноження двох батьків.
-// Поведінка поки — простий скрипт, що читає геном. Мозок замість скрипта — етап 4. Мутації — етап 3.
+// «Еволюція-1» — істоти: геном, тіло, енергія, рух, їжа, розмноження двох батьків (етап 2)
+// і еволюція (етап 3): мутації, добір, поява нових видів.
+// Поведінка поки — простий скрипт, що читає геном. Мозок замість скрипта — етап 4.
 (function (root) {
   'use strict';
   const isNode = typeof module !== 'undefined' && module.exports;
@@ -13,8 +14,15 @@
     insectUnits: 6,       // порцій комах і червів у клітинці
     planktonUnits: 0.6,     // порцій планктону в клітинці води
     crowdLimit: 6,        // якщо в клітинці вже стільки істот свого виду — не розмножуються (бракує місця)
-    maxAgents: 20000,     // запобіжник швидкодії
+    maxLand: 12000,       // запобіжник швидкодії: найбільше крапок на суші/в повітрі
+    maxWater: 8000,       // і у воді (окремо, щоб риба не забирала місце звірам)
+    evolutionSpeed: 5,    // у скільки разів частіше мутації, ніж базово (щоб нові види з'являлися за десятки, а не тисячі років)
+    mateDistance: 0.3,    // пару утворюють лише генетично близькі (відстань геномів менша за цю)
+    censusDays: 120,      // як часто програма «перераховує» види і шукає нові
+    splitDistance: 0.22,  // гурти всередині виду розійшлися настільки — це вже два види
+    minNewSpecies: 12,    // найменше істот у новому виді
   };
+  const MAX_SPECIES = 65536;
 
   // ---------- Створення світу з істотами ----------
   function createWorld(opts) {
@@ -26,10 +34,9 @@
     const world = Object.assign(t, { simCfg: cfg, agents: [], nextId: 1, history: [], deaths: {}, species: [] });
 
     for (const anc of Genome.ANCESTORS) {
-      const sp = { id: world.species.length, key: anc.id, name: anc.name, color: anc.color, body: anc.genome.body,
-        born: 0, parent: null, extinct: null };
-      world.species.push(sp);
       const g0 = Genome.normalize(Object.assign({}, anc.genome));
+      const sp = addSpecies(world, { key: anc.id, name: anc.name, base: anc.base, fem: anc.fem, color: anc.color,
+        body: anc.genome.body, parent: null, founder: g0, why: 'предок' });
       const cells = [];
       for (let i = 0; i < t.N; i++) {
         const okHabitat = anc.start === 'water' ? !t.land[i] : t.land[i];
@@ -50,14 +57,23 @@
         a.energy = a.ph.maxEnergy * (0.7 + t.rng() * 0.2);
       }
     }
+    census(world);
     record(world);
     return world;
+  }
+
+  function addSpecies(world, o) {
+    const sp = Object.assign({ id: world.species.length, born: world.tick || 0, extinct: null, count: 0, peak: 0,
+      mean: o.founder, children: [] }, o);
+    world.species.push(sp);
+    if (sp.parent !== null) world.species[sp.parent].children.push(sp.id);
+    return sp;
   }
 
   function spawn(world, speciesId, g, x, y, mom, dad) {
     const ph = Genome.phenotype(g);
     const a = {
-      id: world.nextId++, species: speciesId, g, ph, x, y,
+      id: world.nextId++, species: speciesId, g, ph, v: Genome.vector(g), x, y,
       sex: world.rng() < 0.5 ? 'F' : 'M',
       energy: ph.maxEnergy * 0.4, age: 0,
       born: world.tick, mom: mom ? mom.id : 0, dad: dad ? dad.id : 0, momRef: mom || null,
@@ -83,27 +99,31 @@
   }
 
   const BUCKET = 6;
+  // Дві окремі сітки: вода і суша/повітря. Риба не бачить звірів, звір — риби (а пошук удвічі швидший).
   function buildGrid(world) {
     const bw = Math.ceil(world.W / BUCKET), bh = Math.ceil(world.H / BUCKET);
-    const grid = new Array(bw * bh);
-    for (let i = 0; i < grid.length; i++) grid[i] = [];
+    const mk = () => { const g = new Array(bw * bh); for (let i = 0; i < g.length; i++) g[i] = []; return g; };
+    const water = mk(), dry = mk();
     const cellCount = new Map();
+    let nWater = 0, nDry = 0;
     for (const a of world.agents) {
       if (!a.alive) continue;
-      grid[Math.floor(a.y / BUCKET) * bw + Math.floor(a.x / BUCKET)].push(a);
-      const key = cellIndex(world, a.x, a.y) * 64 + a.species;
+      if (a.ph.habitat === 'water') nWater++; else nDry++;
+      (a.ph.habitat === 'water' ? water : dry)[Math.floor(a.y / BUCKET) * bw + Math.floor(a.x / BUCKET)].push(a);
+      const key = cellIndex(world, a.x, a.y) * MAX_SPECIES + a.species;
       cellCount.set(key, (cellCount.get(key) || 0) + 1);
     }
-    return { grid, bw, bh, cellCount };
+    return { water, dry, bw, bh, cellCount, nWater, nDry };
   }
   function forNear(world, G, a, radius, fn) {
+    const grid = a.ph.habitat === 'water' ? G.water : G.dry;
     const by0 = Math.max(0, Math.floor((a.y - radius) / BUCKET)), by1 = Math.min(G.bh - 1, Math.floor((a.y + radius) / BUCKET));
     const bx0 = Math.floor((a.x - radius) / BUCKET), bx1 = Math.floor((a.x + radius) / BUCKET);
     const r2 = radius * radius;
     for (let by = by0; by <= by1; by++)
       for (let bxr = bx0; bxr <= bx1; bxr++) {
         const bx = ((bxr % G.bw) + G.bw) % G.bw;
-        for (const b of G.grid[by * G.bw + bx]) {
+        for (const b of grid[by * G.bw + bx]) {
           if (b === a || !b.alive) continue;
           const dx = wdx(world, b.x - a.x), dy = b.y - a.y, d2 = dx * dx + dy * dy;
           if (d2 < r2) fn(b, dx, dy, d2);
@@ -197,7 +217,8 @@
 
     // Що бачить навколо
     let danger = null, prey = null, mate = null, allies = 0, cx = 0, cy = 0, kin = 0, nx = 0, ny = 0, close = 0;
-    const isMate = (b) => adult && a.sex === 'F' && b.sex === 'M' && b.age >= b.ph.adultAge;
+    const mateD2 = world.simCfg.mateDistance ** 2;
+    const isMate = (b) => adult && a.sex === 'F' && b.sex === 'M' && b.age >= b.ph.adultAge && vecD2(a.v, b.v) < mateD2;
     forNear(world, G, a, ph.sight, (b, dx, dy, d2) => {
       if (b.species === a.species) {
         if (isMate(b) && (!mate || d2 < mate.d2)) mate = { b, dx, dy, d2 };
@@ -316,14 +337,14 @@
   function giveBirth(world, mom, G) {
     const p = mom.pregnant; mom.pregnant = null;
     const ci = cellIndex(world, mom.x, mom.y);
-    if ((G.cellCount.get(ci * 64 + mom.species) || 0) >= world.simCfg.crowdLimit || world.agents.length > world.simCfg.maxAgents) {
+    if ((G.cellCount.get(ci * MAX_SPECIES + mom.species) || 0) >= world.simCfg.crowdLimit || (mom.ph.habitat === 'water' ? G.nWater >= world.simCfg.maxWater : G.nDry >= world.simCfg.maxLand)) {
       mom.action = 'малята не вижили (тісно)'; return;
     }
     const n = Math.max(1, Math.round(mom.g.litter * (0.6 + world.rng() * 0.8)));
     const share = Math.min(mom.energy * 0.4, mom.ph.maxEnergy * 0.5);
     mom.energy -= share;
     for (let k = 0; k < n; k++) {
-      const child = spawn(world, mom.species, Genome.mix(mom.g, p.dadG, world.rng), mom.x, mom.y, mom, p.dad);
+      const child = spawn(world, mom.species, Genome.mix(mom.g, p.dadG, world.rng, Math.min(0.6, Genome.MUTATION_RATE * world.simCfg.evolutionSpeed)), mom.x, mom.y, mom, p.dad);
       child.energy = Math.min(child.ph.maxEnergy * 0.8, share / n);
       mom.children++; if (p.dad) p.dad.children++;
     }
@@ -343,12 +364,96 @@
       a.momRef = null;
     }
     world.agents = world.agents.filter((a) => a.alive);
+    if (world.tick % world.simCfg.censusDays === 0) census(world);
     if (world.tick % 5 === 0) record(world);
+  }
+
+  // ---------- Види: перепис і поява нових ----------
+  function vecD2(p, q) { let s = 0; for (let k = 0; k < p.length; k++) { const x = p[k] - q[k]; s += x * x; } return s; }
+  function meanVec(list) {
+    const m = new Array(list[0].v.length).fill(0);
+    for (const a of list) for (let k = 0; k < m.length; k++) m[k] += a.v[k];
+    for (let k = 0; k < m.length; k++) m[k] /= list.length;
+    return m;
+  }
+  function meanGenome(list) {
+    const g = { body: list[0].g.body };
+    for (const d of Genome.GENES) {
+      let s = 0;
+      for (const a of list) s += d.log ? Math.log(a.g[d.key]) : a.g[d.key];
+      g[d.key] = d.log ? Math.exp(s / list.length) : s / list.length;
+    }
+    return g;
+  }
+  function spread(list, c) { let s = 0; for (const a of list) s += vecD2(a.v, c); return Math.sqrt(s / list.length); }
+  // Колір нового виду — відтінок батьківського, зсунутий по колу
+  function shiftColor(hex, rng) {
+    const n = parseInt(hex.slice(1), 16);
+    let r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, dd = mx - mn;
+    let h = 0, s = dd === 0 ? 0 : dd / (1 - Math.abs(2 * l - 1));
+    if (dd) h = mx === r ? ((g - b) / dd) % 6 : mx === g ? (b - r) / dd + 2 : (r - g) / dd + 4;
+    h = (h * 60 + (rng() < 0.5 ? -1 : 1) * (25 + rng() * 40) + 360) % 360;
+    s = clamp(s + (rng() - 0.5) * 0.3, 0.45, 1);
+    const L = clamp(l + (rng() - 0.5) * 0.25, 0.4, 0.72);
+    const C = (1 - Math.abs(2 * L - 1)) * s, X = C * (1 - Math.abs(((h / 60) % 2) - 1)), m = L - C / 2;
+    const [r1, g1, b1] = h < 60 ? [C, X, 0] : h < 120 ? [X, C, 0] : h < 180 ? [0, C, X] : h < 240 ? [0, X, C] : h < 300 ? [X, 0, C] : [C, 0, X];
+    const to = (v) => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+    return '#' + to(r1) + to(g1) + to(b1);
+  }
+  function uniqueName(world, name) {
+    const used = new Set(world.species.map((s) => s.name));
+    if (!used.has(name)) return name;
+    const R = ['II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+    for (const r of R) if (!used.has(name + ' ' + r)) return name + ' ' + r;
+    let k = 11; while (used.has(name + ' ' + k)) k++;
+    return name + ' ' + k;
+  }
+  // Раз на кілька місяців: для кожного виду шукаємо дві групи з різними геномами (2-середніх).
+  // Якщо групи розійшлися далеко і всередині кожної істоти схожі між собою — менша група стає новим видом.
+  function census(world) {
+    const cfg = world.simCfg, rng = world.rng;
+    const by = world.species.map(() => []);
+    for (const a of world.agents) if (a.alive) by[a.species].push(a);
+    const nOld = world.species.length;
+    for (let id = 0; id < nOld; id++) {
+      const sp = world.species[id], list = by[id];
+      sp.count = list.length; sp.peak = Math.max(sp.peak, list.length);
+      if (!list.length) continue;
+      sp.mean = meanGenome(list);
+      if (list.length < 2 * cfg.minNewSpecies + 10) continue;
+      // 2-середніх: старт з двох далеких істот
+      const sample = list.length > 600 ? list.filter(() => rng() < 600 / list.length) : list;
+      let A = sample[Math.floor(rng() * sample.length)].v, B = A, bd = -1;
+      for (const a of sample) { const d = vecD2(a.v, A); if (d > bd) { bd = d; B = a.v; } }
+      bd = -1; for (const a of sample) { const d = vecD2(a.v, B); if (d > bd) { bd = d; A = a.v; } }
+      let ga = [], gb = [];
+      for (let it = 0; it < 6; it++) {
+        ga = []; gb = [];
+        for (const a of list) (vecD2(a.v, A) <= vecD2(a.v, B) ? ga : gb).push(a);
+        if (!ga.length || !gb.length) break;
+        A = meanVec(ga); B = meanVec(gb);
+      }
+      if (ga.length < cfg.minNewSpecies || gb.length < cfg.minNewSpecies) continue;
+      const sep = Math.sqrt(vecD2(A, B)), within = Math.max(spread(ga, A), spread(gb, B));
+      if (sep < cfg.splitDistance || sep < 1.3 * within) continue;
+      // новий вид — менша група
+      const [stay, go] = ga.length >= gb.length ? [ga, gb] : [gb, ga];
+      const gNew = meanGenome(go), gOld = meanGenome(stay);
+      const name = uniqueName(world, Genome.speciesName(sp.base, sp.fem, gNew, gOld));
+      const ns = addSpecies(world, { key: sp.key, name, base: sp.base, fem: sp.fem, color: shiftColor(sp.color, rng),
+        body: sp.body, parent: sp.id, founder: gNew, why: Genome.mainDifference(gNew, gOld) });
+      for (const a of go) a.species = ns.id;
+      ns.count = ns.peak = go.length; ns.mean = gNew;
+      sp.count = stay.length; sp.mean = gOld;
+      if (!world.events) world.events = [];
+      world.events.push({ tick: world.tick, type: 'новий вид', species: ns.id, parent: sp.id, size: go.length, distance: +sep.toFixed(3) });
+    }
   }
 
   function counts(world) {
     const by = world.species.map(() => 0);
-    for (const a of world.agents) by[a.species]++;
+    for (const a of world.agents) if (a.alive) by[a.species]++;
     return by;
   }
   function record(world) {
@@ -356,7 +461,12 @@
     world.history.push({ tick: world.tick, pop: counts(world), plants: s.plants, insects: s.insects, plankton: s.plankton });
     for (const sp of world.species) {
       const c = world.history[world.history.length - 1].pop[sp.id];
-      if (c === 0 && sp.extinct === null) sp.extinct = world.tick;
+      sp.count = c;
+      if (c === 0 && sp.extinct === null) {
+        sp.extinct = world.tick;
+        if (!world.events) world.events = [];
+        world.events.push({ tick: world.tick, type: 'вимер', species: sp.id });
+      }
     }
   }
 
@@ -365,6 +475,6 @@
     return { format: Genome.GENOME_FORMAT, species: world.species[a.species].name, sex: a.sex, ageDays: a.age, genome: a.g };
   }
 
-  const Sim = { createWorld, step, counts, dateOf: World.dateOf, cellIndex, bandName: World.bandName, exportCreature, DEFAULTS };
+  const Sim = { createWorld, step, counts, census, shiftColor, dateOf: World.dateOf, cellIndex, bandName: World.bandName, exportCreature, DEFAULTS };
   if (isNode) module.exports = Sim; else root.Sim = Sim;
 })(typeof self !== 'undefined' ? self : this);

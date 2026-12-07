@@ -22,6 +22,7 @@
   .row { display:flex; justify-content:space-between; gap:8px; padding:2px 0; }
   .row span:last-child { font-variant-numeric:tabular-nums; text-align:right; }
   .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:-1px; }
+  select { background:#2b3340; color:var(--text); border:1px solid #3a4452; border-radius:6px; padding:5px; font:inherit; }
   button { background:#2b3340; color:var(--text); border:1px solid #3a4452; border-radius:6px; padding:6px 10px; cursor:pointer; font:inherit; }
   button:hover { background:#354052; }
   button.on { background:#3d5a80; border-color:#5b7fb0; }
@@ -36,7 +37,7 @@
 <body>
 <header>
   <h1>Еволюція-1</h1>
-  <span class="sub">планета Садочок · 100 000 × 100 000 км · етап 2: істоти</span>
+  <span class="sub">планета Садочок · 100 000 × 100 000 км · етап 3: еволюція</span>
   <span class="sub" id="date"></span>
 </header>
 <main>
@@ -51,9 +52,17 @@
       <div class="controls">
         <button id="pause">⏸ Пауза</button>
         <button id="restart">↻ Новий світ</button>
+        <button id="turbo" title="Рахувати якомога швидше, карту оновлювати раз на секунду">⚡ Турбо</button>
       </div>
       <label class="muted" for="speed">Швидкість: <b id="speedLabel"></b></label>
       <input id="speed" type="range" min="0" max="9" step="1" value="3">
+      <label class="muted" for="evo">Швидкість еволюції (частота мутацій):</label>
+      <select id="evo" style="width:100%;margin-top:4px">
+        <option value="1">×1 — повільно, як у природі</option>
+        <option value="3">×3</option>
+        <option value="5" selected>×5 — нові види за десятки років</option>
+        <option value="7">×7 — дуже швидко</option>
+      </select>
     </div>
     <div class="panel">
       <h2>Шар карти</h2>
@@ -69,6 +78,10 @@
       <div class="row"><span><i class="dot" style="background:#3fa34d"></i>Рослини</span><span id="cPlants"></span></div>
       <div class="row"><span><i class="dot" style="background:#c48a3a"></i>Комахи</span><span id="cInsects"></span></div>
       <div class="row"><span><i class="dot" style="background:#4fc3d9"></i>Планктон і криль</span><span id="cPlankton"></span></div>
+    </div>
+    <div class="panel">
+      <h2>Літопис</h2>
+      <div id="events" style="font-size:12px"></div>
     </div>
     <div class="panel" id="info">
       <h2>Клітинка / істота</h2>
