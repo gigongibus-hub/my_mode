@@ -342,8 +342,7 @@
     if (selected && selected.G) drawBrain(selected);
     const ex = document.getElementById('exportBtn');
     if (ex) ex.onclick = () => {
-      const blob = new Blob([JSON.stringify(Sim.exportCreature(world, selected), null, 1)], { type: 'application/json' });
-      const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = `istota_${world.species[selected.species].key}_${selected.id}.json`; l.click();
+      saveJson(`istota_${world.species[selected.species].key}_${selected.id}.json`, JSON.stringify(Sim.exportCreature(world, selected), null, 1));
     };
   }
 
@@ -424,7 +423,35 @@
   }
   $('tabEnc').onclick = () => { showEnc(); Enc.render(); };
   $('tabWorld').onclick = showWorld;
-  window.simUI = { showEnc, showWorld, showAgent };
+  // Зберегти файл: пробуємо завантажити, а також показуємо текст із кнопкою «Копіювати»
+  // (у деяких місцях, напр. на сторінці claude.ai, браузер не дає завантажувати файли).
+  function saveJson(name, text) {
+    try {
+      const l = document.createElement('a');
+      l.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      l.download = name; document.body.appendChild(l); l.click(); l.remove();
+    } catch (e) { /* завантаження заборонене — лишається вікно нижче */ }
+    let d = document.getElementById('saveBox');
+    if (!d) {
+      d = document.createElement('div'); d.id = 'saveBox';
+      d.innerHTML = '<div class="saveIn"><b id="saveName"></b><p class="muted" style="font-size:12px;margin:4px 0">Якщо файл не завантажився — натисни «Копіювати» і встав текст у файл з цією назвою.</p>' +
+        '<textarea id="saveText" readonly></textarea><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">' +
+        '<button id="saveCopy">📋 Копіювати</button><button id="saveClose">Закрити</button></div></div>';
+      document.body.appendChild(d);
+      d.querySelector('#saveClose').onclick = () => { d.hidden = true; };
+      d.querySelector('#saveCopy').onclick = async (e) => {
+        const t = d.querySelector('#saveText');
+        try { await navigator.clipboard.writeText(t.value); e.target.textContent = '✓ Скопійовано'; }
+        catch (err) { t.select(); try { document.execCommand('copy'); e.target.textContent = '✓ Скопійовано'; } catch (e2) { e.target.textContent = 'Виділи текст і натисни Ctrl+C'; } }
+      };
+    }
+    d.querySelector('#saveName').textContent = name;
+    d.querySelector('#saveText').value = text;
+    d.querySelector('#saveCopy').textContent = '📋 Копіювати';
+    d.hidden = false;
+  }
+
+  window.simUI = { showEnc, showWorld, showAgent, saveJson };
   document.addEventListener('click', (e) => {
     const en = e.target.closest('[data-enc]');
     if (en) { e.preventDefault(); const [k, id] = en.dataset.enc.split(':'); Enc.open(k, +id); return; }

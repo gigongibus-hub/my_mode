@@ -270,8 +270,7 @@
       const ex = e.target.closest('[data-export]');
       if (ex) {
         const w = W(), id = +ex.dataset.export, grp = Sim.exportGroup(w, id, 6);
-        const blob = new Blob([JSON.stringify(grp)], { type: 'application/json' });
-        const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = `gurt_${w.species[id].key}_${id}.json`; l.click();
+        window.simUI.saveJson(`gurt_${w.species[id].key}_${id}.json`, JSON.stringify(grp));
         return;
       }
       const s = e.target.closest('[data-show]');
