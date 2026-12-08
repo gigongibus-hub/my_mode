@@ -69,8 +69,9 @@
       // одинаки й стадні розселяються по-різному (див. нижче). Лише звірі й птахи від 1 кг:
       // комахи, слимаки й мишачі гурти розселяються, як і раніше
       const big = g0.mass >= 1 && g0.body !== 'insect' && g0.body !== 'snail';
-      const solo = big && g0.social < 0.3 && !anc.scatter && anc.group !== 'ancestor';
-      const herdy = big && g0.social >= 0.6 && !anc.scatter && anc.group !== 'ancestor';   // джміль: стартує там, де квітнуть квіти
+      const pack = big && anc.herdKg && anc.herdKg / g0.mass >= 2;   // крапка — уже ціла зграя: кожна зграя на своїй ділянці
+      const solo = big && (g0.social < 0.3 || pack) && !anc.scatter && anc.group !== 'ancestor';
+      const herdy = big && !pack && g0.social >= 0.6 && !anc.scatter && anc.group !== 'ancestor';   // джміль: стартує там, де квітнуть квіти
       let cells = [];
       // спершу — де комфортно; якщо такого місця немає, послаблюємо вимоги
       for (const slack of [0, 4, 8, 15]) {
@@ -79,6 +80,7 @@
           const mean = (t.tWinter[i] + t.tSummer[i]) / 2;
           if (t.tWinter[i] > g0.tMin + 3 - slack && t.tSummer[i] < g0.tMax - 2 + slack && mean > -5 && (water || (t.flora ? t.plantCap[i] > 0.45 && (!nectarEater || t.nectar[i] > 0.1) : t.plants[i] > 0.3))) cells.push(i);
         }
+        if (anc.band) { const inBand = cells.filter((i) => World.bandName(((i % t.W) + 0.5) / t.W) === anc.band); if (inBand.length >= 20) cells = inBand; }   // рись — у помірній смузі
         if (cells.length >= 20) break;
         cells = [];
       }
@@ -155,7 +157,8 @@
         if (!spacing) return home[Math.floor(t.rng() * home.length)];   // розкидані по всьому світу (scatter)
         if (herdy) {   // купка з 3–6 гуртів біля одного місця; нова купка — подалі від інших
           if (clusterLeft <= 0) {
-            clusterAt = freeCell(centers); clusterLeft = 3 + Math.floor(t.rng() * 4);
+            // зграя хижаків (гієнові собаки) — рівно по 5; стадо травоїдних — 3–6 гуртів
+            clusterAt = freeCell(centers); clusterLeft = g0.diet >= 0.7 ? 5 : 3 + Math.floor(t.rng() * 4);
             centers.push({ x: (clusterAt % t.W) + 0.5, y: Math.floor(clusterAt / t.W) + 0.5 });
           }
           clusterLeft--;
@@ -650,7 +653,10 @@
   }
 
   // Чи може a полювати на b?
+  // Крапка-зграя (гієнові собаки): усі в ній полюють разом — це вже «союзники» (до 4)
+  const packOf = (a) => (a.g.social >= 0.5 && a.ph.herdSize >= 2 && a.ph.meatEff >= 0.4 ? Math.min(4, Math.round(a.ph.herdSize - 1)) : 0);
   function isPrey(a, b, allies) {
+    allies = (allies || 0) + packOf(a);
     if (b.species === a.species || a.ph.meatEff < 0.4) return false;
     if (a.ph.habitat === 'water' ? b.ph.habitat !== 'water' : b.ph.habitat === 'water') return false;
     // наскільки це справжній хижак: 0 — ледь їсть м'ясо (фламінго, хамелеон), 1 — вовк, лев
@@ -852,6 +858,11 @@
       if ((vx[k] || vy[k]) && Math.abs(w) > bestW) { bestW = Math.abs(w); best = k; }
     }
     if (best === V.danger && out[V.danger] < 0) fled = true;
+    // Зграйні хижаки (гієнові собаки, social ≥ 0.9) тримаються зграї: хто відстав далі ніж на ~2.5 клітинки (~800 км) — повертається до своїх
+    if (g.social >= 0.9 && ph.meatEff >= 0.6 && S.kin > 0 && !fled) {
+      const kx = S.cx / S.kin, ky = S.cy / S.kin, kd = Math.hypot(kx, ky);
+      if (kd > 2.5) { dx += kx / kd; dy += ky / kd; }
+    }
     if (frac > 0.08 && (dx * dx + dy * dy) > 1e-4) {
       let jx = 0, jy = 0;
       if (fled) { jx = rng() - 0.5; jy = rng() - 0.5; }
@@ -872,16 +883,31 @@
       // гурт захищає своїх: скільки ще крапок цього виду в клітинці жертви
       const bc = cellIndex(world, b.x, b.y);
       const groupDefense = 0.12 * b.g.social * Math.max(0, (G.cellCount.get(bc * MAX_SPECIES + b.species) || 1) - 1);
-      const chance = (b.alert > 0 ? 0.6 : 1) * 0.25 * speedRatio * (1 - 0.7 * b.g.spines) * (1 + 0.5 * g.tools) * (1 + 0.15 * S.allies) / (1 + groupDefense);
+      const chance = (b.alert > 0 ? 0.6 : 1) * 0.25 * speedRatio * (1 - 0.7 * b.g.spines) * (1 + 0.5 * g.tools) * (1 + 0.15 * (S.allies + packOf(a))) / (1 + groupDefense);
       if (rng() < chance && b.alive) {
-        b.alive = false; b.cause = 'з\'їдена'; b.eaten = true;
+        // Хижак ловить із гурту стільки тварин, скільки може з'їсти (сова — кілька мишей, а не 200 разом;
+        // зграя собак — одну-дві імпали зі стада). Решта гурту живе далі, лише слабшає й лякається.
+        const per = b.g.mass * 0.15 * ph.meatEff + Math.max(0, b.energy) * 0.5 / b.ph.herdSize;   // їжі з однієї тварини
+        // зграя (гієнові собаки, social ≥ 0.9) ділить здобич: їдять усі свої поруч, тож і ловлять на всіх
+        const mates = [];
+        if (g.social >= 0.9 && ph.meatEff >= 0.6) forNear(world, G, a, 1.5, (m) => { if (m !== a && m.species === a.species && m.alive && mates.length < 5) mates.push(m); }, 20);
+        let want = Math.max(ph.metab, ph.maxEnergy - a.energy);
+        for (const m of mates) want += Math.max(0, m.ph.maxEnergy - m.energy);
+        const nKill = Math.min(b.ph.herdSize, Math.max(1, Math.ceil(want / per)));
+        const gain = per * nKill, whole = nKill >= b.ph.herdSize - 0.5;
+        if (whole) { b.alive = false; b.cause = 'з\'їдена'; b.eaten = true; }
+        else {
+          b.energy -= b.ph.maxEnergy * nKill / b.ph.herdSize; b.alert = 3; b.pain = 1;
+          if (b.energy <= 0) { b.alive = false; b.cause = 'з\'їдена'; b.eaten = true; }
+        }
         { const A = world.species[a.species], Bs = world.species[b.species];   // енциклопедія: хто кого їсть
           A.eats[b.species] = (A.eats[b.species] || 0) + 1; Bs.eatenBy[a.species] = (Bs.eatenBy[a.species] || 0) + 1;
-          A.diet.prey = (A.diet.prey || 0) + b.g.mass * b.ph.herdSize * 0.15 * ph.meatEff; }
-        const gain = b.g.mass * b.ph.herdSize * 0.15 * ph.meatEff + Math.max(0, b.energy) * 0.5;
-        a.energy = Math.min(ph.maxEnergy, a.energy + gain);
+          A.diet.prey = (A.diet.prey || 0) + gain; }
+        { let left = gain;   // спершу мисливець, потім зграя — порівну, поки є
+          const mine = Math.min(left, Math.max(0, ph.maxEnergy - a.energy) || ph.metab); a.energy = Math.min(ph.maxEnergy, a.energy + mine); left -= mine;
+          for (const m of mates) { if (left <= 0) break; const t = Math.min(left, Math.max(0, m.ph.maxEnergy - m.energy)); m.energy += t; left -= t; } }
         if (b.g.poison > 0.05) { a.energy -= ph.maxEnergy * b.g.poison * 0.8; a.pain = 1; }      // отрута
-        learnTaste(world, a, b, true, gain, b.g.poison > 0.15);
+        learnTaste(world, a, b, true, per * b.ph.herdSize, b.g.poison > 0.15);
         ate = true; label = 'їсть здобич';
       } else { b.alert = 3; b.pain = 1; if (!label) label = 'полює (промах)'; learnTaste(world, a, b, false, 0, false); }
       cost += ph.metab * 0.3;
@@ -894,9 +920,9 @@
       a.pregnant = { dad: S.mate.b, dadG: S.mate.b.g, dadW: S.mate.b.G, dadH: S.mate.b.H, left: Math.round(ph.gestation) };
       label = 'парується';
     }
-    // Крапка-гурт із десятків тварин (миші, полівки, мурахи) — це вже ціла родина: самці й самиці є всередині,
+    // Крапка-гурт із десятків тварин (миші, полівки, мурахи) або зграя (гієнові собаки) — це вже ціла родина: самці й самиці є всередині,
     // тож якщо іншого гурту поруч немає, гурт розмножується сам (не мусить шукати чужу крапку за сотні кілометрів)
-    else if (!a.pregnant && !S.mate && ph.herdSize >= 10 && !offSeason && S.adult && a.sex === 'F' && a.energy > ph.maxEnergy * 0.6 && rng() < 0.03) {
+    else if (!a.pregnant && !S.mate && (ph.herdSize >= 10 || (ph.herdSize >= 4 && g.social >= 0.8)) && !offSeason && S.adult && a.sex === 'F' && a.energy > ph.maxEnergy * 0.6 && rng() < 0.03) {
       a.pregnant = { dad: null, dadG: g, dadW: a.G, dadH: a.H, left: Math.round(ph.gestation) };
       label = 'гурт плодиться';
     }
