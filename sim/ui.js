@@ -289,6 +289,10 @@
       }
       const sp = world.species[e.species];
       if (e.type === 'переселенці') return `<div style="padding:2px 0"><span class="muted">рік ${yr}:</span> 🧳 <i class="dot" style="background:${sp.color}"></i>${e.count} гуртів <a href="#" data-enc="a:${sp.id}">${sp.name}</a> закинуто в ${e.band.replace(/а$/, 'у')} смугу (${e.why})</div>`;
+      if (e.type === 'винахід' || e.type === 'звичка зникла') {
+        const k = (Sim.SKILLS || []).find((x) => x.key === e.skill), nm = k ? k.name : e.skill;
+        return `<div style="padding:2px 0"><span class="muted">рік ${yr}:</span> ${e.type === 'винахід' ? '💡' : '🕳️'} <i class="dot" style="background:${sp.color}"></i><a href="#" data-enc="a:${sp.id}">${sp.name}</a>: ${e.type === 'винахід' ? (e.again ? 'знову вигадали' : 'хтось уперше вигадав') + ' — ' + nm : 'усі забули звичку — ' + nm}</div>`;
+      }
       const txt = e.type === 'новий вид' ? `з'явився вид <a href="#" data-enc="a:${sp.id}"><b>${sp.name}</b></a> (${e.size} істот) від «${world.species[e.parent].name}»` : `вимер вид ${sp.name}`;
       return `<div style="padding:2px 0"><span class="muted">рік ${yr}:</span> <i class="dot" style="background:${sp.color}"></i>${txt}</div>`;
     }).join('') : '<div class="muted">Поки нічого — нові види з\'являються, коли гурти одного виду довго живуть окремо і їхні геноми розходяться.</div>';
@@ -368,6 +372,7 @@
       html += row('Енергія', `${Math.round(100 * ef)}%`);
       html += row('Голод', ef < 0.25 ? '<b style="color:#e88">дуже голодна</b>' : ef < 0.5 ? 'голодна' : ef < 0.8 ? 'трохи голодна' : 'сита');
       html += row('Що робить', a.action);
+      if (a.skills) html += row('Звички (навчилась)', (Sim.SKILLS || []).filter((k, n) => a.skills & (1 << n)).map((k) => k.name).join('; '));
       if (a.pregnant) html += row('Вагітна', `ще ${a.pregnant.left} дн.`);
       const who = (id) => { if (!id) return '—'; const b = world.agents.find((x) => x.id === id); return b ? `<a href="#" data-agent="${id}">№${id}</a>` : `№${id} <span class="muted">(вже нема)</span>`; };
       html += row('Мама / тато', `${who(a.mom)} / ${who(a.dad)}`) + row('Дітей', a.children);
@@ -500,7 +505,7 @@
     d.hidden = false;
   }
 
-  window.simUI = { showEnc, showWorld, showAgent, saveJson };
+  window.simUI = { showEnc, showWorld, showAgent, saveJson, world: () => world };
   document.addEventListener('click', (e) => {
     const en = e.target.closest('[data-enc]');
     if (en) { e.preventDefault(); const [k, id] = en.dataset.enc.split(':'); Enc.open(k, +id); return; }

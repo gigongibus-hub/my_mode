@@ -48,7 +48,7 @@
     const cfg = Object.assign({}, DEFAULTS, opts);
     if (cfg.flora && Plants) Plants.init(t, opts.plants);
     for (let d = 0; d < 90; d++) { World.stepTerrain(t); if (t.flora) Plants.step(t, cfg.evolutionSpeed); }   // світ «прокидається» до весни, потім з'являються істоти
-    const world = Object.assign(t, { simCfg: cfg, agents: [], nextId: 1, history: [], deaths: {}, species: [] });
+    const world = Object.assign(t, { simCfg: cfg, agents: [], nextId: 1, history: [], deaths: {}, species: [], skillKeys: SKILLS.map((k) => k.key) });
 
     // Прості предки (етапи 0–4) + справжні тварини зі списку Fij (етап 5)
     const starters = Genome.ANCESTORS.map((a) => Object.assign({ group: 'ancestor', groupName: 'Прості предки' }, a))
@@ -104,7 +104,7 @@
             const maxM = g0.mass * (g0.social > 0.6 ? 3 : 1);
             let n = 0;
             for (const b of world.agents) {
-              if ((b.ph.habitat === 'water') !== water || b.g.mass > maxM || b.g.body === 'biped' || b.g.mass < g0.mass * 0.002 || b.g.mass * b.ph.herdSize < g0.mass * 0.01) continue;
+              if ((b.ph.habitat === 'water') !== water || b.g.mass > maxM || b.g.body === 'biped' || b.g.mass < g0.mass * (b.g.body === 'insect' || b.g.body === 'snail' ? 0.002 : 0.0002) || b.g.mass * b.ph.herdSize < g0.mass * 0.01) continue;
               let dx = Math.abs(b.x - cx); dx = Math.min(dx, t.W - dx);
               if (dx < 20 && Math.abs(b.y - cy) < 20) n++;
             }
@@ -230,6 +230,7 @@
       H: Brain.hiddenOf(g), G: W || null, W: W || null, mem: W ? [0, 0] : null,
     };
     if (mom && mom.migrant) a.migrant = mom.migrant;   // нащадки переселенців теж позначені (щоб стежити за експериментом)
+    if (mom && mom.skills) inheritSkills(world, a, mom);   // звички — від мами, навчанням (не генами)
     world.agents.push(a);
     return a;
   }
@@ -360,19 +361,22 @@
     // фонова їжа води: рослиноїдні фільтрують планктон і водорості; м'ясоїдні ловлять дрібну рибу, кальмарів і криль
     // (дрібна риба — фоном, не окремими крапками)
     if (ph.habitat === 'water') return [[world.plankton, 0, c.planktonUnits, pe, 'plankton'],
-      [world.plankton, 0, c.planktonUnits, ph.meatEff * 0.6, 'smallfish'],
+      [world.plankton, 0, c.planktonUnits, ph.meatEff * (hasSkill(a, SK.herding) ? 0.85 : 0.6), 'smallfish'],   // косяк, загнаний гуртом, ловити легше
       [world.plants, 0.03, c.plantUnits * 0.5, pe, 'plants']];   // водні рослини на мілководді
-    const ins = ph.meatEff * insectSkillOf(a), m = a.g.mass;
+    const ins = ph.meatEff * Math.min(1, insectSkillOf(a) + (hasSkill(a, SK.termites) ? 0.35 : 0)), m = a.g.mass;
     // крихітні рослиноїдні (джміль) живуть з квітів: нектар і пилок, а не листя
     if (world.nectar && m < 0.01 && a.g.diet < 0.3) return [[world.nectar, 0, c.nectarUnits, pe, 'nectar'], [world.seeds, 0, c.seedUnits, pe * 0.5, 'seeds'],
       [world.micro, 0, c.microUnits, ph.meatEff, 'micro']];
-    const src = [[world.plants, 0.03, c.plantUnits, pe, 'plants'], [world.insects, 0, c.insectUnits, ins, 'insects'],
+    const src = [[world.plants, 0.03, c.plantUnits, hasSkill(a, SK.clay) ? Math.min(1, pe * 1.15) : pe, 'plants'], [world.insects, 0, c.insectUnits, ins, 'insects'],
       [world.worms, 0, c.insectUnits, ins, 'worms'], [world.carrion, 0, 0.15, ph.meatEff, 'carrion']];
     if (world.small && ph.meatEff >= 0.4) src.push([world.small, 0, c.smallUnits, ph.meatEff * smallPreySkill(a), 'small']);
     // своя їжа за розміром рота: великим вона недоступна (ніша дрібних)
     if (m < 0.01) src.push([world.micro, 0, c.microUnits, ph.meatEff, 'micro']);
     if (m < 0.01 && world.nectar) src.push([world.nectar, 0, c.nectarUnits, pe, 'nectar']);   // нектар квітів (джміль)
     if (m < 1) src.push([world.seeds, 0, c.seedUnits, pe, 'seeds']);
+    // звички (культура): горіхи, розколоті каменем, і риба з річки — їжа, недоступна без уміння
+    if (m >= 1 && hasSkill(a, SK.nuts)) src.push([world.seeds, 0.05, c.seedUnits * 0.5, Math.max(pe, 0.3) * 0.9, 'nuts']);
+    if (hasSkill(a, SK.fishing) && world.river) src.push([world.plankton, 0.1, c.planktonUnits * 0.3, ph.meatEff * 0.5, 'fishing']);
     return src;
   }
   // Скільки їжі на ділянці 3×3 навколо клітинки i (швидкий варіант: без створення масивів)
@@ -431,6 +435,91 @@
   }
 
 
+  // ---------- КУЛЬТУРА: звички, яких навчаються, а не успадковують генами ----------
+  // Як у справжньому світі: окрема тямуща тварина іноді випадково пробує щось нове (шимпанзе — розколоти горіх каменем,
+  // єнот — виловити рибу з річки). Якщо вийшло — звичка лишається. Далі її переймають малята від мами і сусіди по гурту,
+  // які бачать, що в того виходить. А може й загубитися: носії загинули, нагоди довго немає — забули.
+  // (птахи теж: ворони кидають горіхи на камінь, дістають личинок паличкою, чаплі й ворони ловлять рибу)
+  // Звичка — не ген: вона не змінює тіло, лише те, що тварина вміє робити. Тіло має дозволяти (без спритних лап — без каменя).
+  const SKILLS = [
+    { key: 'nuts', name: 'розколює горіхи й тверде насіння каменем', ex: 'шимпанзе, капуцини, ворони',
+      can: (a) => a.ph.habitat !== 'water' && a.g.dexterity >= 0.3 && a.g.mass >= 0.5 && a.g.mass <= 200 && plantEffOf(a.ph) > 0,   // камінь тримають руками чи дзьобом, не хоботом
+      chance: (w, a, i, S) => w.seeds && w.seeds[i] > 0.2 },
+    { key: 'termites', name: 'дістає комах паличкою з нір і термітників', ex: 'шимпанзе, орангутани, новокаледонські ворони',
+      can: (a) => a.ph.habitat !== 'water' && a.g.dexterity >= 0.3 && a.ph.meatEff >= 0.1,
+      chance: (w, a, i, S) => w.insects[i] > 0.3 || w.worms[i] > 0.3 },
+    { key: 'fishing', name: 'ловить рибу й раків у річці', ex: 'єноти, ведмеді, щури, ворони',
+      can: (a) => a.ph.habitat !== 'water' && a.ph.meatEff >= 0.3 && a.g.mass >= 0.2 && a.g.mass <= 600,
+      chance: (w, a, i, S) => w.river && w.river[i] === 1 },
+    { key: 'together', name: 'полює разом, злагоджено, як зграя', ex: 'шимпанзе, дельфіни, леви, ворони',
+      can: (a) => a.ph.meatEff >= 0.4 && a.g.social >= 0.3 && a.g.brain >= 20,
+      chance: (w, a, i, S) => S && S.allies >= 1 && S.prey },
+    { key: 'herding', name: 'заганяє косяк риби гуртом (кільцем, бульбашками)', ex: 'дельфіни, горбаті кити',
+      can: (a) => a.ph.habitat === 'water' && a.ph.meatEff >= 0.4 && a.g.social >= 0.5,
+      chance: (w, a, i, S) => w.plankton[i] > 0.3 && S && S.allies >= 1 },
+    { key: 'clay', name: 'їсть глину, щоб легше перетравити гірке листя', ex: 'слони, горили, папуги',
+      can: (a) => a.ph.habitat === 'land' && plantEffOf(a.ph) >= 0.3 && a.g.mass >= 3,
+      chance: (w, a, i, S) => w.plants[i] > 0.3 },
+  ];
+  const SK = {}; SKILLS.forEach((k, n) => { SK[k.key] = n; });
+  const hasSkill = (a, n) => !!(a.skills && (a.skills & (1 << n)));
+  // Наскільки тварина здатна вигадати нове: тямущість і розмір мозку (у ворона й шимпанзе — так, у слимака — ні)
+  const inventiveness = (a) => a.g.learning * Math.min(1, a.g.brain / 80);
+  function learnSkill(world, a, n, how) {
+    a.skills = (a.skills || 0) | (1 << n);
+    a.src = a.srcEat = null;                          // список їжі зміниться
+    const sp = world.species[a.species];
+    const c = sp.culture || (sp.culture = {}), k = SKILLS[n].key;
+    const e = c[k] || (c[k] = { first: world.tick, how, now: 0, peak: 0, invented: 0, copied: 0, fromMom: 0, lost: 0 });
+    e[how === 'винайшла' ? 'invented' : how === 'від мами' ? 'fromMom' : 'copied']++;
+    if (how === 'винайшла' && e.now === 0) {          // нова для виду (або вигадана вдруге, після того як забули)
+      if (!world.events) world.events = [];
+      world.events.push({ tick: world.tick, type: 'винахід', species: sp.id, skill: k, again: e.first !== world.tick });
+      e.now = 1; e.peak = Math.max(e.peak, 1);
+    }
+  }
+  // Раз на місяць: спробувати нове, перейняти від сусідів, забути непотрібне
+  function cultureMonth(world, a, G, S) {
+    const g = a.g, rng = world.rng, i = cellIndex(world, a.x, a.y);
+    if (i < 0 || g.learning < 0.08) return;
+    const sp = world.species[a.species];
+    // забування: якщо нагоди немає, звичка потроху згасає (тямущі пам'ятають довше)
+    if (a.skills) for (let n = 0; n < SKILLS.length; n++) {
+      if (!hasSkill(a, n) || SKILLS[n].chance(world, a, i, S)) continue;
+      if (rng() < 0.12 * (1 - g.learning)) { a.skills &= ~(1 << n); a.src = a.srcEat = null; const e = sp.culture && sp.culture[SKILLS[n].key]; if (e) e.lost++; }
+    }
+    // перейняти від сусіда свого виду, у якого справи йдуть добре (дивиться і повторює)
+    if (g.social > 0.05) {
+      let teacher = null;
+      forNear(world, G, a, 1.5, (b) => {
+        if (!teacher && b.species === a.species && b.skills && (b.skills & ~(a.skills || 0)) && b.energy > b.ph.maxEnergy * 0.4) teacher = b;
+      }, 12);
+      if (teacher) {
+        const news = teacher.skills & ~(a.skills || 0);
+        for (let n = 0; n < SKILLS.length; n++) if ((news & (1 << n)) && SKILLS[n].can(a) && rng() < g.social * g.learning * 0.6) learnSkill(world, a, n, 'перейняла');
+      }
+    }
+    // винайти: рідко, лише тямущим і лише там, де є нагода (горіхи під ногами, річка поруч)
+    const inv = inventiveness(a);
+    if (inv > 0.05 && rng() < 0.004 * inv) {
+      const opts = [];
+      for (let n = 0; n < SKILLS.length; n++) if (!hasSkill(a, n) && SKILLS[n].can(a) && SKILLS[n].chance(world, a, i, S)) opts.push(n);
+      if (opts.length) {
+        const n = opts[Math.floor(rng() * opts.length)];
+        sp.cultureTries = (sp.cultureTries || 0) + 1;
+        // не кожна спроба вдається: половина — «не вийшло», тварина просто витратила сили й закинула
+        if (rng() < 0.5 + 0.4 * inv) learnSkill(world, a, n, 'винайшла');
+        else a.energy -= a.ph.metab * 0.5;
+      }
+    }
+  }
+  // Малятко вчиться в мами: дивиться, що вона робить (що тямущіше малятко — то певніше навчиться)
+  function inheritSkills(world, child, mom) {
+    if (!mom.skills || child.g.learning < 0.08) return;
+    for (let n = 0; n < SKILLS.length; n++)
+      if (hasSkill(mom, n) && SKILLS[n].can(child) && world.rng() < 0.3 + 0.6 * child.g.learning) learnSkill(world, child, n, 'від мами');
+  }
+
   // Чи може a полювати на b?
   function isPrey(a, b, allies) {
     if (b.species === a.species || a.ph.meatEff < 0.4) return false;
@@ -441,10 +530,14 @@
     // Той, хто ледь їсть м'ясо, ловить лише дрібноту (до десятої частини своєї маси).
     // Інший хижак відбивається зубами й кігтями — його можна взяти, лише якщо він удвічі менший.
     const fierce = b.ph.meatEff >= 0.6;   // здобич — сама хижак (зграя проти неї не допомагає: риба-меч, рись)
-    const maxMass = a.g.mass * (0.1 + 0.9 * pk) * (fierce ? 0.5 : 1 + 2.5 * pk * a.g.social * Math.min(allies, 4) / 4) * (1 + a.g.tools);
+    // звичка «полювати разом» (культура): навіть не дуже компанійські звірі діють злагоджено, як зграя
+    const social = hasSkill(a, SK.together) ? Math.max(a.g.social, 0.8) : a.g.social;
+    const maxMass = a.g.mass * (0.1 + 0.9 * pk) * (fierce ? 0.5 : 1 + 2.5 * pk * social * Math.min(allies, 4) / 4) * (1 + a.g.tools);
     // окрема здобич — не більша за межу вище, а дрібнота — цілим косяком/гуртом
-    // і не надто дрібна: рись не ловить сонечок, сова — мурах (найменша здобич — 1/500 маси мисливця)
-    return b.g.mass <= maxMass && b.g.mass >= a.g.mass * 0.002 && b.g.mass * b.ph.herdSize >= a.g.mass * 0.01;
+    // і не надто дрібна: рись не ловить сонечок, сова — мурах (комахи й слимаки — щонайменше 1/500 маси мисливця).
+    // Рибу ж ловлять косяками: дельфін їсть оселедців (0.3 кг) сотнями, тож для риби межа в 10 разів менша.
+    const tiny = b.g.body === 'insect' || b.g.body === 'snail' ? 0.002 : 0.0002;
+    return b.g.mass <= maxMass && b.g.mass >= a.g.mass * tiny && b.g.mass * b.ph.herdSize >= a.g.mass * 0.01;
   }
 
   // ---------- Один день істоти: відчути → вирішити (мозок) → зробити ----------
@@ -638,7 +731,10 @@
     if (fled) { a.alert = 3; cost += ph.metab * 0.3; }
 
     // Напад: лише якщо здобич поруч і мозок вирішив нападати
-    if (!torpid && out[O.attack] > 0 && S.prey && S.prey.d2 < 2.25) {
+    // Косяк дрібної риби поруч (оселедці, сардини) — морський мисливець ловить його і ситим: дельфіни й кальмари
+    // їдять щодня, а косяк — найлегша їжа (це не «напад» на сильного звіра, тож мозок тут не питаємо)
+    const school = ph.habitat === 'water' && S.prey && S.prey.d2 < 1 && S.prey.b.ph.herdSize >= 5 && S.prey.b.g.mass <= g.mass * 0.05 && a.energy < ph.maxEnergy;
+    if (!torpid && (out[O.attack] > 0 || school) && S.prey && S.prey.d2 < 2.25) {
       const b = S.prey.b;
       const speedRatio = clamp(ph.kmPerDay / (b.ph.kmPerDay + 1), 0.3, 2);
       // гурт захищає своїх: скільки ще крапок цього виду в клітинці жертви
@@ -703,6 +799,9 @@
       if (a.W === a.G) a.W = Float32Array.from(a.G);      // власна копія — вивчене не псує спадкове
       Brain.learn(a.W, a.H, hid, noise, r - a.rAvg, 0.01 + 0.03 * g.learning);
     }
+
+    // раз на місяць (кожна тварина — у свій день): нові звички, переймання, забування
+    if (!torpid && (a.id + world.tick) % 30 === 0) cultureMonth(world, a, G, S);
 
     if (a.energy <= 0) { a.alive = false; a.cause = T < coldLimit - 3 ? 'холод' : T > g.tMax + 3 ? 'спека' : 'голод'; }
     else if (a.age >= g.lifespan) { a.alive = false; a.cause = 'старість'; }
@@ -838,6 +937,7 @@
     }
     const by = world.species.map(() => []);
     for (const a of world.agents) if (a.alive) by[a.species].push(a);
+    cultureCensus(world, by);
     const nOld = world.species.length;
     for (let id = 0; id < nOld; id++) {
       const sp = world.species[id], list = by[id];
@@ -876,6 +976,27 @@
       sp.count = stay.length; sp.mean = gOld;
       if (!world.events) world.events = [];
       world.events.push({ tick: world.tick, type: 'новий вид', species: ns.id, parent: sp.id, size: go.length, distance: +sep.toFixed(3) });
+    }
+  }
+
+  // Скільки тварин кожного виду знають кожну звичку; звичка, яку всі забули, — подія в літописі
+  function cultureCensus(world, by) {
+    for (let id = 0; id < world.species.length; id++) {
+      const sp = world.species[id], list = by[id];
+      const cnt = new Array(SKILLS.length).fill(0);
+      for (const a of list) if (a.skills) for (let n = 0; n < SKILLS.length; n++) if (a.skills & (1 << n)) cnt[n]++;
+      for (let n = 0; n < SKILLS.length; n++) {
+        const k = SKILLS[n].key;
+        let e = sp.culture && sp.culture[k];
+        if (!e && !cnt[n]) continue;
+        // новий вид успадкував звичку від предка разом із тваринами, що відділились
+        if (!e) e = (sp.culture || (sp.culture = {}))[k] = { first: world.tick, how: 'від предка', now: 0, peak: 0, invented: 0, copied: 0, fromMom: 0, lost: 0 };
+        if (e.now > 0 && cnt[n] === 0 && list.length) {
+          if (!world.events) world.events = [];
+          world.events.push({ tick: world.tick, type: 'звичка зникла', species: id, skill: k });
+        }
+        e.now = cnt[n]; e.peak = Math.max(e.peak, cnt[n]); e.share = list.length ? cnt[n] / list.length : 0;
+      }
     }
   }
 
@@ -919,6 +1040,6 @@
   const exportCreature = (world, a) => Export.exportCreature(world, a);
   const exportGroup = (world, speciesId, n) => Export.exportGroup(world, speciesId, n);
 
-  const Sim = { Plants, createWorld, step, counts, census, shiftColor, Brain, archetype, dateOf: World.dateOf, cellIndex, bandName: World.bandName, migrantStats, exportCreature, exportGroup, Export, DEFAULTS };
+  const Sim = { Plants, createWorld, step, counts, census, shiftColor, Brain, archetype, dateOf: World.dateOf, cellIndex, bandName: World.bandName, migrantStats, SKILLS, isPrey, exportCreature, exportGroup, Export, DEFAULTS };
   if (isNode) module.exports = Sim; else root.Sim = Sim;
 })(typeof self !== 'undefined' ? self : this);

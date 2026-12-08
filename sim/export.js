@@ -109,6 +109,9 @@
         adultAgeDays: r4(ph.adultAge), gestationDays: r4(ph.gestation), plantDigestion: r4(ph.plantEff), meatDigestion: r4(ph.meatEff),
         herdInSimulator: r4(ph.herdSize),
       },
+      // культура: звички, яких істота навчилась (від мами, від сусідів або вигадала сама). Це не гени:
+      // мод передає їх малятам з імовірністю 0.3 + 0.6 × learning (див. export_format.md)
+      culture: (world.skillKeys || []).filter((k, n) => a.skills & (1 << n)),
       minecraft: minecraftHints(g, ph, sp.key),
       brain: a.G ? {
         format: Brain.BRAIN_FORMAT, senses: SENSES_FORMAT, hidden: a.H,
@@ -151,6 +154,8 @@
       if (typeof v === 'number') need(v >= d.min - 1e-6 && v <= d.max + 1e-6, `ген ${d.key}=${v} поза межами ${d.min}…${d.max}`);
     }
     need(c.sex === 'female' || c.sex === 'male', 'sex: female або male');
+    const KNOWN = ['nuts', 'termites', 'fishing', 'together', 'herding', 'clay'];
+    need(c.culture == null || (Array.isArray(c.culture) && c.culture.every((k) => KNOWN.includes(k))), 'culture: масив відомих звичок (' + KNOWN.join(', ') + ')');
     const b = c.brain;
     if (b) {
       need(b.format === Brain.BRAIN_FORMAT, `brain.format має бути ${Brain.BRAIN_FORMAT}`);

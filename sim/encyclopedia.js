@@ -9,7 +9,7 @@
   const fmt = (v) => (v === 0 ? '0' : Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('uk-UA') : Math.abs(v) >= 100 ? Math.round(v) : Math.abs(v) >= 10 ? v.toFixed(1) : Math.abs(v) >= 0.01 ? v.toFixed(2) : v.toPrecision(2));
   const DIET = {
     plants: 'рослини (листя, трава, водорості)', seeds: 'насіння, плоди й квіти', nectar: 'нектар і пилок', insects: 'комахи',
-    worms: 'дощові черв\'яки', micro: 'попелиці й дрібнота', carrion: 'падаль', prey: 'здобич (інші тварини)', plankton: 'планктон і водорості', smallfish: 'дрібна риба, кальмари й криль',
+    worms: 'дощові черв\'яки', micro: 'попелиці й дрібнота', carrion: 'падаль', prey: 'здобич (інші тварини)', plankton: 'планктон і водорості', smallfish: 'дрібна риба, кальмари й криль', nuts: 'горіхи, розколоті каменем (звичка)', fishing: 'риба з річки (звичка)',
     small: 'дрібні звірята (полівки, жаби, ящірки)',
   };
   let kind = 'a', showDead = true, query = '', cur = null, tab = 'species', treeAll = false;
@@ -141,6 +141,17 @@
     h += '<h3>Хто його їсть і від чого гине</h3>';
     h += by.length ? row('Хижаки', by.slice(0, 8).map(([id, n]) => `${animalLink(w, +id)} <span class="muted">${Math.round(100 * n / bsum)}%</span>`).join(', ')) : '<div class="muted">Ніхто ще не впіймав.</div>';
     if (deaths.length) h += row('Причини смерті', deaths.map(([k, n]) => `${esc(k)} ${n}`).join(', '));
+    // культура: звички, яких навчились (не гени)
+    const cult = sp.culture ? Object.entries(sp.culture) : [];
+    if (cult.length) {
+      const SK = Object.fromEntries((Sim.SKILLS || []).map((k) => [k.key, k]));
+      h += '<h3>Звички й знання <span class="muted">(передаються навчанням, а не генами)</span></h3>';
+      h += cult.map(([k, e]) => {
+        const d = SK[k] || { name: k, ex: '' }, yr = Math.floor(e.first / 360) + 1;
+        const state = e.now > 0 ? `знають гуртів: <b>${e.now}</b> (${Math.round(100 * (e.share || 0))}%)` : '<span style="color:#e88">зараз ніхто не знає — забули</span>';
+        return row(esc(d.name), `${state}; <span class="muted">${e.how === 'від предка' ? 'від предка' : 'вперше ' + 'рік ' + yr}; винайшли ${e.invented}×, навчились від мами ${e.fromMom}, підгледіли в сусідів ${e.copied}, забули ${e.lost}. Так роблять: ${esc(d.ex)}</span>`);
+      }).join('');
+    }
     // риси
     const now = sp.mean || sp.founder, a0 = root.founder;
     h += '<h3>Середні риси і чим відрізняється від предків</h3>';

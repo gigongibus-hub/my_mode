@@ -40,6 +40,7 @@
         "min": { "type": "number" }, "max": { "type": "number" }, "log": { "type": "boolean" }, "human": { "type": "boolean" } } }
     },
     "body": { "type": "object" },
+    "culture": { "type": "array", "items": { "enum": ["nuts", "termites", "fishing", "together", "herding", "clay"] } },
     "minecraft": {
       "type": "object", "required": ["model", "scale", "maxHealth", "movementSpeed"],
       "properties": {

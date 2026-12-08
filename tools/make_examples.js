@@ -3,16 +3,19 @@
 const fs = require('fs'), path = require('path');
 const Sim = require('../sim/sim.js');
 const days = +(process.argv[2] || 360);
-const w = Sim.createWorld({ seed: 7 });
-for (let d = 0; d < days; d++) Sim.step(w);
+const world = (seed) => { const w = Sim.createWorld({ seed }); for (let d = 0; d < days; d++) Sim.step(w); return w; };
+const w = world(7);
+let w3 = null;   // запасний світ: якщо в першому вид уже вимер (у світі 7 дельфіни за рік з'їдають восьминогів)
 const dir = path.join(__dirname, '..', 'docs', 'examples');
 fs.mkdirSync(dir, { recursive: true });
 const now = '2026-12-08T00:00:00.000Z';
+const pick = (w, key) => { const ids = new Set(w.species.filter((s) => s.key === key).map((s) => s.id));
+  return w.agents.filter((x) => ids.has(x.species) && x.age >= x.ph.adultAge).sort((p, q) => (2 * !!q.skills + (q.W !== q.G)) - (2 * !!p.skills + (p.W !== p.G)))[0]; };
 for (const key of ['chimp', 'raven', 'dolphin', 'octopus', 'bumblebee']) {
-  const ids = new Set(w.species.filter((s) => s.key === key).map((s) => s.id));
-  const a = w.agents.filter((x) => ids.has(x.species) && x.age >= x.ph.adultAge).sort((p, q) => (q.W !== q.G) - (p.W !== p.G))[0];
+  let ww = w, a = pick(w, key);
+  if (!a) { ww = w3 || (w3 = world(3)); a = pick(ww, key); }
   if (!a) { console.log('немає', key); continue; }
-  const c = Sim.Export.exportCreature(w, a, { now });
+  const c = Sim.Export.exportCreature(ww, a, { now });
   const err = Sim.Export.validate(c);
   fs.writeFileSync(path.join(dir, `${key}.json`), JSON.stringify(c, null, 1));
   console.log(key, c.species.name, c.sex, 'нейронів', c.brain.hidden, 'вчилась', !!c.brain.learned, err.length ? err : 'OK');
