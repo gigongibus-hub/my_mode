@@ -94,7 +94,8 @@
         // гурт розселяється так, щоб кожна крапка мала свою ділянку (інакше дрібнота одразу все об'їдає)
         for (let R = 10; R <= 160; R *= 1.5) {
           home = cells.filter((i) => near(i, cx, cy, R));
-          if (home.length >= anc.count) break;
+          // дрібним гуртам (миші, щури…) — утричі просторіше: вони повільні і не можуть швидко піти з об'їденого місця
+          if (home.length >= anc.count * (sp.herdKg / g0.mass >= 1.5 ? 3 : 1)) break;
         }
       }
       const inst = INSTINCTS && (INSTINCTS[anc.id] || INSTINCTS[archetype(g0)]);
@@ -568,6 +569,26 @@
     else if (a.age >= g.lifespan) { a.alive = false; a.cause = 'старість'; }
   }
 
+  // Розселення молоді: у повільних дрібних звірів (миші, щури, равлики…) крапка — це гурт, і новий гурт
+  // відходить шукати свою ділянку за кілька клітинок (як підрослі мишенята), а не лишається на об'їденому місці.
+  // Пробує кілька місць і обирає, де найбільше їжі й найменше своїх.
+  function disperse(world, mom, G) {
+    const ph = mom.ph;
+    if (ph.herdSize < 1.5 || ph.kmPerDay > 120) return null;   // великі звірі й швидкі розходяться самі
+    const R = clamp(3.5 - ph.kmPerDay / 40, 1, 3.5), rng = world.rng;
+    let best = null, bv = -Infinity;
+    for (let k = 0; k < 6; k++) {
+      const ang = rng() * Math.PI * 2, r = R * (0.4 + 0.6 * rng());
+      const x = ((mom.x + Math.cos(ang) * r) % world.W + world.W) % world.W, y = mom.y + Math.sin(ang) * r;
+      if (y < 0 || y >= world.H) continue;
+      const i = cellIndex(world, x, y);
+      if (!canStand(world, mom, i)) continue;
+      const v = foodValueAt(world, mom, i) / (1 + (G.cellCount.get(i * MAX_SPECIES + mom.species) || 0));
+      if (v > bv) { bv = v; best = { x, y, v }; }
+    }
+    return best;
+  }
+
   function giveBirth(world, mom, G) {
     const p = mom.pregnant; mom.pregnant = null;
     const ci = cellIndex(world, mom.x, mom.y);
@@ -577,13 +598,23 @@
     // Крапка — це гурт: у великих гуртах і колоніях «народження» — це відділення нового гурту,
     // тому нових крапок менше, ніж малят (мураха з 20 яйцями не дає 20 нових мурашників)
     const n = Math.max(1, Math.round(mom.g.litter * (0.6 + world.rng() * 0.8) / Math.pow(Math.max(1, mom.ph.herdSize), 0.3)));
+    // гурти дрібних звірів: якщо навколо голо (їжі менше ніж на ~10 днів), новий гурт не вижив би — у голодний рік малят мало
+    const herd = mom.ph.herdSize >= 1.5 && mom.ph.kmPerDay <= 120;
+    if (herd) {
+      const probe = disperse(world, mom, G), here = foodValueAt(world, mom, ci);
+      if (Math.max(probe ? probe.v : 0, here / (1 + (G.cellCount.get(ci * MAX_SPECIES + mom.species) || 0))) < mom.ph.metab * 10) {
+        mom.action = 'малята не вижили (голодно)'; mom.energy -= mom.ph.metab * 2; return;
+      }
+    }
     const share = Math.min(mom.energy * 0.4, mom.ph.maxEnergy * 0.5);
     mom.energy -= share;
     for (let k = 0; k < n; k++) {
       const rate = Math.min(0.6, Genome.MUTATION_RATE * world.simCfg.evolutionSpeed);
       const cg = Genome.mix(mom.g, p.dadG, world.rng, rate);
       const cw = mom.G && p.dadW ? Brain.mix(mom.G, mom.H, p.dadW, p.dadH, Brain.hiddenOf(cg), world.rng, rate) : null;
-      const child = spawn(world, mom.species, cg, mom.x, mom.y, mom, p.dad, cw);
+      const spot = disperse(world, mom, G);
+      const child = spawn(world, mom.species, cg, spot ? spot.x : mom.x, spot ? spot.y : mom.y, mom, p.dad, cw);
+      if (spot) child.momRef = null;   // новий гурт живе сам, до мами не повертається
       child.energy = Math.min(child.ph.maxEnergy * 0.8, share / n);
       mom.children++; if (p.dad) p.dad.children++;
     }
