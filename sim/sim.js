@@ -100,9 +100,10 @@
             for (const b of world.agents) {
               if ((b.ph.habitat === 'water') !== water || b.g.mass > maxM || b.g.body === 'biped' || b.g.mass < g0.mass * 0.002 || b.g.mass * b.ph.herdSize < g0.mass * 0.01) continue;
               let dx = Math.abs(b.x - cx); dx = Math.min(dx, t.W - dx);
-              if (dx < 8 && Math.abs(b.y - cy) < 8) n++;
+              if (dx < 20 && Math.abs(b.y - cy) < 20) n++;
             }
-            score = n * (0.5 + 0.5 * score) * (d0 < 0.35 ? 0.3 : 1);
+            // поруч зі здобиччю, але не просто посеред чужої домівки (інакше за рік виїсть увесь вид)
+            score = n * (0.5 + 0.5 * score) * (d0 < 0.35 ? 0.3 : 1) * (far < 12 * 12 ? 0.2 : 1);
           }
           if (score > best) { best = score; c = ci; }
         }
