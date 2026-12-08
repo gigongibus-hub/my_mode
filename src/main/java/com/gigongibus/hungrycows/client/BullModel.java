@@ -140,6 +140,8 @@ public class BullModel extends GeoModel<HungryCow> {
 
     // Кути ставимо ЦІЛІ (від початкового положення), а не додаємо: раніше додавали щокадру — голова крутилась без кінця.
     // У GeckoLib кут нахилу навпаки: «донизу» = мінус (раніше бик, п'ючи, задирав голову — Fij)
+    public static final float TAIL_WAG = 0.5F, TAIL_WAG_SPEED = 0.9F;   // хвостик під час смоктання: розмах (рад) і швидкість
+
     @Override
     public void setCustomAnimations(HungryCow cow, long instanceId, AnimationState<HungryCow> state) {
         super.setCustomAnimations(cow, instanceId, state);
@@ -158,6 +160,18 @@ public class BullModel extends GeoModel<HungryCow> {
         }
         CowFace.apply(this, cow, state);   // очі, повіки, вуха, ніс — корові й (Fij, 29.11) бику
         hideMissing(cow.missing());        // відірване вибухом (Fij, 29.11) — не малюється
+        // теля смокче — хвостик метляє (Fij прийняв ідею, 08.12)
+        CoreGeoBone tail = getAnimationProcessor().getBone("hwist");
+        if (tail != null) {
+            if (cow.face(HungryCow.FACE_SUCKLE)) {
+                float t = (cow.tickCount + state.getPartialTick()) * TAIL_WAG_SPEED;
+                tail.setRotZ(tail.getInitialSnapshot().getRotZ() + (float) Math.sin(t) * TAIL_WAG);
+                cow.tailWagging = true;
+            } else if (cow.tailWagging) {
+                tail.setRotZ(tail.getInitialSnapshot().getRotZ());
+                cow.tailWagging = false;
+            }
+        }
         if (cow.ragdollVisual()) {          // падає тілом — ноги, коліна, голова за фізикою (без IK і погляду)
             RagdollView.applyBones(this, cow, state.getPartialTick());
             return;

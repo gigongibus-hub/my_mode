@@ -31,6 +31,8 @@ public class DrinkMilkGoal extends Goal {
     private boolean refused = false;
     /** Мати вже вирішила за цей підхід, чи дасть смоктати */
     private boolean weanDecided = false;
+    /** Мати не приймає теля, але стоїть на повідку — терпить (крок 5) */
+    private boolean forced = false;
     private int udderSearch = 0;   // мати не дала смоктати (відлучення, Fij 01.12)
 
     public DrinkMilkGoal(HungryCow cow) {
@@ -81,6 +83,7 @@ public class DrinkMilkGoal extends Goal {
         runTicks = 0;
         refused = false;
         weanDecided = false;
+        forced = false;
     }
 
     @Override
@@ -96,6 +99,11 @@ public class DrinkMilkGoal extends Goal {
         // (раніше — коли вже стоїть під вименем: велике теля часом туди не протискалось, і мати так і не відмовляла)
         if (!weanDecided) {
             weanDecided = true;
+            // відкинуте теля (крок 5): мати не дає смоктати, хіба що вона на повідку — тоді терпить
+            if (mother.bond.rejects(cow)) {
+                if (mother.isLeashed()) forced = true;
+                else { refuse(); cow.bond.refusedByMother++; return; }
+            }
             if (cow.getRandom().nextDouble() < com.gigongibus.hungrycows.CowCalfhood.refuseChance(cow, mother)) { refuse(); return; }
         }
         net.minecraft.world.phys.Vec3 udder = udder(), spot = spot(udder);
@@ -128,7 +136,9 @@ public class DrinkMilkGoal extends Goal {
         if (Math.abs(turn) > 0.5F) { float y = cow.getYRot() + turn; cow.setYRot(y); cow.yBodyRot = y; cow.bodyYaw = y; }
         mother.nurseUntil = mother.tickCount + 10;   // мати стоїть, поки теля п'є
         drinkTicks++;
-        if (drinkTicks % 40 == 0) cow.playSound(SoundEvents.GENERIC_DRINK, 0.5F, 1.2F);
+        cow.suckleUntil = cow.tickCount + 5;   // хвостик метляє (гравцю)
+        // смоктання: тихе «плямкання» часто, іноді теля штурхає вим'я головою (Fij прийняв ідею)
+        if (drinkTicks % 12 == 0) cow.playSound(SoundEvents.GENERIC_DRINK, 0.3F, 1.5F + cow.getRandom().nextFloat() * 0.2F);
         if (drinkTicks >= DRINK_TICKS && mother.milk.take(drinkUnits())) {
             cow.hunger = Math.max(0, cow.hunger - (int) Math.round(DRINK_HUNGER * cow.gene(CowGenes.Gene.CALF_DRINK)));
             cow.thirst = Math.max(0, cow.thirst - HungryCow.CALF_MILK_THIRST);   // молоко гасить і спрагу
@@ -140,6 +150,7 @@ public class DrinkMilkGoal extends Goal {
             cow.lastDrinkUdder = Math.hypot(cow.getX() - Math.sin(r) * mouth - u.x, cow.getZ() + Math.cos(r) * mouth - u.z);   // молозиво: перші доби — захист від хвороб
             cow.onAte();
             mother.chem.onNursing();
+            if (forced) mother.bond.onForcedFeed(cow);
             cow.tell("Теля " + cow.family.name + " попило молока в " + mother.family.name
                     + " (лишилось " + mother.milk.amount() + ")");
         }
@@ -175,7 +186,8 @@ public class DrinkMilkGoal extends Goal {
         mother.getLookControl().setLookAt(cow, 30F, 30F);
         net.minecraft.world.phys.Vec3 push = cow.position().subtract(mother.position());
         push = new net.minecraft.world.phys.Vec3(push.x, 0, push.z);
-        if (push.lengthSqr() > 1e-4) cow.setDeltaMovement(cow.getDeltaMovement().add(push.normalize().scale(0.3)).add(0, 0.1, 0));
+        double force = mother.bond.rejects(cow) ? com.gigongibus.hungrycows.CowBond.REJECT_PUSH : 0.3;   // відкинуте відштовхує сильніше
+        if (push.lengthSqr() > 1e-4) cow.setDeltaMovement(cow.getDeltaMovement().add(push.normalize().scale(force)).add(0, 0.1, 0));
         // мати робить крок геть (відвертається)
         net.minecraft.world.phys.Vec3 away = mother.position().subtract(cow.position()).normalize().scale(2.5).add(mother.position());
         mother.getNavigation().moveTo(away.x, away.y, away.z, 0.8);

@@ -40,7 +40,7 @@ public class FindFosterGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (!cow.isBaby() || !cow.family.isOrphan() || cow.tickCount < nextTry) return false;
+        if (!cow.isBaby() || !(cow.family.isOrphan() || cow.bond.needsFoster()) || cow.tickCount < nextTry) return false;   // і відкинуте своєю матір'ю (крок 5)
         nextTry = cow.tickCount + 40;
         target = findFemale();
         return target != null;
@@ -49,7 +49,7 @@ public class FindFosterGoal extends Goal {
     @Override
     public boolean canContinueToUse() {
         if (fleeTicks > 0) return true;
-        return target != null && target.isAlive() && cow.family.isOrphan() && runTicks < MAX_RUN_TICKS;
+        return target != null && target.isAlive() && (cow.family.isOrphan() || cow.bond.needsFoster()) && runTicks < MAX_RUN_TICKS;
     }
 
     @Override
@@ -71,6 +71,9 @@ public class FindFosterGoal extends Goal {
             return;
         }
         float reject = cow.family.lostMotherToDeath() ? REJECT_CHANCE_DEAD_MOTHER : REJECT_CHANCE;
+        // чуже теля (крок 5): щойно втратила своє — приймає майже завжди; має своє — майже завжди відганяє
+        if (target.bond.grieving()) reject = com.gigongibus.hungrycows.CowBond.FOSTER_REJECT_GRIEVING;
+        else if (com.gigongibus.hungrycows.CowCalfhood.ownCalf(target, 32) != null) reject = com.gigongibus.hungrycows.CowBond.FOSTER_REJECT_HAS_OWN;
         if (cow.getRandom().nextFloat() < reject) {
             // не прийняла: б'є, теля тікає
             rejectedBy.add(target.getUUID());
@@ -99,7 +102,7 @@ public class FindFosterGoal extends Goal {
         HungryCow best = null;
         double bestDist = SEARCH_RANGE * SEARCH_RANGE;
         for (HungryCow c : cow.level().getEntitiesOfClass(HungryCow.class, cow.getBoundingBox().inflate(SEARCH_RANGE),
-                c -> c != cow && c.isAlive() && !c.isBaby() && c.repro.isFemale() && c.milk.isLactating()
+                c -> c != cow && c.isAlive() && !c.isBaby() && c.repro.isFemale() && c.milk.isLactating() && !c.isMotherOf(cow)
                         && !rejectedBy.contains(c.getUUID()))) {
             double d = cow.distanceToSqr(c);
             if (d < bestDist) {

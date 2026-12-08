@@ -289,6 +289,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public final CowGenes genes = new CowGenes(this.getRandom());     // 71 ген, по дві копії
     public final CowMilk milk = new CowMilk(this);                    // шкала молока і якість
     public final CowFamily family = new CowFamily(this);              // ім'я, мати, родинне дерево
+    public final CowBond bond = new CowBond(this);                    // мати й теля: загубилось, шукає, відкидання, двійнята (Fij 08.12)
     public final CowCharacter character = new CowCharacter(genes, this.getRandom()); // 14 рис: гени + досвід
     public final CowChemistry chem = new CowChemistry(this);          // речовини в крові й відчуття
     public final CowBrain brain = new CowBrain(this);                 // мозок: вибирає дії (крок 7)
@@ -321,6 +322,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         if (rageCenter != null && this.hasEffect(ModEffects.MUSHROOM_RAGE.get())) return "Грибна лють";
         if (feverLeft > 0) return "Жар від гриба";
         if (sleeping) return "Спить";
+        if (bond.lost) return "Кличе матір";
+        if (bond.searching) return "Шукає теля";
         if (psyche.grief > 0.3) return "Тужить";
         if (psyche.stereotypy >= CowPsyche.STEREO_FROM) return "Нудьгує";
         if (psyche.helpless > 0.5) return "Пригнічена";
@@ -1020,6 +1023,9 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     private static final EntityDataAccessor<org.joml.Vector3f> DATA_LOOK =
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.VECTOR3);
     public static final int FACE_SLEEP = 1, FACE_SNIFF = 2, FACE_TIRED = 4, FACE_SICK = 8, FACE_SCARED = 16, FACE_ANGRY = 32, FACE_BLIND = 64, FACE_KNEEL = 128, FACE_BOW = 256;
+    public static final int FACE_SUCKLE = 1024;   // теля смокче (хвостик метляє — Fij прийняв ідею)
+    public int suckleUntil = 0;
+    public boolean tailWagging = false;   // гравцю: хвостик щойно метляв (повернути на місце)
     public static final int FACE_HIDE = 512;   // теля лежить у схованці (очі відкриті; Fij 01.12)
     // ================= ТАБЛИЦЯ ЧИСЕЛ (обличчя, сервер) =================
     public static final int SNIFF_TICKS = 40;          // почула запах — нюхає 2 с
@@ -1410,6 +1416,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         int f = 0;
         if (sleeping) f |= FACE_SLEEP;
         if (hiding) f |= FACE_HIDE;
+        if (this.tickCount < suckleUntil) f |= FACE_SUCKLE;
         if (this.tickCount < sniffUntil) f |= FACE_SNIFF;
         if (sleep.sleepiness >= TIRED_FROM || fatigue >= TIRED_FROM) f |= FACE_TIRED;
         if (disease.sick() || infection.ill()) f |= FACE_SICK;
@@ -1608,7 +1615,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         if (d >= CowCalfhood.STUMBLE_DAYS) return;
         stumbleWalked += Math.hypot(getX() - xo, getZ() - zo);
         if (stumbleAt < 0) stumbleAt = (CowCalfhood.STUMBLE_DIST_MIN + this.random.nextDouble() * (CowCalfhood.STUMBLE_DIST_MAX - CowCalfhood.STUMBLE_DIST_MIN))
-                * (1 + CowCalfhood.STUMBLE_DIST_GROW * d / CowCalfhood.STUMBLE_DAYS);
+                * (1 + CowCalfhood.STUMBLE_DIST_GROW * d / CowCalfhood.STUMBLE_DAYS) * (bond.weakTwin ? CowBond.WEAK_TWIN_STUMBLE : 1.0);
         if (stumbleWalked < stumbleAt) return;
         stumbleWalked = 0;
         stumbleAt = -1;
@@ -1637,6 +1644,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         int lie = (int) (CowCalfhood.NEWBORN_FIRST_LIE_MAX - (CowCalfhood.NEWBORN_FIRST_LIE_MAX - CowCalfhood.NEWBORN_FIRST_LIE_MIN) * strong)
                 + this.random.nextInt(CowCalfhood.NEWBORN_FIRST_LIE_JITTER + 1);
         if (inbreeding.anomaly != CowInbreeding.Anomaly.NONE) lie = (int) (lie * CowCalfhood.NEWBORN_WEAK_LIE);
+        if (bond.weakTwin) lie = (int) (lie * CowBond.WEAK_TWIN_LIE);
         setNewborn(NB_LIE, lie);
     }
 
@@ -1742,7 +1750,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         updateCoatMix();
         refreshBullModel();
 
-        double health = gene(CowGenes.Gene.HEALTH) * (1.0 + (size - 1.0) * SIZE_HEALTH) * inbreeding.healthFactor();
+        double health = gene(CowGenes.Gene.HEALTH) * (1.0 + (size - 1.0) * SIZE_HEALTH) * inbreeding.healthFactor()
+                * (bond.weakTwin ? CowBond.WEAK_TWIN_HEALTH : 1.0);   // слабше теля з двійні
         double speed = gene(CowGenes.Gene.WALK_SPEED) * (1.0 - (size - 1.0) * SIZE_SLOWDOWN) * inbreeding.speedFactor();
         double knockback = Math.max(0.0, KNOCKBACK_RESIST_MAX * (genes.value(CowGenes.Gene.KNOCKBACK_RESIST) - 50) / 50.0);
         setGeneModifier(Attributes.MAX_HEALTH, HEALTH_GENE_ID, "Health gene", health - 1.0, AttributeModifier.Operation.MULTIPLY_BASE);
@@ -1800,6 +1809,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         }
         // голод: ген × обмін речовин (вагітність, молоко, біг, відпочинок)
         hungerCarry += gene(CowGenes.Gene.HUNGER_RATE) * metabolism() * sleepK / HUNGER_EVERY_SECONDS
+                * (bond.weakTwin && this.isBaby() ? CowBond.WEAK_TWIN_HUNGER : 1.0)
                 * (this.hasEffect(MobEffects.HUNGER) ? HUNGER_EFFECT_MULTIPLIER : 1.0);   // брудне сіно: ефект «Голод»
         while (hungerCarry >= 1.0) {
             hungerCarry -= 1.0;
@@ -1891,7 +1901,12 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         this.goalSelector.addGoal(17, new InvestigateGoal(this));          // цікавиться незнайомцем (лише з мозком)
         this.goalSelector.addGoal(18, new MotherCalfGoal(this));           // мати йде до теляти (лише з мозком)
         this.goalSelector.addGoal(19, new GrieveGoal(this));               // теля ходить біля місця смерті матері
-        this.goalSelector.addGoal(12, new FollowMotherGoal(this));         // теля тримається біля матері (важливіше за стадо; Fij)
+        this.goalSelector.addGoal(12, new FollowMotherGoal(this));
+        this.goalSelector.addGoal(12, new com.gigongibus.hungrycows.ai.LostCalfGoal(this));      // загублене теля: туди, де бачило матір (Fij 08.12)
+        this.goalSelector.addGoal(9, new com.gigongibus.hungrycows.ai.SearchCalfGoal(this));     // мати шукає теля, мукає (Fij 08.12)
+        this.goalSelector.addGoal(8, new com.gigongibus.hungrycows.ai.FarewellGoal(this));       // мати прощається з мертвим телям
+        this.goalSelector.addGoal(9, new com.gigongibus.hungrycows.ai.CalfShelterGoal(this));    // дощ/холод — теля під бік матері
+        this.goalSelector.addGoal(9, new com.gigongibus.hungrycows.ai.CalfSleepGoal(this));      // уночі теля спить біля матері         // теля тримається біля матері (важливіше за стадо; Fij)
         this.goalSelector.addGoal(21, new BrainStrollGoal(this));          // гуляти
         this.goalSelector.addGoal(21, new PersonalSpaceGoal(this));        // затісно — слабша трохи відходить
         this.goalSelector.addGoal(22, new WatchGoal(this));                // дивиться на важливих: небезпеку, теля, друга, чужого (замість LookAtPlayerGoal)
@@ -2084,6 +2099,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
             cycle.secondTick();
             milk.secondTick();
             family.secondTick();
+            bond.secondTick();
             giveFriendEffect();
             chem.secondTick();
             memory.secondTick();
@@ -3165,6 +3181,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
                 HungryCow mother = family.findMother();
                 if (mother != null) {
                     mother.milk.onCalfDied();
+                    mother.bond.onCalfDied(this);   // прощання й «щойно втратила» (чуже теля приймає охочіше)
                     mother.episodes.remember(CowEpisodes.Kind.CALF_DEATH, family.name);   // дуже сильний спогад
                 }
             }
@@ -3202,6 +3219,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         repro.save(tag);
         milk.save(tag);
         family.save(tag);
+        bond.save(tag);
         character.save(tag);
         genes.save(tag);
         cycle.save(tag);
@@ -3253,6 +3271,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         repro.load(tag);   // спершу стать, від неї залежить ім'я старої корови
         milk.load(tag);
         family.load(tag);
+        bond.load(tag);
         genes.load(tag);       // перед character: гени характеру беруться звідси
         cycle.load(tag);
         character.load(tag);

@@ -172,7 +172,7 @@ public class HungryCowHearingTests {
     public static void calfCallsMotherComes(GameTestHelper h) {
         HungryCow mother = still(h, new BlockPos(2, 2, 2));
         HungryCow calf = TestWorld.cow(h, new BlockPos(12, 2, 12));
-        calf.setAge(-24000);
+        calf.setAge(-HungryCow.CALF_GROW_TICKS + 5 * 24000);   // дослідник (5 діб): кличе далі 12 бл. (було −24000 — 99 діб, відлучене не кличе)
         calf.family.setupNewborn(mother, null);
         calf.goalSelector.removeAllGoals(g -> true);   // лише для тесту: теля стоїть на місці (як на повідку)
         boolean[] came = { false };
@@ -196,7 +196,7 @@ public class HungryCowHearingTests {
     public static void calfGoesToMother(GameTestHelper h) {
         HungryCow mother = still(h, new BlockPos(2, 2, 2));
         HungryCow calf = TestWorld.cow(h, new BlockPos(11, 2, 11));
-        calf.setAge(-24000);
+        calf.setAge(-HungryCow.CALF_GROW_TICKS + 7200);   // новонароджене (0,3 доби, межа 5 бл.; було −24000 — 99 діб, відлучене за матір'ю не ходить)
         calf.family.setupNewborn(mother, null);
         Vec3 m0 = mother.position(), c0 = calf.position();
         double[] mWalk = { 0 }, cWalk = { 0 };

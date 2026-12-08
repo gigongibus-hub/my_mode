@@ -223,8 +223,17 @@ public class CowHearing {
         }
         pleasantNow += pleasantAmbient;
         if (cow.isBaby() && --calfCallIn <= 0) {
-            calfCallIn = CALF_CALL_EVERY * 20 / EVERY;
+            calfCallIn = (cow.bond.lost ? CowBond.LOST_CALL_EVERY : CALF_CALL_EVERY) * 20 / EVERY;   // загублене кличе частіше
             HungryCow m = cow.family.findMother();
+            // мати — гравець, що вигодував (Fij прийняв ідею): кличе й гравця, коли той далеко
+            net.minecraft.world.entity.player.Player pm = m == null ? cow.family.findPlayerMother() : null;
+            if (pm != null && !pm.isSpectator() && CowCalfhood.maxDistance(cow) >= 0
+                    && cow.distanceToSqr(pm) > Math.max(CALF_CALL_FROM, CowCalfhood.maxDistance(cow)) * Math.max(CALF_CALL_FROM, CowCalfhood.maxDistance(cow))
+                    && cow.distanceToSqr(pm) < 64 * 64) {
+                cow.playSound(SoundEvents.COW_AMBIENT, CALF_CALL_VOLUME, 1.6F);
+                if (cow.level() instanceof net.minecraft.server.level.ServerLevel sl)
+                    sl.sendParticles(net.minecraft.core.particles.ParticleTypes.NOTE, cow.getX(), cow.getEyeY() + 0.5, cow.getZ(), 1, 0, 0, 0, 0);
+            }
             // кличе, лише коли відійшло далі своєї межі за віком (Fij, 01.12: дитсадок спокійно ходить за 25 бл.); відлучене не кличе
             double far = CowCalfhood.maxDistance(cow), callFrom = Math.max(CALF_CALL_FROM, far);
             boolean hidingQuiet = CowCalfhood.stage(cow) == CowCalfhood.Stage.HIDING && cow.hunger < CowCalfhood.HIDING_HUNGRY_CALL;   // заховане мовчить, поки не голодне

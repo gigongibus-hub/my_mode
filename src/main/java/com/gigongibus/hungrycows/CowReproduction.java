@@ -319,6 +319,7 @@ public class CowReproduction {
             baby.aging.newborn();
             if (baby.inbreeding.anomaly != CowInbreeding.Anomaly.NONE) say("У теляти вада: " + baby.inbreeding.anomaly.title);
             baby.character.newborn(cow.getRandom());
+            baby.bond.weakTwin = calves == 2 && k == 1;   // друге з двійні слабше (Fij прийняв ідею, 08.12)
             baby.onGenesChanged();
             baby.repro.rollBirthLimit();   // ліміт телят — уже за успадкованими генами
             baby.setHealth(baby.getMaxHealth());
@@ -331,6 +332,7 @@ public class CowReproduction {
             baby.moveTo(at.x, at.y, at.z, cow.getRandom().nextFloat() * 360F, 0.0F);
             cow.level().addFreshEntity(baby);
             baby.startNewborn();   // мокре, лежить, кілька разів падає, поки встане (Fij, 01.12)
+            cow.bond.maybeReject(baby, calves == 2 && k == 1);   // мати часом не приймає теля (крок 5)
             cow.level().broadcastEntityEvent(cow, (byte) 18);
             say("Народилося теля " + baby.family.name + "!");
             alive++;

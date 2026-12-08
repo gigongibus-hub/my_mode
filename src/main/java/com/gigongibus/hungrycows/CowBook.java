@@ -54,6 +54,38 @@ public final class CowBook {
         return out;
     }
 
+    /** Розділ «Мати й теля» */
+    static List<String> bondLines(HungryCow cow) {
+        List<String> out = new ArrayList<>();
+        if (cow.isBaby()) {
+            CowCalfhood.Stage st = CowCalfhood.stage(cow);
+            out.add("Етап: " + st.title);
+            HungryCow m = cow.family.findMother();
+            if (m != null) {
+                out.add("Мати: " + m.family.name + " (" + Math.round(cow.distanceTo(m)) + " бл.)");
+                if (m.bond.rejects(cow)) out.add("Мати його не приймає: відганяє від вимені. Прив'язана на повідку — терпить ("
+                        + m.bond.acceptFeeds + "/" + CowBond.ACCEPT_FEEDS + ")");
+            } else if (cow.family.hasPlayerMother()) out.add("Мати — гравець, що вигодував");
+            else if (cow.family.hasCowMother()) out.add("Мати далеко");
+            else out.add("Сирота: шукає самку з молоком");
+            double far = CowCalfhood.maxDistance(cow);
+            out.add(far < 0 ? "Уже не тримається матері" : "Відходить від матері до " + Math.round(far) + " бл.");
+            if (cow.bond.lost) out.add("Загубилось: кличе матір, іде туди, де бачило її востаннє");
+            if (cow.bond.weakTwin) out.add("Друге з двійні: слабше (менше здоров'я, швидше голодніє)");
+        } else if (cow.repro.isFemale()) {
+            HungryCow calf = CowCalfhood.ownCalf(cow, 96);
+            out.add(calf != null ? "Теля: " + calf.family.name + " (" + Math.round(cow.distanceTo(calf)) + " бл., "
+                    + CowCalfhood.stage(calf).title + ")" : "Теляти поруч немає");
+            if (cow.bond.rejected != null) out.add("Не прийняла одне теля (на повідку терпить і з часом приймає)");
+            if (cow.bond.searching) out.add("Шукає теля: мукає, іде до нього якомога ближче");
+            if (cow.bond.grieving()) out.add("Нещодавно втратила теля: чуже прийме охочіше");
+            out.add("Материнський інстинкт: " + Math.round(cow.character.fraction(CowCharacter.Trait.MATERNAL) * 100) + "%");
+        } else {
+            out.add("Бик: до телят байдужий");
+        }
+        return out;
+    }
+
     static List<String> pages(Player reader, HungryCow cow) {
         List<String> out = new ArrayList<>();
         boolean female = cow.repro.isFemale();
@@ -139,6 +171,10 @@ public final class CowBook {
                 out.add("Бик: молока не дає");
             }
         }
+
+        // 4б. Мати й теля (Fij прийняв ідею, 08.12)
+        out.add("#Мати й теля");
+        out.addAll(bondLines(cow));
 
         // 5. Родовід
         out.add("#Родовід");

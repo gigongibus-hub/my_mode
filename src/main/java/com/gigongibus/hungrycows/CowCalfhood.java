@@ -121,7 +121,7 @@ public final class CowCalfhood {
         if (mother.isBaby()) return null;
         HungryCow best = null;
         for (HungryCow c : mother.level().getEntitiesOfClass(HungryCow.class, mother.getBoundingBox().inflate(radius),
-                c -> c.isAlive() && c.isBaby() && mother.isMotherOf(c))) {
+                c -> c.isAlive() && c.isBaby() && mother.isMotherOf(c) && !mother.bond.rejects(c))) {   // відкинуте — не «своє»
             Stage st = stage(c);
             boolean ok = stages.length == 0;
             for (Stage s : stages) ok |= s == st;

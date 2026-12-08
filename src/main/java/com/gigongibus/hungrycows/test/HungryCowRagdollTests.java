@@ -51,7 +51,7 @@ public class HungryCowRagdollTests {
             h.assertTrue(cow.ragdollPhase == 0, "ще лежить / встає");
             LOG.info("[тест] ragdoll: нахил {}°, висота {}, лежала {} тіків, відлетіла {} бл., в блоці {}", Math.round(maxTilt[0]), String.format("%.2f", minH[0]), downTicks[0],
                     String.format("%.2f", new Vec3(lastDown[0].x - start.x, 0, lastDown[0].z - start.z).length()), inside[0]);
-            h.assertTrue(cow.isAlive(), "корова загинула");
+            h.assertTrue(cow.isAlive(), "корова загинула: " + (cow.getLastDamageSource() == null ? "?" : cow.getLastDamageSource().getMsgId()));
             // лягла: середина тулуба опустилась нижче 0,6 бл. (стоячи ~1,3) — на живіт чи на бік
             h.assertTrue(minH[0] < 0.6, "тулуб не ліг (висота " + minH[0] + ", нахил " + Math.round(maxTilt[0]) + "°)");
             h.assertTrue(!inside[0], "частина тіла пройшла крізь блок");
