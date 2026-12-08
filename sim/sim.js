@@ -50,9 +50,10 @@
     for (let d = 0; d < 90; d++) { World.stepTerrain(t); if (t.flora) Plants.step(t, cfg.evolutionSpeed); }   // світ «прокидається» до весни, потім з'являються істоти
     const world = Object.assign(t, { simCfg: cfg, agents: [], nextId: 1, history: [], deaths: {}, species: [], skillKeys: SKILLS.map((k) => k.key) });
 
-    // Прості предки (етапи 0–4) + справжні тварини зі списку Fij (етап 5)
-    const starters = Genome.ANCESTORS.map((a) => Object.assign({ group: 'ancestor', groupName: 'Прості предки' }, a))
-      .concat(cfg.animals && Animals ? Animals.ANIMALS : [])
+    // Справжні тварини зі списку Fij (етап 5). Прості предки (етапи 0–4) — лише коли тварин вимкнено (для перевірок):
+    // Fij попросив прибрати їх зі світу, бо вони тільки заважають
+    const useAnimals = cfg.animals && Animals;
+    const starters = (useAnimals ? Animals.ANIMALS : Genome.ANCESTORS.map((a) => Object.assign({ group: 'ancestor', groupName: 'Прості предки' }, a)))
       // спершу розселяємо тих, кого їдять, потім хижаків — щоб хижаки стартували біля здобичі
       .map((a, k) => [a, k]).sort((p, q) => (p[0].genome.diet >= 0.7) - (q[0].genome.diet >= 0.7) || p[1] - q[1]).map((p) => p[0]);
     for (const anc of starters) {

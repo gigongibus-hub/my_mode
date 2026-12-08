@@ -133,7 +133,7 @@
     ['cereal', 'Пирій повзучий', 'Elytrigia repens', 'm', 'herb', 'wind', -40, 17, 0.5, 0, 0.05, 0.95, 0.35],
     ['cereal', 'Пшениця м\'яка', 'Triticum aestivum', 'f', 'herb', 'self', -30, 20, 0.45, 0, 0.05, 0.85, 0.8, 1],
     ['cereal', 'Фоніо', 'Digitaria exilis', 'n', 'herb', 'self', -45, 28, 0.35, 0, 0.05, 0.85, 0.5, 1],
-    ['ancestor', 'Проста рослина', '—', 'f', 'herb', 'self', -30, 20, 0.5, 0.3, 0.2, 0.7, 0.3],
+    // «Проста рослина» (предок з етапу 2) прибрана на прохання Fij — лишились справжні рослини
   ];
   const PLANTS = L.map(([group, name, latin, gen, form, poll, tMin, tBest, moist, nectar, def, grow, fruit, ann, aq], k) => ({
     id: k, group, name, latin, gen, form, poll, ann: !!ann, aq: aq || 0,
