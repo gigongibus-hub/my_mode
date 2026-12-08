@@ -191,6 +191,7 @@
       micro: new Float32Array(N),      // суша: попелиці й дрібнота — їжа лише для крихітних (до 10 г)
       seeds: new Float32Array(N),      // суша: квіти (нектар) і насіння — їжа лише для дрібних (до 1 кг)
       carrion: new Float32Array(N),    // падаль (енергія загиблих)
+      small: new Float32Array(N),      // суша: дрібні звірята фоном — полівки, жаби, ящірки, пташенята (здобич хижаків, не окремі крапки)
       soil: new Float32Array(N),       // вода в ґрунті 0..1 (дощ додає, спека й посуха забирають)
       wTemp: new Float32Array(N),      // погода: зміна температури сьогодні, °C
       rain: new Float32Array(N),       // погода: дощ/сніг сьогодні 0..1
@@ -208,7 +209,7 @@
       if (land[i]) {
         t.plantCap[i] = t.moisture[i];
         t.plants[i] = t.plantCap[i] * (0.3 + rng() * 0.5);
-        t.insects[i] = 0.3; t.worms[i] = 0.3; t.micro[i] = 0.3; t.seeds[i] = 0.3; t.soil[i] = t.moisture[i];
+        t.insects[i] = 0.3; t.worms[i] = 0.3; t.micro[i] = 0.3; t.seeds[i] = 0.3; t.small[i] = 0.3; t.soil[i] = t.moisture[i];
       } else {
         t.plankton[i] = 0.4;
       }
@@ -326,6 +327,9 @@
         // Попелиці й дрібнота: швидко плодяться на рослинах у теплі, взимку зникають.
         const gm = T <= 2 ? -0.05 : 0.08 * growthAt(T, 24, 22);
         t.micro[i] = clamp(t.micro[i] + gm * (plants[i] - t.micro[i] * 0.5), 0, 1);
+        // Дрібні звірята (полівки, жаби, ящірки): живуть там, де є що їсти (рослини й комахи), плодяться повільніше за комах.
+        const gs = T <= 0 ? -0.002 : 0.012 * growthAt(T, 18, 24);
+        t.small[i] = clamp(t.small[i] + gs * ((plants[i] + insects[i]) * 0.5 - t.small[i]), 0, 1);
         // Квіти й насіння: квітнуть у теплу пору, насіння лежить і взимку (повільно пропадає).
         if (T > 3) t.seeds[i] = clamp(t.seeds[i] + 0.05 * growthAt(T, 20, 24) * ((t.seedTarget ? t.seedTarget[i] : plants[i] * 0.8) - t.seeds[i]), 0, 1);
         else t.seeds[i] *= 0.998;

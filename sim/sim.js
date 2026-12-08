@@ -18,6 +18,7 @@
   const DEFAULTS = {
     plantUnits: 20,       // порцій їжі в повністю зарослій клітинці (≈ 111 000 км²)
     insectUnits: 15,      // порцій комах і червів у клітинці
+    smallUnits: 6,        // порцій дрібних звірят (полівки, жаби, ящірки) у клітинці — здобич хижаків
     planktonUnits: 3,     // порцій планктону й крилю в клітинці води
     microUnits: 8,        // порцій попелиць і дрібноти (лише для крихітних, до 10 г)
     seedUnits: 8,
@@ -237,26 +238,42 @@
     }
     return out;
   }
-  // дрібні звірі (до ~30 кг) теж риють червів і ловлять комах; руки допомагають ще більше
-  const insectSkillOf = (a) => clamp(a.g.dexterity * 0.8 + (a.g.mass < 2 ? 0.6 : a.g.mass < 30 ? 0.25 : 0) + (a.g.body === 'bird' ? 0.5 : 0), 0, 1);
-  // Джерела їжі: [масив, мінімум що лишається, порцій на одиницю, ефективність]
+  // Хто може жити з комах і червів: дрібні (землерийка, ящірка, дрібні птахи) — добре, середні — трохи,
+  // великі хижаки (рись, дикий собака) — ні. Руки й спритність допомагають (єнот, мавпи).
+  const insectSkillOf = (a) => { const m = a.g.mass;
+    return clamp(a.g.dexterity * 0.8 + (m < 0.5 ? 0.6 : m < 3 ? 0.35 : m < 15 ? 0.1 : 0) + (a.g.body === 'bird' && m < 2 ? 0.3 : 0), 0, 1); };
+  // Хто ловить дрібних звірят (полівок, жаб, ящірок): хижаки від ~0.2 до ~150 кг; швидкість і зір допомагають.
+  const smallPreySkill = (a) => { const m = a.g.mass;
+    if (m < 0.15 || m > 150) return 0;
+    return clamp(0.35 + 0.35 * a.g.speed + 0.3 * a.g.vision, 0, 1) * (m > 60 ? 0.5 : 1); };
+  // Рослини перетравлює лише той, хто справді може (вовк з голоду траву не їсть)
+  const plantEffOf = (ph) => (ph.plantEff < 0.12 ? 0 : ph.plantEff);
+  // Птахи, що бродять мілководдям (фламінго), годуються й біля берега у воді
+  const WADERS = new Set(['flamingo']);
+  // Чи може істота годуватися в клітинці j (птахи літають над морем, але їдять на суші)
+  function feedsAt(world, a, j) {
+    if (a.ph.habitat !== 'air' || world.land[j] === 1) return true;
+    return world.coast[j] <= 1.5 && WADERS.has(world.species[a.species].key);
+  }
   // Джерела їжі: [масив, мінімум що лишається, порцій на одиницю, ефективність, назва (для енциклопедії)]
   function foodSources(world, a) {
-    const c = world.simCfg, ph = a.ph;
-    // фонова їжа води — «планктон, криль і дрібна риба» (дрібна риба не окремими крапками):
-    // рослиноїдні їдять водорості, м'ясоїдні — криль і дрібну рибу
-    if (ph.habitat === 'water') return [[world.plankton, 0, c.planktonUnits, Math.max(ph.plantEff, ph.meatEff * 0.6), 'plankton'],
-      [world.plants, 0.03, c.plantUnits * 0.5, ph.plantEff, 'plants']];   // водні рослини на мілководді
+    const c = world.simCfg, ph = a.ph, pe = plantEffOf(ph);
+    // фонова їжа води: рослиноїдні фільтрують планктон і водорості; м'ясоїдні ловлять дрібну рибу, кальмарів і криль
+    // (дрібна риба — фоном, не окремими крапками)
+    if (ph.habitat === 'water') return [[world.plankton, 0, c.planktonUnits, pe, 'plankton'],
+      [world.plankton, 0, c.planktonUnits, ph.meatEff * 0.6, 'smallfish'],
+      [world.plants, 0.03, c.plantUnits * 0.5, pe, 'plants']];   // водні рослини на мілководді
     const ins = ph.meatEff * insectSkillOf(a), m = a.g.mass;
     // крихітні рослиноїдні (джміль) живуть з квітів: нектар і пилок, а не листя
-    if (world.nectar && m < 0.01 && a.g.diet < 0.3) return [[world.nectar, 0, c.nectarUnits, ph.plantEff, 'nectar'], [world.seeds, 0, c.seedUnits, ph.plantEff * 0.5, 'seeds'],
+    if (world.nectar && m < 0.01 && a.g.diet < 0.3) return [[world.nectar, 0, c.nectarUnits, pe, 'nectar'], [world.seeds, 0, c.seedUnits, pe * 0.5, 'seeds'],
       [world.micro, 0, c.microUnits, ph.meatEff, 'micro']];
-    const src = [[world.plants, 0.03, c.plantUnits, ph.plantEff, 'plants'], [world.insects, 0, c.insectUnits, ins, 'insects'],
+    const src = [[world.plants, 0.03, c.plantUnits, pe, 'plants'], [world.insects, 0, c.insectUnits, ins, 'insects'],
       [world.worms, 0, c.insectUnits, ins, 'worms'], [world.carrion, 0, 0.15, ph.meatEff, 'carrion']];
+    if (world.small && ph.meatEff >= 0.4) src.push([world.small, 0, c.smallUnits, ph.meatEff * smallPreySkill(a), 'small']);
     // своя їжа за розміром рота: великим вона недоступна (ніша дрібних)
     if (m < 0.01) src.push([world.micro, 0, c.microUnits, ph.meatEff, 'micro']);
-    if (m < 0.01 && world.nectar) src.push([world.nectar, 0, c.nectarUnits, ph.plantEff, 'nectar']);   // нектар квітів (джміль)
-    if (m < 1) src.push([world.seeds, 0, c.seedUnits, ph.plantEff, 'seeds']);
+    if (m < 0.01 && world.nectar) src.push([world.nectar, 0, c.nectarUnits, pe, 'nectar']);   // нектар квітів (джміль)
+    if (m < 1) src.push([world.seeds, 0, c.seedUnits, pe, 'seeds']);
     return src;
   }
   // Скільки їжі на ділянці 3×3 навколо клітинки i (швидкий варіант: без створення масивів)
@@ -271,7 +288,7 @@
       for (let ox = -1; ox <= 1; ox++) {
         let xx = x + ox; if (xx < 0) xx += W; else if (xx >= W) xx -= W;
         const j = yy * W + xx;
-        if (hab === 'water' ? land[j] : hab === 'land' ? land[j] !== 1 : false) continue;
+        if (hab === 'water' ? land[j] : hab === 'land' ? land[j] !== 1 : !feedsAt(world, a, j)) continue;
         for (let k = 0; k < src.length; k++) { const f = src[k], r = f[0][j] - f[1]; if (r > 0) v += r * f[2] * f[3]; }
       }
     }
@@ -287,7 +304,7 @@
     let nc = 0;
     for (let oy = -1; oy <= 1; oy++) {
       const yy = y + oy; if (yy < 0 || yy >= world.H) continue;
-      for (let ox = -1; ox <= 1; ox++) { const j = yy * W + ((x + ox + W) % W); if (canStand(world, a, j)) homeCells[nc++] = j; }
+      for (let ox = -1; ox <= 1; ox++) { const j = yy * W + ((x + ox + W) % W); if (canStand(world, a, j) && feedsAt(world, a, j)) homeCells[nc++] = j; }
     }
     let got = 0;
     // спершу те, що найкраще перетравлює (список запам'ятовується один раз на життя)
@@ -323,7 +340,8 @@
     // Той, хто ледь їсть м'ясо, ловить лише дрібноту (до десятої частини своєї маси).
     const maxMass = a.g.mass * (0.1 + 1.6 * pk) * (1 + 2.5 * pk * a.g.social * Math.min(allies, 4) / 4) * (1 + a.g.tools);
     // окрема здобич — не більша за межу вище, а дрібнота — цілим косяком/гуртом
-    return b.g.mass <= maxMass && b.g.mass * b.ph.herdSize >= a.g.mass * 0.01;
+    // і не надто дрібна: рись не ловить сонечок, сова — мурах (найменша здобич — 1/500 маси мисливця)
+    return b.g.mass <= maxMass && b.g.mass >= a.g.mass * 0.002 && b.g.mass * b.ph.herdSize >= a.g.mass * 0.01;
   }
 
   // ---------- Один день істоти: відчути → вирішити (мозок) → зробити ----------

@@ -9,7 +9,8 @@
   const fmt = (v) => (v === 0 ? '0' : Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('uk-UA') : Math.abs(v) >= 100 ? Math.round(v) : Math.abs(v) >= 10 ? v.toFixed(1) : Math.abs(v) >= 0.01 ? v.toFixed(2) : v.toPrecision(2));
   const DIET = {
     plants: 'рослини (листя, трава, водорості)', seeds: 'насіння, плоди й квіти', nectar: 'нектар і пилок', insects: 'комахи',
-    worms: 'дощові черв\'яки', micro: 'попелиці й дрібнота', carrion: 'падаль', prey: 'здобич (інші тварини)', plankton: 'планктон, криль і дрібна риба',
+    worms: 'дощові черв\'яки', micro: 'попелиці й дрібнота', carrion: 'падаль', prey: 'здобич (інші тварини)', plankton: 'планктон і водорості', smallfish: 'дрібна риба, кальмари й криль',
+    small: 'дрібні звірята (полівки, жаби, ящірки)',
   };
   let kind = 'a', showDead = true, query = '', cur = null, tab = 'species', treeAll = false;
 
@@ -126,11 +127,11 @@
     // чим харчується
     const dt = Object.entries(sp.diet).filter(([, v]) => v > 0), dsum = dt.reduce((s, [, v]) => s + v, 0);
     h += '<h3>Чим харчується</h3>';
-    if (dsum > 0) h += dt.sort((a, b) => b[1] - a[1]).filter(([, v]) => v / dsum >= 0.005).map(([k, v]) => bar(DIET[k] || k, v / dsum, k === 'prey' || k === 'carrion' ? '#c0504d' : k === 'plants' || k === 'seeds' || k === 'nectar' ? '#6aa84f' : '#c48a3a')).join('');
+    if (dsum > 0) h += dt.sort((a, b) => b[1] - a[1]).filter(([, v]) => v / dsum >= 0.005).map(([k, v]) => bar(DIET[k] || k, v / dsum, k === 'prey' || k === 'carrion' || k === 'small' || k === 'smallfish' ? '#c0504d' : k === 'plants' || k === 'seeds' || k === 'nectar' ? '#6aa84f' : '#c48a3a')).join('');
     else h += '<div class="muted">Ще нічого не з\'їв.</div>';
     const prey = Object.entries(sp.eats).sort((a, b) => b[1] - a[1]);
     if (prey.length) h += row('Полює на', prey.slice(0, 8).map(([id, n]) => `${animalLink(w, +id)} <span class="muted">(${n})</span>`).join(', '));
-    if (w.flora && (sp.diet.plants || 0) > 0) {
+    if (w.flora && (sp.diet.plants || 0) > 0.03 * dsum) {   // список рослин — лише якщо рослини справді помітна їжа
       const top = w.flora.species.map((p) => [p.id, p.eatenBy[sp.id] || 0]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]), ps = top.reduce((s, x) => s + x[1], 0);
       if (top.length) h += row('Найбільше їсть рослин', top.slice(0, 6).map(([id, v]) => `${plantLink(w, id)} <span class="muted">${Math.round(100 * v / ps)}%</span>`).join(', '));
     }
