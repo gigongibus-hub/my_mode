@@ -60,6 +60,8 @@
   };
 
   let world, paused = false, view = 'terrain', selected = null, lastCell = null, carry = 0, seed = 1;
+  // кожен новий світ — випадковий (номер видно на екрані: щоб повторити світ, введіть його номер)
+  const randomSeed = () => 1 + Math.floor(Math.random() * 999999);
   const map = $('map'), ctx = map.getContext('2d');
   const chart = $('chart'), cctx = chart.getContext('2d');
   let bgLand, bgWater, landData, waterData, comp, nearLand, nearWater;
@@ -117,8 +119,10 @@
   }
   const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
-  function newWorld() {
-    world = Sim.createWorld({ seed: seed++, evolutionSpeed: +document.getElementById('evo').value });
+  function newWorld(fixed) {
+    seed = fixed > 0 ? Math.floor(fixed) : randomSeed();
+    world = Sim.createWorld({ seed, evolutionSpeed: +document.getElementById('evo').value });
+    document.getElementById('seedNow').textContent = seed;
     window.simWorld = world;   // для перевірок з консолі браузера
     map.width = world.W * SCALE; map.height = world.H * SCALE;
     bgLand = mkCanvas(world.W, world.H); bgWater = mkCanvas(world.W, world.H); comp = mkCanvas(map.width, map.height);
@@ -466,7 +470,8 @@
   $('views').innerHTML = Object.entries(VIEWS).map(([k, v]) => `<button data-view="${k}">${v.name}</button>`).join('');
   document.querySelectorAll('#views button').forEach((b) => (b.onclick = () => { view = b.dataset.view; drawLegend(); }));
   $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? '▶ Далі' : '⏸ Пауза'; };
-  $('restart').onclick = newWorld;
+  $('restart').onclick = () => newWorld();
+  $('seedGo').onclick = () => { const v = +$('seedIn').value; if (v > 0) newWorld(v); };
   $('evo').onchange = () => { world.simCfg.evolutionSpeed = +$('evo').value; };
   const speedLabel = () => { const s = SPEEDS[+$('speed').value]; $('speedLabel').textContent = s < 1 ? `1 день за ${Math.round(1 / s)} кадри` : `${s} дн. за кадр`; };
   $('speed').oninput = speedLabel;

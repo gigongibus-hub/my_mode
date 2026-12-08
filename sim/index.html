@@ -85,6 +85,9 @@
         <button id="restart">↻ Новий світ</button>
         <button id="turbo" title="Рахувати якомога швидше, карту оновлювати раз на секунду">⚡ Турбо</button>
       </div>
+      <div class="muted" style="margin:4px 0">Світ №<b id="seedNow"></b> ·
+        <input id="seedIn" type="number" min="1" placeholder="номер" style="width:80px" title="Щоб повторити світ: введіть номер і натисніть «Повторити»">
+        <button id="seedGo" title="Створити світ із цим номером (ті самі місця тварин і погода)">Повторити</button></div>
       <label class="muted" for="speed">Швидкість: <b id="speedLabel"></b></label>
       <input id="speed" type="range" min="0" max="9" step="1" value="3">
       <label class="muted" for="evo">Швидкість еволюції (частота мутацій):</label>

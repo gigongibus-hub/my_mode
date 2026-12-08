@@ -84,7 +84,7 @@
       }
       if (!cells.length) { console.warn('немає місця для', anc.name); continue; }
       // вид стартує гуртом у своїй зоні (а не розкиданий по всій планеті), щоб знаходити пару
-      let home = cells;
+      let home = cells, spacing = 0;
       if (anc.group !== 'ancestor' && !anc.scatter) {   // scatter — розкидати по всьому світу, де можна жити (прохання Fij)
         const near = (i, cx, cy, R) => { const dx = Math.abs((i % t.W) - cx), ddx = Math.min(dx, t.W - dx), dy = Math.floor(i / t.W) - cy; return ddx * ddx + dy * dy < R * R; };
         // Види стартують у різних куточках (а не всі купою): з кількох можливих місць беремо найвіддаленіше від уже заселених.
@@ -123,35 +123,41 @@
         }
         homes.push({ x: c % t.W, y: Math.floor(c / t.W), water });
         const cx = c % t.W, cy = Math.floor(c / t.W);
-        // гурт розселяється так, щоб кожна крапка мала свою ділянку (інакше дрібнота одразу все об'їдає)
-        for (let R = 10; R <= 160; R *= 1.5) {
+        // Вид займає свою територію, а гурти в ній стоять на відстані один від одного — як у природі,
+        // де в кожного гурту своя ділянка (прохання Fij: не впритул). Відстань між сусідніми крапками:
+        //  • одинаки (рись, росомаха, фоса) — ~3.5 клітинки: своя велика ділянка, але самка ще чує самця (~7 клітинок);
+        //  • стадні (імпали, слони, шимпанзе) — купки по 3–6 гуртів, а самі купки — за ~4 клітинки одна від одної;
+        //  • інші звірі від 1 кг — ~2.5 клітинки; дрібнота (комахи, слимаки, щури) — ~1.8.
+        spacing = solo ? 3.5 : herdy ? 4 : big ? 2.5 : 1.8;
+        const dots = herdy ? Math.ceil(anc.count / 4.5) : anc.count;   // скільки окремих «ділянок» потрібно
+        for (let R = 10; R <= 200; R *= 1.25) {
           home = cells.filter((i) => near(i, cx, cy, R));
-          // дрібним гуртам (миші, щури…) — утричі просторіше: вони повільні і не можуть швидко піти з об'їденого місця
-          // одинакам — по ~12 клітинок на кожного (своя ділянка), дрібним гуртам — утричі просторіше
-          if (home.length >= anc.count * (solo ? 12 : sp.herdKg / g0.mass >= 1.5 ? 3 : 1)) break;
+          if (home.length >= dots * spacing * spacing * 1.6) break;   // місця вистачає, щоб усі стали на відстані
         }
       }
       const inst = INSTINCTS && (INSTINCTS[anc.id] || INSTINCTS[archetype(g0)]);
-      // Як стоять гурти на старті (прохання Fij):
-      //  • одинаки (рись, росомаха, фоса) — кожен на своїй ділянці, не ближче ~3.5 клітинки один від одного
-      //    (інакше всі ловлять тих самих полівок), але й не далі, ніж самка чує запах самця (~7 клітинок);
-      //  • стадні (імпали, слони, шимпанзе) — кількома гуртами поруч (у межах клітинки), а ці купки — по своїй зоні.
-      const placed = [], minD2 = 3.5 * 3.5;
+      const placed = [], minD2 = spacing * spacing;
       const dist2xy = (i, p) => { let dx = Math.abs((i % t.W) + 0.5 - p.x); dx = Math.min(dx, t.W - dx); const dy = Math.floor(i / t.W) + 0.5 - p.y; return dx * dx + dy * dy; };
+      // місце, далеке від уже поставлених (кілька спроб; якщо тісно — найвільніше з перепробуваних)
+      const freeCell = (list) => {
+        let best = home[Math.floor(t.rng() * home.length)], bd = -1;
+        for (let tr = 0; tr < 30; tr++) {
+          const i = home[Math.floor(t.rng() * home.length)];
+          let d = Infinity; for (const p of list) d = Math.min(d, dist2xy(i, p));
+          if (d >= minD2) return i;
+          if (d > bd) { bd = d; best = i; }
+        }
+        return best;
+      };
+      const centers = [];
       let clusterAt = -1, clusterLeft = 0;
       const pickCell = () => {
-        if (solo) {   // кілька спроб: найдальша від уже поставлених, поки не знайдеться вільна ділянка
-          let best = home[Math.floor(t.rng() * home.length)], bd = -1;
-          for (let tr = 0; tr < 25; tr++) {
-            const i = home[Math.floor(t.rng() * home.length)];
-            let d = Infinity; for (const p of placed) d = Math.min(d, dist2xy(i, p));
-            if (d >= minD2) return i;
-            if (d > bd) { bd = d; best = i; }
+        if (!spacing) return home[Math.floor(t.rng() * home.length)];   // розкидані по всьому світу (scatter)
+        if (herdy) {   // купка з 3–6 гуртів біля одного місця; нова купка — подалі від інших
+          if (clusterLeft <= 0) {
+            clusterAt = freeCell(centers); clusterLeft = 3 + Math.floor(t.rng() * 4);
+            centers.push({ x: (clusterAt % t.W) + 0.5, y: Math.floor(clusterAt / t.W) + 0.5 });
           }
-          return best;
-        }
-        if (herdy) {   // купка з 3–6 гуртів біля одного місця
-          if (clusterLeft <= 0) { clusterAt = home[Math.floor(t.rng() * home.length)]; clusterLeft = 3 + Math.floor(t.rng() * 4); }
           clusterLeft--;
           const cx0 = clusterAt % t.W, cy0 = Math.floor(clusterAt / t.W);
           for (let tr = 0; tr < 8; tr++) {
@@ -160,7 +166,7 @@
           }
           return clusterAt;
         }
-        return home[Math.floor(t.rng() * home.length)];
+        return freeCell(placed);
       };
       for (let k = 0; k < anc.count; k++) {
         const i = pickCell();
