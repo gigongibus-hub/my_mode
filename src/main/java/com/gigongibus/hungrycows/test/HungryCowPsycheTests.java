@@ -73,10 +73,11 @@ public class HungryCowPsycheTests {
     @GameTest(template = "arena", batch = "psyche", timeoutTicks = 1200)
     public static void calvesPlay(GameTestHelper h) {
         HungryCow a = cow(h, new BlockPos(5, 2, 7)), b = cow(h, new BlockPos(9, 2, 7));
-        a.setAge(-24000);
-        b.setAge(-24000);
+        a.setAge(-HungryCow.CALF_GROW_TICKS + 20 * 24000);   // дитсадок (раніше −24000 = ~99 діб: тепер майже не граються)
+        b.setAge(-HungryCow.CALF_GROW_TICKS + 20 * 24000);
+        com.gigongibus.hungrycows.ai.PlayGoal.TEST_EVERY = 10;
         boolean[] played = { false }, cleared = { false };
-        Runnable clear = () -> { cleared[0] = true; a.discard(); b.discard(); };
+        Runnable clear = () -> { cleared[0] = true; a.discard(); b.discard(); com.gigongibus.hungrycows.ai.PlayGoal.TEST_EVERY = -1; };
         h.onEachTick(() -> {
             a.hunger = 0; b.hunger = 0; a.fear = 0; b.fear = 0;
             if (a.goalSelector.getRunningGoals().anyMatch(g -> g.getGoal() instanceof com.gigongibus.hungrycows.ai.PlayGoal)

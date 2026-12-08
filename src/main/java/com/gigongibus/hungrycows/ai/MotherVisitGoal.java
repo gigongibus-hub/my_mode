@@ -48,16 +48,16 @@ public class MotherVisitGoal extends Goal {
     @Override
     public boolean canUse() {
         if (cow.isBaby() || cow.sleeping || cow.tickCount < cow.nurseUntil) return false;
-        calf = CowCalfhood.ownCalf(cow, FIND, CowCalfhood.Stage.HIDING);
+        calf = CowCalfhood.ownCalf(cow, FIND, CowCalfhood.Stage.HIDING, CowCalfhood.Stage.CRECHE);   // і в дитсадку (Fij, 08.12)
         if (calf == null) { nextVisitAt = -1; return false; }
         if (nextVisitAt < 0) nextVisitAt = cow.tickCount + interval();
         visit = cow.tickCount >= nextVisitAt;
-        return visit || cow.distanceTo(calf) > CowCalfhood.MOTHER_STAY;
+        return visit || CowCalfhood.stage(calf) == CowCalfhood.Stage.HIDING && cow.distanceTo(calf) > CowCalfhood.MOTHER_STAY;
     }
 
     @Override
     public boolean canContinueToUse() {
-        if (calf == null || !calf.isAlive() || CowCalfhood.stage(calf) != CowCalfhood.Stage.HIDING || ticks > MAX_WALK + VISIT_STAY) return false;
+        if (calf == null || !calf.isAlive() || CowCalfhood.stage(calf) != CowCalfhood.Stage.HIDING && CowCalfhood.stage(calf) != CowCalfhood.Stage.CRECHE || ticks > MAX_WALK + VISIT_STAY) return false;
         return visit ? ticks < MAX_WALK + VISIT_STAY : cow.distanceTo(calf) > BACK_TO;
     }
 
@@ -66,7 +66,7 @@ public class MotherVisitGoal extends Goal {
         ticks = 0;
         if (visit) {
             nextVisitAt = cow.tickCount + interval();
-            cow.status("іде до захованого теляти " + calf.family.name);
+            cow.status((CowCalfhood.stage(calf) == CowCalfhood.Stage.HIDING ? "іде до захованого теляти " : "навідує теля ") + calf.family.name);
             visits++;
         }
     }

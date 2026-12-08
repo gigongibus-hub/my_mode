@@ -234,4 +234,51 @@ public class HungryCowCalfTests {
             h.succeed();
         });
     }
+
+    /** Крок 3 (Fij, 08.12): дитсадок — телята тримаються купки, одна корова-нянька біля них; телята граються (наздоганялки, бодання, козлики) */
+    @GameTest(template = "arena", batch = "calf_creche", timeoutTicks = 2000)
+    public static void crecheNannyAndPlay(GameTestHelper h) {
+        h.getLevel().setDayTime(6000);
+        TestWorld.calm(h);
+        com.gigongibus.hungrycows.ai.PlayGoal.TEST_EVERY = 8;
+        java.util.Arrays.fill(com.gigongibus.hungrycows.ai.PlayGoal.STARTED, 0);
+        com.gigongibus.hungrycows.ai.PlayGoal.tags = 0;
+        com.gigongibus.hungrycows.ai.PlayGoal.butts = 0;
+        HungryCow[] p1 = pair(h, new BlockPos(2, 2, 2), new BlockPos(6, 2, 6), 20);
+        HungryCow[] p2 = pair(h, new BlockPos(12, 2, 2), new BlockPos(8, 2, 6), 18);
+        HungryCow[] p3 = pair(h, new BlockPos(2, 2, 12), new BlockPos(7, 2, 9), 22);
+        HungryCow[] all = { p1[0], p1[1], p2[0], p2[1], p3[0], p3[1] };
+        HungryCow[] calves = { p1[1], p2[1], p3[1] };
+        int[] nannyTicks = { 0 }, nannyFar = { 0 }, calfFar = { 0 }, nearTicks = { 0 };
+        java.util.Set<String> nannies = new java.util.HashSet<>();
+        h.onEachTick(() -> {
+            for (HungryCow c : all) { c.hunger = 0; c.thirst = 0; c.fear = 0; c.setInvulnerable(true); }
+            if (h.getTick() < 200) return;   // перші 10 с — збираються
+            HungryCow nanny = null;
+            for (HungryCow c : all) if (c.nanny) { nanny = c; nannies.add(c.family.name); }
+            net.minecraft.world.phys.Vec3 center = CowCalfhood.crecheCenter(java.util.Arrays.asList(calves));
+            if (nanny != null) {
+                nannyTicks[0]++;
+                if (nanny.position().distanceTo(center) > CowCalfhood.NANNY_LEASH + 3) nannyFar[0]++;
+            }
+            for (HungryCow c : calves) {
+                if (c.position().distanceTo(center) > CowCalfhood.CRECHE_CLOSE + 4) calfFar[0]++;
+                if (c.nannyNear) nearTicks[0]++;
+            }
+        });
+        h.runAtTickTime(1900, () -> {
+            int[] st = com.gigongibus.hungrycows.ai.PlayGoal.STARTED;
+            int kinds = (st[0] > 0 ? 1 : 0) + (st[1] > 0 ? 1 : 0) + (st[2] > 0 ? 1 : 0);
+            LOG.info("[тест] дитсадок: нянька {} с (хто: {}), далеко від купки {} тіків; теля далеко від купки {} тіків з {}; «є нянька» {}; ігор: наздоганялки {} (догнало {}), бодання {} (стуків {}), козлики {}",
+                    nannyTicks[0] / 20.0, nannies, nannyFar[0], calfFar[0], 3 * 1700, nearTicks[0], st[0], com.gigongibus.hungrycows.ai.PlayGoal.tags,
+                    st[1], com.gigongibus.hungrycows.ai.PlayGoal.butts, st[2]);
+            com.gigongibus.hungrycows.ai.PlayGoal.TEST_EVERY = -1;
+            for (HungryCow c : all) c.discard();
+            h.assertTrue(nannyTicks[0] > 1500, "няньки майже не було: " + nannyTicks[0] / 20.0 + " с");
+            h.assertTrue(nannyFar[0] < 300, "нянька довго далеко від телят: " + nannyFar[0] + " тіків");
+            h.assertTrue(calfFar[0] < 1200, "телята розбрелись від купки: " + calfFar[0] + " тіків");
+            h.assertTrue(kinds >= 2, "грались лише в " + kinds + " гру(и): " + java.util.Arrays.toString(st));
+            h.succeed();
+        });
+    }
 }

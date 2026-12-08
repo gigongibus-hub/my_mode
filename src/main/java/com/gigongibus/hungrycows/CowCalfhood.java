@@ -55,6 +55,37 @@ public final class CowCalfhood {
     public static final int NB_LOOK_MIN = 6, NB_LOOK_MAX = 14;              // розплющило очі — зіниці перебігають туди-сюди раз на 0,3–0,7 с
     public static final int NB_LOOK_FOR_MIN = 60, NB_LOOK_FOR_MAX = 100;    // Fij (03.12): роззирається 3–5 с після того, як розплющило очі
     // Fij (04.12): «при народженні теля з'являється ЗА матір'ю, вона повертається до нього»
+    // ===== Крок 3 (Fij, 08.12): дитсадок, нянька, ігри телят. Числа — ПРОПОЗИЦІЯ =====
+    // як часто грається (у середньому раз на стільки секунд, коли сите й спокійне; уночі й під дощем — ні)
+    public static final double PLAY_EVERY_EXPLORER = 150, PLAY_EVERY_CRECHE = 75, PLAY_EVERY_JUVENILE = 240, PLAY_EVERY_WEANING = 900;
+    public static final int PLAY_HUNGER_MAX = 30, PLAY_FEAR_MAX = 10;        // голодне чи налякане не грається
+    public static final double PLAY_MATE_RANGE = 10;                        // товариш для гри — у 10 бл.
+    public static final double PLAY_PLAYER_RANGE = 8;                       // гравець — у 8 бл.
+    public static final double PLAY_PLAYER_CURIOSITY = 0.4;                 // до гравця підходить лише допитливе (риса ≥ 40%)
+    // вибір гри, коли є товариш (сума 1): наздоганялки / бодання / козлики / до гравця
+    public static final double PLAY_CHASE = 0.4, PLAY_BUTT = 0.3, PLAY_FROLIC = 0.2;   // решта — до гравця (якщо є такий)
+    public static final int CHASE_MIN = 160, CHASE_MAX = 280;               // наздоганялки 8–14 с
+    public static final double CHASE_TAG = 1.3;                             // догнало ближче 1,3 бл. — міняються ролями
+    public static final double CHASE_SPEED = 1.4, RUN_SPEED = 1.35;
+    public static final int BUTT_MIN = 80, BUTT_MAX = 160;                  // бодаються 4–8 с
+    public static final double BUTT_DIST = 1.0;                             // лоб у лоб (× розмір теляти)
+    public static final int BUTT_EVERY_MIN = 20, BUTT_EVERY_MAX = 32;       // штовхаються раз на 1–1,6 с
+    public static final double BUTT_PUSH = 0.14;                            // поштовх (без шкоди)
+    public static final int FROLIC_HOPS_MIN = 3, FROLIC_HOPS_MAX = 5;       // козлики: 3–5 стрибків
+    public static final int FROLIC_HOP_EVERY_MIN = 12, FROLIC_HOP_EVERY_MAX = 20;
+    public static final double FROLIC_JUMP = 0.42, FROLIC_FORWARD = 0.25;
+    public static final int PLAYER_ROUNDS_MIN = 2, PLAYER_ROUNDS_MAX = 3;   // підійшло-відскочило 2–3 рази
+    public static final double PLAYER_NEAR = 1.4;                           // підходить до 1,4 бл.
+    public static final int PLAYER_SNIFF = 25;                              // нюхає ~1,25 с, тоді відскакує
+    // дитсадок: телята-«садочки» тримаються купки; одна корова-нянька
+    public static final double CRECHE_GATHER = 24;                          // бачить інших телят дитсадка в 24 бл.
+    public static final double CRECHE_CLOSE = 5;                            // далі 5 бл. від середини купки — іде до неї
+    public static final double NANNY_SEARCH = 30;                           // нянька — доросла самка в 30 бл. від купки
+    public static final double NANNY_LEASH = 8, NANNY_BACK = 4;             // відійшла далі 8 — повертається до 4
+    public static final int NANNY_FEAR_MAX = 20, NANNY_HUNGER_MAX = 50;     // налякана чи голодна нянькою не буде (піде їсти — нянькує інша)
+    public static final double NANNY_OWN_CALF = 0.3;                        // мати теляти з купки — охочіше (+0,3 до материнського інстинкту)
+    public static final double FAR_CRECHE_NANNY = 45;                       // є нянька — мати може пастися до 45 бл. (без няньки 25)
+    public static final int CRECHE_CHECK = 100;                             // купку й няньку перераховує раз на 5 с
     public static final double BIRTH_BEHIND = 1.2;                          // теля з'являється за 1,2 бл. позаду середини матері (× ген розміру)
     public static final int NB_MARKS_FALL = 8, NB_MARKS_LATER = 5;          // Fij (03.12): дрібні «!» і «?» упереміш — скільки за раз
     public static final double NB_MARK_SPREAD = 0.22;                       // як широко розсипані над головою (бл.)
@@ -132,7 +163,7 @@ public final class CowCalfhood {
         return switch (stage(cow)) {
             case NEWBORN, HIDING -> FAR_NEWBORN;
             case EXPLORER -> FAR_EXPLORER;
-            case CRECHE -> FAR_CRECHE;
+            case CRECHE -> cow.nannyNear ? FAR_CRECHE_NANNY : FAR_CRECHE;
             case JUVENILE -> FAR_JUVENILE;
             default -> -1;
         };
@@ -168,5 +199,44 @@ public final class CowCalfhood {
         // під ногами має бути опора (не з'являтись над прірвою)
         if (mother.level().noCollision(calf, box.move(0, -0.6, 0))) return mother.position();
         return p;
+    }
+
+    /** Як часто грається (у середньому раз на стільки секунд) за етапом; ≤ 0 — не грається */
+    public static double playEvery(HungryCow calf) {
+        return switch (stage(calf)) {
+            case EXPLORER -> PLAY_EVERY_EXPLORER;
+            case CRECHE -> PLAY_EVERY_CRECHE;
+            case JUVENILE -> PLAY_EVERY_JUVENILE;
+            case WEANING -> PLAY_EVERY_WEANING;
+            default -> -1;
+        };
+    }
+
+    /** Телята дитсадка біля точки (до `CRECHE_GATHER`) */
+    public static java.util.List<HungryCow> crecheCalves(HungryCow near) {
+        return near.level().getEntitiesOfClass(HungryCow.class, near.getBoundingBox().inflate(CRECHE_GATHER),
+                c -> c.isAlive() && stage(c) == Stage.CRECHE);
+    }
+
+    /** Середина купки (≥ 2 телят дитсадка) або null */
+    public static net.minecraft.world.phys.Vec3 crecheCenter(java.util.List<HungryCow> calves) {
+        if (calves.size() < 2) return null;
+        double x = 0, y = 0, z = 0;
+        for (HungryCow c : calves) { x += c.getX(); y += c.getY(); z += c.getZ(); }
+        return new net.minecraft.world.phys.Vec3(x / calves.size(), y / calves.size(), z / calves.size());
+    }
+
+    /** Хто нянька біля купки: доросла спокійна сита самка з найбільшим материнським інстинктом (у всіх корів рахується однаково) */
+    public static HungryCow nannyFor(net.minecraft.world.level.Level level, net.minecraft.world.phys.Vec3 center, java.util.List<HungryCow> calves) {
+        HungryCow best = null;
+        double bestScore = -1;
+        for (HungryCow c : level.getEntitiesOfClass(HungryCow.class, new net.minecraft.world.phys.AABB(center, center).inflate(NANNY_SEARCH),
+                c -> c.isAlive() && !c.isBaby() && c.repro.isFemale() && !c.isBull() && c.fear < NANNY_FEAR_MAX
+                        && c.hunger < NANNY_HUNGER_MAX && !c.sleeping)) {
+            double score = c.character.fraction(CowCharacter.Trait.MATERNAL);
+            for (HungryCow k : calves) if (c.isMotherOf(k)) { score += NANNY_OWN_CALF; break; }
+            if (score > bestScore || score == bestScore && best != null && c.getId() < best.getId()) { best = c; bestScore = score; }
+        }
+        return best;
     }
 }

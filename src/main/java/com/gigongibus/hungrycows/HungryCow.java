@@ -1513,6 +1513,15 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     private boolean nbSide = true;   // лежить / падає на бік (інакше — на живіт, ноги роз'їхались)
     private int nbQuestionAt = -1;   // коли показати «?» (тік), -1 — не треба
     private int nbEyesUntil = -1;    // щойно народилось — очі закриті до цього тіку
+    // Крок 3 (Fij, 08.12): гра телят і дитсадок
+    public HungryCow playMate;          // з ким грається (запрошення від товариша)
+    public int playKind = -1;           // PlayGoal.CHASE / BUTT …; -1 — не запрошене
+    public boolean playChaser;          // у наздоганялках: доганяє (true) чи тікає
+    public int playUntil;               // до якого тіку гра
+    public int playTagAt;               // коли востаннє «догнали» (пауза перед наступним)
+    public boolean nanny;               // доросла: зараз нянька дитсадка
+    public boolean nannyNear;           // теля дитсадка: біля купки є нянька (мати може відійти далі)
+    public net.minecraft.world.phys.Vec3 crecheCenter;   // середина купки телят, яку нянчить / до якої тягнеться
     private int nbLookUntil = -1;    // розплющило очі — роззирається до цього тіку (Fij: 3–5 с)
     private boolean nbFirstLie = false;   // щойно народилось і ще не пробувало встати (розплющивши очі — роззирається)
 
@@ -1862,7 +1871,9 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         this.goalSelector.addGoal(13, new com.gigongibus.hungrycows.ai.LickSaltGoal(this));   // хоче солі — лиже лизунець (смак)
         this.goalSelector.addGoal(19, new com.gigongibus.hungrycows.ai.GroomGoal(this));        // вилизує подругу / теля / матір (дотик)
         this.goalSelector.addGoal(17, new com.gigongibus.hungrycows.ai.BrainActionGoal(this));  // нюхати, слухати, мукати, чесатися, додому (етап 8)
-        this.goalSelector.addGoal(18, new com.gigongibus.hungrycows.ai.PlayGoal(this));         // телята граються (етап 9)
+        this.goalSelector.addGoal(18, new com.gigongibus.hungrycows.ai.PlayGoal(this));         // телята граються (етап 9; 4 ігри — Fij, 08.12)
+        this.goalSelector.addGoal(19, new com.gigongibus.hungrycows.ai.CrecheGoal(this));       // теля дитсадка тримається купки (Fij, 08.12)
+        this.goalSelector.addGoal(10, new com.gigongibus.hungrycows.ai.NannyGoal(this));        // корова-нянька біля купки телят (Fij, 08.12)
         this.goalSelector.addGoal(9, new SeekShadeGoal(this));
         this.goalSelector.addGoal(9, new com.gigongibus.hungrycows.ai.ShelterFromRainGoal(this)); // не любить дощу — ховається (Fij)             // сонячно — відпочивати в тіні (ідея 9)
         this.goalSelector.addGoal(10, new RestGoal(this));                 // відпочинок
