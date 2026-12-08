@@ -480,7 +480,8 @@
         return;
       }
       if (d2 < dD && b.ph.meatEff >= 0.4 && b.energy < b.ph.maxEnergy * 0.7 && isPrey(b, a, 1)) { dB = b; dX = dx; dY = dy; dD = d2; }
-      if (hunter && d2 < pD && isPrey(a, b, allies)) { pB = b; pX = dx; pY = dy; pD = d2; }
+      // риба полює лише там, де сама може плавати (щука з річки не ловить морського кальмара)
+      if (hunter && d2 < pD && isPrey(a, b, allies) && (ph.habitat !== 'water' || canStand(world, a, cellIndex(world, b.x, b.y)))) { pB = b; pX = dx; pY = dy; pD = d2; }
     }, 150);
     // Самка, що готова до малят, чує запах пари далі, ніж бачить (до ~2300 км)
     if (!mB && ready && !hungry && ph.sight < 7)
