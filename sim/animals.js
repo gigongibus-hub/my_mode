@@ -28,6 +28,7 @@
     { id: 'small', name: 'Дрібна основа', hue: [40, 60], list: [
       ['mouse', 'Миша лісова', 'миша', true, 'quad', 'land', 150, H({ mass: 0.025, speed: 0.5, legs: 0.6, vision: 0.3, diet: 0.3, tMin: -25, tMax: 35, social: 0.5, lifespan: 500, gestation: 23, litter: 5, brain: 16, learning: 0.3, childhood: 21 })],
       ['squirrel', 'Білка звичайна', 'білка', true, 'quad', 'land', 150, H({ mass: 0.3, speed: 0.55, legs: 0.8, vision: 0.6, diet: 0.15, tMin: -35, tMax: 32, social: 0.2, lifespan: 1800, gestation: 38, litter: 4, brain: 20, learning: 0.35, dexterity: 0.3, childhood: 60 })],
+      ['hare', 'Заєць-русак', 'заєць', false, 'quad', 'land', 150, H({ mass: 4, speed: 0.85, legs: 1.2, vision: 0.6, diet: 0, tMin: -30, tMax: 38, social: 0.2, lifespan: 1800, gestation: 42, litter: 3, brain: 16, learning: 0.15, childhood: 30 }), true],
       ['ladybug', 'Божа корівка семикрапкова', 'божа корівка', true, 'insect', 'land', 150, H({ endothermy: 0, mass: 0.00003, speed: 0.4, legs: 0.3, vision: 0.2, diet: 0.85, tMin: -10, tMax: 35, poison: 0.5, social: 0.4, lifespan: 360, gestation: 7, litter: 20, brain: 5, learning: 0.02, childhood: 20 })],
       ['ant', 'Мураха руда лісова', 'мураха', true, 'insect', 'land', 150, H({ endothermy: 0, mass: 0.000008, speed: 0.35, legs: 0.4, vision: 0.2, diet: 0.5, tMin: -25, tMax: 35, spines: 0.1, poison: 0.3, social: 1, lifespan: 700, gestation: 10, litter: 20, brain: 6, learning: 0.05, childhood: 40 })],
       ['carp', 'Карась сріблястий', 'карась', false, 'fish', 'water', 150, H({ endothermy: 0, mass: 0.3, speed: 0.35, legs: 0.2, vision: 0.4, diet: 0.15, tMin: 0, tMax: 32, social: 0.7, lifespan: 3600, gestation: 7, litter: 20, brain: 10, learning: 0.05, childhood: 5 })],
@@ -42,6 +43,8 @@
     ] },
     { id: 'ungulate', name: 'Копитні', hue: [25, 45], list: [
       ['saiga', 'Сайгак', 'сайгак', false, 'quad', 'land', 60, H({ mass: 40, speed: 0.75, legs: 1.2, vision: 0.6, diet: 0, tMin: -40, tMax: 45, social: 0.9, lifespan: 3600, gestation: 145, litter: 1.6, brain: 18, learning: 0.1, childhood: 180 })],
+      ['roedeer', 'Сарна (козуля європейська)', 'сарна', true, 'quad', 'land', 60, H({ mass: 25, speed: 0.65, legs: 1.1, vision: 0.6, diet: 0, tMin: -30, tMax: 32, social: 0.3, lifespan: 4300, gestation: 290, litter: 2, brain: 20, learning: 0.15, childhood: 360 }), true],
+      ['impala', 'Імпала', 'імпала', true, 'quad', 'land', 60, H({ mass: 55, speed: 0.8, legs: 1.25, vision: 0.65, diet: 0, tMin: 5, tMax: 42, social: 0.85, lifespan: 4300, gestation: 195, litter: 1, brain: 20, learning: 0.15, childhood: 360 }), true],
       ['tapir', 'Тапір рівнинний', 'тапір', false, 'quad', 'land', 60, H({ mass: 250, speed: 0.4, legs: 0.9, vision: 0.3, diet: 0, tMin: 15, tMax: 40, social: 0.1, lifespan: 9000, gestation: 395, litter: 1, brain: 20, learning: 0.1, childhood: 400 })],
       ['vicuna', 'Вікунья', 'вікунья', true, 'quad', 'land', 60, H({ mass: 45, speed: 0.7, legs: 1.3, vision: 0.6, diet: 0, tMin: -20, tMax: 25, social: 0.8, lifespan: 7000, gestation: 340, litter: 1, brain: 18, learning: 0.1, childhood: 300 })],
       ['muskdeer', 'Кабарга сибірська', 'кабарга', true, 'quad', 'land', 60, H({ mass: 12, speed: 0.7, legs: 1.1, vision: 0.5, diet: 0.02, tMin: -40, tMax: 28, social: 0.1, lifespan: 4000, gestation: 190, litter: 1.5, brain: 18, learning: 0.1, childhood: 200 })],
@@ -52,6 +55,7 @@
       ['eel', 'Вугор європейський', 'вугор', false, 'fish', 'water', 150, H({ endothermy: 0, mass: 1.5, speed: 0.45, legs: 0.2, vision: 0.3, diet: 0.8, tMin: 2, tMax: 30, social: 0.2, lifespan: 7000, gestation: 30, litter: 20, brain: 10, learning: 0.05, childhood: 5 })],
       ['seahorse', 'Морський коник довгорилий', 'морський коник', false, 'fish', 'water', 150, H({ endothermy: 0, mass: 0.01, speed: 0.1, legs: 0.2, vision: 0.6, diet: 0.7, tMin: 10, tMax: 30, spines: 0.4, social: 0.3, lifespan: 1500, gestation: 21, litter: 20, brain: 8, learning: 0.05, childhood: 3 })],
       ['pike', 'Щука', 'щука', true, 'fish', 'water', 30, H({ endothermy: 0, mass: 5, speed: 0.7, legs: 0.2, vision: 0.7, diet: 0.97, tMin: 0, tMax: 28, social: 0.05, lifespan: 5000, gestation: 14, litter: 20, brain: 12, learning: 0.1, childhood: 5 })],
+      ['herring', 'Оселедець атлантичний', 'оселедець', false, 'fish', 'water', 150, H({ endothermy: 0, mass: 0.3, speed: 0.5, legs: 0.2, vision: 0.4, diet: 0.6, tMin: 0, tMax: 20, social: 0.98, lifespan: 4300, gestation: 20, litter: 20, brain: 10, learning: 0.05, childhood: 5 }), true],
       ['swordfish', 'Риба-меч', 'риба-меч', true, 'fish', 'water', 30, H({ endothermy: 0.2, mass: 300, speed: 0.95, legs: 0.2, vision: 0.8, diet: 0.95, tMin: 10, tMax: 30, social: 0.05, lifespan: 3600, gestation: 3, litter: 20, brain: 14, learning: 0.1, childhood: 3 })],
     ] },
     { id: 'birds', name: 'Птахи', hue: [90, 140], list: [
@@ -74,6 +78,7 @@
       ['stagbeetle', 'Жук-олень', 'жук-олень', false, 'insect', 'land', 150, H({ endothermy: 0, mass: 0.006, speed: 0.2, legs: 0.6, vision: 0.3, diet: 0.05, tMin: -5, tMax: 32, spines: 0.6, social: 0.05, lifespan: 1500, gestation: 20, litter: 20, brain: 5, learning: 0.02, childhood: 5 })],
       ['dragonfly', 'Бабка імператорська', 'бабка', true, 'insect', 'land', 150, H({ endothermy: 0, mass: 0.001, speed: 0.9, legs: 0.3, vision: 0.95, diet: 1, tMin: 5, tMax: 38, social: 0.05, lifespan: 400, gestation: 20, litter: 20, brain: 6, learning: 0.03, childhood: 5 })],
       ['snail', 'Виноградний слимак', 'слимак', false, 'snail', 'land', 150, H({ endothermy: 0, mass: 0.025, speed: 0.02, legs: 0.2, vision: 0.1, diet: 0, tMin: -10, tMax: 30, spines: 0.8, social: 0.1, lifespan: 2500, gestation: 25, litter: 20, brain: 4, learning: 0.01, childhood: 5 })],
+      ['squid', 'Кальмар звичайний', 'кальмар', false, 'octopus', 'water', 150, H({ endothermy: 0, mass: 1.5, speed: 0.75, legs: 1, vision: 0.8, diet: 0.95, tMin: 8, tMax: 26, social: 0.6, lifespan: 540, gestation: 35, litter: 20, brain: 40, learning: 0.4, dexterity: 0.4, childhood: 3 }), true],
       // джміль земляний — у «Дрібній основі» (єдиний запилювач)
     ] },
   ];
@@ -91,9 +96,9 @@
   for (const gr of GROUPS) {
     const n = gr.list.length;
     let [h0, h1] = gr.hue; if (h1 < h0) h1 += 360;
-    gr.list.forEach(([id, name, base, fem, body, start, count, genome], k) => {
+    gr.list.forEach(([id, name, base, fem, body, start, count, genome, scatter], k) => {
       const t = n > 1 ? k / (n - 1) : 0.5;
-      ANIMALS.push({ id, name, base, fem, group: gr.id, groupName: gr.name, count, start,
+      ANIMALS.push({ id, name, base, fem, group: gr.id, groupName: gr.name, count, start, scatter: !!scatter,
         color: hsl(h0 + (h1 - h0) * t, 0.75, 0.5 + 0.18 * ((k % 2) ? 1 : -0.3)),
         genome: Object.assign({ body }, genome) });
     });

@@ -79,7 +79,7 @@
       if (!cells.length) { console.warn('немає місця для', anc.name); continue; }
       // вид стартує гуртом у своїй зоні (а не розкиданий по всій планеті), щоб знаходити пару
       let home = cells;
-      if (anc.group !== 'ancestor') {
+      if (anc.group !== 'ancestor' && !anc.scatter) {   // scatter — розкидати по всьому світу, де можна жити (прохання Fij)
         const near = (i, cx, cy, R) => { const dx = Math.abs((i % t.W) - cx), ddx = Math.min(dx, t.W - dx), dy = Math.floor(i / t.W) - cy; return ddx * ddx + dy * dy < R * R; };
         // Види стартують у різних куточках (а не всі купою): з кількох можливих місць беремо найвіддаленіше від уже заселених.
         // Хижак ще й шукає, де багато його звичної здобичі (не більшої за себе; зграя — до утричі; мавп не вважаємо здобиччю).
@@ -244,7 +244,7 @@
   }
   // Солоність води: які риби де живуть. Море — солоне; річки й озера — прісні.
   // 'sea' — лише море, 'fresh' — лише річки й озера, 'both' — і там, і там (вугор іде з річок на нерест у море).
-  const SALT = { octopus: 'sea', dolphin: 'sea', manta: 'sea', seahorse: 'sea', swordfish: 'sea', carp: 'fresh', pike: 'fresh', eel: 'both', fish: 'both' };
+  const SALT = { herring: 'sea', squid: 'sea', octopus: 'sea', dolphin: 'sea', manta: 'sea', seahorse: 'sea', swordfish: 'sea', carp: 'fresh', pike: 'fresh', eel: 'both', fish: 'both' };
   const SALT_CODE = { both: 0, sea: 1, fresh: 2 };
   function saltOf(world, a) { if (a.sc === undefined) a.sc = SALT_CODE[world.species[a.species].salt || 'sea']; return a.sc; }
   // Чи підходить вода в клітинці i рибі з такою солоністю

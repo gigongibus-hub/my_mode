@@ -120,6 +120,7 @@
     ['fruit', 'Манго індійське', 'Mangifera indica', 'n', 'tree', 'insect', 3, 28, 0.6, 0.6, 0.25, 0.4, 0.9],
     ['fruit', 'Гранат звичайний', 'Punica granatum', 'm', 'shrub', 'insect', -12, 26, 0.35, 0.6, 0.25, 0.35, 0.8],
     ['fruit', 'Лимон', 'Citrus limon', 'm', 'tree', 'self', -3, 25, 0.55, 0.6, 0.3, 0.35, 0.7],
+    ['fruit', 'Горіх волоський', 'Juglans regia', 'm', 'tree', 'wind', -28, 20, 0.55, 0, 0.4, 0.3, 0.7],
     ['fruit', 'Інжир (фігове дерево)', 'Ficus carica', 'm', 'tree', 'self', -12, 25, 0.4, 0, 0.3, 0.4, 0.8],
     ['berry', 'Ожина сиза', 'Rubus caesius', 'f', 'shrub', 'insect', -35, 18, 0.6, 0.7, 0.4, 0.7, 0.7],
     ['berry', 'Журавлина болотна', 'Vaccinium oxycoccos', 'f', 'shrub', 'insect', -45, 14, 0.95, 0.7, 0.2, 0.35, 0.6],
@@ -130,6 +131,7 @@
     ['cereal', 'Цукрова тростина', 'Saccharum officinarum', 'f', 'herb', 'veg', 5, 28, 0.75, 0, 0.15, 0.9, 0.3],
     ['cereal', 'Тонконіг однорічний', 'Poa annua', 'm', 'herb', 'self', -45, 16, 0.55, 0, 0.05, 0.9, 0.4, 1],
     ['cereal', 'Пирій повзучий', 'Elytrigia repens', 'm', 'herb', 'wind', -40, 17, 0.5, 0, 0.05, 0.95, 0.35],
+    ['cereal', 'Пшениця м\'яка', 'Triticum aestivum', 'f', 'herb', 'self', -30, 20, 0.45, 0, 0.05, 0.85, 0.8, 1],
     ['cereal', 'Фоніо', 'Digitaria exilis', 'n', 'herb', 'self', -45, 28, 0.35, 0, 0.05, 0.85, 0.5, 1],
     ['ancestor', 'Проста рослина', '—', 'f', 'herb', 'self', -30, 20, 0.5, 0.3, 0.2, 0.7, 0.3],
   ];
