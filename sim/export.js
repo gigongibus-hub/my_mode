@@ -120,7 +120,7 @@
       } : null,
       heredity: {   // як мод має робити дітей, щоб вони мутували так само, як у симуляторі
         geneFromMother: 0.35, geneFromFather: 0.35, geneBlend: 0.30,
-        mutationRate: rate, mutationSize: 0.05, recommendedEvolutionSpeed: 1,
+        mutationRate: rate, mutationSize: 0.05, logRangeCap: 4, recommendedEvolutionSpeed: 1,
         brainWeightMutationShare: 0.05, brainNewLink: 0.5, brainCutLink: 0.06, brainNewLinkSigma: 0.3, brainChangeSigma: 0.25,
       },
     };

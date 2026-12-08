@@ -96,13 +96,14 @@ public class Evolution1Creature {
     /** Гени дитини: кожен ген від мами (35%), від тата (35%) або посередині (30%), потім мутації. */
     public static Map<String, Double> childGenes(Evolution1Creature mom, Evolution1Creature dad, Random rng, double mutationRate) {
         double size = mom.heredity.get("mutationSize").getAsDouble();
+        double cap = mom.heredity.has("logRangeCap") ? mom.heredity.get("logRangeCap").getAsDouble() : Double.POSITIVE_INFINITY;
         Map<String, Double> child = new LinkedHashMap<>();
         for (Gene d : mom.geneInfo) {
             double a = mom.genes.get(d.key()), b = dad.genes.get(d.key()), r = rng.nextDouble(), v;
             if (r < 0.35) v = a; else if (r < 0.7) v = b;
             else { double t = rng.nextDouble(); v = d.log() ? Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * t) : a + (b - a) * t; }
             if (rng.nextDouble() < mutationRate) {
-                if (d.log()) v *= Math.exp(gauss(rng) * size * Math.log(d.max() / d.min()) * 0.5);
+                if (d.log()) v *= Math.exp(gauss(rng) * size * Math.min(Math.log(d.max() / d.min()), cap) * 0.5);
                 else v += gauss(rng) * size * (d.max() - d.min());
             }
             child.put(d.key(), Math.max(d.min(), Math.min(d.max(), v)));

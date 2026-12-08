@@ -68,13 +68,16 @@
   // ---------- Мутації: випадкові невеликі зміни генів у дитини ----------
   const MUTATION_RATE = 0.08;     // імовірність, що окремий ген зміниться (≈ 1–2 гени на дитину)
   const MUTATION_SIZE = 0.05;     // середній розмір зміни (частка від діапазону гена)
+  // Для генів «у рази» діапазон рахуємо не ширше за e^4 (≈55 разів): інакше маса (від комахи до слона)
+  // стрибала б у 1.5–2 рази за одне покоління. Так один крок мутації — близько ±10%, як у природі.
+  const LOG_RANGE_CAP = 4;
   function gauss(rng) { let u = 0, v = 0; while (u === 0) u = rng(); v = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
   function mutate(g, rng, rate) {
     let n = 0;
     for (const d of GENES) {
       if (rng() >= rate) continue;
       n++;
-      if (d.log) g[d.key] *= Math.exp(gauss(rng) * MUTATION_SIZE * Math.log(d.max / d.min) * 0.5);
+      if (d.log) g[d.key] *= Math.exp(gauss(rng) * MUTATION_SIZE * Math.min(Math.log(d.max / d.min), LOG_RANGE_CAP) * 0.5);
       else g[d.key] += gauss(rng) * MUTATION_SIZE * (d.max - d.min);
     }
     return n;
