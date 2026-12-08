@@ -121,7 +121,11 @@
 
   function newWorld(fixed) {
     seed = fixed > 0 ? Math.floor(fixed) : randomSeed();
-    world = Sim.createWorld({ seed, evolutionSpeed: +document.getElementById('evo').value });
+    setWorld(Sim.createWorld({ seed, evolutionSpeed: +document.getElementById('evo').value }));
+    saveNow();   // одразу запам'ятати новий світ (щоб після перезавантаження не повернувся старий)
+  }
+  function setWorld(w) {
+    world = w; seed = w.simCfg.seed;
     document.getElementById('seedNow').textContent = seed;
     window.simWorld = world;   // для перевірок з консолі браузера
     map.width = world.W * SCALE; map.height = world.H * SCALE;
@@ -547,5 +551,43 @@
     requestAnimationFrame(frame);
   }
 
-  newWorld(); drawLegend(); speedLabel(); requestAnimationFrame(frame);
+  // ---------- Автозбереження (save.js): світ не починається заново, коли сторінку закрили чи перейшли на іншу вкладку ----------
+  let saving = false, savedTick = -1, lastSaveAt = 0, saveOk = typeof Save !== 'undefined';
+  const saveMsg = (t) => { const el = $('saveState'); if (el) el.textContent = t; };
+  async function saveNow() {
+    if (!saveOk || saving || !world || world.tick === savedTick) return;
+    saving = true;
+    const tick = world.tick, d = Sim.dateOf(world);
+    try {
+      const size = await Save.saveLocal(world);
+      savedTick = tick; lastSaveAt = performance.now();
+      const now = new Date();
+      saveMsg(`💾 збережено о ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} — рік ${d.year}, день ${d.day} (${(size / 1e6).toFixed(0)} МБ)`);
+    } catch (e) {
+      saveOk = false;
+      saveMsg('⚠️ Браузер не дає зберігати світ (' + (e && e.message || e) + ') — після перезавантаження він почнеться заново.');
+    }
+    saving = false;
+  }
+  // раз на хвилину, а також щойно сторінку сховали (інша вкладка, згорнули, закривають)
+  setInterval(() => { if (performance.now() - lastSaveAt > 60000) saveNow(); }, 5000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+  window.addEventListener('pagehide', () => saveNow());
+  if ($('saveForget')) $('saveForget').onclick = async () => { if (saveOk) { try { await Save.clearLocal(); } catch (e) { /* нічого */ } } savedTick = -1; newWorld(); };
+
+  async function start() {
+    drawLegend(); speedLabel();
+    let restored = null;
+    if (saveOk) {
+      saveMsg('⏳ шукаю збережений світ…');
+      try { restored = await Save.loadLocal(); } catch (e) { restored = null; saveMsg('⚠️ збережений світ не відкрився (' + (e && e.message || e) + ') — починаю новий'); }
+    }
+    if (restored) {
+      setWorld(restored.world); savedTick = world.tick; lastSaveAt = performance.now();
+      const d = Sim.dateOf(world);
+      saveMsg(`💾 продовжено збережений світ — рік ${d.year}, день ${d.day}`);
+    } else newWorld();
+    requestAnimationFrame(frame);
+  }
+  start();
 })();

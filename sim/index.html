@@ -88,6 +88,8 @@
       <div class="muted" style="margin:4px 0">Світ №<b id="seedNow"></b> ·
         <input id="seedIn" type="number" min="1" placeholder="номер" style="width:80px" title="Щоб повторити світ: введіть номер і натисніть «Повторити»">
         <button id="seedGo" title="Створити світ із цим номером (ті самі місця тварин і погода)">Повторити</button></div>
+      <div class="muted" style="font-size:11px;margin:2px 0 4px"><span id="saveState">💾 автозбереження…</span>
+        <button id="saveForget" title="Забути збережений світ і почати новий" style="font-size:11px;padding:1px 6px">почати з нуля</button></div>
       <label class="muted" for="speed">Швидкість: <b id="speedLabel"></b></label>
       <input id="speed" type="range" min="0" max="9" step="1" value="3">
       <label class="muted" for="evo">Швидкість еволюції (частота мутацій):</label>
@@ -168,6 +170,7 @@
 <script src="export.js"></script>
 <script src="instincts.js"></script>
 <script src="sim.js"></script>
+<script src="save.js"></script>
 <script src="encyclopedia.js"></script>
 <script src="ui.js"></script>
 </body>

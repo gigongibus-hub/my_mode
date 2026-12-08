@@ -47,6 +47,8 @@
     World.initResources(t);
     const cfg = Object.assign({}, DEFAULTS, opts);
     if (cfg.flora && Plants) Plants.init(t, opts.plants);
+    // відновлення збереженого світу (save.js): лише карта й порожні масиви — решту допише Save.restore
+    if (opts.restore) return Object.assign(t, { simCfg: cfg, agents: [], nextId: 1, history: [], deaths: {}, species: [], skillKeys: SKILLS.map((k) => k.key) });
     for (let d = 0; d < 90; d++) { World.stepTerrain(t); if (t.flora) Plants.step(t, cfg.evolutionSpeed); }   // світ «прокидається» до весни, потім з'являються істоти
     const world = Object.assign(t, { simCfg: cfg, agents: [], nextId: 1, history: [], deaths: {}, species: [], skillKeys: SKILLS.map((k) => k.key) });
 
