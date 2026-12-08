@@ -1062,7 +1062,9 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final float RAGDOLL_HIT_DAMAGE = 2F;      // вибух / дерево з уроном від 1 серця — збиває з ніг
     public static final double BULL_ON_BULL_FALL = 0.15;     // удар бика збиває корову завжди, іншого бика — 15%
-    public static final float RAGDOLL_FALL_FROM = 3F;        // упала з 3+ блоків — приземляється тілом
+    public static final float RAGDOLL_FALL_FROM = 3F;        // упала з 3+ блоків — приземляється тілом (якщо RAGDOLL_ON_FALL)
+    public static final boolean RAGDOLL_ON_FALL = false;     // Fij 08.12: після падіння з висоти тілом НЕ падає
+    public static final boolean RAGDOLL_ON_DEATH = false;    // Fij 08.12: загинула — звичайна смерть гри (на бік), не тілом
     public static final double ICE_SLIP_RUN = 0.01, ICE_SLIP_WALK = 0.002;   // шанс посковзнутись на льоду за тік: біжить / іде
     public static final double ICE_RUN_SPEED = 0.2, ICE_WALK_SPEED = 0.06;   // бл./тік
     public static final int LIE_MIN = 20, LIE_MAX = 80;      // жива полежить 1–4 с (сильніший удар — довше) …
@@ -1361,7 +1363,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     @Override
     public boolean causeFallDamage(float distance, float mult, DamageSource source) {
         boolean r = super.causeFallDamage(distance, mult, source);
-        if (!this.level().isClientSide && distance >= RAGDOLL_FALL_FROM && !this.isInWater()) {
+        if (RAGDOLL_ON_FALL && !this.level().isClientSide && distance >= RAGDOLL_FALL_FROM && !this.isInWater()) {
             Vec3 v = this.getDeltaMovement();
             Vec3 side = new Vec3(this.random.nextGaussian(), 0, this.random.nextGaussian()).scale(0.04);
             startRagdoll(new Vec3(v.x, Math.min(v.y, -0.3), v.z), side, Vec3.ZERO, (int) net.minecraft.util.Mth.clamp(LIE_MIN + distance * 8, LIE_MIN, LIE_MAX));
@@ -3128,7 +3130,11 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     @Override
     public void die(DamageSource source) {
         if (!this.level().isClientSide) {
-            if (ragdollPhase != 1) collapse();   // обм'якає й падає тілом (Fij)
+            if (RAGDOLL_ON_DEATH) { if (ragdollPhase != 1) collapse(); }   // обм'якає й падає тілом
+            else if (ragdoll != null || ragdollPhase != 0) {   // загинула, лежачи тілом (вибух) — далі звичайна смерть
+                ragdoll = null; ragdollPhase = 0; ragdollFrozen = null; keepTuck = false;
+                syncRagdoll();
+            }
             CowSmell.addBlood(this.level(), this.position(), this.getUUID());   // мертва корова пахне тривогою
             Component msg = Component.literal("Корова померла від: " + source.getMsgId()
                     + " | голод " + hunger + " | втома " + fatigue + " | страх " + fear);

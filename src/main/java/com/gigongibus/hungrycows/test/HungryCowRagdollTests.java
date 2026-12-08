@@ -62,7 +62,7 @@ public class HungryCowRagdollTests {
         });
     }
 
-    /** Загинула — падає тілом, лежить ~3 с і лише потім зникає */
+    /** Загинула — звичайна смерть гри (Fij 08.12: без падіння тілом), зникає як завжди */
     @GameTest(template = ARENA, batch = "ragdoll", timeoutTicks = 200)
     public static void deathCollapses(GameTestHelper h) {
         h.getLevel().setDayTime(6000);
@@ -81,12 +81,11 @@ public class HungryCowRagdollTests {
         h.succeedWhen(() -> {
             h.assertTrue(removedAt[0] > 0, "ще не зникла");
             LOG.info("[тест] ragdoll смерть: лежала тілом {}, зникла на {} тіку", down[0], removedAt[0]);
-            h.assertTrue(down[0], "мертва не впала тілом");
-            h.assertTrue(removedAt[0] >= 10 + 50, "зникла зарано: " + removedAt[0]);
+            h.assertTrue(!down[0], "мертва впала тілом");
         });
     }
 
-    /** Упала з висоти 5 бл. — приземляється тілом, потім встає */
+    /** Упала з висоти 5 бл. — приземляється на ноги (Fij 08.12: без падіння тілом) */
     @GameTest(template = ARENA, batch = "ragdoll", timeoutTicks = 400)
     public static void fallLandsAsBody(GameTestHelper h) {
         h.getLevel().setDayTime(6000);
@@ -96,8 +95,9 @@ public class HungryCowRagdollTests {
         boolean[] down = { false };
         h.onEachTick(() -> { if (cow.ragdollPhase != 0) down[0] = true; });
         h.succeedWhen(() -> {
-            h.assertTrue(down[0], "після падіння не впала тілом");
-            h.assertTrue(cow.ragdollPhase == 0 && cow.onGround(), "ще лежить: фаза " + cow.ragdollPhase + " на землі " + cow.onGround() + (cow.ragdoll != null ? " тіків " + cow.ragdoll.ticks + " " + cow.ragdoll.debugSpeeds() + " вода " + cow.ragdoll.inWater : "") + " y " + (cow.getY() - h.absoluteVec(Vec3.ZERO).y));
+            h.assertTrue(cow.onGround(), "ще не приземлилась");
+            h.assertTrue(!down[0], "після падіння впала тілом");
+            h.assertTrue(cow.ragdollPhase == 0, "лежить: фаза " + cow.ragdollPhase + " на землі " + cow.onGround() + (cow.ragdoll != null ? " тіків " + cow.ragdoll.ticks + " " + cow.ragdoll.debugSpeeds() + " вода " + cow.ragdoll.inWater : "") + " y " + (cow.getY() - h.absoluteVec(Vec3.ZERO).y));
             cow.discard();
         });
     }
