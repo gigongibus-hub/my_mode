@@ -95,7 +95,8 @@
           const ci = cells[Math.floor(t.rng() * cells.length)], cx = ci % t.W, cy = Math.floor(ci / t.W);
           let far = 40 * 40;
           for (const h of homes) if (h.water === water) far = Math.min(far, dist2(ci, h));
-          const d0 = dens(ci);
+          // дрібним звірам (до 1 кг) — м'якша зима: у них замалий запас жиру, щоб пережити довгий мороз
+          const d0 = dens(ci) * (g0.mass < 1 && !water ? clamp((t.tWinter[ci] - g0.tMin) / 30, 0.15, 1) : 1);
           let score = (0.4 * Math.sqrt(far) / 40 + 0.6 * d0) * (d0 < 0.25 ? 0.3 : 1);   // далеко від інших, але в самому серці своїх місць
           if (g0.diet >= 0.7) {
             const maxM = g0.mass * (g0.social > 0.6 ? 3 : 1);
