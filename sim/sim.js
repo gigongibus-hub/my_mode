@@ -65,7 +65,12 @@
       const water = Genome.BODIES[g0.body].habitat === 'water';
       if (water) sp.salt = SALT[anc.id] || 'sea';
       const sc = water ? SALT_CODE[sp.salt] : 0;
-      const nectarEater = g0.mass < 0.01 && g0.diet < 0.3;   // джміль: стартує там, де квітнуть квіти
+      const nectarEater = g0.mass < 0.01 && g0.diet < 0.3;
+      // одинаки й стадні розселяються по-різному (див. нижче). Лише звірі й птахи від 1 кг:
+      // комахи, слимаки й мишачі гурти розселяються, як і раніше
+      const big = g0.mass >= 1 && g0.body !== 'insect' && g0.body !== 'snail';
+      const solo = big && g0.social < 0.3 && !anc.scatter && anc.group !== 'ancestor';
+      const herdy = big && g0.social >= 0.6 && !anc.scatter && anc.group !== 'ancestor';   // джміль: стартує там, де квітнуть квіти
       let cells = [];
       // спершу — де комфортно; якщо такого місця немає, послаблюємо вимоги
       for (const slack of [0, 4, 8, 15]) {
@@ -102,9 +107,11 @@
           const d0 = dens(ci) * (g0.mass < 1 && !water ? clamp((t.tWinter[ci] - g0.tMin) / 30, 0.15, 1) : 1);
           let score = (0.4 * Math.sqrt(far) / 40 + 0.6 * d0) * (d0 < 0.25 ? 0.3 : 1);   // далеко від інших, але в самому серці своїх місць
           if (g0.diet >= 0.7) {
-            const maxM = g0.mass * (g0.social > 0.6 ? 3 : 1);
+            const maxM = g0.mass * (g0.social > 0.6 ? 4 : 2);
             let n = 0;
             for (const b of world.agents) {
+              const myMenu = MENU[anc.id];
+              if (myMenu && myMenu.length && !myMenu.includes(keyOf(world, b))) continue;   // стартує там, де є його справжня здобич
               if ((b.ph.habitat === 'water') !== water || b.g.mass > maxM || b.g.body === 'biped' || b.g.mass < g0.mass * (b.g.body === 'insect' || b.g.body === 'snail' ? 0.002 : 0.0002) || b.g.mass * b.ph.herdSize < g0.mass * 0.01) continue;
               let dx = Math.abs(b.x - cx); dx = Math.min(dx, t.W - dx);
               if (dx < 20 && Math.abs(b.y - cy) < 20) n++;
@@ -120,12 +127,43 @@
         for (let R = 10; R <= 160; R *= 1.5) {
           home = cells.filter((i) => near(i, cx, cy, R));
           // дрібним гуртам (миші, щури…) — утричі просторіше: вони повільні і не можуть швидко піти з об'їденого місця
-          if (home.length >= anc.count * (sp.herdKg / g0.mass >= 1.5 ? 3 : 1)) break;
+          // одинакам — по ~12 клітинок на кожного (своя ділянка), дрібним гуртам — утричі просторіше
+          if (home.length >= anc.count * (solo ? 12 : sp.herdKg / g0.mass >= 1.5 ? 3 : 1)) break;
         }
       }
       const inst = INSTINCTS && (INSTINCTS[anc.id] || INSTINCTS[archetype(g0)]);
+      // Як стоять гурти на старті (прохання Fij):
+      //  • одинаки (рись, росомаха, фоса) — кожен на своїй ділянці, не ближче ~3.5 клітинки один від одного
+      //    (інакше всі ловлять тих самих полівок), але й не далі, ніж самка чує запах самця (~7 клітинок);
+      //  • стадні (імпали, слони, шимпанзе) — кількома гуртами поруч (у межах клітинки), а ці купки — по своїй зоні.
+      const placed = [], minD2 = 3.5 * 3.5;
+      const dist2xy = (i, p) => { let dx = Math.abs((i % t.W) + 0.5 - p.x); dx = Math.min(dx, t.W - dx); const dy = Math.floor(i / t.W) + 0.5 - p.y; return dx * dx + dy * dy; };
+      let clusterAt = -1, clusterLeft = 0;
+      const pickCell = () => {
+        if (solo) {   // кілька спроб: найдальша від уже поставлених, поки не знайдеться вільна ділянка
+          let best = home[Math.floor(t.rng() * home.length)], bd = -1;
+          for (let tr = 0; tr < 25; tr++) {
+            const i = home[Math.floor(t.rng() * home.length)];
+            let d = Infinity; for (const p of placed) d = Math.min(d, dist2xy(i, p));
+            if (d >= minD2) return i;
+            if (d > bd) { bd = d; best = i; }
+          }
+          return best;
+        }
+        if (herdy) {   // купка з 3–6 гуртів біля одного місця
+          if (clusterLeft <= 0) { clusterAt = home[Math.floor(t.rng() * home.length)]; clusterLeft = 3 + Math.floor(t.rng() * 4); }
+          clusterLeft--;
+          const cx0 = clusterAt % t.W, cy0 = Math.floor(clusterAt / t.W);
+          for (let tr = 0; tr < 8; tr++) {
+            const x = (cx0 + Math.floor(t.rng() * 3) - 1 + t.W) % t.W, y = cy0 + Math.floor(t.rng() * 3) - 1;
+            if (y >= 0 && y < t.H && (water ? wetFor(t, sc, y * t.W + x) : t.land[y * t.W + x])) return y * t.W + x;
+          }
+          return clusterAt;
+        }
+        return home[Math.floor(t.rng() * home.length)];
+      };
       for (let k = 0; k < anc.count; k++) {
-        const i = home[Math.floor(t.rng() * home.length)];
+        const i = pickCell();
         // невелика різноманітність усередині виду, щоб було з чого обирати
         const g = Object.assign({}, g0);
         for (const d of Genome.GENES) {
@@ -135,6 +173,7 @@
         const gg = Genome.normalize(g);
         const W = inst ? Brain.fromInstinct(inst, Brain.hiddenOf(gg), t.rng, 0.1) : null;
         const a = spawn(world, sp.id, gg, (i % t.W) + t.rng(), Math.floor(i / t.W) + t.rng(), null, null, W);
+        placed.push({ x: a.x, y: a.y });
         a.age = Math.floor(t.rng() * Math.min(a.g.lifespan * 0.6, a.ph.adultAge * 3));
         a.energy = a.ph.maxEnergy * (0.7 + t.rng() * 0.2);
       }
@@ -232,6 +271,9 @@
     };
     if (mom && mom.migrant) a.migrant = mom.migrant;   // нащадки переселенців теж позначені (щоб стежити за експериментом)
     if (mom && mom.skills) inheritSkills(world, a, mom);   // звички — від мами, навчанням (не генами)
+    // що їсти, а чого уникати — теж від мами (дивиться, що вона ловить і чого не чіпає)
+    if (mom && mom.taste) { a.taste = {}; for (const k in mom.taste) { const v = mom.taste[k]; if (Math.abs(v) >= 0.3) a.taste[k] = v * 0.8; } }
+    if (mom && mom.avoid) a.avoid = new Set(mom.avoid);
     world.agents.push(a);
     return a;
   }
@@ -422,6 +464,8 @@
       let avail = 0;
       for (let c = 0; c < nc; c++) { if (skipLand && world.land[homeCells[c]]) continue; const r = arr[homeCells[c]] - keep; if (r > 0) avail += r; }
       if (avail <= 0) continue;
+      // отруйні рослини: досвідчена тварина їх оминає (їсть лише решту), незнайома — може скуштувати й отруїтися
+      if (src[s][4] === 'plants' && world.flora) { avail *= 1 - plantDanger(world, a, i, true); if (avail <= 0) continue; }
       const eat = Math.min(avail * units, Math.min(want, limit) / eff);   // порцій
       const frac = eat / (avail * units);
       for (let c = 0; c < nc; c++) { const j = homeCells[c]; if (skipLand && world.land[j]) continue; const r = arr[j] - keep; if (r > 0) arr[j] -= r * frac; }   // з кожної клітинки порівну
@@ -521,19 +565,98 @@
       if (hasSkill(mom, n) && SKILLS[n].can(child) && world.rng() < 0.3 + 0.6 * child.g.learning) learnSkill(world, child, n, 'від мами');
   }
 
+  // ---------- ДОСВІД У ЇЖІ: справжнє меню + спроби нового ----------
+  // Як у природі: хижак змалку знає свою звичну здобич (меню з animals.js — інстинкт і мамина наука).
+  // Незнайому тварину він може СПРОБУВАТИ, коли голодний (тямущі — частіше). Далі вирішує досвід:
+  //  • вполював і наївся — «смачно», ловитиме ще;
+  //  • раз у раз не вдається вполювати — кидає (не витрачає сили);
+  //  • здобич крихітна, не варта погоні — кидає;
+  //  • отруйна (божа корівка) — одразу стійка відраза, як у справжніх тварин після отруєння.
+  // Досвід кожної тварини свій; малята переймають мамин (що їсти, а що — ні).
+  const MENU = (Animals && Animals.MENU) || {};
+  const keyOf = (world, a) => world.species[a.species].key;
+  function tasteOf(world, a, b) {
+    const k = keyOf(world, b);
+    if (a.taste && a.taste[k] !== undefined) return a.taste[k];
+    const m = MENU[keyOf(world, a)];
+    return m && m.includes(k) ? 0.6 : 0;   // своє меню — «знає», решта — незнайоме
+  }
+  // Чи захоче a полювати на b (фізично може — перевіряє isPrey)
+  // Яку здобич взагалі має сенс пробувати: того ж типу тіла (звір, птах, комаха, риба…), що й звична,
+  // і схожого розміру (від третини найменшої до вдвічі більшої за найбільшу). Сова пробує нову дрібну звірину,
+  // а не рибу; фламінго й оселедець (порожнє меню — фільтратори) не полюють узагалі.
+  const menuShape = {};
+  function shapeOf(world, key) {
+    if (menuShape[key] !== undefined) return menuShape[key];
+    const m = MENU[key];
+    if (!m || !m.length || !Animals) return (menuShape[key] = null);
+    const bodies = new Set(), byId = Object.fromEntries(Animals.ANIMALS.map((x) => [x.id, x.genome]));
+    let lo = Infinity, hi = 0;
+    for (const k of m) { const g = byId[k]; if (!g) continue; bodies.add(g.body); lo = Math.min(lo, g.mass); hi = Math.max(hi, g.mass); }
+    return (menuShape[key] = { bodies, lo: lo / 3, hi: hi * 2 });
+  }
+  function wantsPrey(world, a, b, hungry) {
+    const key = keyOf(world, a);
+    if (Animals && world.simCfg.animals && !MENU[key]) return false;   // не мисливець (рослиноїдні)
+    const t = tasteOf(world, a, b);
+    if (t >= 0.3) return true;
+    if (t <= -0.3 || !hungry) return false;
+    const sh = shapeOf(world, key);
+    if (!sh || !sh.bodies.has(b.g.body) || b.g.mass < sh.lo || b.g.mass > sh.hi) return false;
+    // незнайоме, але схоже на звичну здобич: спробувати? (цікавість — від тямущості)
+    return world.rng() < 0.03 + 0.25 * a.g.learning;
+  }
+  function tasteStat(world, a, b) {
+    const sp = world.species[a.species], k = keyOf(world, b);
+    const T = sp.tried || (sp.tried = {});
+    return T[k] || (T[k] = { menu: !!(MENU[sp.key] && MENU[sp.key].includes(k)), tries: 0, kills: 0, quit: 0, why: null });
+  }
+  // Після полювання: kill — вполював; gain — скільки їжі дала; poison — отруйна
+  function learnTaste(world, a, b, kill, gain, poison) {
+    const k = keyOf(world, b), before = tasteOf(world, a, b), st = tasteStat(world, a, b);
+    let t = before, why = null;
+    st.tries++; if (kill) st.kills++;
+    if (kill && poison) { t = -1; why = 'отруйна'; }
+    else if (kill && gain < a.ph.metab * 0.5) { t -= 0.15; why = 'не варта зусиль (замала)'; }
+    else if (kill) t = Math.min(1, t + 0.25);
+    else { t -= st.menu ? 0.03 : 0.1; why = 'не вдається вполювати'; }
+    (a.taste || (a.taste = {}))[k] = t;
+    if (before > -0.3 && t <= -0.3) { st.quit++; st.why = why; }
+  }
+  // Отруйні рослини (захист ≥ 0.65: конвалія, плющ, гліцинія, агава; кропива лише пече — не отруйна): незнайома тварина може скуштувати,
+  // отруїтися — і далі її уникає. Повертає частку отруйного в клітинці, яку тварина пропускає.
+  function plantDanger(world, a, i, ate) {
+    if (!world.flora || !Plants.toxicIn || a.g.body === 'insect' || a.g.body === 'snail') return 0;   // комахи й слимаки пристосовані до своїх рослин
+    const tox = Plants.toxicIn(world, i);   // [{id, share, def}]
+    if (!tox.length) return 0;
+    const av = a.avoid || null;
+    let skip = 0;
+    for (const p of tox) {
+      if (av && av.has(p.id)) { skip += p.share; continue; }
+      if (ate && world.rng() < p.share * 0.5) {   // скуштувала незнайому отруйну рослину
+        a.energy -= a.ph.metab * 3 * p.def; a.pain = Math.max(a.pain || 0, 0.6);
+        (a.avoid || (a.avoid = new Set())).add(p.id);
+        const ps = world.flora.species[p.id];
+        ps.poisoned = ps.poisoned || {}; ps.poisoned[a.species] = (ps.poisoned[a.species] || 0) + 1;
+      }
+    }
+    return Math.min(0.9, skip);
+  }
+
   // Чи може a полювати на b?
   function isPrey(a, b, allies) {
     if (b.species === a.species || a.ph.meatEff < 0.4) return false;
     if (a.ph.habitat === 'water' ? b.ph.habitat !== 'water' : b.ph.habitat === 'water') return false;
     // наскільки це справжній хижак: 0 — ледь їсть м'ясо (фламінго, хамелеон), 1 — вовк, лев
     const pk = clamp((a.ph.meatEff - 0.4) / 0.5, 0, 1);
-    // сам хижак бере здобич не більшу за себе (рись — козулю); зграя справжніх хижаків — до ~3–4 своїх мас; знаряддя ще більше.
+    // сам хижак бере здобич до двох своїх мас (рись — козулю); зграя справжніх хижаків — до ~4 своїх мас; знаряддя ще більше.
     // Той, хто ледь їсть м'ясо, ловить лише дрібноту (до десятої частини своєї маси).
     // Інший хижак відбивається зубами й кігтями — його можна взяти, лише якщо він удвічі менший.
     const fierce = b.ph.meatEff >= 0.6;   // здобич — сама хижак (зграя проти неї не допомагає: риба-меч, рись)
     // звичка «полювати разом» (культура): навіть не дуже компанійські звірі діють злагоджено, як зграя
     const social = hasSkill(a, SK.together) ? Math.max(a.g.social, 0.8) : a.g.social;
-    const maxMass = a.g.mass * (0.1 + 0.9 * pk) * (fierce ? 0.5 : 1 + 2.5 * pk * social * Math.min(allies, 4) / 4) * (1 + a.g.tools);
+    // справжній хижак-одинак із засідки бере й удвічі більшу за себе (рись — козулю, росомаха — оленятко)
+    const maxMass = a.g.mass * (0.1 + 0.9 * pk) * (fierce ? 0.5 : 1 + pk + 2.5 * pk * social * Math.min(allies, 4) / 4) * (1 + a.g.tools);
     // окрема здобич — не більша за межу вище, а дрібнота — цілим косяком/гуртом
     // і не надто дрібна: рись не ловить сонечок, сова — мурах (комахи й слимаки — щонайменше 1/500 маси мисливця).
     // Рибу ж ловлять косяками: дельфін їсть оселедців (0.3 кг) сотнями, тож для риби межа в 10 разів менша.
@@ -575,7 +698,7 @@
       }
       if (d2 < dD && b.ph.meatEff >= 0.4 && b.energy < b.ph.maxEnergy * 0.7 && isPrey(b, a, 1)) { dB = b; dX = dx; dY = dy; dD = d2; }
       // риба полює лише там, де сама може плавати (щука з річки не ловить морського кальмара)
-      if (hunter && d2 < pD && isPrey(a, b, allies) && (ph.habitat !== 'water' || canStand(world, a, cellIndex(world, b.x, b.y)))) { pB = b; pX = dx; pY = dy; pD = d2; }
+      if (hunter && d2 < pD && isPrey(a, b, allies) && (ph.habitat !== 'water' || canStand(world, a, cellIndex(world, b.x, b.y))) && wantsPrey(world, a, b, hungry)) { pB = b; pX = dx; pY = dy; pD = d2; }
     }, 150);
     // Самка, що готова до малят, чує запах пари далі, ніж бачить (до ~2300 км)
     if (!mB && ready && !hungry && ph.sight < 7)
@@ -735,7 +858,9 @@
     // Косяк дрібної риби поруч (оселедці, сардини) — морський мисливець ловить його і ситим: дельфіни й кальмари
     // їдять щодня, а косяк — найлегша їжа (це не «напад» на сильного звіра, тож мозок тут не питаємо)
     const school = ph.habitat === 'water' && S.prey && S.prey.d2 < 1 && S.prey.b.ph.herdSize >= 5 && S.prey.b.g.mass <= g.mass * 0.05 && a.energy < ph.maxEnergy;
-    if (!torpid && (out[O.attack] > 0 || school) && S.prey && S.prey.d2 < 2.25) {
+    // Голодний справжній хижак (рись, вовк, росомаха) нападає на здобич поруч завжди — це інстинкт, а не рішення
+    const hungryHunter = S.hungry && ph.meatEff >= 0.6 && S.prey && S.prey.d2 < 2.25;
+    if (!torpid && (out[O.attack] > 0 || school || hungryHunter) && S.prey && S.prey.d2 < 2.25) {
       const b = S.prey.b;
       const speedRatio = clamp(ph.kmPerDay / (b.ph.kmPerDay + 1), 0.3, 2);
       // гурт захищає своїх: скільки ще крапок цього виду в клітинці жертви
@@ -747,16 +872,27 @@
         { const A = world.species[a.species], Bs = world.species[b.species];   // енциклопедія: хто кого їсть
           A.eats[b.species] = (A.eats[b.species] || 0) + 1; Bs.eatenBy[a.species] = (Bs.eatenBy[a.species] || 0) + 1;
           A.diet.prey = (A.diet.prey || 0) + b.g.mass * b.ph.herdSize * 0.15 * ph.meatEff; }
-        a.energy = Math.min(ph.maxEnergy, a.energy + b.g.mass * b.ph.herdSize * 0.15 * ph.meatEff + Math.max(0, b.energy) * 0.5);
+        const gain = b.g.mass * b.ph.herdSize * 0.15 * ph.meatEff + Math.max(0, b.energy) * 0.5;
+        a.energy = Math.min(ph.maxEnergy, a.energy + gain);
         if (b.g.poison > 0.05) { a.energy -= ph.maxEnergy * b.g.poison * 0.8; a.pain = 1; }      // отрута
+        learnTaste(world, a, b, true, gain, b.g.poison > 0.15);
         ate = true; label = 'їсть здобич';
-      } else { b.alert = 3; b.pain = 1; if (!label) label = 'полює (промах)'; }
+      } else { b.alert = 3; b.pain = 1; if (!label) label = 'полює (промах)'; learnTaste(world, a, b, false, 0, false); }
       cost += ph.metab * 0.3;
     }
     // Парування: самка поруч із парою і мозок «за»
-    if (out[O.court] > 0 && S.mate && S.mate.d2 < 1 && S.adult && a.sex === 'F' && !a.pregnant && a.energy > ph.maxEnergy * 0.5) {
+    // Дрібні теплокровні (миші, білки, зайці — до 5 кг) розмножуються лише в теплу пору: у природі з березня по жовтень,
+    // а восени перестають (інакше малята народжуються якраз тоді, коли зелень відмирає, і весь гурт гине з голоду)
+    const offSeason = g.mass < 5 && warm >= 0.5 && ph.habitat !== 'water' && S.T < 12;
+    if (out[O.court] > 0 && !offSeason && S.mate && S.mate.d2 < 1 && S.adult && a.sex === 'F' && !a.pregnant && a.energy > ph.maxEnergy * 0.5) {
       a.pregnant = { dad: S.mate.b, dadG: S.mate.b.g, dadW: S.mate.b.G, dadH: S.mate.b.H, left: Math.round(ph.gestation) };
       label = 'парується';
+    }
+    // Крапка-гурт із десятків тварин (миші, полівки, мурахи) — це вже ціла родина: самці й самиці є всередині,
+    // тож якщо іншого гурту поруч немає, гурт розмножується сам (не мусить шукати чужу крапку за сотні кілометрів)
+    else if (!a.pregnant && !S.mate && ph.herdSize >= 10 && !offSeason && S.adult && a.sex === 'F' && a.energy > ph.maxEnergy * 0.6 && rng() < 0.03) {
+      a.pregnant = { dad: null, dadG: g, dadW: a.G, dadH: a.H, left: Math.round(ph.gestation) };
+      label = 'гурт плодиться';
     }
     // Малятко біля мами — мама підгодовує (це тіло, а не рішення)
     if (S.withMom) {
@@ -788,6 +924,12 @@
     // Дрібні теплокровні (миші, полівки, до 100 г) у мороз сидять у гнізді під снігом, гріються купкою
     // й на ніч впадають в оціпеніння — витрачають удвічі менше (так справжні миші переживають зиму).
     if (!torpid && warm >= 0.5 && g.mass < 0.1 && T < 0 && ph.habitat === 'land') cost *= 0.5;
+    // Запаси на зиму: лісові миші, полівки, білки, щури восени зносять насіння й жолуді в нори, а в холод (до +8°)
+    // живуть з них — шукати їжу треба менше (витрати −40%)
+    else if (!torpid && warm >= 0.5 && g.mass < 1 && T < 8 && plantEffOf(ph) >= 0.3 && ph.habitat === 'land' && g.body === 'quad') cost *= 0.6;
+    // ...а коли голодно (восени зелень відмирає), миші й полівки щодня на кілька годин впадають в оціпеніння —
+    // так справжні лісові миші переживають неврожай (витрачають удвічі менше)
+    else if (!torpid && warm >= 0.5 && g.mass < 0.1 && T < 15 && a.energy < ph.maxEnergy * 0.4 && ph.habitat === 'land') cost *= 0.5;
     const coldLimit = torpid ? g.tMin - 12 : g.tMin;
     if (T < coldLimit) { cost += ph.metab * 0.06 * (coldLimit - T); a.cold = true; } else a.cold = false;
     if (T > g.tMax) cost += ph.metab * 0.08 * (T - g.tMax);
@@ -836,7 +978,7 @@
     }
     // Крапка — це гурт: у великих гуртах і колоніях «народження» — це відділення нового гурту,
     // тому нових крапок менше, ніж малят (мураха з 20 яйцями не дає 20 нових мурашників)
-    const n = Math.max(1, Math.round(mom.g.litter * (0.6 + world.rng() * 0.8) / Math.pow(Math.max(1, mom.ph.herdSize), 0.3)));
+    let n = Math.max(1, Math.round(mom.g.litter * (0.6 + world.rng() * 0.8) / Math.pow(Math.max(1, mom.ph.herdSize), 0.3)));
     // гурти дрібних звірів: якщо навколо голо (їжі менше ніж на ~10 днів), новий гурт не вижив би — у голодний рік малят мало
     const herd = mom.ph.herdSize >= 1.5 && mom.ph.kmPerDay <= 120;
     if (herd) {
@@ -847,6 +989,11 @@
     }
     const share = Math.min(mom.energy * 0.4, mom.ph.maxEnergy * 0.5);
     mom.energy -= share;
+    // Нова крапка — це гурт мальків, що вже вижив. Якщо маминого запасу не вистачає, щоб кожен гурт мав хоч ~15% «шлунка»,
+    // зайві малята гинуть одразу (як ікра й мальки щуки — 99% з них не доростають), а не з'являються на мапі, щоб за тиждень
+    // померти з голоду (через це на початку здавалося, що тварини масово вимирають)
+    const nMax = Math.max(1, Math.floor(share / (mom.ph.maxEnergy * 0.15)));
+    if (n > nMax) { (world.babyLoss || (world.babyLoss = {}))[mom.species] = ((world.babyLoss[mom.species]) || 0) + n - nMax; n = nMax; }
     for (let k = 0; k < n; k++) {
       const rate = Math.min(0.6, Genome.MUTATION_RATE * world.simCfg.evolutionSpeed);
       const cg = Genome.mix(mom.g, p.dadG, world.rng, rate);

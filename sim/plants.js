@@ -459,6 +459,20 @@
     }
   }
 
+  // Отруйні рослини клітинки (захист ≥ 0.65: конвалія, плющ, гліцинія, агава): яка частка зелені — це вони (для досвіду тварин у sim.js)
+  const NO_TOX = [];
+  function toxicIn(t, i) {
+    const F = t.flora; if (!F || i < 0 || !F.habitat[i]) return NO_TOX;
+    let tot = 0, out = null;
+    for (let k = 0; k < SLOTS; k++) { const v = F.slotVar[i * SLOTS + k]; if (v >= 0) tot += F.slotB[i * SLOTS + k]; }
+    if (tot <= 0) return NO_TOX;
+    for (let k = 0; k < SLOTS; k++) {
+      const v = F.slotVar[i * SLOTS + k]; if (v < 0 || F.vDef[v] < 0.65) continue;
+      (out || (out = [])).push({ id: F.vSp[v], share: F.slotB[i * SLOTS + k] / tot, def: F.vDef[v] });
+    }
+    return out || NO_TOX;
+  }
+
   // Що росте в клітинці (для картки клітинки)
   function cellInfo(t, i) {
     const F = t.flora, out = [];
@@ -485,6 +499,6 @@
     return c;
   }
 
-  const Plants = { creditEaters, GROUPS, PLANTS, GENES, POLL, FORMS, SLOTS, DEFAULTS, init, step, setBees, census, cellInfo, dominant, counts, quickCounts, genesOf };
+  const Plants = { creditEaters, toxicIn, GROUPS, PLANTS, GENES, POLL, FORMS, SLOTS, DEFAULTS, init, step, setBees, census, cellInfo, dominant, counts, quickCounts, genesOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = Plants; else root.Plants = Plants;
 })(typeof self !== 'undefined' ? self : this);

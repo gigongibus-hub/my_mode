@@ -363,6 +363,11 @@
       const f1 = (v) => (Math.abs(v) >= 100 ? Math.round(v) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
       html += `<h2 style="margin-top:12px">Істота №${a.id}</h2>`;
       html += row('Вид', `<a href="#" data-enc="a:${sp.id}" title="Відкрити картку виду в енциклопедії"><i class="dot" style="background:${sp.color}"></i>${sp.name} 📖</a>`);
+      // скільки тварин у цій крапці (гурті) — одразу під видом, щоб було видно
+      { const n = ph.herdSize, kg = n * g.mass, kgs = kg >= 10 ? Math.round(kg) : kg.toFixed(1);
+        html += row('🐾 У крапці', n >= 1.5 ? `<b>≈ ${n >= 1000 ? Math.round(n).toLocaleString('uk-UA') : Math.round(n)} тварин</b> <span class="muted">(разом ~${kgs} кг)</span>`
+          : n >= 0.75 ? '<b>1 тварина</b>'
+          : `<b>частка стада</b> <span class="muted">(тварина велика: крапка рахується як ~${kgs} кг, тобто ~${Math.round(100 * n)}% однієї тварини)</span>`); }
       if (sp.groupName) html += row('Група', sp.groupName);
       if (sp.parent !== null) html += row('Вид походить від', `<a href="#" data-enc="a:${sp.parent}">${world.species[sp.parent].name}</a> (рік ${Math.floor(sp.born / 360) + 1})`);
       html += row('Тіло', Genome.BODIES[g.body].name) + row('Стать', a.sex === 'F' ? 'самка' : 'самець');
@@ -372,6 +377,11 @@
       html += row('Енергія', `${Math.round(100 * ef)}%`);
       html += row('Голод', ef < 0.25 ? '<b style="color:#e88">дуже голодна</b>' : ef < 0.5 ? 'голодна' : ef < 0.8 ? 'трохи голодна' : 'сита');
       html += row('Що робить', a.action);
+      if (a.taste) { const t = Object.entries(a.taste), nm = (k) => { const o = world.species.find((x) => x.key === k); return o ? o.name : k; };
+        const like = t.filter(([, v]) => v >= 0.3).map(([k]) => nm(k)), hate = t.filter(([, v]) => v <= -0.3).map(([k]) => nm(k));
+        if (like.length) html += row('Досвід: ловить', like.join(', '));
+        if (hate.length) html += row('Досвід: не чіпає', hate.join(', ')); }
+      if (a.avoid && a.avoid.size && world.flora) html += row('Уникає рослин (отруїлась)', [...a.avoid].map((id) => world.flora.species[id].name).join(', '));
       if (a.skills) html += row('Звички (навчилась)', (Sim.SKILLS || []).filter((k, n) => a.skills & (1 << n)).map((k) => k.name).join('; '));
       if (a.pregnant) html += row('Вагітна', `ще ${a.pregnant.left} дн.`);
       const who = (id) => { if (!id) return '—'; const b = world.agents.find((x) => x.id === id); return b ? `<a href="#" data-agent="${id}">№${id}</a>` : `№${id} <span class="muted">(вже нема)</span>`; };
@@ -385,8 +395,6 @@
       html += row('Їсть на день', f1(ph.metab) + ' порц.') + row('Запас енергії', `~${Math.round(ph.maxEnergy / ph.metab)} дн.`);
       html += row('Перетравлює', `рослини ${Math.round(ph.plantEff * 100)}%, м'ясо ${Math.round(ph.meatEff * 100)}%`);
       html += row('Мозок', Math.round(g.brain) + ' нейронів');
-      const n = ph.herdSize;
-      html += row('Крапка — це', n >= 1.5 ? `гурт ≈ ${n >= 1000 ? Math.round(n).toLocaleString('uk-UA') : Math.round(n)} особин` : n >= 0.75 ? 'одна особина' : 'частина стада (рахуємо за 50 кг)');
       html += '<h2 style="margin-top:12px">Геном</h2>';
       for (const d of Genome.GENES) html += row((d.human ? '★ ' : '') + d.name, f1(g[d.key]) + (d.unit ? ' ' + d.unit : ''));
       html += '<div class="muted" style="font-size:11px">★ — «людські» риси</div>';

@@ -109,6 +109,48 @@
   const HERD_KG = { dolphin: 20 };
   for (const a of ANIMALS) if (HERD_KG[a.id]) a.herdKg = HERD_KG[a.id];
 
-  const Animals = { GROUPS, ANIMALS };
+  // СПРАВЖНЄ МЕНЮ: кого з тварин Садочка цей вид їсть у природі (або дуже схожу здобич там, де живе:
+  // гієновий собака в Африці ловить імпал, а сайгак чи вікунья — така сама середня антилопа).
+  // Це «знає змалку»: інстинкт і те, чого вчить мама. Усе інше хижак може СПРОБУВАТИ, коли голодний, —
+  // і кинути, якщо не вдається вполювати, не варте зусиль або отруйне (див. sim.js, «ДОСВІД У ЇЖІ»).
+  // Хто не має списку — не мисливець (рослиноїдні, фільтратори): живе з рослин, планктону, комах-фону.
+  const MENU = {
+    lynx:      ['hare', 'roedeer', 'muskdeer', 'capercaillie', 'squirrel', 'mouse', 'rat', 'raccoon', 'saiga'],   // зайці й козулі — основа
+    wolverine: ['hare', 'roedeer', 'muskdeer', 'capercaillie', 'squirrel', 'mouse', 'rat', 'saiga'],             // + падаль (окремо)
+    polecat:   ['mouse', 'rat', 'squirrel', 'hare', 'salamander', 'gecko', 'grasssnake', 'capercaillie'],       // ховрахи, миші, ящірки, яйця птахів
+    fossa:     ['chameleon', 'gecko', 'rat', 'mouse', 'toucan', 'raven', 'squirrel', 'muskdeer'],                // лемурів нема — дрібні звірі, птахи, плазуни
+    wilddog:   ['impala', 'saiga', 'vicuna', 'roedeer', 'muskdeer', 'hare', 'rat'],                              // середні антилопи — основа
+    barnowl:   ['mouse', 'rat', 'squirrel', 'salamander', 'gecko', 'stagbeetle'],                                // миші й полівки — основа
+    raven:     ['mouse', 'rat', 'snail', 'stagbeetle', 'salamander', 'gecko', 'chameleon', 'mantis', 'hare'],    // усеїдний: дрібнота, зайченята
+    raccoon:   ['mouse', 'rat', 'squirrel', 'snail', 'stagbeetle', 'salamander', 'carp', 'turtle'],              // раки, жаби, риба, гнізда
+    rat:       ['snail', 'stagbeetle', 'mouse', 'salamander', 'mantis', 'ant'],
+    mouse:     ['snail', 'stagbeetle', 'mantis', 'ladybug', 'ant'],                                              // комахи й слимачки
+    squirrel:  ['stagbeetle'],                                                                                    // зрідка комахи (і пташині яйця)
+    chimp:     ['ant', 'squirrel', 'rat', 'muskdeer', 'mouse', 'stagbeetle'],                                    // терміти й мурахи, дрібні звірі, дукери
+    orangutan: ['ant', 'stagbeetle'],
+    gorilla:   ['ant'],                                                                                           // мурахи й терміти
+    kiwi:      ['snail', 'stagbeetle', 'mantis', 'ladybug', 'ant'],                                              // безхребетні з землі
+    toucan:    ['gecko', 'chameleon', 'mantis', 'stagbeetle'],                                                   // фрукти + ящірки, комахи
+    capercaillie: ['ant'],                                                                                        // пташенята їдять мурах
+    salamander: ['snail', 'ant', 'ladybug', 'mantis'],                                                           // слимаки, черви, дрібні комахи
+    chameleon: ['mantis', 'dragonfly', 'stagbeetle', 'bumblebee'],                                              // ловить язиком комах
+    gecko:     ['mantis', 'dragonfly', 'stagbeetle', 'bumblebee', 'mouse', 'chameleon'],                        // токі — великий: ловить і мишей
+    turtle:    ['snail', 'dragonfly', 'carp', 'salamander'],                                                     // болотяна: равлики, личинки, риба
+    grasssnake: ['salamander', 'carp', 'mouse'],                                                                 // жаби, тритони, риба
+    mantis:    ['bumblebee', 'dragonfly', 'ladybug'],
+    dragonfly: ['ant', 'ladybug', 'bumblebee'],                                                                  // ловить у повітрі (крилаті мурахи)
+    ant:       ['ladybug', 'stagbeetle'],                                                                        // руді мурахи полюють на комах
+    ladybug:   [],                                                                                                // попелиці (фон «дрібнота»)
+    // вода
+    dolphin:   ['herring', 'squid', 'octopus', 'eel'],
+    swordfish: ['squid', 'herring', 'octopus', 'eel'],                                                           // кальмари — основа
+    octopus:   ['herring', 'seahorse', 'squid'],                                                                 // краби (фон) + риба
+    squid:     ['herring', 'seahorse'],
+    pike:      ['carp', 'eel'],                                                                                  // карасі — основа
+    eel:       ['carp', 'herring', 'seahorse'],
+    herring:   [], seahorse: [], manta: [], carp: [], flamingo: [],                                              // планктон, рачки, водорості
+  };
+
+  const Animals = { GROUPS, ANIMALS, MENU };
   if (typeof module !== 'undefined' && module.exports) module.exports = Animals; else root.Animals = Animals;
 })(typeof self !== 'undefined' ? self : this);

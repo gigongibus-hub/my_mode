@@ -141,6 +141,17 @@
     h += '<h3>Хто його їсть і від чого гине</h3>';
     h += by.length ? row('Хижаки', by.slice(0, 8).map(([id, n]) => `${animalLink(w, +id)} <span class="muted">${Math.round(100 * n / bsum)}%</span>`).join(', ')) : '<div class="muted">Ніхто ще не впіймав.</div>';
     if (deaths.length) h += row('Причини смерті', deaths.map(([k, n]) => `${esc(k)} ${n}`).join(', '));
+    // меню й досвід: кого їсть у природі, що пробували нового і що кинули
+    { const menu = (window.Animals && Animals.MENU && Animals.MENU[sp.key]) || null;
+      const nameOf = (k) => { const o = w.species.find((x) => x.key === k && x.parent === null); return o ? animalLink(w, o.id) : esc(k); };
+      const tried = sp.tried ? Object.entries(sp.tried).filter(([, e]) => !e.menu) : [];
+      if ((menu && menu.length) || tried.length) {
+        h += '<h3>Меню й досвід</h3>';
+        if (menu && menu.length) h += row('У природі полює на', menu.map(nameOf).join(', '));
+        if (tried.length) h += row('Пробували нове', tried.sort((p, q) => q[1].tries - p[1].tries).slice(0, 10).map(([k, e]) =>
+          `${nameOf(k)} <span class="muted">(спроб ${e.tries}, вдалих ${e.kills}${e.quit ? `; <span style="color:#e88">${e.quit}× кинули: ${esc(e.why)}</span>` : e.kills ? '; сподобалось' : ''})</span>`).join(', '));
+        else h += '<div class="muted">Нової здобичі ще не пробували.</div>';
+      } }
     // культура: звички, яких навчились (не гени)
     const cult = sp.culture ? Object.entries(sp.culture) : [];
     if (cult.length) {
@@ -192,6 +203,7 @@
     h += '<h3>Хто її їсть</h3>';
     h += by.length ? by.slice(0, 10).map(([id, v]) => bar(animalLink(w, +id), v / bsum, w.species[+id].color)).join('') : '<div class="muted">Ще ніхто.</div>';
     if (sp.poll === 'insect') h += '<div class="muted" style="font-size:11px;margin-top:4px">Нектар цієї рослини їсть джміль — і за це запилює її.</div>';
+    if (sp.poisoned) h += row('☠️ Отруїлись, скуштувавши', Object.entries(sp.poisoned).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([id, n]) => `${animalLink(w, +id)} ${n}`).join(', ') + ' <span class="muted">(після цього уникають її)</span>');
     h += '<h3>Середні риси і чим відрізняється від предків</h3>';
     h += `<table class="genes"><tr><th>Риса</th><th>${root === sp ? 'на старті' : 'предок на старті'}</th>${sp.parent !== null ? '<th>коли виникла</th>' : ''}<th>зараз</th></tr>`;
     const G = P.GENES.map((d) => ({ key: d.key, name: d.name, unit: d.unit, min: d.lo, max: d.hi }));
