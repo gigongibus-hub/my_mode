@@ -7,6 +7,7 @@
 <style>
   :root { --bg:#14171c; --panel:#1d2128; --text:#e6e8eb; --muted:#9aa3ad; --line:#2c323b; }
   * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, sans-serif; }
   header { padding:12px 16px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:baseline; flex-wrap:wrap; }
   header h1 { font-size:18px; margin:0; }
@@ -32,15 +33,40 @@
   #legend { height:12px; border-radius:3px; margin-top:6px; }
   #legendText { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); }
   #chart { height:150px; margin-top:12px; }
+  a { color:#9cc7ff; text-decoration:none; } a:hover { text-decoration:underline; }
+  .tabs { display:flex; gap:6px; margin-left:auto; }
+  #enc { padding:16px; max-width:1400px; }
+  .encTop { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .encGrid { display:grid; grid-template-columns:300px minmax(0,1fr); gap:16px; }
+  @media (max-width: 900px) { .encGrid { grid-template-columns:1fr; } }
+  #encList { max-height:75vh; overflow:auto; }
+  #encList .item { display:flex; justify-content:space-between; gap:8px; padding:3px 6px; border-radius:5px; cursor:pointer; }
+  #encList .item:hover { background:#262c35; } #encList .item.on { background:#2f3f57; } #encList .item.dead { opacity:.6; }
+  #encSearch { width:100%; background:#2b3340; color:var(--text); border:1px solid #3a4452; border-radius:6px; padding:6px; font:inherit; margin-bottom:6px; }
+  #encCard h2.title { font-size:20px; text-transform:none; letter-spacing:0; color:var(--text); margin:0 0 2px; }
+  #encCard h3 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:16px 0 6px; }
+  .cols { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px; margin-top:10px; }
+  @media (max-width: 900px) { .cols { grid-template-columns:1fr; } }
+  canvas.mini { width:300px; height:300px; border-radius:6px; image-rendering:pixelated; }
+  canvas.chart { width:100%; height:170px; }
+  .bar { display:grid; grid-template-columns:minmax(0,260px) 1fr 44px; gap:8px; align-items:center; padding:2px 0; }
+  .bar .track { height:8px; background:#262c35; border-radius:4px; overflow:hidden; } .bar .track i { display:block; height:100%; }
+  .bar span:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+  table.genes { border-collapse:collapse; width:100%; font-size:13px; } table.genes td, table.genes th { padding:3px 8px; border-bottom:1px solid var(--line); text-align:right; }
+  table.genes td:first-child, table.genes th:first-child { text-align:left; } table.genes th { color:var(--muted); font-weight:normal; }
+  table.genes tr.ch td { background:#232a33; } .up { color:#7fd17f; } .down { color:#ee8a7a; }
+  #encTree { overflow:auto; } svg.tree text { fill:#c9ced4; font:12px system-ui; } svg.tree text.tk { fill:#7d8793; font-size:10px; } svg.tree text.nm { cursor:pointer; } svg.tree text.nm:hover { fill:#9cc7ff; }
+  #encCharts canvas { height:200px; margin-bottom:6px; } #encCharts h3 { font-size:13px; color:var(--muted); text-transform:uppercase; margin:14px 0 6px; }
 </style>
 </head>
 <body>
 <header>
   <h1>Еволюція-1</h1>
-  <span class="sub">планета Садочок · 100 000 × 100 000 км · етап 5: старт — справжні тварини й рослини</span>
+  <span class="sub">планета Садочок · 100 000 × 100 000 км · етап 6: енциклопедія</span>
   <span class="sub" id="date"></span>
+  <div class="tabs"><button id="tabWorld" class="on">🌍 Світ</button><button id="tabEnc">📖 Енциклопедія</button></div>
 </header>
-<main>
+<main id="worldView">
   <section>
     <div class="bands" id="bands"></div>
     <canvas id="map"></canvas>
@@ -92,6 +118,33 @@
     </div>
   </aside>
 </main>
+<section id="enc" hidden>
+  <div class="encTop">
+    <div class="controls" id="encTabs" style="margin:0"><button data-tab="species">Види</button><button data-tab="tree">Родовідне дерево</button><button data-tab="charts">Загальні графіки</button></div>
+    <div class="controls" id="encKind" style="margin:0"><button data-kind="a">🐾 Тварини</button><button data-kind="p">🌿 Рослини</button></div>
+    <span class="muted" style="font-size:12px">Симуляція йде далі; сторінка оновлюється сама.</span>
+  </div>
+  <div id="encSpecies" class="encGrid">
+    <div class="panel">
+      <input id="encSearch" placeholder="Пошук: назва, група…">
+      <label class="muted" style="font-size:12px"><input type="checkbox" id="encDead" checked> показувати вимерлих</label>
+      <div class="muted" id="encCount" style="font-size:12px;margin:4px 0"></div>
+      <div id="encList"></div>
+    </div>
+    <div class="panel" id="encCard"></div>
+  </div>
+  <div id="encTreeBox" class="panel" hidden>
+    <div class="muted" style="font-size:12px;margin-bottom:6px">Кожна смуга — вид: від появи до сьогодні (або до вимирання, †). Від смуги предка відходить гілка нащадка. Клік по назві — картка виду.
+      <label style="margin-left:10px"><input type="checkbox" id="encTreeAll"> усі види (і ті, що ще не мали нащадків)</label></div>
+    <div id="encTree"></div>
+  </div>
+  <div id="encCharts" class="panel" hidden>
+    <h3>Хто скільки (гуртів): травоїдні, всеїдні, хижаки</h3><canvas id="gDiet"></canvas>
+    <h3>Рослини й фонові ресурси</h3><canvas id="gRes"></canvas>
+    <h3>Скільки видів живе</h3><canvas id="gSp"></canvas>
+    <h3>Групи рослин (клітинок, найпоширеніші)</h3><canvas id="gPl"></canvas>
+  </div>
+</section>
 <script src="map_data.js"></script>
 <script src="map_hd.js"></script>
 <script src="world.js"></script>
@@ -101,6 +154,7 @@
 <script src="plants.js"></script>
 <script src="instincts.js"></script>
 <script src="sim.js"></script>
+<script src="encyclopedia.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

@@ -126,7 +126,7 @@
   }
   function addSpecies(world, o) {
     const sp = Object.assign({ id: world.species.length, born: world.tick || 0, extinct: null, count: 0, peak: 0,
-      mean: o.founder, children: [] }, o);
+      mean: o.founder, children: [], diet: {}, eats: {}, eatenBy: {}, range: null, lastCells: [] }, o);
     world.species.push(sp);
     if (sp.parent !== null) world.species[sp.parent].children.push(sp.id);
     return sp;
@@ -239,22 +239,23 @@
   // дрібні звірі (до ~30 кг) теж риють червів і ловлять комах; руки допомагають ще більше
   const insectSkillOf = (a) => clamp(a.g.dexterity * 0.8 + (a.g.mass < 2 ? 0.6 : a.g.mass < 30 ? 0.25 : 0) + (a.g.body === 'bird' ? 0.5 : 0), 0, 1);
   // Джерела їжі: [масив, мінімум що лишається, порцій на одиницю, ефективність]
+  // Джерела їжі: [масив, мінімум що лишається, порцій на одиницю, ефективність, назва (для енциклопедії)]
   function foodSources(world, a) {
     const c = world.simCfg, ph = a.ph;
     // фонова їжа води — «планктон, криль і дрібна риба» (дрібна риба не окремими крапками):
     // рослиноїдні їдять водорості, м'ясоїдні — криль і дрібну рибу
-    if (ph.habitat === 'water') return [[world.plankton, 0, c.planktonUnits, Math.max(ph.plantEff, ph.meatEff * 0.6)],
-      [world.plants, 0.03, c.plantUnits * 0.5, ph.plantEff]];   // водні рослини на мілководді
+    if (ph.habitat === 'water') return [[world.plankton, 0, c.planktonUnits, Math.max(ph.plantEff, ph.meatEff * 0.6), 'plankton'],
+      [world.plants, 0.03, c.plantUnits * 0.5, ph.plantEff, 'plants']];   // водні рослини на мілководді
     const ins = ph.meatEff * insectSkillOf(a), m = a.g.mass;
     // крихітні рослиноїдні (джміль) живуть з квітів: нектар і пилок, а не листя
-    if (world.nectar && m < 0.01 && a.g.diet < 0.3) return [[world.nectar, 0, c.nectarUnits, ph.plantEff], [world.seeds, 0, c.seedUnits, ph.plantEff * 0.5],
-      [world.micro, 0, c.microUnits, ph.meatEff]];
-    const src = [[world.plants, 0.03, c.plantUnits, ph.plantEff], [world.insects, 0, c.insectUnits, ins],
-      [world.worms, 0, c.insectUnits, ins], [world.carrion, 0, 0.15, ph.meatEff]];
+    if (world.nectar && m < 0.01 && a.g.diet < 0.3) return [[world.nectar, 0, c.nectarUnits, ph.plantEff, 'nectar'], [world.seeds, 0, c.seedUnits, ph.plantEff * 0.5, 'seeds'],
+      [world.micro, 0, c.microUnits, ph.meatEff, 'micro']];
+    const src = [[world.plants, 0.03, c.plantUnits, ph.plantEff, 'plants'], [world.insects, 0, c.insectUnits, ins, 'insects'],
+      [world.worms, 0, c.insectUnits, ins, 'worms'], [world.carrion, 0, 0.15, ph.meatEff, 'carrion']];
     // своя їжа за розміром рота: великим вона недоступна (ніша дрібних)
-    if (m < 0.01) src.push([world.micro, 0, c.microUnits, ph.meatEff]);
-    if (m < 0.01 && world.nectar) src.push([world.nectar, 0, c.nectarUnits, ph.plantEff]);   // нектар квітів (джміль)
-    if (m < 1) src.push([world.seeds, 0, c.seedUnits, ph.plantEff]);
+    if (m < 0.01) src.push([world.micro, 0, c.microUnits, ph.meatEff, 'micro']);
+    if (m < 0.01 && world.nectar) src.push([world.nectar, 0, c.nectarUnits, ph.plantEff, 'nectar']);   // нектар квітів (джміль)
+    if (m < 1) src.push([world.seeds, 0, c.seedUnits, ph.plantEff, 'seeds']);
     return src;
   }
   // Скільки їжі на ділянці 3×3 навколо клітинки i (швидкий варіант: без створення масивів)
@@ -301,6 +302,10 @@
       const frac = eat / (avail * units);
       for (let c = 0; c < nc; c++) { const j = homeCells[c], r = arr[j] - keep; if (r > 0) arr[j] -= r * frac; }   // з кожної клітинки порівну
       got += eat * eff; want -= eat * eff; limit -= eat * eff;
+      // енциклопедія: чим харчується вид (і які саме рослини їсть)
+      const sp = world.species[a.species], lab = src[s][4];
+      sp.diet[lab] = (sp.diet[lab] || 0) + eat * eff;
+      if (lab === 'plants' && world.flora) Plants.creditEaters(world, i, a.species, eat * eff);
     }
     a.energy += got;
     return got;
@@ -514,6 +519,9 @@
       const chance = (b.alert > 0 ? 0.6 : 1) * 0.25 * speedRatio * (1 - 0.7 * b.g.spines) * (1 + 0.5 * g.tools) * (1 + 0.15 * S.allies) / (1 + groupDefense);
       if (rng() < chance && b.alive) {
         b.alive = false; b.cause = 'з\'їдена'; b.eaten = true;
+        { const A = world.species[a.species], Bs = world.species[b.species];   // енциклопедія: хто кого їсть
+          A.eats[b.species] = (A.eats[b.species] || 0) + 1; Bs.eatenBy[a.species] = (Bs.eatenBy[a.species] || 0) + 1;
+          A.diet.prey = (A.diet.prey || 0) + b.g.mass * b.ph.herdSize * 0.15 * ph.meatEff; }
         a.energy = Math.min(ph.maxEnergy, a.energy + b.g.mass * b.ph.herdSize * 0.15 * ph.meatEff + Math.max(0, b.energy) * 0.5);
         if (b.g.poison > 0.05) { a.energy -= ph.maxEnergy * b.g.poison * 0.8; a.pain = 1; }      // отрута
         ate = true; label = 'їсть здобич';
@@ -617,6 +625,7 @@
       if (spot) child.momRef = null;   // новий гурт живе сам, до мами не повертається
       child.energy = Math.min(child.ph.maxEnergy * 0.8, share / n);
       mom.children++; if (p.dad) p.dad.children++;
+      (mom.kids || (mom.kids = [])).push(child.id); if (p.dad) (p.dad.kids || (p.dad.kids = [])).push(child.id);
     }
     mom.action = `народила ${n}`;
   }
@@ -704,6 +713,7 @@
       sp.count = list.length; sp.peak = Math.max(sp.peak, list.length);
       if (!list.length) continue;
       sp.mean = meanGenome(list);
+      sp.range = rangeOf(world, list.map((a) => cellIndex(world, a.x, a.y)));
       if (list.length < 2 * cfg.minNewSpecies + 10) continue;
       // 2-середніх: старт з двох далеких істот
       const sample = list.length > 600 ? list.filter(() => rng() < 600 / list.length) : list;
@@ -726,14 +736,28 @@
       const [stay, go] = ga.length >= gb.length ? [ga, gb] : [gb, ga];
       const gNew = meanGenome(go), gOld = meanGenome(stay);
       const name = uniqueName(world, Genome.speciesName(sp.base, sp.fem, gNew, gOld));
-      const ns = addSpecies(world, { key: sp.key, name, base: sp.base, fem: sp.fem, color: shiftColor(sp.color, rng),
+      const ns = addSpecies(world, { parentMean: gOld, key: sp.key, name, base: sp.base, fem: sp.fem, color: shiftColor(sp.color, rng),
         body: sp.body, parent: sp.id, founder: gNew, why: Genome.mainDifference(gNew, gOld), herdMass: sp.herdMass, herdKg: sp.herdKg, group: sp.group, groupName: sp.groupName });
       for (const a of go) a.species = ns.id;
       ns.count = ns.peak = go.length; ns.mean = gNew;
+      ns.range = rangeOf(world, go.map((a) => cellIndex(world, a.x, a.y)));
+      sp.range = rangeOf(world, stay.map((a) => cellIndex(world, a.x, a.y)));
       sp.count = stay.length; sp.mean = gOld;
       if (!world.events) world.events = [];
       world.events.push({ tick: world.tick, type: 'новий вид', species: ns.id, parent: sp.id, size: go.length, distance: +sep.toFixed(3) });
     }
+  }
+
+  // Де живе вид: скільки клітинок, у яких смугах, суша/вода, і зразок місць (щоб показати на карті навіть після вимирання)
+  function rangeOf(world, cells) {
+    const set = new Set(cells), bands = {}, sample = [];
+    let water = 0;
+    for (const i of set) {
+      const b = World.bandName(((i % world.W) + 0.5) / world.W); bands[b] = (bands[b] || 0) + 1;
+      if (!world.land[i]) water++;
+      if (sample.length < 400) sample.push(i);
+    }
+    return { cells: set.size, bands, water: set.size ? water / set.size : 0, sample, tick: world.tick };
   }
 
   function counts(world) {
@@ -743,8 +767,12 @@
   }
   function record(world) {
     const s = World.terrainStats(world);
-    world.history.push({ tick: world.tick, pop: counts(world), plants: s.plants, insects: s.insects, plankton: s.plankton,
-      flora: world.flora ? Array.from(Plants.quickCounts(world)) : null });
+    let herb = 0, omni = 0, pred = 0;
+    for (const a of world.agents) if (a.alive) { if (a.g.diet < 0.35) herb++; else if (a.g.diet < 0.7) omni++; else pred++; }
+    const flora = world.flora ? Array.from(Plants.quickCounts(world)) : null;
+    const pop = counts(world);
+    world.history.push({ tick: world.tick, pop, plants: s.plants, insects: s.insects, plankton: s.plankton, flora,
+      herb, omni, pred, nAnimalSp: pop.filter((c) => c > 0).length, nPlantSp: flora ? flora.filter((c) => c > 0).length : 0 });
     for (const sp of world.species) {
       const c = world.history[world.history.length - 1].pop[sp.id];
       sp.count = c;

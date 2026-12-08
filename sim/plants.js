@@ -193,7 +193,8 @@
       const g = GROUPS.find((x) => x[0] === p.group);
       const sp = { id: F.species.length, plant: p.id, name: p.name, latin: p.latin, base: p.name, gen: p.gen, group: p.group,
         groupName: g[1], color: g[2], form: p.form, poll: p.poll, ann: p.ann, aq: p.aq, fruit: p.fruit,
-        founder: Object.assign({}, p.genes), parent: null, born: t.tick, extinct: null, why: 'предок', cells: 0, peak: 0 };
+        founder: Object.assign({}, p.genes), parent: null, born: t.tick, extinct: null, why: 'предок', cells: 0, peak: 0,
+        children: [], eatenBy: {}, mean: Object.assign({}, p.genes), range: null };
       F.species.push(sp);
       sp.rootVar = newVar(F, sp.id, p.genes, null);
     }
@@ -399,13 +400,39 @@
       while (F.species.some((q) => q.name === name)) name = `${adj} ${sp.base.charAt(0).toLowerCase() + sp.base.slice(1)} ${n++}`;
       const ns = Object.assign({}, sp, { id: F.species.length, name, founder: g, parent: sp.id, born: t.tick, extinct: null,
         why: GENES.find((x) => x.key === best).name.toLowerCase() + (bv < 0 ? ' — менше' : ' — більше'), cells: 0, peak: 0, rootVar: v,
+        children: [], eatenBy: {}, mean: Object.assign({}, g), parentMean: Object.assign({}, sp.mean), range: null, rgb: null,
         color: shift(sp.color, t.rng) });
-      F.species.push(ns);
+      F.species.push(ns); sp.children.push(ns.id);
       // цей сорт і всі його нащадки-сорти тепер — новий вид
       const isDesc = (u) => { for (let w = u, guard = 0; w !== null && w !== undefined && guard < 200; w = F.vars[w] ? F.vars[w].parent : null, guard++) if (w === v) return true; return false; };
       for (let u = 0; u < F.vars.length; u++) if (F.vars[u] && F.vSp[u] === sp.id && isDesc(u)) { F.vSp[u] = ns.id; F.vars[u].sp = ns.id; ns.cells += F.varCells[u]; sp.cells -= F.varCells[u]; }
       F.events.push({ tick: t.tick, type: 'нова рослина', plant: ns.id, parent: sp.id, cells: ns.cells });
     }
+    // середні риси (зважено за кількістю місць) і де росте
+    const sum = F.species.map(() => null), wsum = new Float64Array(F.species.length);
+    for (let v = 0; v < F.vars.length; v++) {
+      if (!F.vars[v] || F.varCells[v] <= 0) continue;
+      const k = F.vSp[v], n = F.varCells[v], g = genesOf(F, v);
+      if (!sum[k]) sum[k] = { tMin: 0, tBest: 0, moist: 0, nectar: 0, def: 0, grow: 0 };
+      for (const d of GENES) sum[k][d.key] += g[d.key] * n;
+      wsum[k] += n;
+    }
+    const bandCells = F.species.map(() => null), water = new Int32Array(F.species.length), samp = F.species.map(() => []);
+    for (let i = 0; i < t.N; i++) {
+      if (!F.habitat[i]) continue;
+      for (let k = 0; k < SLOTS; k++) {
+        const v = F.slotVar[i * SLOTS + k]; if (v < 0) continue;
+        const sid = F.vSp[v], b = bandCells[sid] || (bandCells[sid] = {});
+        const name = t.bandOf[i % t.W] === 0 ? 'холодна' : t.bandOf[i % t.W] === 1 ? 'помірна' : 'жарка';
+        b[name] = (b[name] || 0) + 1;
+        if (F.habitat[i] === 2) water[sid]++;
+        if (samp[sid].length < 400 ? true : t.rng() < 0.02) { if (samp[sid].length < 400) samp[sid].push(i); else samp[sid][Math.floor(t.rng() * 400)] = i; }
+      }
+    }
+    F.species.forEach((sp, k) => {
+      if (sum[k]) { for (const d of GENES) sum[k][d.key] /= wsum[k]; sp.mean = sum[k]; }
+      if (bandCells[k]) sp.range = { cells: sp.cells, bands: bandCells[k], water: water[k] / Math.max(1, sp.cells), sample: samp[k], tick: t.tick };
+    });
     for (const sp of F.species) {
       sp.peak = Math.max(sp.peak, sp.cells);
       if (sp.cells === 0 && sp.extinct === null) { sp.extinct = t.tick; F.events.push({ tick: t.tick, type: 'вимерла рослина', plant: sp.id }); }
@@ -414,6 +441,19 @@
   function shift(hex, rng) {
     const n = parseInt(hex.slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((x) => clamp(Math.round(x + (rng() - 0.5) * 90), 30, 240));
     return '#' + c.map((x) => x.toString(16).padStart(2, '0')).join('');
+  }
+
+  // Хто їсть які рослини (для енциклопедії): з'їдене ділимо між рослинами клітинки за їхньою їстівною часткою
+  function creditEaters(t, i, animalSp, amount) {
+    const F = t.flora; if (!F || i < 0 || !F.habitat[i]) return;
+    let tot = 0;
+    for (let k = 0; k < SLOTS; k++) { const v = F.slotVar[i * SLOTS + k]; if (v >= 0) tot += F.slotB[i * SLOTS + k] * edibleOf(F, v); }
+    if (tot <= 0) return;
+    for (let k = 0; k < SLOTS; k++) {
+      const v = F.slotVar[i * SLOTS + k]; if (v < 0) continue;
+      const e = F.species[F.vSp[v]].eatenBy;
+      e[animalSp] = (e[animalSp] || 0) + amount * F.slotB[i * SLOTS + k] * edibleOf(F, v) / tot;
+    }
   }
 
   // Що росте в клітинці (для картки клітинки)
@@ -442,6 +482,6 @@
     return c;
   }
 
-  const Plants = { GROUPS, PLANTS, GENES, POLL, FORMS, SLOTS, DEFAULTS, init, step, setBees, census, cellInfo, dominant, counts, quickCounts, genesOf };
+  const Plants = { creditEaters, GROUPS, PLANTS, GENES, POLL, FORMS, SLOTS, DEFAULTS, init, step, setBees, census, cellInfo, dominant, counts, quickCounts, genesOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = Plants; else root.Plants = Plants;
 })(typeof self !== 'undefined' ? self : this);

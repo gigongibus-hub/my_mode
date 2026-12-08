@@ -226,7 +226,7 @@
     $('speciesList').innerHTML = alive.slice(0, TOP).map((sp) => {
       const from = sp.parent === null ? '' : `<div class="muted" style="font-size:11px;margin-left:16px">від: ${world.species[sp.parent].name}, рік ${Math.floor(sp.born / 360) + 1}</div>`;
       const dv = sp.divergence ? `<span class="muted" title="Наскільки гурти цього виду розійшлися між собою (100% — розділяться на два види)"> · ${Math.round(Math.min(1, sp.divergence) * 100)}%</span>` : '';
-      return `<div class="row"><span><i class="dot" style="background:${sp.color}"></i>${sp.name}</span><span>${c[sp.id]}${dv}</span></div>${from}`;
+      return `<div class="row"><a href="#" data-enc="a:${sp.id}"><i class="dot" style="background:${sp.color}"></i>${sp.name}</a><span>${c[sp.id]}${dv}</span></div>${from}`;
     }).join('') + (alive.length > TOP ? `<div class="muted">… і ще ${alive.length - TOP} видів</div>` : '') +
       `<div class="muted" style="font-size:11px">% — наскільки вид близький до розділення на два</div>` +
       `<div class="muted" style="margin-top:6px">Видів живих: ${alive.length} · вимерлих: ${dead} · істот: ${world.agents.length}</div>`;
@@ -236,7 +236,7 @@
       const POLL = Sim.Plants.POLL;
       $('plantList').innerHTML = live.slice(0, PT).map((sp) => {
         const from = sp.parent === null ? '' : `<div class="muted" style="font-size:11px;margin-left:16px">від: ${F.species[sp.parent].name}, рік ${Math.floor(sp.born / 360) + 1}</div>`;
-        return `<div class="row"><span title="${sp.latin} · ${sp.groupName} · запилення: ${POLL[sp.poll]}"><i class="dot" style="background:${sp.color}"></i>${sp.name}</span><span>${(100 * fc[sp.id] / land).toFixed(1)}%</span></div>${from}`;
+        return `<div class="row"><a href="#" data-enc="p:${sp.id}" title="${sp.latin} · ${sp.groupName} · запилення: ${POLL[sp.poll]}"><i class="dot" style="background:${sp.color}"></i>${sp.name}</a><span>${(100 * fc[sp.id] / land).toFixed(1)}%</span></div>${from}`;
       }).join('') + (live.length > PT ? `<div class="muted">… і ще ${live.length - PT} видів</div>` : '') +
         `<div class="muted" style="font-size:11px">% — яку частку суші займає (може рости разом з іншими)</div>` +
         `<div class="muted" style="margin-top:6px">Видів рослин живих: ${live.length} · вимерлих: ${F.species.length - live.length} · сортів: ${F.vars.filter((x) => x).length}</div>`;
@@ -246,11 +246,11 @@
       const yr = Math.floor(e.tick / 360) + 1;
       if (e.plant !== undefined) {
         const P = world.flora.species, ps = P[e.plant];
-        const txt = e.type === 'нова рослина' ? `з'явилась рослина <b>${ps.name}</b> (${e.cells} клітинок) від «${P[e.parent].name}»: ${ps.why}` : `вимерла рослина ${ps.name}`;
+        const txt = e.type === 'нова рослина' ? `з'явилась рослина <a href="#" data-enc="p:${ps.id}"><b>${ps.name}</b></a> (${e.cells} клітинок) від «${P[e.parent].name}»: ${ps.why}` : `вимерла рослина <a href="#" data-enc="p:${ps.id}">${ps.name}</a>`;
         return `<div style="padding:2px 0"><span class="muted">рік ${yr}:</span> 🌿 <i class="dot" style="background:${ps.color}"></i>${txt}</div>`;
       }
       const sp = world.species[e.species];
-      const txt = e.type === 'новий вид' ? `з'явився вид <b>${sp.name}</b> (${e.size} істот) від «${world.species[e.parent].name}»` : `вимер вид ${sp.name}`;
+      const txt = e.type === 'новий вид' ? `з'явився вид <a href="#" data-enc="a:${sp.id}"><b>${sp.name}</b></a> (${e.size} істот) від «${world.species[e.parent].name}»` : `вимер вид ${sp.name}`;
       return `<div style="padding:2px 0"><span class="muted">рік ${yr}:</span> <i class="dot" style="background:${sp.color}"></i>${txt}</div>`;
     }).join('') : '<div class="muted">Поки нічого — нові види з\'являються, коли гурти одного виду довго живуть окремо і їхні геноми розходяться.</div>';
     $('cPlants').textContent = pct(h.plants || 0); $('cInsects').textContent = pct(h.insects || 0); $('cPlankton').textContent = pct(h.plankton || 0);
@@ -309,16 +309,23 @@
       const a = selected, sp = world.species[a.species], g = a.g, ph = a.ph;
       const f1 = (v) => (Math.abs(v) >= 100 ? Math.round(v) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
       html += `<h2 style="margin-top:12px">Істота №${a.id}</h2>`;
-      html += row('Вид', `<i class="dot" style="background:${sp.color}"></i>${sp.name}`);
+      html += row('Вид', `<a href="#" data-enc="a:${sp.id}" title="Відкрити картку виду в енциклопедії"><i class="dot" style="background:${sp.color}"></i>${sp.name} 📖</a>`);
       if (sp.groupName) html += row('Група', sp.groupName);
-      if (sp.parent !== null) html += row('Вид походить від', `${world.species[sp.parent].name} (рік ${Math.floor(sp.born / 360) + 1})`);
+      if (sp.parent !== null) html += row('Вид походить від', `<a href="#" data-enc="a:${sp.parent}">${world.species[sp.parent].name}</a> (рік ${Math.floor(sp.born / 360) + 1})`);
       html += row('Тіло', Genome.BODIES[g.body].name) + row('Стать', a.sex === 'F' ? 'самка' : 'самець');
       html += row('Стан', a.alive ? 'жива' : `загинула (${a.cause})`);
       html += row('Вік', `${Math.floor(a.age / 360)} р. ${a.age % 360} дн. (живуть ~${Math.round(g.lifespan / 360)} р.)`);
-      html += row('Енергія', `${Math.round(100 * a.energy / ph.maxEnergy)}%` + (a.energy < ph.maxEnergy * 0.4 ? ' — голодна' : ''));
+      const ef = a.energy / ph.maxEnergy;
+      html += row('Енергія', `${Math.round(100 * ef)}%`);
+      html += row('Голод', ef < 0.25 ? '<b style="color:#e88">дуже голодна</b>' : ef < 0.5 ? 'голодна' : ef < 0.8 ? 'трохи голодна' : 'сита');
       html += row('Що робить', a.action);
       if (a.pregnant) html += row('Вагітна', `ще ${a.pregnant.left} дн.`);
-      html += row('Мама / тато', `${a.mom ? '№' + a.mom : '—'} / ${a.dad ? '№' + a.dad : '—'}`) + row('Дітей', a.children);
+      const who = (id) => { if (!id) return '—'; const b = world.agents.find((x) => x.id === id); return b ? `<a href="#" data-agent="${id}">№${id}</a>` : `№${id} <span class="muted">(вже нема)</span>`; };
+      html += row('Мама / тато', `${who(a.mom)} / ${who(a.dad)}`) + row('Дітей', a.children);
+      if (a.kids && a.kids.length) {
+        const alive = new Set(world.agents.map((x) => x.id)), ks = a.kids.slice(-12);
+        html += row('Діти', ks.map((id) => alive.has(id) ? `<a href="#" data-agent="${id}">№${id}</a>` : `<span class="muted">№${id}</span>`).join(', ') + (a.kids.length > 12 ? ' …' : ''));
+      }
       html += '<h2 style="margin-top:12px">Тіло з генома</h2>';
       html += row('Швидкість', Math.round(ph.kmPerDay) + ' км/день') + row('Зір', f1(ph.sight * world.cellKm / 1) + ' км');
       html += row('Їсть на день', f1(ph.metab) + ' порц.') + row('Запас енергії', `~${Math.round(ph.maxEnergy / ph.metab)} дн.`);
@@ -407,7 +414,24 @@
   let turbo = false, lastDraw = 0;
   $('turbo').onclick = () => { turbo = !turbo; $('turbo').classList.toggle('on', turbo); };
 
-  let frameNo = 0;
+  let frameNo = 0, lastEnc = 0;
+  // ---------- Вкладки: світ / енциклопедія ----------
+  function showEnc() { $('enc').hidden = false; $('worldView').hidden = true; $('tabEnc').classList.add('on'); $('tabWorld').classList.remove('on'); lastEnc = 0; }
+  function showWorld() { $('enc').hidden = true; $('worldView').hidden = false; $('tabWorld').classList.add('on'); $('tabEnc').classList.remove('on'); }
+  function showAgent(a) {
+    showWorld(); selected = a; lastCell = { x: a.x, y: a.y }; world.watch = a.id; renderInfo();
+    $('info').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  $('tabEnc').onclick = () => { showEnc(); Enc.render(); };
+  $('tabWorld').onclick = showWorld;
+  window.simUI = { showEnc, showWorld, showAgent };
+  document.addEventListener('click', (e) => {
+    const en = e.target.closest('[data-enc]');
+    if (en) { e.preventDefault(); const [k, id] = en.dataset.enc.split(':'); Enc.open(k, +id); return; }
+    const ag = e.target.closest('[data-agent]');
+    if (ag) { e.preventDefault(); const a = world.agents.find((x) => x.id === +ag.dataset.agent); if (a) showAgent(a); }
+  });
+  Enc.init();
   function frame() {
     const now = performance.now();
     if (!paused) {
@@ -417,6 +441,10 @@
         while (carry >= 1 && performance.now() - now < 45) { Sim.step(world); carry--; }
         if (carry > 5) carry = 0; // комп'ютер не встигає — не накопичуємо борг
       }
+    }
+    if (!$('enc').hidden) {   // відкрита енциклопедія: карту не малюємо, сторінку оновлюємо раз на 2 с
+      if (now - lastEnc > 2000) { lastEnc = now; renderStats(); Enc.render(); }
+      requestAnimationFrame(frame); return;
     }
     if (turbo && !paused && now - lastDraw < 1000) { renderStats(); requestAnimationFrame(frame); return; }
     lastDraw = now;
