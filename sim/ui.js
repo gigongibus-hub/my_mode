@@ -288,9 +288,19 @@
         return `<div style="padding:2px 0"><span class="muted">рік ${yr}:</span> 🌿 <i class="dot" style="background:${ps.color}"></i>${txt}</div>`;
       }
       const sp = world.species[e.species];
+      if (e.type === 'переселенці') return `<div style="padding:2px 0"><span class="muted">рік ${yr}:</span> 🧳 <i class="dot" style="background:${sp.color}"></i>${e.count} гуртів <a href="#" data-enc="a:${sp.id}">${sp.name}</a> закинуто в ${e.band.replace(/а$/, 'у')} смугу (${e.why})</div>`;
       const txt = e.type === 'новий вид' ? `з'явився вид <a href="#" data-enc="a:${sp.id}"><b>${sp.name}</b></a> (${e.size} істот) від «${world.species[e.parent].name}»` : `вимер вид ${sp.name}`;
       return `<div style="padding:2px 0"><span class="muted">рік ${yr}:</span> <i class="dot" style="background:${sp.color}"></i>${txt}</div>`;
     }).join('') : '<div class="muted">Поки нічого — нові види з\'являються, коли гурти одного виду довго живуть окремо і їхні геноми розходяться.</div>';
+    const ms = Sim.migrantStats ? Sim.migrantStats(world) : [];
+    $('migPanel').hidden = !ms.length;
+    if (ms.length) $('migrants').innerHTML = ms.map((m) => {
+      const sp = world.species[m.species];
+      const state = m.now ? `живих гуртів: <b>${m.now}</b> із ${m.start} (найбільше було ${m.peak})` : `<b style="color:#e88">вимерли</b> у рік ${Math.floor(m.gone / 360) + 1} (найбільше було ${m.peak})`;
+      const became = m.kinds.some((x) => x.id !== m.species)
+        ? '<br><span class="muted">тепер це:</span> ' + m.kinds.map((x) => `<a href="#" data-enc="a:${x.id}">${world.species[x.id].name}</a> (${x.n})`).join(', ') : '';
+      return `<div style="padding:3px 0;border-bottom:1px solid #2a3140"><i class="dot" style="background:${sp.color}"></i><a href="#" data-enc="a:${sp.id}"><b>${sp.name}</b></a> → ${m.band} смуга<br><span class="muted">${m.why}</span><br>${state}${became}</div>`;
+    }).join('');
     $('cPlants').textContent = pct(h.plants || 0); $('cInsects').textContent = pct(h.insects || 0); $('cPlankton').textContent = pct(h.plankton || 0);
     $('date').textContent = `рік ${d.year}, день ${d.day} · ${d.season}`;
   }

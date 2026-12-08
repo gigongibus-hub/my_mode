@@ -27,6 +27,8 @@
     brain: true,
     animals: true,
     flora: true,          // 85 видів рослин зі списку Fij (false — рослини одним ресурсом, як раніше)        // справжні тварини зі списку Fij (етап 5); false — лише прості предки
+    migrants: 3,          // експеримент «Переселенці»: стільки видів отримують групу, закинуту туди, де їм не місце (0 — вимкнено)
+    migrantCount: 30,     // гуртів у кожній такій групі
     maxPerSpecies: 600,  // запобіжник: найбільше крапок одного виду (щоб дрібнота не забрала все місце)          // поведінку вирішує мозок (false — старий скрипт етапу 2, для порівняння)
     maxLand: 12000,       // запобіжник швидкодії: найбільше крапок на суші/в повітрі
     maxWater: 8000,       // і у воді (окремо, щоб риба не забирала місце звірам)
@@ -136,9 +138,72 @@
         a.energy = a.ph.maxEnergy * (0.7 + t.rng() * 0.2);
       }
     }
+    if (cfg.migrants > 0 && cfg.animals && Animals) placeMigrants(world, cfg.migrants, cfg.migrantCount || 30);
     census(world);
     record(world);
     return world;
+  }
+
+  // ---------- Експеримент «Переселенці» (ідея Fij) ----------
+  // Кілька випадкових видів отримують ще одну групу, закинуту далеко від дому — туди, де їм не місце:
+  // занадто холодно чи спекотно (але не смертельно одразу). Чи вимруть? Чи пристосуються й стануть новим видом?
+  function placeMigrants(world, groups, count) {
+    const t = world, rng = t.rng;
+    const pool = world.species.filter((sp) => sp.parent === null && sp.group !== 'ancestor' && world.agents.some((a) => a.species === sp.id));
+    for (let k = pool.length - 1; k > 0; k--) { const j = Math.floor(rng() * (k + 1)); [pool[k], pool[j]] = [pool[j], pool[k]]; }
+    world.migrants = [];
+    const wdist = (i, x, y) => { let dx = Math.abs((i % t.W) - x); dx = Math.min(dx, t.W - dx); const dy = Math.floor(i / t.W) - y; return Math.sqrt(dx * dx + dy * dy); };
+    for (const sp of pool) {
+      if (world.migrants.length >= groups) break;
+      const g0 = sp.founder, water = Genome.BODIES[g0.body].habitat === 'water', sc = water ? SALT_CODE[sp.salt || 'sea'] : 0;
+      const own = world.agents.filter((a) => a.species === sp.id);
+      // «дім» виду — середина його гуртів (з урахуванням того, що карта замкнена по горизонталі)
+      let sx = 0, sy = 0, cyx = 0;
+      for (const a of own) { const ang = a.x / t.W * 2 * Math.PI; sx += Math.cos(ang); cyx += Math.sin(ang); sy += a.y; }
+      const hx = ((Math.atan2(cyx, sx) / (2 * Math.PI) + 1) % 1) * t.W, hy = sy / own.length;
+      const cells = [];
+      for (let i = 0; i < t.N; i++) {
+        if (water ? !wetFor(t, sc, i) : t.land[i] !== 1) continue;
+        if (wdist(i, hx, hy) < 60) continue;                                   // далеко від свого дому
+        const cold = t.tWinter[i] < g0.tMin + 3, hot = t.tSummer[i] > g0.tMax - 2;
+        if (!cold && !hot) continue;                                           // там, де йому НЕ місце
+        if (t.tWinter[i] < g0.tMin - 15 || t.tSummer[i] > g0.tMax + 10) continue;   // але не смерть за тиждень
+        cells.push(i);
+      }
+      if (cells.length < 20) continue;
+      const c = cells[Math.floor(rng() * cells.length)], cx = c % t.W, cy = Math.floor(c / t.W);
+      let home = cells;
+      for (let R = 6; R <= 60; R *= 1.4) { home = cells.filter((i) => wdist(i, cx, cy) < R); if (home.length >= count / 2) break; }
+      const n = world.migrants.length + 1, inst = INSTINCTS && (INSTINCTS[sp.key] || INSTINCTS[archetype(g0)]);
+      for (let k = 0; k < count; k++) {
+        const i = home[Math.floor(rng() * home.length)];
+        const g = Object.assign({}, g0);
+        for (const d of Genome.GENES) { const jj = 1 + (rng() - 0.5) * 0.12; g[d.key] = d.log ? g[d.key] * jj : g[d.key] + (d.max - d.min) * (jj - 1) * 0.5; }
+        const gg = Genome.normalize(g);
+        const W = inst ? Brain.fromInstinct(inst, Brain.hiddenOf(gg), rng, 0.1) : null;
+        const a = spawn(world, sp.id, gg, (i % t.W) + rng(), Math.floor(i / t.W) + rng(), null, null, W);
+        a.age = Math.floor(rng() * Math.min(a.g.lifespan * 0.6, a.ph.adultAge * 3));
+        a.energy = a.ph.maxEnergy * (0.7 + rng() * 0.2);
+        a.migrant = n;
+      }
+      const why = t.tWinter[c] < g0.tMin + 3 ? `холодно: зима ${Math.round(t.tWinter[c])}°, а виду комфортно від ${Math.round(g0.tMin + 3)}°`
+        : `спекотно: літо ${Math.round(t.tSummer[c])}°, а виду комфортно до ${Math.round(g0.tMax - 2)}°`;
+      const band = World.bandName((cx + 0.5) / t.W);
+      world.migrants.push({ n, species: sp.id, name: sp.name, x: cx, y: cy, band, why, start: count, peak: count, gone: null });
+      if (!world.events) world.events = [];
+      world.events.push({ tick: world.tick, type: 'переселенці', species: sp.id, n, count, band, why });
+    }
+  }
+  // Скільки зараз живе переселенців кожної групи (і в які види вони вже перетворились)
+  function migrantStats(world) {
+    if (!world.migrants) return [];
+    return world.migrants.map((m) => {
+      const live = world.agents.filter((a) => a.alive && a.migrant === m.n), sp = {};
+      for (const a of live) sp[a.species] = (sp[a.species] || 0) + 1;
+      m.peak = Math.max(m.peak, live.length);
+      if (!live.length && m.gone === null) m.gone = world.tick;
+      return Object.assign({}, m, { now: live.length, kinds: Object.entries(sp).map(([id, k]) => ({ id: +id, n: k })) });   // kinds — у які види вже перетворились
+    });
   }
 
   // До якого «типу поведінки» належить геном (для запасного інстинкту)
@@ -164,6 +229,7 @@
       children: 0, pregnant: null, alive: true, action: 'народилась',
       H: Brain.hiddenOf(g), G: W || null, W: W || null, mem: W ? [0, 0] : null,
     };
+    if (mom && mom.migrant) a.migrant = mom.migrant;   // нащадки переселенців теж позначені (щоб стежити за експериментом)
     world.agents.push(a);
     return a;
   }
@@ -852,6 +918,6 @@
   const exportCreature = (world, a) => Export.exportCreature(world, a);
   const exportGroup = (world, speciesId, n) => Export.exportGroup(world, speciesId, n);
 
-  const Sim = { Plants, createWorld, step, counts, census, shiftColor, Brain, archetype, dateOf: World.dateOf, cellIndex, bandName: World.bandName, exportCreature, exportGroup, Export, DEFAULTS };
+  const Sim = { Plants, createWorld, step, counts, census, shiftColor, Brain, archetype, dateOf: World.dateOf, cellIndex, bandName: World.bandName, migrantStats, exportCreature, exportGroup, Export, DEFAULTS };
   if (isNode) module.exports = Sim; else root.Sim = Sim;
 })(typeof self !== 'undefined' ? self : this);
