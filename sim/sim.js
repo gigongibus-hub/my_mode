@@ -83,12 +83,17 @@
         // Хижак ще й шукає, де багато його звичної здобичі (не більшої за себе; зграя — до утричі; мавп не вважаємо здобиччю).
         const dist2 = (ci, h) => { let dx = Math.abs((ci % t.W) - h.x); dx = Math.min(dx, t.W - dx); const dy = Math.floor(ci / t.W) - h.y; return dx * dx + dy * dy; };
         const homes = world.homes || (world.homes = []);
+        const ok = new Uint8Array(t.N); for (const i of cells) ok[i] = 1;
+        const dens = (ci) => { const cx = ci % t.W, cy = Math.floor(ci / t.W); let n = 0;
+          for (let dy = -6; dy <= 6; dy++) { const y = cy + dy; if (y < 0 || y >= t.H) continue; for (let dx = -6; dx <= 6; dx++) n += ok[y * t.W + ((cx + dx + t.W) % t.W)]; }
+          return n / 169; };                                                  // 0…1: скільки довкола придатних місць
         let c = cells[Math.floor(t.rng() * cells.length)], best = -1;
         for (let k = 0; k < (g0.diet >= 0.7 ? 40 : 12); k++) {
           const ci = cells[Math.floor(t.rng() * cells.length)], cx = ci % t.W, cy = Math.floor(ci / t.W);
           let far = 40 * 40;
           for (const h of homes) if (h.water === water) far = Math.min(far, dist2(ci, h));
-          let score = Math.sqrt(far) / 40;                              // 0…1: наскільки далеко від інших видів
+          const d0 = dens(ci);
+          let score = (0.4 * Math.sqrt(far) / 40 + 0.6 * d0) * (d0 < 0.35 ? 0.3 : 1);   // далеко від інших, але в самому серці своїх місць
           if (g0.diet >= 0.7) {
             const maxM = g0.mass * (g0.social > 0.6 ? 3 : 1);
             let n = 0;
@@ -97,7 +102,7 @@
               let dx = Math.abs(b.x - cx); dx = Math.min(dx, t.W - dx);
               if (dx < 8 && Math.abs(b.y - cy) < 8) n++;
             }
-            score = n * (0.5 + 0.5 * score);
+            score = n * (0.5 + 0.5 * score) * (d0 < 0.35 ? 0.3 : 1);
           }
           if (score > best) { best = score; c = ci; }
         }
@@ -312,7 +317,8 @@
         let xx = x + ox; if (xx < 0) xx += W; else if (xx >= W) xx -= W;
         const j = yy * W + xx;
         if (hab === 'water' ? !canStand(world, a, j) : hab === 'land' ? land[j] !== 1 : !feedsAt(world, a, j)) continue;
-        for (let k = 0; k < src.length; k++) { const f = src[k], r = f[0][j] - f[1]; if (r > 0) v += r * f[2] * f[3]; }
+        const riverFish = hab === 'water' && land[j] === 1;   // у річці риба не гризе наземну траву й дерева
+        for (let k = 0; k < src.length; k++) { const f = src[k]; if (riverFish && f[4] === 'plants') continue; const r = f[0][j] - f[1]; if (r > 0) v += r * f[2] * f[3]; }
       }
     }
     return v;
@@ -336,12 +342,13 @@
     for (let s = 0; s < src.length; s++) {
       if (want <= 0 || limit <= 0) break;
       const arr = src[s][0], keep = src[s][1], units = src[s][2], eff = src[s][3];
+      const skipLand = ph.habitat === 'water' && src[s][4] === 'plants';   // риба в річці: лише водні рослини озер, не наземні
       let avail = 0;
-      for (let c = 0; c < nc; c++) { const r = arr[homeCells[c]] - keep; if (r > 0) avail += r; }
+      for (let c = 0; c < nc; c++) { if (skipLand && world.land[homeCells[c]]) continue; const r = arr[homeCells[c]] - keep; if (r > 0) avail += r; }
       if (avail <= 0) continue;
       const eat = Math.min(avail * units, Math.min(want, limit) / eff);   // порцій
       const frac = eat / (avail * units);
-      for (let c = 0; c < nc; c++) { const j = homeCells[c], r = arr[j] - keep; if (r > 0) arr[j] -= r * frac; }   // з кожної клітинки порівну
+      for (let c = 0; c < nc; c++) { const j = homeCells[c]; if (skipLand && world.land[j]) continue; const r = arr[j] - keep; if (r > 0) arr[j] -= r * frac; }   // з кожної клітинки порівну
       got += eat * eff; want -= eat * eff; limit -= eat * eff;
       // енциклопедія: чим харчується вид (і які саме рослини їсть)
       const sp = world.species[a.species], lab = src[s][4];
