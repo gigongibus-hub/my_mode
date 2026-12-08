@@ -29,7 +29,7 @@
       "type": "object", "required": ["format", "body", "mass", "speed", "legs", "vision", "diet", "tMin", "tMax", "endothermy", "spines", "poison", "social", "lifespan", "gestation", "litter", "brain", "learning", "upright", "dexterity", "tools", "language", "childhood"],
       "properties": {
         "format": { "const": "evolution1-genome/3" },
-        "body": { "enum": ["quad", "biped", "bird", "fish", "swimmer", "octopus", "insect"] }
+        "body": { "enum": ["quad", "biped", "bird", "fish", "swimmer", "octopus", "insect", "snail", "snake"] }
       },
       "additionalProperties": { "type": ["number", "string"] }
     },
@@ -44,7 +44,7 @@
       "type": "object", "required": ["model", "scale", "maxHealth", "movementSpeed"],
       "properties": {
         "model": { "enum": ["quadruped", "biped", "bird", "fish"] },
-        "modelVariant": { "enum": [null, "swimmer", "octopus", "insect"] },
+        "modelVariant": { "enum": [null, "swimmer", "octopus", "insect", "snail", "snake"] },
         "scale": { "type": "number", "minimum": 0.1, "maximum": 4 },
         "maxHealth": { "type": "integer", "minimum": 1 },
         "movementSpeed": { "type": "number" }

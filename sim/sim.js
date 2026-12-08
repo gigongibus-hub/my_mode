@@ -60,12 +60,14 @@
         herdMass: g0.mass, herdKg: anc.herdKg || Genome.herdKgOf(g0.mass) });
       // де цей вид може жити на старті
       const water = Genome.BODIES[g0.body].habitat === 'water';
+      if (water) sp.salt = SALT[anc.id] || 'sea';
+      const sc = water ? SALT_CODE[sp.salt] : 0;
       const nectarEater = g0.mass < 0.01 && g0.diet < 0.3;   // джміль: стартує там, де квітнуть квіти
       let cells = [];
       // спершу — де комфортно; якщо такого місця немає, послаблюємо вимоги
       for (const slack of [0, 4, 8, 15]) {
         for (let i = 0; i < t.N; i++) {
-          if (water ? t.land[i] : !t.land[i]) continue;
+          if (water ? !wetFor(t, sc, i) : !t.land[i]) continue;
           const mean = (t.tWinter[i] + t.tSummer[i]) / 2;
           if (t.tWinter[i] > g0.tMin + 3 - slack && t.tSummer[i] < g0.tMax - 2 + slack && mean > -5 && (water || (t.flora ? t.plantCap[i] > 0.45 && (!nectarEater || t.nectar[i] > 0.1) : t.plants[i] > 0.3))) cells.push(i);
         }
@@ -77,21 +79,29 @@
       let home = cells;
       if (anc.group !== 'ancestor') {
         const near = (i, cx, cy, R) => { const dx = Math.abs((i % t.W) - cx), ddx = Math.min(dx, t.W - dx), dy = Math.floor(i / t.W) - cy; return ddx * ddx + dy * dy < R * R; };
-        let c = cells[Math.floor(t.rng() * cells.length)];
-        if (g0.diet >= 0.7) {
-          // хижак: з кількох місць обираємо те, де найбільше можливої здобичі
-          let best = -1;
-          for (let k = 0; k < 40; k++) {
-            const ci = cells[Math.floor(t.rng() * cells.length)], cx = ci % t.W, cy = Math.floor(ci / t.W);
+        // Види стартують у різних куточках (а не всі купою): з кількох можливих місць беремо найвіддаленіше від уже заселених.
+        // Хижак ще й шукає, де багато його звичної здобичі (не більшої за себе; зграя — до утричі; мавп не вважаємо здобиччю).
+        const dist2 = (ci, h) => { let dx = Math.abs((ci % t.W) - h.x); dx = Math.min(dx, t.W - dx); const dy = Math.floor(ci / t.W) - h.y; return dx * dx + dy * dy; };
+        const homes = world.homes || (world.homes = []);
+        let c = cells[Math.floor(t.rng() * cells.length)], best = -1;
+        for (let k = 0; k < (g0.diet >= 0.7 ? 40 : 12); k++) {
+          const ci = cells[Math.floor(t.rng() * cells.length)], cx = ci % t.W, cy = Math.floor(ci / t.W);
+          let far = 40 * 40;
+          for (const h of homes) if (h.water === water) far = Math.min(far, dist2(ci, h));
+          let score = Math.sqrt(far) / 40;                              // 0…1: наскільки далеко від інших видів
+          if (g0.diet >= 0.7) {
+            const maxM = g0.mass * (g0.social > 0.6 ? 3 : 1);
             let n = 0;
             for (const b of world.agents) {
-              if ((b.ph.habitat === 'water') !== water || b.g.mass > g0.mass * 3 || b.g.mass * b.ph.herdSize < g0.mass * 0.01) continue;
+              if ((b.ph.habitat === 'water') !== water || b.g.mass > maxM || b.g.body === 'biped' || b.g.mass < g0.mass * 0.002 || b.g.mass * b.ph.herdSize < g0.mass * 0.01) continue;
               let dx = Math.abs(b.x - cx); dx = Math.min(dx, t.W - dx);
               if (dx < 8 && Math.abs(b.y - cy) < 8) n++;
             }
-            if (n > best) { best = n; c = ci; }
+            score = n * (0.5 + 0.5 * score);
           }
+          if (score > best) { best = score; c = ci; }
         }
+        homes.push({ x: c % t.W, y: Math.floor(c / t.W), water });
         const cx = c % t.W, cy = Math.floor(c / t.W);
         // гурт розселяється так, щоб кожна крапка мала свою ділянку (інакше дрібнота одразу все об'їдає)
         for (let R = 10; R <= 160; R *= 1.5) {
@@ -156,9 +166,21 @@
     if (cy < 0 || cy >= world.H) return -1;
     return cy * world.W + Math.floor(wrapX(world, x));
   }
+  // Солоність води: які риби де живуть. Море — солоне; річки й озера — прісні.
+  // 'sea' — лише море, 'fresh' — лише річки й озера, 'both' — і там, і там (вугор іде з річок на нерест у море).
+  const SALT = { octopus: 'sea', dolphin: 'sea', manta: 'sea', seahorse: 'sea', swordfish: 'sea', carp: 'fresh', pike: 'fresh', eel: 'both', fish: 'both' };
+  const SALT_CODE = { both: 0, sea: 1, fresh: 2 };
+  function saltOf(world, a) { if (a.sc === undefined) a.sc = SALT_CODE[world.species[a.species].salt || 'sea']; return a.sc; }
+  // Чи підходить вода в клітинці i рибі з такою солоністю
+  function wetFor(world, sc, i) {
+    if (world.land[i] && !(world.river && world.river[i])) return false;   // суша без річки
+    if (sc === 0) return true;
+    const fr = world.fresh ? world.fresh[i] : 0;
+    return sc === 2 ? fr === 1 : fr === 0;
+  }
   function canStand(world, a, i) {
     if (i < 0) return false;
-    if (a.ph.habitat === 'water') return !world.land[i];
+    if (a.ph.habitat === 'water') return wetFor(world, saltOf(world, a), i);
     if (a.ph.habitat === 'air') return true;
     return world.land[i] === 1;
   }
@@ -241,7 +263,8 @@
   // Хто може жити з комах і червів: дрібні (землерийка, ящірка, дрібні птахи) — добре, середні — трохи,
   // великі хижаки (рись, дикий собака) — ні. Руки й спритність допомагають (єнот, мавпи).
   const insectSkillOf = (a) => { const m = a.g.mass;
-    return clamp(a.g.dexterity * 0.8 + (m < 0.5 ? 0.6 : m < 3 ? 0.35 : m < 15 ? 0.1 : 0) + (a.g.body === 'bird' && m < 2 ? 0.3 : 0), 0, 1); };
+    // птахи й ківі (нюхає черв'яків дзьобом) дістають комах і червів краще за звірів того ж розміру
+    return clamp(a.g.dexterity * 0.8 + (m < 0.5 ? 0.6 : m < 3 ? 0.35 : m < 15 ? 0.1 : 0) + ((a.g.body === 'bird' || a.g.body === 'biped') && m < 5 ? 0.3 : 0), 0, 1); };
   // Хто ловить дрібних звірят (полівок, жаб, ящірок): хижаки від ~0.2 до ~150 кг; швидкість і зір допомагають.
   const smallPreySkill = (a) => { const m = a.g.mass;
     if (m < 0.15 || m > 150) return 0;
@@ -288,7 +311,7 @@
       for (let ox = -1; ox <= 1; ox++) {
         let xx = x + ox; if (xx < 0) xx += W; else if (xx >= W) xx -= W;
         const j = yy * W + xx;
-        if (hab === 'water' ? land[j] : hab === 'land' ? land[j] !== 1 : !feedsAt(world, a, j)) continue;
+        if (hab === 'water' ? !canStand(world, a, j) : hab === 'land' ? land[j] !== 1 : !feedsAt(world, a, j)) continue;
         for (let k = 0; k < src.length; k++) { const f = src[k], r = f[0][j] - f[1]; if (r > 0) v += r * f[2] * f[3]; }
       }
     }
@@ -412,7 +435,8 @@
         }
       }
     }
-    const T = here >= 0 ? world.temp[here] : 0;
+    let T = here >= 0 ? world.temp[here] : 0;
+    if (here >= 0 && ph.habitat === 'water' && world.fresh && world.fresh[here]) T = clamp(T, 2, 28);   // у річці й озері під кригою вода ~+2°
     const prox = (o) => (o ? clamp(1 - Math.sqrt(o.d2) / (ph.sight + 1), 0.05, 1) : 0);
 
     inp[I.bias] = 1;
@@ -584,7 +608,7 @@
     const T = S.T;
     // у холоднокровних витрати залежать від тепла: у теплі вищі, в холоді нижчі
     if (warm < 1) cost *= warm + (1 - warm) * clamp((T + 5) / 25, 0.2, 1.4) / 0.85;
-    if (torpid) cost = ph.metab * (g.body === 'insect' ? 0.02 : 0.05);   // у сплячці майже не витрачає енергії (комахи — у діапаузі — ще менше)
+    if (torpid) cost = ph.metab * (g.body === 'insect' || g.body === 'snail' ? 0.02 : 0.05);   // у сплячці майже не витрачає енергії (комахи — у діапаузі — ще менше)
     const coldLimit = torpid ? g.tMin - 12 : g.tMin;
     if (T < coldLimit) { cost += ph.metab * 0.06 * (coldLimit - T); a.cold = true; } else a.cold = false;
     if (T > g.tMax) cost += ph.metab * 0.08 * (T - g.tMax);
@@ -761,7 +785,7 @@
       const [stay, go] = ga.length >= gb.length ? [ga, gb] : [gb, ga];
       const gNew = meanGenome(go), gOld = meanGenome(stay);
       const name = uniqueName(world, Genome.speciesName(sp.base, sp.fem, gNew, gOld));
-      const ns = addSpecies(world, { parentMean: gOld, key: sp.key, name, base: sp.base, fem: sp.fem, color: shiftColor(sp.color, rng),
+      const ns = addSpecies(world, { parentMean: gOld, salt: sp.salt, key: sp.key, name, base: sp.base, fem: sp.fem, color: shiftColor(sp.color, rng),
         body: sp.body, parent: sp.id, founder: gNew, why: Genome.mainDifference(gNew, gOld), herdMass: sp.herdMass, herdKg: sp.herdKg, group: sp.group, groupName: sp.groupName });
       for (const a of go) a.species = ns.id;
       ns.count = ns.peak = go.length; ns.mean = gNew;

@@ -21,6 +21,7 @@
   const MODEL = {
     quad: ['quadruped', null], biped: ['biped', null], bird: ['bird', null], fish: ['fish', null],
     swimmer: ['fish', 'swimmer'], octopus: ['fish', 'octopus'], insect: ['quadruped', 'insect'],
+    snail: ['quadruped', 'snail'], snake: ['quadruped', 'snake'],
   };
 
   // Підказки для Minecraft (мод може рахувати по-своєму — формули в docs/export_format.md)

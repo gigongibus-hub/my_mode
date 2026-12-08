@@ -66,7 +66,7 @@
 | `upright`, `dexterity`, `tools`, `language` | ★ людські риси: прямоходіння, руки, інструменти, мова | 0 … 1 |
 | `childhood` | ★ довжина дитинства, днів | 3 … 6000 |
 
-Тіла: `quad` чотириногий · `biped` двоногий · `bird` птах · `fish` риба · `swimmer` водний ссавець · `octopus` восьминіг · `insect` комаха/безхребетне.
+Тіла: `quad` чотириногий · `biped` двоногий · `bird` птах · `fish` риба · `swimmer` водний ссавець · `octopus` восьминіг · `insect` комаха/безхребетне · `snail` молюск (слимак) · `snake` змія без ніг.
 
 ### `body` — тіло, як його рахує симулятор
 `habitat` (land/air/water), `kmPerDay`, `sightCells` (зір у клітинках симулятора), `foodPerDay`, `energyReserveDays`,
@@ -77,7 +77,7 @@
 
 | поле | формула | приклад (шимпанзе) |
 |---|---|---|
-| `model`, `modelVariant` | базова модель: `quadruped` / `biped` / `bird` / `fish`; варіант: `swimmer`, `octopus`, `insect` (для них Fij може намалювати модель у Blockbench) | biped |
+| `model`, `modelVariant` | базова модель: `quadruped` / `biped` / `bird` / `fish`; варіант: `swimmer`, `octopus`, `insect`, `snail`, `snake` (для них Fij може намалювати модель у Blockbench) | biped |
 | `scale` | ∛(маса / 600 кг), 0.1…4 (корова = 1) | 0.42 |
 | `legLength`, `upright` | гени `legs`, `upright` — пропорції моделі | 0.84, 0.40 |
 | `maxHealth` | 2 + 12·(маса/600)^0.3 · (1 + 0.5·шипи) | 8 |

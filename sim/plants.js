@@ -181,12 +181,13 @@
       vTMin: new Float32Array(MAXVAR), vTBest: new Float32Array(MAXVAR), vMoist: new Float32Array(MAXVAR),
       vNectar: new Float32Array(MAXVAR), vDef: new Float32Array(MAXVAR), vGrow: new Float32Array(MAXVAR),
       vSp: new Int32Array(MAXVAR), vPlant: new Int32Array(MAXVAR),
-      habitat: new Uint8Array(N),    // 0 немає, 1 суша, 2 мілководдя
+      habitat: new Uint8Array(N),    // 0 немає (море), 1 суша, 2 прісна вода (озеро), 3 суша з річкою (ростуть і наземні, і водні)
       bee: new Float32Array(N),      // скільки джмелів навідується (0…1)
       prev: new Float32Array(N),     // скільки зелені було після минулого дня (щоб знати, скільки з'їли)
       events: [],
     };
-    for (let i = 0; i < N; i++) F.habitat[i] = t.land[i] ? 1 : t.coast[i] <= 2 ? 2 : 0;
+    // водні рослини зі списку (латаття, ряска, роголисник, лотос, очерет) — прісноводні: ростуть в озерах і річках, не в морі
+    for (let i = 0; i < N; i++) F.habitat[i] = t.land[i] ? (t.river && t.river[i] ? 3 : 1) : (t.fresh ? t.fresh[i] : t.coast[i] <= 2) ? 2 : 0;
     t.seedTarget = new Float32Array(N);
     t.nectar = new Float32Array(N);   // нектар квітів — їжа джмеля (лише крихітним, до 10 г)
     for (const p of PLANTS) {
@@ -205,7 +206,7 @@
       let tot = 0;
       for (let s = 0; s < PLANTS.length; s++) { score[s] = suit(t, F, s, i); tot += score[s]; }
       if (tot <= 0) continue;
-      const cap = capOf(t, i), base = hab === 1 ? t.plants[i] : cap * 0.6;
+      const cap = capOf(t, i), base = hab !== 2 ? t.plants[i] : cap * 0.6;
       for (let k = 0; k < SLOTS; k++) {
         let r = rng() * tot, s = 0;
         for (; s < PLANTS.length - 1; s++) { r -= score[s]; if (r <= 0) break; }
@@ -229,7 +230,7 @@
     const grow = t.tSummer[i] - 3;
     if (grow < 6) return 0;
     const fT = clamp(1 - Math.abs(grow - F.vTBest[v]) / 14, 0, 1);
-    const fW = hab === 2 ? 1 : clamp(1 - Math.abs(t.moisture[i] - F.vMoist[v]) * 1.6, 0, 1);
+    const fW = hab === 2 || (hab === 3 && p.aq) ? 1 : clamp(1 - Math.abs(t.moisture[i] - F.vMoist[v]) * 1.6, 0, 1);
     const s = fT * fW;
     return s > 0.15 ? s * s * s : 0;
   }
@@ -293,7 +294,7 @@
         for (let k = 0; k < SLOTS; k++) { const s = base + k, v = F.slotVar[s]; if (v >= 0) F.slotB[s] -= F.slotB[s] * edibleOf(F, v) * r; }
       }
       // 2) ріст, тінь, мороз, посуха, запилення
-      const cap = capOf(t, i), soil = hab === 1 ? t.soil[i] : 1, moist = hab === 1 ? t.moisture[i] : 1;
+      const cap = capOf(t, i), soil = hab !== 2 ? t.soil[i] : 1, moist = hab !== 2 ? t.moisture[i] : 1;
       let nIns = 0, nectarSum = 0;
       for (let k = 0; k < SLOTS; k++) { const v = F.slotVar[base + k]; if (v >= 0 && P_INS[F.vPlant[v]]) { nIns++; nectarSum += F.vNectar[v]; } }
       for (let k = 0; k < SLOTS; k++) {
@@ -307,7 +308,7 @@
         let g = 0;
         if (T > 3 && T > tBest - 20) {
           const fT = clamp(1 - Math.abs(T - tBest) / 18, 0, 1);
-          const fW = hab === 2 || p.aq === 2 && moist > 0.8 ? 1 : clamp(1 - Math.abs(moist - F.vMoist[v]) * 1.5, 0.05, 1) * (F.vMoist[v] < 0.25 ? 1 : clamp(soil / 0.35, 0, 1));
+          const fW = hab === 2 || (hab === 3 && p.aq) || p.aq === 2 && moist > 0.8 ? 1 : clamp(1 - Math.abs(moist - F.vMoist[v]) * 1.5, 0.05, 1) * (F.vMoist[v] < 0.25 ? 1 : clamp(soil / 0.35, 0, 1));
           // ціна рис: захист, нектар і морозостійкість забирають сили в росту
           const cost = (1 - 0.35 * F.vDef[v]) * (1 - 0.3 * F.vNectar[v]) * (p.ann ? 1 : 1 - 0.005 * Math.max(0, 5 - tMin));
           g = cfg.growth * F.vGrow[v] * cost * fT * fW * (p.poll === 'insect' ? 0.4 + 0.6 * F.vigor[s] : 1);
@@ -318,7 +319,7 @@
         if (p.ann) { if (T < -2) b = Math.max(b * 0.98, Math.min(b, 0.01)); }        // однорічні: зимують насінням
         else if (T < tMin) b *= 0.95;                                              // мороз убиває
         if (T < 0 && crowd > cap * 0.25) b *= 0.998;                               // зимою надземна частина в'яне
-        if (hab === 1 && soil < 0.08 && F.vMoist[v] >= 0.25) b *= 0.99;             // посуха (сукулентам байдуже)
+        if (hab !== 2 && !(hab === 3 && p.aq) && soil < 0.08 && F.vMoist[v] >= 0.25) b *= 0.99;             // посуха (сукулентам байдуже)
         // запилення квітів джмелем
         if (p.poll === 'insect' && T > 10) {
           const pp = F.bee[i] * 0.25 * (F.vNectar[v] + 0.05) / (nectarSum / nIns + 0.05) * Math.min(1, F.vNectar[v] * 2 + 0.1);
@@ -425,7 +426,7 @@
         const sid = F.vSp[v], b = bandCells[sid] || (bandCells[sid] = {});
         const name = t.bandOf[i % t.W] === 0 ? 'холодна' : t.bandOf[i % t.W] === 1 ? 'помірна' : 'жарка';
         b[name] = (b[name] || 0) + 1;
-        if (F.habitat[i] === 2) water[sid]++;
+        if (F.habitat[i] === 2 || (F.habitat[i] === 3 && PLANTS[F.vPlant[v]].aq)) water[sid]++;
         if (samp[sid].length < 400 ? true : t.rng() < 0.02) { if (samp[sid].length < 400) samp[sid].push(i); else samp[sid][Math.floor(t.rng() * 400)] = i; }
       }
     }

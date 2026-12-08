@@ -120,6 +120,70 @@
     return dist;
   }
 
+
+  // ---------- Річки й озера ----------
+  // Fij річок не малювала — прокладаємо самі, як у природі:
+  //  1) дощ: біля моря й у горах більше, у глибині материка й у пустелях менше;
+  //  2) вода тече вниз схилом (з кожної клітинки — до найнижчого сусіда) аж до моря;
+  //  3) де води збирається багато — річка (у пустелі вона частково випаровується, як Ніл);
+  //  4) западини без стоку, куди стікає досить води, — озера (прісні).
+  // Річка — це суша з річкою (звірі переходять її вбрід, риби плавають нею), озеро — вода.
+  const HYDRO = { river: 13, lakeDepth: 140, relief: 350 };
+  function makeRivers(W, H, N, land, ocean, coast, elev, moisture, seed) {
+    const rnd = mulberry32(seed * 7 + 1);
+    // великі пагорби й улоговини (щоб притоки зливались у великі річки, а не текли паралельно до берега)
+    const waves = Array.from({ length: 6 }, (_, k) => ({ fx: (1 + rnd() * 3) * (k < 3 ? 1 : 2.5), fy: (1 + rnd() * 3) * (k < 3 ? 1 : 2.5),
+      p: rnd() * 6.283, q: rnd() * 6.283, a: k < 3 ? 1 : 0.4 }));
+    const route = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      if (!land[i]) continue;
+      const x = i % W, y = (i - x) / W;
+      let b = 0; for (const w of waves) b += w.a * Math.sin(w.fx * 6.283 * x / W + w.p) * Math.sin(w.fy * 6.283 * y / H + w.q);
+      route[i] = elev[i] + HYDRO.relief * b * (1 - Math.exp(-coast[i] / 4));
+    }
+    const nb = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+    const at = (x, y) => (y < 0 || y >= H ? -1 : y * W + ((x + W) % W));
+    // заповнюємо западини від моря (priority-flood): fill — рівень, до якого стоїть вода
+    const fill = new Float32Array(N), done = new Uint8Array(N), heap = [];
+    const push = (i, v) => { heap.push([v, i]); let k = heap.length - 1; while (k) { const q = (k - 1) >> 1; if (heap[q][0] <= heap[k][0]) break; const t = heap[q]; heap[q] = heap[k]; heap[k] = t; k = q; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0;
+      for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; const t = heap[m]; heap[m] = heap[k]; heap[k] = t; k = m; } } return top; };
+    for (let i = 0; i < N; i++) if (!land[i]) done[i] = 1;
+    for (let i = 0; i < N; i++) if (!land[i]) { const x = i % W, y = (i - x) / W;
+      for (const [dx, dy] of nb) { const j = at(x + dx, y + dy); if (j >= 0 && land[j] && !done[j]) { done[j] = 1; fill[j] = route[j]; push(j, fill[j]); } } }
+    const order = [];
+    while (heap.length) { const [v, i] = pop(); order.push(i); const x = i % W, y = (i - x) / W;
+      for (const [dx, dy] of nb) { const j = at(x + dx, y + dy); if (j < 0 || done[j]) continue; done[j] = 1; fill[j] = Math.max(route[j], v + 0.01); push(j, fill[j]); } }
+    // куди тече вода з кожної клітинки
+    const down = new Int32Array(N).fill(-1);
+    for (const i of order) { const x = i % W, y = (i - x) / W; let best = -1, bv = fill[i];
+      for (const [dx, dy] of nb) { const j = at(x + dx, y + dy); if (j < 0) continue; const v = land[j] ? fill[j] : -1; if (v < bv) { bv = v; best = j; } }
+      down[i] = best; }
+    // скільки води збирається (від верхів'їв до гирла)
+    const flow = new Float32Array(N);
+    for (let k = order.length - 1; k >= 0; k--) { const i = order[k];
+      const rain = Math.min(1, moisture[i] + Math.max(0, elev[i] - 500) / 1500);   // у горах дощить більше
+      flow[i] += Math.max(0, rain - 0.25) ** 1.5;
+      const d = down[i]; if (d >= 0 && land[d]) flow[d] += flow[i] * (moisture[i] < 0.3 ? 0.9 : 1); }
+    const river = new Uint8Array(N), fresh = new Uint8Array(N);
+    for (let i = 0; i < N; i++) if (!land[i] && ocean[i] === 9) fresh[i] = 1;          // озера з мапи Fij
+    for (let i = 0; i < N; i++) {
+      if (!land[i]) continue;
+      if (fill[i] - route[i] > HYDRO.lakeDepth && flow[i] > HYDRO.river * 0.3) {        // западина з водою — озеро
+        land[i] = 0; ocean[i] = 9; fresh[i] = 1; elev[i] = -Math.min(400, fill[i] - route[i]); moisture[i] = 1; coast[i] = 0.5;
+      } else if (flow[i] > HYDRO.river) river[i] = 1;
+    }
+    // річка має бути суцільною і для риб: діагональний крок доповнюємо сусідньою клітинкою
+    for (let i = 0; i < N; i++) {
+      if (!river[i]) continue;
+      const d = down[i]; if (d < 0) continue;
+      const x = i % W, y = (i - x) / W, dx = d % W, dy = (d - dx) / W;
+      if (dx !== x && dy !== y) { const j = y * W + dx; if (land[j] && !river[j]) river[j] = 1; }
+    }
+    for (let i = 0; i < N; i++) if (river[i]) { fresh[i] = 1; moisture[i] = Math.min(1, moisture[i] + 0.15); }   // у долинах річок вологіше
+    return { river, fresh, riverDown: down, riverFlow: flow };
+  }
+
   // ---------- Створення світу ----------
   const WORLD_DEFAULTS = {
     yearLength: 360,          // 1 тік = 1 день
@@ -179,9 +243,14 @@
       }
       tWinter[i] = w; tSummer[i] = s;
     }
+    const hydro = makeRivers(W, H, N, land, ocean, coast, elev, moisture, (opts && opts.seed) || 12345);
 
     return {
       cfg, rng, W, H, N, cellKm, ocean, land, coast, elev, tWinter, tSummer, moisture, bandOf,
+      river: hydro.river,              // 1 — у клітинці тече річка (це суша: звірі переходять вбрід, риби плавають)
+      fresh: hydro.fresh,              // 1 — прісна вода (річка чи озеро), 0 — море
+      riverDown: hydro.riverDown,      // куди тече вода з клітинки (для малювання річок)
+      riverFlow: hydro.riverFlow,      // скільки води несе (товщина річки на карті)
       temp: new Float32Array(N),
       plants: new Float32Array(N),     // 0..1 частка від найбільшого можливого
       plantCap: new Float32Array(N),
@@ -210,6 +279,7 @@
         t.plantCap[i] = t.moisture[i];
         t.plants[i] = t.plantCap[i] * (0.3 + rng() * 0.5);
         t.insects[i] = 0.3; t.worms[i] = 0.3; t.micro[i] = 0.3; t.seeds[i] = 0.3; t.small[i] = 0.3; t.soil[i] = t.moisture[i];
+        if (t.river && t.river[i]) t.plankton[i] = 0.4;   // у річці — дрібні рачки й рибка
       } else {
         t.plankton[i] = 0.4;
       }
@@ -333,6 +403,8 @@
         // Квіти й насіння: квітнуть у теплу пору, насіння лежить і взимку (повільно пропадає).
         if (T > 3) t.seeds[i] = clamp(t.seeds[i] + 0.05 * growthAt(T, 20, 24) * ((t.seedTarget ? t.seedTarget[i] : plants[i] * 0.8) - t.seeds[i]), 0, 1);
         else t.seeds[i] *= 0.998;
+        // У річці: дрібні рачки, личинки й рибка (їжа риб, що живуть у річці); узимку під кригою їх менше.
+        if (t.river && t.river[i]) plankton[i] = clamp(plankton[i] + (0.02 * growthAt(T, 16, 22) + 0.003) * (0.6 - plankton[i]), 0, 1);
       } else {
         // Планктон (разом з крилем): більше біля берегів, де багато поживних речовин.
         const cap = 0.35 + 0.65 * Math.exp(-coast[i] / 6);

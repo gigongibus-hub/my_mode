@@ -145,6 +145,42 @@
     document.querySelectorAll('#views button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
   }
 
+  // Річки й озера: малюються один раз для світу (вони не змінюються)
+  let hydroLayer = null, hydroWorld = null;
+  function buildHydro() {
+    const c = mkCanvas(map.width, map.height), x = c.getContext('2d'), W = world.W, S = SCALE;
+    if (!world.river) return c;
+    // центр клітинки трохи зсунутий (стало для кожної клітинки) — щоб річки звивались, а не йшли по сітці
+    const jit = (i, k) => { let h = (i * 374761393 + k * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296 - 0.5; };
+    const P = (i) => [(i % W + 0.5 + 0.55 * jit(i, 1)) * S, (Math.floor(i / W) + 0.5 + 0.55 * jit(i, 2)) * S];
+    const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const near = (a, b) => Math.abs((a % W) - (b % W)) <= 1;
+    x.fillStyle = '#2f6fb3';                                // озера — округлі плями
+    for (let i = 0; i < world.N; i++) if (!world.land[i] && world.ocean[i] === 9) {
+      const [cx, cy] = P(i);
+      x.beginPath(); x.ellipse(cx, cy, S * (0.75 + 0.2 * jit(i, 3)), S * (0.75 + 0.2 * jit(i, 4)), jit(i, 5) * 3, 0, Math.PI * 2); x.fill();
+    }
+    const show = (i) => world.river[i] && world.riverFlow[i] >= 9;   // (клітинки-«містки» на діагоналях не малюємо окремо)
+    const hasUp = new Uint8Array(world.N);
+    for (let i = 0; i < world.N; i++) if (show(i) && world.riverDown[i] >= 0) hasUp[world.riverDown[i]] = 1;
+    let maxF = 1; for (let i = 0; i < world.N; i++) if (show(i)) maxF = Math.max(maxF, world.riverFlow[i]);
+    x.strokeStyle = '#3f8fd8'; x.lineCap = 'round'; x.lineJoin = 'round';
+    for (let i = 0; i < world.N; i++) {
+      if (!show(i)) continue;
+      const d = world.riverDown[i]; if (d < 0 || !near(i, d)) continue;
+      const pi = P(i), pd = world.land[d] ? P(d) : [(d % W + 0.5) * S, (Math.floor(d / W) + 0.5) * S], m1 = mid(pi, pd);
+      x.lineWidth = 0.8 + 2.8 * Math.sqrt(world.riverFlow[i] / maxF);
+      x.beginPath();
+      if (!hasUp[i]) { x.moveTo(pi[0], pi[1]); x.lineTo(m1[0], m1[1]); }   // витік
+      else x.moveTo(m1[0], m1[1]);
+      const dd = world.land[d] ? world.riverDown[d] : -1;
+      if (dd >= 0 && show(d) && near(d, dd)) { const m2 = mid(pd, world.land[dd] ? P(dd) : [(dd % W + 0.5) * S, (Math.floor(dd / W) + 0.5) * S]); x.quadraticCurveTo(pd[0], pd[1], m2[0], m2[1]); }
+      else x.lineTo(pd[0], pd[1]);                          // гирло: у море чи озеро
+      x.stroke();
+    }
+    return c;
+  }
+
   function drawMap() {
     const colorFn = VIEWS[view].color, dl = landData.data, dw = waterData.data;
     for (let i = 0; i < world.N; i++) {
@@ -175,6 +211,8 @@
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(bgLand, 0, 0, map.width, map.height);
     }
+    if (hydroWorld !== world) { hydroLayer = buildHydro(); hydroWorld = world; }
+    ctx.drawImage(hydroLayer, 0, 0);
     if ($('showAgents').checked) {
       for (const a of world.agents) {
         ctx.fillStyle = world.species[a.species].color;
@@ -268,7 +306,7 @@
     renderInfo();
   });
   const row = (k, v) => `<div class="row"><span class="muted">${k}</span><span>${v}</span></div>`;
-  const OCEAN = { 1: 'океан 1', 2: 'океан 2', 3: 'океан 3', 9: 'озеро / затока' };
+  const OCEAN = { 1: 'океан 1', 2: 'океан 2', 3: 'океан 3', 9: 'озеро (прісна вода)' };
   function renderInfo() {
     const el = $('info');
     if (!world || !lastCell) { el.innerHTML = '<h2>Клітинка / істота</h2><div class="muted">Клацніть на карту.</div>'; return; }
@@ -279,7 +317,7 @@
     html += row('Місце', `${km(Math.floor(lastCell.x))} км, ${km(Math.floor(lastCell.y))} км`);
     html += row('Кліматична смуга', Sim.bandName((Math.floor(lastCell.x) + 0.5) / world.W));
     if (world.land[i]) {
-      html += row('Тип', 'суша') + row('Висота', Math.round(world.elev[i]) + ' м');
+      html += row('Тип', world.river && world.river[i] ? 'суша, тече річка (прісна вода)' : 'суша') + row('Висота', Math.round(world.elev[i]) + ' м');
       html += row('До моря', km(world.coast[i]) + ' км');
     } else {
       html += row('Тип', OCEAN[world.ocean[i]] || 'вода') + row('Глибина', Math.round(-world.elev[i]) + ' м');
@@ -293,6 +331,7 @@
       html += row('Рослини (їстівна зелень)', Math.round(world.plants[i] * 100) + '%');
       html += row('Комахи / дощові черв\'яки', `${Math.round(world.insects[i] * 100)}% / ${Math.round(world.worms[i] * 100)}%`);
     } else html += row('Планктон', Math.round(world.plankton[i] * 100) + '%');
+    if (world.land[i] && world.river && world.river[i]) html += row('У річці: рачки й рибка', Math.round(world.plankton[i] * 100) + '%');
     if (world.carrion[i] > 0.5) html += row('Падаль', world.carrion[i].toFixed(0));
     const flora = Sim.Plants && world.flora ? Sim.Plants.cellInfo(world, i) : [];
     if (flora.length) {

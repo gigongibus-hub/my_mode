@@ -38,6 +38,8 @@
     swimmer: { name: 'водний ссавець', habitat: 'water' },
     octopus: { name: 'восьминіг (щупальця)', habitat: 'water' },
     insect:  { name: 'комаха / безхребетне', habitat: 'land' },
+    snail:   { name: 'молюск (слимак)', habitat: 'land' },
+    snake:   { name: 'змія (без ніг)', habitat: 'land' },
   };
   const GENE = Object.fromEntries(GENES.map((g) => [g.key, g]));
   const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -161,6 +163,7 @@
     if (body.habitat === 'water') km *= 2;                        // у воді подорожувати легше (міграції)
     if (g.body === 'swimmer') km *= 1.5;                          // дельфін — до ~100 км на день
     if (g.body === 'octopus') km *= 0.25;
+    if (g.body === 'snail') km *= 0.15;                            // слимак повзе дуже повільно
     if (g.spines > 0.5) km *= 1.15 - 0.3 * g.spines;              // важкий панцир сповільнює
     const reserveDays = 12 + 50 * clamp((Math.log10(m) + 2) / 6, 0, 1);   // скільки днів може голодувати
     return {

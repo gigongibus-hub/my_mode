@@ -60,20 +60,20 @@
       ['capercaillie', 'Глушець', 'глушець', false, 'bird', 'land', 60, H({ mass: 4, speed: 0.45, legs: 0.8, vision: 0.6, diet: 0.05, tMin: -40, tMax: 28, social: 0.3, lifespan: 3600, gestation: 30, litter: 8, brain: 14, learning: 0.1, childhood: 60 })],
       ['flamingo', 'Фламінго рожевий', 'фламінго', false, 'bird', 'land', 60, H({ mass: 3, speed: 0.55, legs: 2, vision: 0.5, diet: 0.4, tMin: -5, tMax: 45, social: 0.95, lifespan: 14000, gestation: 30, litter: 1, brain: 14, learning: 0.1, childhood: 80 })],
       // ківі не літає — тому двоногий
-      ['kiwi', 'Ківі бурий', 'ківі', false, 'biped', 'land', 60, H({ mass: 2.5, speed: 0.4, legs: 0.7, vision: 0.1, diet: 0.6, tMin: 0, tMax: 30, social: 0.05, lifespan: 9000, gestation: 75, litter: 1, brain: 14, learning: 0.1, upright: 0.6, childhood: 60 })],
+      ['kiwi', 'Ківі бурий', 'ківі', false, 'biped', 'land', 60, H({ mass: 2.5, speed: 0.4, legs: 0.7, vision: 0.1, diet: 0.75, tMin: 0, tMax: 30, social: 0.05, lifespan: 9000, gestation: 75, litter: 1, brain: 14, learning: 0.1, upright: 0.6, childhood: 60 })],
     ] },
     { id: 'reptiles', name: 'Плазуни й земноводні', hue: [140, 170], list: [
       ['salamander', 'Саламандра плямиста', 'саламандра', true, 'quad', 'land', 60, H({ endothermy: 0, mass: 0.04, speed: 0.1, legs: 0.4, vision: 0.3, diet: 0.9, tMin: 0, tMax: 25, poison: 0.8, social: 0.1, lifespan: 7000, gestation: 60, litter: 15, brain: 6, learning: 0.05, childhood: 3 })],
       ['chameleon', 'Хамелеон єменський', 'хамелеон', false, 'quad', 'land', 60, H({ endothermy: 0, mass: 0.15, speed: 0.1, legs: 0.6, vision: 0.9, diet: 0.9, tMin: 15, tMax: 40, social: 0.02, lifespan: 2000, gestation: 30, litter: 20, brain: 8, learning: 0.05, dexterity: 0.2, childhood: 3 })],
       ['gecko', 'Геккон токі', 'геккон', false, 'quad', 'land', 60, H({ endothermy: 0, mass: 0.2, speed: 0.4, legs: 0.4, vision: 0.7, diet: 0.95, tMin: 15, tMax: 38, social: 0.1, lifespan: 4000, gestation: 60, litter: 2, brain: 8, learning: 0.05, childhood: 3 })],
       ['turtle', 'Черепаха болотяна', 'черепаха', true, 'quad', 'land', 60, H({ endothermy: 0, mass: 0.8, speed: 0.1, legs: 0.4, vision: 0.4, diet: 0.7, tMin: -5, tMax: 35, spines: 0.9, social: 0.2, lifespan: 20000, gestation: 60, litter: 10, brain: 8, learning: 0.05, childhood: 3 })],
-      ['grasssnake', 'Вуж', 'вуж', false, 'quad', 'land', 60, H({ endothermy: 0, mass: 0.2, speed: 0.35, legs: 0.2, vision: 0.5, diet: 0.97, tMin: -10, tMax: 35, social: 0.05, lifespan: 7000, gestation: 60, litter: 15, brain: 8, learning: 0.05, childhood: 3 })],
+      ['grasssnake', 'Вуж', 'вуж', false, 'snake', 'land', 60, H({ endothermy: 0, mass: 0.2, speed: 0.35, legs: 0.2, vision: 0.5, diet: 0.97, tMin: -10, tMax: 35, social: 0.05, lifespan: 7000, gestation: 60, litter: 15, brain: 8, learning: 0.05, childhood: 3 })],
     ] },
     { id: 'inverts', name: 'Комахи й безхребетні', hue: [15, 35], list: [
       ['mantis', 'Богомол', 'богомол', false, 'insect', 'land', 150, H({ endothermy: 0, mass: 0.003, speed: 0.2, legs: 0.8, vision: 0.8, diet: 1, tMin: 5, tMax: 38, social: 0, lifespan: 300, gestation: 30, litter: 20, brain: 5, learning: 0.03, dexterity: 0.3, childhood: 5 })],
       ['stagbeetle', 'Жук-олень', 'жук-олень', false, 'insect', 'land', 150, H({ endothermy: 0, mass: 0.006, speed: 0.2, legs: 0.6, vision: 0.3, diet: 0.05, tMin: -5, tMax: 32, spines: 0.6, social: 0.05, lifespan: 1500, gestation: 20, litter: 20, brain: 5, learning: 0.02, childhood: 5 })],
       ['dragonfly', 'Бабка імператорська', 'бабка', true, 'insect', 'land', 150, H({ endothermy: 0, mass: 0.001, speed: 0.9, legs: 0.3, vision: 0.95, diet: 1, tMin: 5, tMax: 38, social: 0.05, lifespan: 400, gestation: 20, litter: 20, brain: 6, learning: 0.03, childhood: 5 })],
-      ['snail', 'Виноградний слимак', 'слимак', false, 'insect', 'land', 150, H({ endothermy: 0, mass: 0.025, speed: 0.02, legs: 0.2, vision: 0.1, diet: 0, tMin: -10, tMax: 30, spines: 0.8, social: 0.1, lifespan: 2500, gestation: 25, litter: 20, brain: 4, learning: 0.01, childhood: 5 })],
+      ['snail', 'Виноградний слимак', 'слимак', false, 'snail', 'land', 150, H({ endothermy: 0, mass: 0.025, speed: 0.02, legs: 0.2, vision: 0.1, diet: 0, tMin: -10, tMax: 30, spines: 0.8, social: 0.1, lifespan: 2500, gestation: 25, litter: 20, brain: 4, learning: 0.01, childhood: 5 })],
       // джміль земляний — у «Дрібній основі» (єдиний запилювач)
     ] },
   ];
