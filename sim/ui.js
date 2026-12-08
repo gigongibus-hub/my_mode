@@ -343,7 +343,7 @@
     const ex = document.getElementById('exportBtn');
     if (ex) ex.onclick = () => {
       const blob = new Blob([JSON.stringify(Sim.exportCreature(world, selected), null, 1)], { type: 'application/json' });
-      const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = `istota_${selected.id}.json`; l.click();
+      const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = `istota_${world.species[selected.species].key}_${selected.id}.json`; l.click();
     };
   }
 
@@ -370,7 +370,7 @@
       if (o[B.OUT.court] > 0) dec.push('паруватися');
       h += `<div><b>Вирішила:</b> ${dec.join(', ')}</div>`;
     }
-    h += '<button id="exportBtn" style="margin-top:8px">⬇ Експорт істоти (геном + мозок)</button>';
+    h += '<button id="exportBtn" style="margin-top:8px">⬇ Експорт для Minecraft (геном + мозок)</button>';
     return h;
   }
   function drawBrain(a) {

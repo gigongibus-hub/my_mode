@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "evolution1-creature/1",
+  "title": "Еволюція-1: істота для Minecraft (evolution1-creature/1)",
+  "description": "Одна особина з симулятора «Еволюція-1»: геном, тіло, підказки для Minecraft, мозок, правила спадковості. Опис: docs/export_format.md",
+  "type": "object",
+  "required": ["format", "id", "sex", "ageDays", "species", "genome", "genes", "body", "minecraft", "brain", "heredity"],
+  "properties": {
+    "format": { "const": "evolution1-creature/1" },
+    "exportedAt": { "type": "string" },
+    "source": { "type": "object" },
+    "id": { "type": "integer" },
+    "sex": { "enum": ["female", "male"] },
+    "ageDays": { "type": "integer", "minimum": 0 },
+    "adult": { "type": "boolean" },
+    "energy": { "type": "number", "minimum": 0, "maximum": 1 },
+    "pregnant": { "type": "boolean" },
+    "family": { "type": "object", "properties": { "mother": { "type": ["integer", "null"] }, "father": { "type": ["integer", "null"] }, "children": { "type": "integer" } } },
+    "species": {
+      "type": "object", "required": ["name", "key", "color", "lineage"],
+      "properties": {
+        "name": { "type": "string" }, "startedAs": { "type": "string" }, "key": { "type": "string" },
+        "group": { "type": ["string", "null"] }, "groupName": { "type": ["string", "null"] },
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }, "bornTick": { "type": "integer" },
+        "lineage": { "type": "array", "items": { "type": "string" } }, "whyNew": { "type": ["string", "null"] }
+      }
+    },
+    "genome": {
+      "type": "object", "required": ["format", "body", "mass", "speed", "legs", "vision", "diet", "tMin", "tMax", "endothermy", "spines", "poison", "social", "lifespan", "gestation", "litter", "brain", "learning", "upright", "dexterity", "tools", "language", "childhood"],
+      "properties": {
+        "format": { "const": "evolution1-genome/3" },
+        "body": { "enum": ["quad", "biped", "bird", "fish", "swimmer", "octopus", "insect"] }
+      },
+      "additionalProperties": { "type": ["number", "string"] }
+    },
+    "genes": {
+      "type": "array",
+      "items": { "type": "object", "required": ["key", "min", "max", "log"], "properties": {
+        "key": { "type": "string" }, "name": { "type": "string" }, "unit": { "type": "string" },
+        "min": { "type": "number" }, "max": { "type": "number" }, "log": { "type": "boolean" }, "human": { "type": "boolean" } } }
+    },
+    "body": { "type": "object" },
+    "minecraft": {
+      "type": "object", "required": ["model", "scale", "maxHealth", "movementSpeed"],
+      "properties": {
+        "model": { "enum": ["quadruped", "biped", "bird", "fish"] },
+        "modelVariant": { "enum": [null, "swimmer", "octopus", "insect"] },
+        "scale": { "type": "number", "minimum": 0.1, "maximum": 4 },
+        "maxHealth": { "type": "integer", "minimum": 1 },
+        "movementSpeed": { "type": "number" }
+      }
+    },
+    "brain": {
+      "type": ["object", "null"],
+      "required": ["format", "senses", "hidden", "inputs", "outputs", "inherited", "learned", "memory", "selfTest"],
+      "properties": {
+        "format": { "const": "evolution1-brain/1" },
+        "senses": { "const": "evolution1-senses/1" },
+        "hidden": { "type": "integer", "minimum": 2 },
+        "inputs": { "type": "array", "items": { "type": "string" }, "minItems": 24, "maxItems": 24 },
+        "outputs": { "type": "array", "items": { "type": "string" }, "minItems": 13, "maxItems": 13 },
+        "inherited": { "type": "array", "items": { "type": "number" } },
+        "learned": { "type": ["array", "null"], "items": { "type": "number" } },
+        "memory": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+        "learning": { "type": "object" },
+        "selfTest": { "type": "array", "items": { "type": "object", "required": ["inputs", "outputs"] } }
+      }
+    },
+    "heredity": { "type": "object", "required": ["geneFromMother", "geneFromFather", "geneBlend", "mutationRate", "mutationSize"] }
+  }
+}

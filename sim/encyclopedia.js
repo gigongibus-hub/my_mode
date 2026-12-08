@@ -146,7 +146,7 @@
     h += `<table class="genes"><tr><th>Ген</th><th>${root === sp ? 'на старті' : 'предок на старті'}</th>${sp.parent !== null ? '<th>коли виник вид</th>' : ''}<th>зараз</th></tr>`;
     h += geneRows(Genome.GENES, a0, sp.parent !== null ? sp.founder : null, now) + '</table>';
     h += '<div class="muted" style="font-size:11px">↑↓ — помітно змінилось від предка · ★ — «людські» риси</div>';
-    if (live.length) h += `<p><button data-show="${sp.id}">📍 Показати на карті одну з істот</button></p>`;
+    if (live.length) h += `<p><button data-show="${sp.id}">📍 Показати на карті одну з істот</button> <button data-export="${sp.id}" title="Файл evolution1-group/1: до 6 дорослих (порівну самок і самців) — щоб у Minecraft вони могли мати дітей">⬇ Експорт гурту для Minecraft</button></p>`;
     return { html: h, draw: () => {
       lineChart($('encPop'), [{ name: sp.name, color: sp.color, vals: w.history.map((p) => p.pop[sp.id] || 0) }], { mark: sp.extinct });
       miniMap($('encMap'), live.length ? live.map((a) => Sim.cellIndex(w, a.x, a.y)) : (r ? r.sample : []), sp.color);
@@ -267,6 +267,13 @@
     $('encDead').onchange = (e) => { showDead = e.target.checked; renderList(); };
     $('encTreeAll').onchange = (e) => { treeAll = e.target.checked; renderTree(); };
     $('enc').addEventListener('click', (e) => {
+      const ex = e.target.closest('[data-export]');
+      if (ex) {
+        const w = W(), id = +ex.dataset.export, grp = Sim.exportGroup(w, id, 6);
+        const blob = new Blob([JSON.stringify(grp)], { type: 'application/json' });
+        const l = document.createElement('a'); l.href = URL.createObjectURL(blob); l.download = `gurt_${w.species[id].key}_${id}.json`; l.click();
+        return;
+      }
       const s = e.target.closest('[data-show]');
       if (s && window.simUI) { const w = W(), id = +s.dataset.show, a = w.agents.find((x) => x.alive && x.species === id); if (a) window.simUI.showAgent(a); }
     });

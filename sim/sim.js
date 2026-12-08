@@ -10,6 +10,7 @@
   const Brain = isNode ? require('./brain.js') : root.Brain;
   const Animals = isNode ? require('./animals.js') : root.Animals;
   const Plants = isNode ? require('./plants.js') : root.Plants;
+  const Export = isNode ? require('./export.js') : root.Export;
   let INSTINCTS = null;
   try { INSTINCTS = isNode ? require('./instincts.js') : root.SADOCHOK_INSTINCTS || null; } catch (e) { INSTINCTS = null; }
   const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -784,21 +785,10 @@
     }
   }
 
-  // Експорт істоти (зачаток формату для мода; повністю — етап 7)
-  function exportCreature(world, a) {
-    const r3 = (x) => Math.round(x * 10000) / 10000;
-    return {
-      format: Genome.GENOME_FORMAT, species: world.species[a.species].name, sex: a.sex, ageDays: a.age, genome: a.g,
-      brain: a.G ? {
-        format: Brain.BRAIN_FORMAT, hidden: a.H,
-        inputs: Brain.INPUTS.map((x) => x[0]), outputs: Brain.OUTPUTS.map((x) => x[0]),
-        inherited: Array.from(a.G, r3),                 // природжене (передається дітям)
-        learned: a.W !== a.G ? Array.from(a.W, r3) : null,   // усе, чого навчилась за життя
-        memory: a.mem ? a.mem.slice() : [0, 0],
-      } : null,
-    };
-  }
+  // Експорт істоти для Minecraft — sim/export.js (етап 7), формат evolution1-creature/1
+  const exportCreature = (world, a) => Export.exportCreature(world, a);
+  const exportGroup = (world, speciesId, n) => Export.exportGroup(world, speciesId, n);
 
-  const Sim = { Plants, createWorld, step, counts, census, shiftColor, Brain, archetype, dateOf: World.dateOf, cellIndex, bandName: World.bandName, exportCreature, DEFAULTS };
+  const Sim = { Plants, createWorld, step, counts, census, shiftColor, Brain, archetype, dateOf: World.dateOf, cellIndex, bandName: World.bandName, exportCreature, exportGroup, Export, DEFAULTS };
   if (isNode) module.exports = Sim; else root.Sim = Sim;
 })(typeof self !== 'undefined' ? self : this);
