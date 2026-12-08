@@ -84,16 +84,19 @@
         const dist2 = (ci, h) => { let dx = Math.abs((ci % t.W) - h.x); dx = Math.min(dx, t.W - dx); const dy = Math.floor(ci / t.W) - h.y; return dx * dx + dy * dy; };
         const homes = world.homes || (world.homes = []);
         const ok = new Uint8Array(t.N); for (const i of cells) ok[i] = 1;
-        const dens = (ci) => { const cx = ci % t.W, cy = Math.floor(ci / t.W); let n = 0;
-          for (let dy = -6; dy <= 6; dy++) { const y = cy + dy; if (y < 0 || y >= t.H) continue; for (let dx = -6; dx <= 6; dx++) n += ok[y * t.W + ((cx + dx + t.W) % t.W)]; }
-          return n / 169; };                                                  // 0…1: скільки довкола придатних місць
+        // 0…1: скільки довкола придатних місць, і наскільки там багато їжі (зелені чи планктону)
+        const food = water ? t.plankton : t.plantCap;
+        const dens = (ci) => { const cx = ci % t.W, cy = Math.floor(ci / t.W); let n = 0, f = 0;
+          for (let dy = -6; dy <= 6; dy++) { const y = cy + dy; if (y < 0 || y >= t.H) continue;
+            for (let dx = -6; dx <= 6; dx++) { const j = y * t.W + ((cx + dx + t.W) % t.W); if (ok[j]) { n++; f += food[j]; } } }
+          return n ? (n / 169) * (0.4 + 0.6 * f / n) : 0; };
         let c = cells[Math.floor(t.rng() * cells.length)], best = -1;
         for (let k = 0; k < (g0.diet >= 0.7 ? 40 : 12); k++) {
           const ci = cells[Math.floor(t.rng() * cells.length)], cx = ci % t.W, cy = Math.floor(ci / t.W);
           let far = 40 * 40;
           for (const h of homes) if (h.water === water) far = Math.min(far, dist2(ci, h));
           const d0 = dens(ci);
-          let score = (0.4 * Math.sqrt(far) / 40 + 0.6 * d0) * (d0 < 0.35 ? 0.3 : 1);   // далеко від інших, але в самому серці своїх місць
+          let score = (0.4 * Math.sqrt(far) / 40 + 0.6 * d0) * (d0 < 0.25 ? 0.3 : 1);   // далеко від інших, але в самому серці своїх місць
           if (g0.diet >= 0.7) {
             const maxM = g0.mass * (g0.social > 0.6 ? 3 : 1);
             let n = 0;
@@ -103,7 +106,7 @@
               if (dx < 20 && Math.abs(b.y - cy) < 20) n++;
             }
             // поруч зі здобиччю, але не просто посеред чужої домівки (інакше за рік виїсть увесь вид)
-            score = n * (0.5 + 0.5 * score) * (d0 < 0.35 ? 0.3 : 1) * (far < 12 * 12 ? 0.2 : 1);
+            score = n * (0.5 + 0.5 * score) * (d0 < 0.25 ? 0.3 : 1) * (far < 12 * 12 ? 0.2 : 1);
           }
           if (score > best) { best = score; c = ci; }
         }
