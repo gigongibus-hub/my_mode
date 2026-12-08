@@ -621,6 +621,9 @@
     // у холоднокровних витрати залежать від тепла: у теплі вищі, в холоді нижчі
     if (warm < 1) cost *= warm + (1 - warm) * clamp((T + 5) / 25, 0.2, 1.4) / 0.85;
     if (torpid) cost = ph.metab * (g.body === 'insect' || g.body === 'snail' ? 0.02 : 0.05);   // у сплячці майже не витрачає енергії (комахи — у діапаузі — ще менше)
+    // Дрібні теплокровні (миші, полівки, до 100 г) у мороз сидять у гнізді під снігом, гріються купкою
+    // й на ніч впадають в оціпеніння — витрачають удвічі менше (так справжні миші переживають зиму).
+    if (!torpid && warm >= 0.5 && g.mass < 0.1 && T < 0 && ph.habitat === 'land') cost *= 0.5;
     const coldLimit = torpid ? g.tMin - 12 : g.tMin;
     if (T < coldLimit) { cost += ph.metab * 0.06 * (coldLimit - T); a.cold = true; } else a.cold = false;
     if (T > g.tMax) cost += ph.metab * 0.08 * (T - g.tMax);
