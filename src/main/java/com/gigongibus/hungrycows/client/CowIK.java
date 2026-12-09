@@ -25,6 +25,7 @@ public final class CowIK {
     public static final double MAX_RISE = 0.5;        // … підняти — лише нахилом довкола НИЖЧОГО кінця (той лишається на своїй висоті; Fij: «не модель угору»)
     public static final double MAX_STRETCH = 0.4;     // нога видовжується до +40% (Fij: «не так сильно») …
     public static final double MAX_SHRINK = 0.45;     // … коротшає до −45% — тепер не стискається, а згинається в коліні (HungryCowModel.bend)
+    public static final double STALE_TICKS = 3;       // ноги не рахувались довше 3 тіків (лежала) — встала: одразу рівно, без переставляння
     public static final float SMOOTH = 0.2F;          // за кадр доходить на 20% до потрібного (плавно)
     // ПЕРЕБИРАННЯ КОПИТ (Fij, 28.11: «додай механіку перебирання копит, як це робила б корова»). Стоїть — ноги не тягнуться
     // самі до нової землі, а переставляються по одній: підняла копито, поставила вже як треба.
@@ -124,7 +125,15 @@ public final class CowIK {
         }
         double t = cow.level().getGameTime() + partial;
         float dt = s.lastT < 0 ? 0 : (float) Mth.clamp(t - s.lastT, 0, 5);
+        // Fij (09.12: «теля встає зі зламаною анімацією»): поки лежало (сон, схованка, падіння), ноги не рахувались, а встало —
+        // ноги переставлялись по одній зі старих місць, тіло плавно підіймалось (~0,2 с «збирається»). Тепер одразу стоїть рівно
+        boolean snap = s.lastT < 0 || t - s.lastT > STALE_TICKS;
         s.lastT = t;
+        if (snap) {
+            for (int i = 0; i < 4; i++) { s.planted[i] = (float) dy[i]; s.step[i] = -1; s.lift[i] = 0; s.bendW[i] = 0; }
+            s.kneel = 0; s.bow = 0; s.fallPitch = 0; s.fallRoll = 0;
+            s.nextIdle = -1;
+        }
         boolean walking = off || cow.walkAnimation.speed(partial) > WALKING;
         float kk = !walking && cow.kneelingVisual() ? 1 : 0, bb = !walking && cow.bowingVisual() ? 1 : 0;
         if (KNEEL_DEBUG) { int ph = (int) (t / 60) % 3; kk = ph == 2 ? 1 : 0; bb = ph == 1 ? 1 : 0; }   // по 3 с: стоїть, нахил, коліна
@@ -195,8 +204,9 @@ public final class CowIK {
             tPitch -= Math.toDegrees(Math.atan2(dKneel, len));
             tDrop -= dKneel / 2;
         }
-        s.pitch += ((float) tPitch - s.pitch) * SMOOTH;
-        s.drop += ((float) tDrop - s.drop) * SMOOTH;
+        float sm = snap ? 1 : SMOOTH;
+        s.pitch += ((float) tPitch - s.pitch) * sm;
+        s.drop += ((float) tDrop - s.drop) * sm;
         double sin = Math.sin(Math.toRadians(s.pitch));
         for (int i = 0; i < 4; i++) {
             // де опинилось копито після нахилу й опускання тіла (середина — посередині між ногами) → нога рівно до свого місця
