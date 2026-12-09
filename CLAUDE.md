@@ -1382,6 +1382,9 @@
   одразу на ногах, без `ragdollPhase` 2); 2) `BullAnimations`: теля лежало (сон, схованка, новонароджене NB_LIE/DAZE/FALL/RISE) і
   встало — `forceAnimationReset` + перехід 0 тіків на 3 тіки (`CALF_SNAP_TICKS`, `HungryCow.calfWasLying/calfSnapTicks`), далі
   знову 10. Дорослі — як було. Тести calf*/ragdoll/wounds 14/14. У грі НЕ дивився.
+  Fij (09.12: «дивно збираються; надто часто падають»): спроб устати 0–1 (`NEWBORN_TRIES`, було 1–2) — здебільшого одразу стоїть;
+  якщо впаде — спершу 1–3 с стоїть (`NB_WOBBLE`, було 0,5–2); спотикається раз на 10–25 бл. (було 3–8) і лише перші 1,5 доби (було 3).
+  Тест newbornStandsAndSuckles: вимагає «не більше 3 падінь» (було «щонайменше 2»); падало 0, встало 49 с, попило 72 с.
   «!» І «?» (Fij, 02.12: «наприкінці падіння телята рухають мордою — здивовані від несподіванки»; текстури Fij 16×16, сірі —
   `textures/particle/calf_exclamation|question.png`, оригінали `models_todo/calf/particles/`): частинки `Wounds.CALF_EXCLAMATION/QUESTION`
   (реєстр частинок спільний — `Glue.PARTICLES`), `client/CalfMarkParticle` (вискакує за 0,2 с, пливе вгору, тане, 1,5 с; кольору не

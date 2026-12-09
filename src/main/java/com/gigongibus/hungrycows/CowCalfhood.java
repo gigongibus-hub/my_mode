@@ -36,7 +36,7 @@ public final class CowCalfhood {
     public static final float MODEL_SCALE = 1.1F;
 
     // ================= КРОК 2: НОВОНАРОДЖЕНЕ І ХОВАННЯ (Fij, 01.12; ПРОПОЗИЦІЯ) =================
-    public static final int NEWBORN_TRIES_MIN = 1, NEWBORN_TRIES_MAX = 2;   // скільки разів падає, поки встане (Fij 03.12: «надто часто»; було 2–5; з вадою +2)
+    public static final int NEWBORN_TRIES_MIN = 0, NEWBORN_TRIES_MAX = 1;   // скільки разів падає, поки встане (Fij 09.12: «надто часто» — було 1–2, ще раніше 2–5; з вадою +2)
     public static final int NEWBORN_FIRST_LIE_MIN = 600, NEWBORN_FIRST_LIE_MAX = 1200;  // Fij (03.12): щойно народилось — лежить 60 с (слабке),
                                                                                        // сильне (ген здоров'я 100) — 30 с
     public static final int NEWBORN_FIRST_LIE_JITTER = 100;                 // + до 5 с випадково
@@ -46,7 +46,7 @@ public final class CowCalfhood {
     // Fij (02.12, «нові анімації падіння»): новонароджене встає й падає АНІМАЦІЯМИ Fij (а не тілом). Тривалості — як у
     // `tools/make_calf_model.py` (FALL_CUTS), у тіках (ПРОПОЗИЦІЯ):
     public static final int NB_RISE_TICKS = 58;                              // встає 2,9 с (сповільнено: новонародженому важко)
-    public static final int NB_WOBBLE_MIN = 10, NB_WOBBLE_MAX = 40;          // постоїть, хитаючись, 0,5–2 с — і падає
+    public static final int NB_WOBBLE_MIN = 20, NB_WOBBLE_MAX = 60;          // постоїть 1–3 с — і падає (Fij 09.12: одразу стоїть, без «збирання»)
     public static final int NB_FALL_SPLAY_TICKS = 24;                        // падає на живіт, ноги роз'їжджаються (1,2 с)
     public static final int NB_FALL_SIDE_TICKS = 35;                         // падає на бік (1,75 с)
     // Fij (02.12: «наприкінці падіння телята трохи рухають мордою — здивовані від несподіванки», частинки «!» і «?»):
@@ -91,10 +91,10 @@ public final class CowCalfhood {
     public static final double NB_MARK_SPREAD = 0.22;                       // як широко розсипані над головою (бл.)
     public static final int NB_DAZE_MIN = 60, NB_DAZE_MAX = 100;            // впало — 3–5 с трясе головою, очі крутяться (Fij)
     public static final int NB_EYES_MIN = 100, NB_EYES_MAX = 200;           // щойно народилось — очі закриті 5–10 с (Fij)
-    public static final double STUMBLE_DAYS = 3;                            // ідучи, спотикається перші 3 доби (дедалі рідше)
+    public static final double STUMBLE_DAYS = 1.5;                          // ідучи, спотикається перші 1,5 доби (дедалі рідше; Fij 09.12: було 3)
     // Fij (03.12: «коли ходить, не падає»): рахуємо ПРОЙДЕНІ блоки — щойно стало, падає через кожні 3–8 бл. ходьби,
     // до 3 діб відстань між падіннями росте (×1 … ×5), далі не спотикається
-    public static final double STUMBLE_DIST_MIN = 3, STUMBLE_DIST_MAX = 8;
+    public static final double STUMBLE_DIST_MIN = 10, STUMBLE_DIST_MAX = 25;   // Fij 09.12: «надто часто падають» (було 3–8 бл.)
     public static final double STUMBLE_DIST_GROW = 4;                       // наприкінці — ще ×(1 + 4) = 15–40 бл.
     public static final int NB_BIRTH_QUESTION = 60;                          // щойно народилось — «?» через 3 с
     public static final double NB_SIDE_CHANCE = 0.5;                         // падає на бік — половина разів, інакше ноги роз'їжджаються

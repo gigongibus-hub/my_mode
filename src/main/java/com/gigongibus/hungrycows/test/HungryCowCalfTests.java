@@ -170,7 +170,7 @@ public class HungryCowCalfTests {
             int falls = HungryCow.newbornFalls - falls0;
             LOG.info("[тест] новонароджене: падало {} разів (задумано {}), встало на {} с, попило на {} с, мокре {}, мати відходила до {} бл.",
                     falls, tries, stoodAt[0] / 20.0, drankAt[0] / 20.0, calf.wetNow(), String.format("%.1f", maxMotherDist[0]));
-            h.assertTrue(falls >= 2, "не падало: " + falls);
+            h.assertTrue(falls <= 3, "падало забагато: " + falls);   // Fij 09.12: падає рідко (0–1 раз, поки встане)
             LOG.info("[тест] новонароджене поранене: {}; морда від вимені, коли пило: {}", hurts, String.format("%.2f", calf.lastDrinkUdder));
             h.assertTrue(calf.lastDrinkUdder < 0.7, "пило далеко від вимені: " + String.format("%.2f", calf.lastDrinkUdder) + " бл.");
             h.assertTrue(hurts.isEmpty(), "новонароджене поранилось: " + hurts);
