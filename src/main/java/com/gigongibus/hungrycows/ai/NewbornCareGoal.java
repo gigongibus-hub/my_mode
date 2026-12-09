@@ -22,7 +22,11 @@ public class NewbornCareGoal extends Goal {
     private static final float TURN_STEP = 4F;      // тулубом до теляти — до 4° за тік (повертається поволі)
     private static final int SWITCH_MIN = 40, SWITCH_MAX = 100;   // нюхає / лиже по 2–5 с по черзі
     private static final int MOO_EVERY = 300;       // тихо мукає раз на ~15 с
-    private static final int HUNGRY_BREAK = 70;     // дуже голодна — йде поїсти
+    // Fij (09.12: «усі корови з телятами померли»): мати кидала вилизувати лише з голоду 70, а урон від голоду — вже з 60
+    // (`HungryCow.STARVE_AT`), і спраги не зважала — вмирала біля теляти. Тепер голодна / спрагла йде їсти й пити
+    private static final int HUNGRY_BREAK = 35;     // голод 35+ — іде поїсти (повернеться, поки теля ще новонароджене)
+    private static final int THIRSTY_BREAK = 35;    // спрага 35+ — іде попити
+    private static final int CONTINUE_EXTRA = 10;   // почавши вилизувати, ще до +10 (щоб не смикалась туди-сюди)
     // Fij (02.12: «мати, вилизуючи, час від часу різко повертає голову»): голова водить уздовж теляти від голови до хвоста й назад
     // Fij (03.12: «мати надто часто повертає голову»): лиже ОДНЕ місце 3–6 с, потім повільно переводить голову на інше
     // (раніше точка весь час бігала від голови до хвоста й назад за 6 с)
@@ -55,7 +59,7 @@ public class NewbornCareGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (cow.isBaby() || cow.hunger >= HUNGRY_BREAK || cow.tickCount < cow.nurseUntil || cow.sleeping) return false;
+        if (cow.isBaby() || cow.hunger >= HUNGRY_BREAK || cow.thirst >= THIRSTY_BREAK || cow.tickCount < cow.nurseUntil || cow.sleeping) return false;
         calf = CowCalfhood.ownCalf(cow, FIND, CowCalfhood.Stage.NEWBORN);
         return calf != null;
     }
@@ -63,7 +67,7 @@ public class NewbornCareGoal extends Goal {
     @Override
     public boolean canContinueToUse() {
         return calf != null && calf.isAlive() && CowCalfhood.stage(calf) == CowCalfhood.Stage.NEWBORN
-                && cow.hunger < HUNGRY_BREAK + 10 && cow.tickCount >= cow.nurseUntil;
+                && cow.hunger < HUNGRY_BREAK + CONTINUE_EXTRA && cow.thirst < THIRSTY_BREAK + CONTINUE_EXTRA && cow.tickCount >= cow.nurseUntil;
     }
 
     @Override
