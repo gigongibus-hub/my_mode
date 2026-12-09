@@ -17,6 +17,7 @@ public final class BullAnimations {
     public static final float RUN_NORMAL = 0.6F;           // звичайний біг ...
     public static final float RUN_FASTER = 2.0F;           // ... грається вдвічі швидше за файл (у файлі біг 2 с, як ходьба; Fij: «ковзають»)
     public static final float WALK_FASTER = 1.6F;          // хода — в 1,6 раза швидше за файл (Fij: «ковзають по льоду», було 1,0)
+    public static final int CALF_SNAP_TICKS = 3;           // теля встало — 3 тіки без плавних переходів (одразу стоїть)
     public static final int TRANSITION_TICKS = 10;         // перехід між анімаціями 0,5 с (було 0,2 с — «топорно», Fij)
     // поріг з запасом, щоб на межі анімація не смикалась туди-сюди: почати йти з 0,08, зупинитись нижче 0,03;
     // почати бігти з 0,6, перестати нижче 0,45
@@ -68,6 +69,21 @@ public final class BullAnimations {
         RawAnimation[] A = cow.bullModel() ? BULL : COW;
         if (cow.ragdollVisual()) { cow.animSpeed = 1.0F; return PlayState.STOP; }   // падає тілом — без анімацій
         if (cow.isBaby() && !cow.bullModel()) {      // новонароджене вчиться стояти
+            // Fij (09.12): «теля хай встає різко, без анімацій — виглядає зламано»: лежало (сон, схованка, новонароджене) —
+            // і щойно встало, поза одразу стояча: без плавного переходу з лежачої анімації
+            int nb = cow.newbornVisual();
+            boolean lyingNow = cow.sleepingVisual() || cow.hidingVisual() || SLEEP_DEBUG
+                    || nb == HungryCow.NB_LIE || nb == HungryCow.NB_DAZE || nb == HungryCow.NB_FALL || nb == HungryCow.NB_RISE;
+            var ctrl = state.getController();
+            if (cow.calfWasLying && !lyingNow) {
+                ctrl.transitionLength(0);
+                ctrl.forceAnimationReset();
+                cow.calfSnapTicks = CALF_SNAP_TICKS;
+            } else if (cow.calfSnapTicks > 0 && --cow.calfSnapTicks == 0) {
+                ctrl.transitionLength(TRANSITION_TICKS);
+            }
+            cow.calfWasLying = lyingNow;
+            if (!lyingNow && cow.calfSnapTicks > 0 && nb == HungryCow.NB_NONE && !cow.animMoving) { cow.animSpeed = 1.0F; return PlayState.STOP; }
             boolean side = cow.newbornSideVisual();
             switch (cow.newbornVisual()) {
                 // Fij (03.12): одразу після падіння 3–5 с трясе головою (анімація лежання Fij), потім лежить нерухомо

@@ -1378,6 +1378,10 @@
   ходить за матір'ю з кроку 1) → 5 діб / 0,3 доби. Прогони: calf*, psyche, hearing, touch, rare, illness, ragdoll, sleep, life, graze,
   bulls, nav, smell — пройшли; knockedDownGetsUp раз «корова загинула» (1 з 5, причина тепер пишеться). У грі НЕ дивився.
   ЧЕКАЄ Fij: бик і телята; колесо вибору; роги теляти; до чого темніє; `calf_2.png`; анімація «сон разом» (хто малює).
+  Fij (09.12: «теля хай встає різко, без анімацій — виглядає зламано»): 1) падіння тілом — теля не встає 3 с (`beginGetUp`: дитя
+  одразу на ногах, без `ragdollPhase` 2); 2) `BullAnimations`: теля лежало (сон, схованка, новонароджене NB_LIE/DAZE/FALL/RISE) і
+  встало — `forceAnimationReset` + перехід 0 тіків на 3 тіки (`CALF_SNAP_TICKS`, `HungryCow.calfWasLying/calfSnapTicks`), далі
+  знову 10. Дорослі — як було. Тести calf*/ragdoll/wounds 14/14. У грі НЕ дивився.
   «!» І «?» (Fij, 02.12: «наприкінці падіння телята рухають мордою — здивовані від несподіванки»; текстури Fij 16×16, сірі —
   `textures/particle/calf_exclamation|question.png`, оригінали `models_todo/calf/particles/`): частинки `Wounds.CALF_EXCLAMATION/QUESTION`
   (реєстр частинок спільний — `Glue.PARTICLES`), `client/CalfMarkParticle` (вискакує за 0,2 с, пливе вгору, тане, 1,5 с; кольору не

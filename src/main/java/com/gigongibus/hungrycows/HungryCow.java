@@ -888,6 +888,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     }
 
     public final com.gigongibus.hungrycows.client.CowIK.State ik = new com.gigongibus.hungrycows.client.CowIK.State();   // лише в грі гравця: ноги до землі
+    public boolean calfWasLying = false;                 // лише в грі гравця: теля лежало (встає одразу, без переходу — Fij 09.12)
+    public int calfSnapTicks = 0;
     public boolean wasLying = false;                     // лише в грі гравця: бик лежав (щоб програти «встає»)
     public int wakeAnimUntil = 0;                        // лише в грі гравця: до якого тіку бик встає
 
@@ -1289,6 +1291,12 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         bodyYaw = yaw;
         rearYaw = Float.NaN;
         setBend(0);
+        // Fij (09.12): «теля хай встає різко, без анімацій — виглядає зламано»: одразу на ногах
+        if (this.isBaby()) {
+            ragdoll = null; ragdollPhase = 0; ragdollFrozen = null; keepTuck = false; frozenTuck = false;
+            syncRagdoll();
+            return;
+        }
         frozenTuck = this.isAlive() && !heat.unconscious;   // встаючи, спершу підбирає ноги під себе
         ragdollFrozen = ragdoll.pose(this.position());
         ragdollPhase = 2;
