@@ -27,6 +27,19 @@ public final class CowWheel {
     public static final double REACH = 5;              // колесо діє, поки гравець ближче 5 бл. до корови
     public static final int BOOK_PAGE_CHARS = 220;     // сторінка книги з пером: дописувати, поки менше 220 знаків
     public static final int BOOK_MAX_PAGES = 100;      // книга з пером вміщує 100 сторінок
+    public static final int[] PORTIONS = { 25, 50, 75, 100 };   // доїти / поїти частинами: відсотки
+    public static final int WATER_BUCKET_THIRST = 100; // повне відро води знімає 100 спраги (з джерела корова п'є по 50)
+    public static final int MUG_THIRST = 25;           // кружка води — чверть відра
+    public static final double MUG_MILK_SHARE = 0.24;  // кружка молока — ~¼ відра (6 з 25)
+    public static final int FEED_MAX = 8;              // на колесі годування — до 8 різних речей
+
+    /** Кола колеса: середня кнопка перемикає їх по колу (Fij: «кругова механіка») */
+    public enum Mode {
+        CARESS("Ласка"), LOOK("Огляд"), CARE("Догляд"), FEED("Годування");
+        public final String label;
+        Mode(String label) { this.label = label; }
+        public Mode next() { return values()[(ordinal() + 1) % values().length]; }
+    }
 
     /** Частина тіла, по якій клацнули */
     public enum Part {
@@ -121,21 +134,152 @@ public final class CowWheel {
         // несправжній гравець (тести, блоки інших модів) вікна не має — гладить по-старому
         if (p instanceof net.minecraftforge.common.util.FakePlayer || p.connection == null) { cow.touch.pet(p); return; }
         Part part = partAt(cow, hitPoint(cow, p, REACH));
-        ModNetwork.CHANNEL.send(net.minecraftforge.network.PacketDistributor.PLAYER.with(() -> p), new CowWheelPacket.Open(cow.getId(), part));
+        boolean milkable = !cow.isBaby() && cow.repro.isFemale() && cow.milk.isLactating();
+        ModNetwork.CHANNEL.send(net.minecraftforge.network.PacketDistributor.PLAYER.with(() -> p), new CowWheelPacket.Open(cow.getId(), part, milkable));
     }
 
-    /** Гравець вибрав у колесі (сервер) */
-    public static void choose(ServerPlayer p, int cowId, boolean look, int ordinal) {
+    /** Гравець вибрав у колесі (сервер). ordinal — номер місця / огляду / відсотка; slot — клітинка інвентаря (годування) */
+    public static void choose(ServerPlayer p, int cowId, Mode mode, int ordinal, int slot, int pct) {
         if (!(p.level().getEntity(cowId) instanceof HungryCow cow) || !cow.isAlive()) return;
         if (p.distanceToSqr(cow) > (REACH + 1) * (REACH + 1)) return;
-        if (look) {
-            if (ordinal < 0 || ordinal >= Look.values().length) return;
-            examine(cow, p, Look.values()[ordinal]);
+        switch (mode) {
+            case LOOK -> {
+                if (ordinal >= 0 && ordinal < Look.values().length) examine(cow, p, Look.values()[ordinal]);
+            }
+            case CARESS -> {
+                if (ordinal < 0 || ordinal >= Spot.values().length) return;
+                Spot s = Spot.values()[ordinal];
+                if (s.part == Part.UDDER && (cow.isBaby() || !cow.repro.isFemale())) return;
+                cow.touch.petSpot(p, s);
+            }
+            case CARE -> milk(cow, p, clampPct(pct));
+            case FEED -> feed(cow, p, slot, clampPct(pct));
+        }
+    }
+
+    private static int clampPct(int pct) { return Math.max(1, Math.min(100, pct)); }
+
+    // ---------- відро частинами ----------
+
+    /** Скільки у відрі (вода, молоко): 1…100%; без позначки — повне */
+    public static int fill(ItemStack s) {
+        return s.hasTag() && s.getTag().contains("HcFill") ? s.getTag().getInt("HcFill") : 100;
+    }
+
+    public static void setFill(ItemStack s, int pct) {
+        if (pct >= 100) { if (s.hasTag()) s.getTag().remove("HcFill"); }
+        else s.getOrCreateTag().putInt("HcFill", Math.max(1, pct));
+    }
+
+    // ---------- годування ----------
+
+    /** Що можна дати з інвентаря (клітинка, чи рідина частинами). Однакове — один раз */
+    public record FeedOption(int slot, ItemStack stack, boolean liquid) {}
+
+    public static boolean isMilkBucket(ItemStack s) { return s.is(Items.MILK_BUCKET) || s.is(ModItems.QUALITY_MILK_BUCKET.get()); }
+
+    public static List<FeedOption> feedOptions(Player p, HungryCow cow) {
+        List<FeedOption> out = new ArrayList<>();
+        List<String> seen = new ArrayList<>();
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize() && out.size() < FEED_MAX; i++) {
+            ItemStack s = inv.getItem(i);
+            if (s.isEmpty()) continue;
+            boolean liquid = false, ok;
+            String key = net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(s.getItem()).toString();
+            if (s.is(Items.WATER_BUCKET)) { ok = true; liquid = true; }
+            else if (isMilkBucket(s)) { ok = cow.isBaby(); liquid = true; }
+            else if (s.is(com.gigongibus.hungrycows.carve.Carving.MUG.get())) {
+                String d = com.gigongibus.hungrycows.carve.MugItem.drink(s);
+                ok = d.equals("water") || (d.equals("milk") && cow.isBaby());
+                key += d;
+            } else ok = !cow.isBaby() && CowFood.get(s.getItem()) != null;
+            if (!ok || seen.contains(key)) continue;
+            seen.add(key);
+            out.add(new FeedOption(i, s, liquid));
+        }
+        return out;
+    }
+
+    static void feed(HungryCow cow, ServerPlayer p, int slot, int pct) {
+        if (slot < 0 || slot >= p.getInventory().getContainerSize()) return;
+        ItemStack s = p.getInventory().getItem(slot);
+        if (s.isEmpty()) return;
+        boolean creative = p.getAbilities().instabuild;
+        if (s.is(Items.WATER_BUCKET) || isMilkBucket(s)) {
+            boolean milk = isMilkBucket(s);
+            if (milk && !cow.isBaby()) return;
+            int give = Math.min(pct, fill(s));
+            if (milk) cow.drinkMilkPortion(p, give / 100.0);
+            else cow.drinkWaterPortion(give * WATER_BUCKET_THIRST / 100);
+            if (!creative) {
+                int left = fill(s) - give;
+                if (left <= 0) p.getInventory().setItem(slot, new ItemStack(Items.BUCKET));
+                else setFill(s, left);
+            }
+            return;
+        }
+        if (s.is(com.gigongibus.hungrycows.carve.Carving.MUG.get())) {
+            String d = com.gigongibus.hungrycows.carve.MugItem.drink(s);
+            if (d.equals("water")) cow.drinkWaterPortion(MUG_THIRST);
+            else if (d.equals("milk") && cow.isBaby()) cow.drinkMilkPortion(p, MUG_MILK_SHARE);
+            else return;
+            if (!creative) {
+                s.getTag().remove("Drink");
+                s.getTag().remove("Milk");
+                s.hurtAndBreak(1, p, pl -> {});
+            }
+            return;
+        }
+        cow.feedFromHand(p, s);
+    }
+
+    // ---------- доїння частинами ----------
+
+    /** Подоїти pct% того, що у вимені: у відра з інвентаря (спершу недолиті того ж молока, потім порожні), далі в порожні кружки */
+    static void milk(HungryCow cow, ServerPlayer p, int pct) {
+        if (cow.isBaby() || !cow.repro.isFemale() || !cow.milk.isLactating()) return;
+        boolean friend = p.hasEffect(ModEffects.COW_FRIEND.get());
+        int cap = friend ? CowMilk.FRIEND_BUCKET_COST : CowMilk.BUCKET_COST;   // скільки молока вміщує відро
+        int units = (int) Math.floor(cow.milk.amount() * pct / 100.0);
+        MilkQuality q = cow.milk.quality();
+        var inv = p.getInventory();
+        int taken = 0;
+        // 1) недолиті відра того ж молока
+        for (int i = 0; i < inv.getContainerSize() && units > 0; i++) {
+            ItemStack s = inv.getItem(i);
+            if (!s.is(ModItems.QUALITY_MILK_BUCKET.get()) || QualityMilkBucketItem.quality(s) != q || fill(s) >= 100) continue;
+            int room = (int) Math.round((100 - fill(s)) / 100.0 * cap);
+            int put = Math.min(units, room);
+            if (put <= 0) continue;
+            setFill(s, fill(s) + (int) Math.round(put * 100.0 / cap));
+            units -= put; taken += put;
+        }
+        // 2) порожні відра
+        for (int i = 0; i < inv.getContainerSize() && units > 0; i++) {
+            ItemStack s = inv.getItem(i);
+            if (!s.is(Items.BUCKET)) continue;
+            while (!s.isEmpty() && units > 0) {
+                int put = Math.min(units, cap);
+                ItemStack full = QualityMilkBucketItem.create(q);
+                setFill(full, (int) Math.round(put * 100.0 / cap));
+                s.shrink(1);
+                if (!inv.add(full)) p.drop(full, false);
+                units -= put; taken += put;
+            }
+        }
+        // 3) порожні кружки
+        for (int i = 0; i < inv.getContainerSize() && units >= CowMilk.MUG_COST; i++) {
+            ItemStack s = inv.getItem(i);
+            if (!s.is(com.gigongibus.hungrycows.carve.Carving.MUG.get()) || !com.gigongibus.hungrycows.carve.MugItem.drink(s).isEmpty()) continue;
+            com.gigongibus.hungrycows.carve.MugItem.fillMilk(s, q);
+            units -= CowMilk.MUG_COST; taken += CowMilk.MUG_COST;
+        }
+        if (taken > 0 && cow.milk.take(taken)) {
+            cow.playSound(net.minecraft.sounds.SoundEvents.COW_MILK, 1.0F, 1.0F);
+            cow.getLookControl().setLookAt(p, 10F, 10F);
         } else {
-            if (ordinal < 0 || ordinal >= Spot.values().length) return;
-            Spot s = Spot.values()[ordinal];
-            if (s.part == Part.UDDER && (cow.isBaby() || !cow.repro.isFemale())) return;
-            cow.touch.petSpot(p, s);
+            p.displayClientMessage(Component.literal(cow.milk.amount() < 2 ? "Вим'я порожнє" : "Нема куди доїти"), true);
         }
     }
 
@@ -205,5 +349,29 @@ public final class CowWheel {
             pages.add(StringTag.valueOf(header + "\n" + line));
         }
         book.getOrCreateTag().put("pages", pages);
+    }
+
+    /** Відро води, налите не до краю: підказка «Налито на N%»; вилити на землю не можна — розхлюпується (відро порожніє) */
+    @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = HungryCowsMod.MODID)
+    public static final class Events {
+        @net.minecraftforge.eventbus.api.SubscribeEvent
+        public static void onTooltip(net.minecraftforge.event.entity.player.ItemTooltipEvent e) {
+            if (e.getItemStack().is(Items.WATER_BUCKET) && fill(e.getItemStack()) < 100)
+                e.getToolTip().add(Component.literal("Налито на " + fill(e.getItemStack()) + "%").withStyle(net.minecraft.ChatFormatting.GRAY));
+        }
+
+        @net.minecraftforge.eventbus.api.SubscribeEvent
+        public static void onUse(net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickItem e) {
+            ItemStack s = e.getItemStack();
+            if (!s.is(Items.WATER_BUCKET) || fill(s) >= 100) return;
+            e.setCanceled(true);
+            e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
+            Player p = e.getEntity();
+            if (p.level().isClientSide) return;
+            p.setItemInHand(e.getHand(), new ItemStack(Items.BUCKET));
+            p.level().playSound(null, p.blockPosition(), net.minecraft.sounds.SoundEvents.BUCKET_EMPTY, net.minecraft.sounds.SoundSource.PLAYERS, 0.6F, 1.3F);
+            if (p.level() instanceof net.minecraft.server.level.ServerLevel sl)
+                sl.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH, p.getX(), p.getY() + 0.3, p.getZ(), 12, 0.4, 0.1, 0.4, 0.1);
+        }
     }
 }

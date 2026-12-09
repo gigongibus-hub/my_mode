@@ -105,6 +105,42 @@ public class HungryCowTouchTests {
         h.succeed();
     }
 
+    // Колесо: догляд і годування (Fij, 09.12): подоїти 50% у порожнє відро → відро налите частково; ще 100% — доливає;
+    // вода з відра — половина спраги знято, відро лишилось на 50%; пшениця — по одній
+    @GameTest(template = "arena", batch = "touch", timeoutTicks = 100)
+    public static void wheelMilkAndFeed(GameTestHelper h) {
+        HungryCow a = cow(h, new BlockPos(5, 2, 5));
+        freeze(a);
+        FakePlayer p = player(h, a, 90);
+        a.addTrust(p, 60, "тест", false);
+        a.milk.startLactation(true);
+        int milk0 = a.milk.amount();
+        var W = com.gigongibus.hungrycows.CowWheel.class;
+        p.getInventory().clearContent();
+        p.getInventory().setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BUCKET, 3));
+        com.gigongibus.hungrycows.CowWheel.choose(p, a.getId(), com.gigongibus.hungrycows.CowWheel.Mode.CARE, 0, -1, 50);
+        int milk1 = a.milk.amount();
+        net.minecraft.world.item.ItemStack mb = net.minecraft.world.item.ItemStack.EMPTY;
+        for (var st : p.getInventory().items) if (st.is(com.gigongibus.hungrycows.ModItems.QUALITY_MILK_BUCKET.get())) mb = st;
+        int fill1 = mb.isEmpty() ? -1 : com.gigongibus.hungrycows.CowWheel.fill(mb);
+        // вода й пшениця
+        p.getInventory().setItem(5, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WATER_BUCKET));
+        p.getInventory().setItem(6, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WHEAT, 5));
+        a.thirst = 80; a.hunger = 50;
+        com.gigongibus.hungrycows.CowWheel.choose(p, a.getId(), com.gigongibus.hungrycows.CowWheel.Mode.FEED, 0, 5, 50);
+        int thirst1 = a.thirst, waterFill = com.gigongibus.hungrycows.CowWheel.fill(p.getInventory().getItem(5));
+        com.gigongibus.hungrycows.CowWheel.choose(p, a.getId(), com.gigongibus.hungrycows.CowWheel.Mode.FEED, 0, 6, 100);
+        int wheat = p.getInventory().getItem(6).getCount(), hunger1 = a.hunger;
+        LOG.info("[тест] wheelMilkAndFeed: молоко {} -> {}, відро налито {}%; спрага 80 -> {}, у відрі води {}%; пшениці 5 -> {}, голод 50 -> {}",
+                milk0, milk1, fill1, thirst1, waterFill, wheat, hunger1);
+        a.discard();
+        h.assertTrue(milk1 > 0 && milk1 < milk0 && Math.abs((milk0 - milk1) - milk0 / 2) <= 1, "подоїла не половину: " + milk0 + " -> " + milk1);
+        h.assertTrue(fill1 > 0 && fill1 <= 100, "відро молока не з'явилось");
+        h.assertTrue(thirst1 == 30 && waterFill == 50, "напоїла не половиною відра: спрага " + thirst1 + ", у відрі " + waterFill);
+        h.assertTrue(wheat == 4 && hunger1 < 50, "пшениця не по одній: " + wheat);
+        h.succeed();
+    }
+
     // 2. Мати й теля поруч, спокійні — вилизують одна одну (дружба росте)
     // 5 хв: вилизування тепер рідше (25% раз на 15 с, Fij: «надто часто») — за 2 хв інколи жодного разу
     @GameTest(template = "arena", batch = "touch", timeoutTicks = 6000)

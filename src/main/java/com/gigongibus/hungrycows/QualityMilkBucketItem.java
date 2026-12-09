@@ -60,5 +60,6 @@ public class QualityMilkBucketItem extends MilkBucketItem {
     @Override
     public void appendHoverText(ItemStack stack, Level level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.literal(quality(stack).description).withStyle(ChatFormatting.GRAY));
+        if (CowWheel.fill(stack) < 100) tooltip.add(Component.literal("Налито на " + CowWheel.fill(stack) + "%").withStyle(ChatFormatting.GRAY));
     }
 }

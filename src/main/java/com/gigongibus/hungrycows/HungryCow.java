@@ -2519,6 +2519,20 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         }
     }
 
+    /** Колесо дій: напоїти водою з відра чи кружки (стільки спраги знімає) */
+    public void drinkWaterPortion(int amount) {
+        thirst = Math.max(0, thirst - amount);
+        this.playSound(SoundEvents.GENERIC_DRINK, 1.0F, 1.0F);
+    }
+
+    /** Колесо дій: напоїти теля молоком — частка відра (0…1); сирота вважає гравця матір'ю */
+    public void drinkMilkPortion(Player player, double share) {
+        hunger = Math.max(0, hunger - (int) Math.round(CALF_BUCKET_FOOD * share));
+        thirst = Math.max(0, thirst - (int) Math.round(DRINK_AMOUNT * share));
+        this.playSound(SoundEvents.GENERIC_DRINK, 1.0F, 1.0F);
+        if (family.isOrphan()) family.adoptByPlayer(player);
+    }
+
     // Гравець стоїть ззаду корови (і близько)
     private int lastAssistHint = -1000;
 
@@ -2637,43 +2651,43 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
             return InteractionResult.sidedSuccess(this.level().isClientSide);
         }
 
-        CowFood food = CowFood.get(item);
-        if (food == null) {
+        if (CowFood.get(item) == null) {
             return super.mobInteract(player, hand);
         }
+        if (server) feedFromHand(player, stack);
+        return InteractionResult.sidedSuccess(this.level().isClientSide);
+    }
+
+    /** Годувати предметом із руки чи з колеса дій (сервер): та сама логіка, що ПКМ їжею. Стос зменшується на 1, якщо з'їла */
+    public void feedFromHand(Player player, ItemStack stack) {
+        Item item = stack.getItem();
+        CowFood food = CowFood.get(item);
+        if (food == null) return;
         // теля, поки мале, п'є лише молоко
         if (this.isBaby()) {
-            if (server) tell("Теля " + family.name + " п'є лише молоко");
-            return InteractionResult.sidedSuccess(this.level().isClientSide);
+            tell("Теля " + family.name + " п'є лише молоко");
+            return;
         }
-        // подавлена корова нічого не бере
-        if (choking) {
-            return InteractionResult.sidedSuccess(this.level().isClientSide);
-        }
+        if (choking) return;                         // подавлена корова нічого не бере
         // після цієї їжі їй уже ставало погано: не бере
         if (memory.avoids(item)) {
-            if (server) tell(family.name + " відвертається: пам'ятає, що від цього було погано");
-            return InteractionResult.sidedSuccess(this.level().isClientSide);
+            tell(family.name + " відвертається: пам'ятає, що від цього було погано");
+            return;
         }
         // смак: зовсім несмачне не бере, якщо не дуже голодна
         if (taste.refuses(item)) {
-            if (server) tell(family.name + " нюхає й відвертається: не смакує");
-            return InteractionResult.sidedSuccess(this.level().isClientSide);
+            tell(family.name + " нюхає й відвертається: не смакує");
+            return;
         }
-        if (!this.level().isClientSide) {
-            // ласощі (що дають довіру) беруться завжди, іншу безпечну їжу сита здорова корова відкидає
-            boolean treat = CowTrust.feedGain(item) > 0;
-            boolean refuses = hunger == 0 && food.isSafe() && this.getHealth() >= this.getMaxHealth() && !treat;
-            if (!refuses) {
-                eatFood(food, item);
-                rewardPlayer(player, item, food);
-                if (!player.getAbilities().instabuild) {
-                    stack.shrink(1);
-                }
-                this.playSound(SoundEvents.GENERIC_EAT, 1.0F, 1.0F);
-            }
+        // ласощі (що дають довіру) беруться завжди, іншу безпечну їжу сита здорова корова відкидає
+        boolean treat = CowTrust.feedGain(item) > 0;
+        boolean refuses = hunger == 0 && food.isSafe() && this.getHealth() >= this.getMaxHealth() && !treat;
+        if (!refuses) {
+            eatFood(food, item);
+            rewardPlayer(player, item, food);
+            if (!player.getAbilities().instabuild) stack.shrink(1);
+            this.playSound(SoundEvents.GENERIC_EAT, 1.0F, 1.0F);
         }
-        return InteractionResult.sidedSuccess(this.level().isClientSide);
     }
 
     // чи діє зараз власний урон від їжі (токсин або повільна смерть)

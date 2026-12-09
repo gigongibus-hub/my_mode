@@ -15,13 +15,18 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.joml.Matrix4f;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Колесо дій (Fij, 09.12): кругле, без анімацій, відкривається одним клацанням, закривається Esc. По колу — де погладити,
- * посередині кругла кнопка «Оглянути» (колесо стає списком того, що оглянути; посередині тоді «Назад»).
+ * Колесо дій (Fij, 09.12): кругле, без анімацій, відкривається одним клацанням, закривається Esc.
+ * Середня кругла кнопка перемикає кола по колу: Ласка → Огляд → Догляд → Годування → Ласка… Угорі — назва кола.
+ * Догляд: подоїти 25/50/75/100% (від молока у вимені). Годування: що є в інвентарі (іконки); відро — частинами
+ * (25/50/75/100% відра), решта — по одній. Немає чим — угорі «Вам нічим …», кола немає.
  */
 public class CowWheelScreen extends Screen {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
@@ -33,16 +38,22 @@ public class CowWheelScreen extends Screen {
 
     private final int cowId;
     private final CowWheel.Part part;
-    private boolean lookMode = false;
+    private final boolean milkable;
+    private CowWheel.Mode mode = CowWheel.Mode.CARESS;
+    private int liquidSlot = -1;                 // годування: вибране відро — кільце відсотків
 
-    private CowWheelScreen(int cowId, CowWheel.Part part) {
+    /** Один сектор: напис, предмет (іконка) і що надіслати */
+    private record Sector(String label, ItemStack icon, int ordinal, int slot, int pct, boolean liquid) {}
+
+    private CowWheelScreen(int cowId, CowWheel.Part part, boolean milkable) {
         super(Component.literal(part.label));
         this.cowId = cowId;
         this.part = part;
+        this.milkable = milkable;
     }
 
-    public static void open(int cowId, CowWheel.Part part) {
-        Minecraft.getInstance().setScreen(new CowWheelScreen(cowId, part));
+    public static void open(int cowId, CowWheel.Part part, boolean milkable) {
+        Minecraft.getInstance().setScreen(new CowWheelScreen(cowId, part, milkable));
     }
 
     @Override
@@ -59,17 +70,57 @@ public class CowWheelScreen extends Screen {
         if (c == null || !c.isAlive() || p == null || p.distanceToSqr(c) > (CowWheel.REACH + 1) * (CowWheel.REACH + 1)) onClose();
     }
 
-    private List<String> labels() {
-        if (lookMode) return CowWheel.looks(part).stream().map(l -> l.label).toList();
-        return CowWheel.spots(part).stream().map(s -> s.label).toList();
+    private boolean hasMilkContainer() {
+        var p = Minecraft.getInstance().player;
+        if (p == null) return false;
+        for (ItemStack s : p.getInventory().items) {
+            if (s.is(Items.BUCKET)) return true;
+            if (s.is(com.gigongibus.hungrycows.ModItems.QUALITY_MILK_BUCKET.get()) && CowWheel.fill(s) < 100) return true;
+            if (s.is(com.gigongibus.hungrycows.carve.Carving.MUG.get()) && com.gigongibus.hungrycows.carve.MugItem.drink(s).isEmpty()) return true;
+        }
+        return false;
+    }
+
+    /** Що зараз на колі; null — нічого (і чому — у `emptyText`) */
+    private String emptyText = null;
+
+    private List<Sector> sectors() {
+        List<Sector> l = new ArrayList<>();
+        emptyText = null;
+        HungryCow c = cow();
+        var p = Minecraft.getInstance().player;
+        switch (mode) {
+            case CARESS -> { for (CowWheel.Spot s : CowWheel.spots(part)) l.add(new Sector(s.label, ItemStack.EMPTY, s.ordinal(), -1, 0, false)); }
+            case LOOK -> { for (CowWheel.Look s : CowWheel.looks(part)) l.add(new Sector(s.label, ItemStack.EMPTY, s.ordinal(), -1, 0, false)); }
+            case CARE -> {
+                if (!milkable) emptyText = "Нема чого доїти";
+                else if (!hasMilkContainer()) emptyText = "Вам нічим доїти";
+                else for (int pct : CowWheel.PORTIONS) l.add(new Sector("Подоїти " + pct + "%", new ItemStack(Items.MILK_BUCKET), 0, -1, pct, false));
+            }
+            case FEED -> {
+                if (c == null || p == null) break;
+                List<CowWheel.FeedOption> opts = CowWheel.feedOptions(p, c);
+                if (liquidSlot >= 0) {
+                    ItemStack s = p.getInventory().getItem(liquidSlot);
+                    if (s.is(Items.WATER_BUCKET) || CowWheel.isMilkBucket(s)) {
+                        for (int pct : CowWheel.PORTIONS) if (pct <= CowWheel.fill(s) || pct == 100)
+                            l.add(new Sector(Math.min(pct, CowWheel.fill(s)) + "%", s, 0, liquidSlot, pct, false));
+                        break;
+                    }
+                    liquidSlot = -1;
+                }
+                if (opts.isEmpty()) emptyText = c.isBaby() ? "Вам нічим поїти" : "Вам нічим годувати чи поїти";
+                for (CowWheel.FeedOption o : opts) l.add(new Sector(o.stack().getHoverName().getString(), o.stack(), 0, o.slot(), 100, o.liquid()));
+            }
+        }
+        return l;
     }
 
     /** Під мишкою: −1 нічого, −2 середня кнопка, інакше номер сектора */
-    private int hovered(double mx, double my) {
+    private int hovered(double mx, double my, int n) {
         double dx = mx - width / 2.0, dy = my - height / 2.0, r = Math.sqrt(dx * dx + dy * dy);
         if (r <= CENTER) return -2;
-        if (r < INNER || r > OUTER) return -1;
-        int n = labels().size();
+        if (n == 0 || r < INNER || r > OUTER) return -1;
         double a = Math.toDegrees(Math.atan2(dy, dx)) + 90;   // 0 — угорі, за годинниковою
         a = ((a % 360) + 360) % 360;
         return (int) (a / (360.0 / n)) % n;
@@ -78,8 +129,8 @@ public class CowWheelScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mx, int my, float pt) {
         int cx = width / 2, cy = height / 2;
-        List<String> labels = labels();
-        int n = labels.size(), hov = hovered(mx, my);
+        List<Sector> secs = sectors();
+        int n = secs.size(), hov = hovered(mx, my, n);
         Matrix4f m = g.pose().last().pose();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -87,7 +138,7 @@ public class CowWheelScreen extends Screen {
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         BufferBuilder b = Tesselator.getInstance().getBuilder();
         b.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR);
-        float step = 360F / n;
+        float step = n == 0 ? 360 : 360F / n;
         for (int i = 0; i < n; i++) {
             float a0 = i * step - 90 + GAP_DEG / 2, a1 = (i + 1) * step - 90 - GAP_DEG / 2;
             ring(b, m, cx, cy, INNER, OUTER, a0, a1, i == hov ? RING_HOVER : RING);
@@ -100,16 +151,31 @@ public class CowWheelScreen extends Screen {
         RenderSystem.enableCull();
         RenderSystem.disableBlend();
 
-        // написи
+        // сектори: напис або іконка (годування — іконка, назва під мишкою — угорі)
         for (int i = 0; i < n; i++) {
+            Sector s = secs.get(i);
             double a = Math.toRadians((i + 0.5) * step - 90), r = (INNER + OUTER) / 2.0;
-            int tx = cx + (int) Math.round(Math.cos(a) * r), ty = cy + (int) Math.round(Math.sin(a) * r) - 4;
-            g.drawCenteredString(font, labels.get(i), tx, ty, i == hov ? TITLE : TEXT);
+            int tx = cx + (int) Math.round(Math.cos(a) * r), ty = cy + (int) Math.round(Math.sin(a) * r);
+            if (!s.icon.isEmpty()) {
+                g.renderItem(s.icon, tx - 8, ty - 12);
+                if (mode == CowWheel.Mode.FEED && liquidSlot < 0 && !s.liquid) g.renderItemDecorations(font, s.icon, tx - 8, ty - 12);
+                String small = mode == CowWheel.Mode.CARE ? s.pct + "%" : s.liquid ? CowWheel.fill(s.icon) + "%" : liquidSlot >= 0 ? s.label : "";
+                if (!small.isEmpty()) g.drawCenteredString(font, small, tx, ty + 6, i == hov ? TITLE : TEXT);
+            } else {
+                g.drawCenteredString(font, s.label, tx, ty - 4, i == hov ? TITLE : TEXT);
+            }
         }
-        g.drawCenteredString(font, lookMode ? "Назад" : "Оглянути", cx, cy - 4, hov == -2 ? TITLE : TEXT_DIM);
+        String center = liquidSlot >= 0 ? "Назад" : mode.next().label;
+        g.drawCenteredString(font, center, cx, cy - 4, hov == -2 ? TITLE : TEXT_DIM);
+
+        // угорі: назва кола, корова; під мишкою — що це (годування)
         HungryCow c = cow();
-        g.drawCenteredString(font, part.label, cx, cy - OUTER - 22, TITLE);
+        String title = mode.label + (mode == CowWheel.Mode.CARESS || mode == CowWheel.Mode.LOOK ? " · " + part.label : "");
+        g.drawCenteredString(font, title, cx, cy - OUTER - 22, TITLE);
         if (c != null) g.drawCenteredString(font, c.getDisplayName().getString(), cx, cy - OUTER - 11, TEXT_DIM);
+        if (emptyText != null && n == 0) g.drawCenteredString(font, emptyText, cx, cy - CENTER - 18, TEXT);
+        if (hov >= 0 && hov < n && !secs.get(hov).icon.isEmpty() && mode == CowWheel.Mode.FEED && liquidSlot < 0)
+            g.drawCenteredString(font, secs.get(hov).label, cx, cy + OUTER + 6, TITLE);
     }
 
     // Сектор кільця трикутниками (кут у градусах від осі x, за годинниковою на екрані)
@@ -134,11 +200,17 @@ public class CowWheelScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (button != 0) return super.mouseClicked(mx, my, button);
-        int h = hovered(mx, my);
-        if (h == -2) { lookMode = !lookMode; return true; }
-        if (h < 0) return true;
-        int ordinal = lookMode ? CowWheel.looks(part).get(h).ordinal() : CowWheel.spots(part).get(h).ordinal();
-        ModNetwork.CHANNEL.sendToServer(new CowWheelPacket.Choose(cowId, lookMode, ordinal));
+        List<Sector> secs = sectors();
+        int h = hovered(mx, my, secs.size());
+        if (h == -2) {
+            if (liquidSlot >= 0) liquidSlot = -1;
+            else mode = mode.next();
+            return true;
+        }
+        if (h < 0 || h >= secs.size()) return true;
+        Sector s = secs.get(h);
+        if (mode == CowWheel.Mode.FEED && s.liquid && liquidSlot < 0) { liquidSlot = s.slot; return true; }   // відро — вибрати, скільки
+        ModNetwork.CHANNEL.sendToServer(new CowWheelPacket.Choose(cowId, mode, s.ordinal, s.slot, s.pct));
         return true;
     }
 }
