@@ -78,12 +78,13 @@ public final class BullAnimations {
             if (cow.calfWasLying && !lyingNow) {
                 ctrl.transitionLength(0);
                 ctrl.forceAnimationReset();
-                cow.calfSnapTicks = CALF_SNAP_TICKS;
-            } else if (cow.calfSnapTicks > 0 && --cow.calfSnapTicks == 0) {
+                cow.calfSnapUntil = cow.tickCount + CALF_SNAP_TICKS;
+            } else if (cow.calfSnapUntil > 0 && cow.tickCount >= cow.calfSnapUntil) {
+                cow.calfSnapUntil = 0;
                 ctrl.transitionLength(TRANSITION_TICKS);
             }
             cow.calfWasLying = lyingNow;
-            if (!lyingNow && cow.calfSnapTicks > 0 && nb == HungryCow.NB_NONE && !cow.animMoving) { cow.animSpeed = 1.0F; return PlayState.STOP; }
+            if (!lyingNow && cow.tickCount < cow.calfSnapUntil && nb == HungryCow.NB_NONE && !cow.animMoving) { cow.animSpeed = 1.0F; return PlayState.STOP; }
             boolean side = cow.newbornSideVisual();
             switch (cow.newbornVisual()) {
                 // Fij (03.12): одразу після падіння 3–5 с трясе головою (анімація лежання Fij), потім лежить нерухомо

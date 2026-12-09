@@ -889,7 +889,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     public final com.gigongibus.hungrycows.client.CowIK.State ik = new com.gigongibus.hungrycows.client.CowIK.State();   // лише в грі гравця: ноги до землі
     public boolean calfWasLying = false;                 // лише в грі гравця: теля лежало (встає одразу, без переходу — Fij 09.12)
-    public int calfSnapTicks = 0;
+    public int calfSnapUntil = 0;                         // лише в грі гравця: до якого тіку теля «встає одразу»
     public boolean wasLying = false;                     // лише в грі гравця: бик лежав (щоб програти «встає»)
     public int wakeAnimUntil = 0;                        // лише в грі гравця: до якого тіку бик встає
 
@@ -1010,6 +1010,14 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     @Override
     public void registerControllers(software.bernie.geckolib.core.animation.AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new software.bernie.geckolib.core.animation.AnimationController<>(this, "main", BullAnimations.TRANSITION_TICKS, BullAnimations::predicate));
+    }
+
+    /** Скільки тіків кістки повертаються до спокійної пози, коли анімація скінчилась (GeckoLib: 5).
+     *  Теля щойно встало: поза лежання збережена GeckoLib за назвами кісток, а лежить теля в ІНШІЙ моделі (`calf_fall`,
+     *  інші шарніри) — 5 тіків звичайна модель «поверталась» з чужої пози й крутилась (відео Fij, 09.12). Тепер — одразу. */
+    @Override
+    public double getBoneResetTime() {
+        return isBaby() && tickCount < calfSnapUntil ? 0.001 : 5.0;
     }
 
     @Override
