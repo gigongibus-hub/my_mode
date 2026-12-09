@@ -114,6 +114,58 @@ public class CowTouch {
         return true;
     }
 
+    /** Погладити в певне місце (колесо дій, Fij 09.12): різні місця — по-різному приємно */
+    public static final int ENJOY_TICKS = 60;             // найприємніше (шия, холка, за вушком) — 3 с мружиться
+    public static final int NOSE_FEAR = 10;               // чужий (не друг) торкнувся носа — смикає головою, страх +10
+
+    public void petSpot(Player player, CowWheel.Spot spot) {
+        if (cow.tickCount < nextPet) return;
+        nextPet = cow.tickCount + PET_COOLDOWN;
+        int trust = cow.trustOf(player);
+        CowWheel.Feel f = spot.feel;
+        boolean friend = trust >= CowTrust.FRIEND_FROM;
+        if (f == CowWheel.Feel.BACK || (f == CowWheel.Feel.UDDER && !friend)) {
+            // хвіст, круп, вим'я чужому: лякається, інколи хвицає (як ззаду)
+            cow.fear = Math.min(100, cow.fear + BACK_FEAR);
+            if (!friend && cow.getRandom().nextDouble() < BACK_KICK) {
+                float dmg = (float) (BACK_KICK_DAMAGE * cow.gene(CowGenes.Gene.KICK_STRENGTH));
+                player.hurt(cow.damageSources().mobAttack(cow), dmg);
+                cow.tell(cow.family.name + " хвицнула: їй не сподобалось");
+            } else {
+                cow.tell(cow.family.name + " смикнулась");
+            }
+            return;
+        }
+        if (trust <= STRANGER_TRUST) {
+            cow.fear = Math.min(100, cow.fear + STRANGER_FEAR);
+            cow.tell(cow.family.name + " не підпускає чужого — відходить");
+            Vec3 away = net.minecraft.world.entity.ai.util.DefaultRandomPos.getPosAway(cow, 4, 2, player.position());
+            if (away != null) cow.getNavigation().moveTo(away.x, away.y, away.z, 1.1);
+            return;
+        }
+        if (f == CowWheel.Feel.NOSE && !friend) {
+            cow.fear = Math.min(100, cow.fear + NOSE_FEAR);
+            cow.tell(cow.family.name + " смикнула головою від руки");
+            cow.getLookControl().setLookAt(player.getX() * 2 - cow.getX(), cow.getEyeY(), player.getZ() * 2 - cow.getZ());
+            return;
+        }
+        cow.chem.onPetted(f.oxy, f.calm);
+        cow.fear = Math.max(0, cow.fear - (int) f.fearDown);
+        if (f.trust > 0 && cow.tickCount >= nextPetTrust) {
+            nextPetTrust = cow.tickCount + PET_TRUST_EVERY;
+            cow.addTrust(player, f.trust, "гладили " + spot.label.toLowerCase(), false);
+        }
+        boolean best = f == CowWheel.Feel.BEST || f == CowWheel.Feel.GOOD || (f == CowWheel.Feel.NOSE);
+        hearts(best ? 3 : f == CowWheel.Feel.TOLERATE ? 0 : f == CowWheel.Feel.SIDE ? 1 : 2);
+        if (best) cow.enjoyUntil = cow.tickCount + ENJOY_TICKS;
+        lastTouchedTick = cow.tickCount;
+        cow.status(best ? "їй дуже приємно" : f == CowWheel.Feel.TOLERATE ? "терпить" : "дозволяє погладити");
+        if (best && cow.getRandom().nextDouble() < PET_MEMORY) cow.episodes.remember(CowEpisodes.Kind.PETTED, player.getName().getString());
+        cow.getNavigation().stop();
+        if (f == CowWheel.Feel.BEST) cow.getLookControl().setLookAt(cow.getX(), cow.getEyeY() + 1.5, cow.getZ());   // тягне шию вгору
+        else cow.getLookControl().setLookAt(player, 10F, 10F);
+    }
+
     public void hearts(int n) {
         if (cow.level() instanceof ServerLevel s) {
             s.sendParticles(ParticleTypes.HEART, cow.getX(), cow.getEyeY() + 0.4, cow.getZ(), n, 0.3, 0.2, 0.3, 0);

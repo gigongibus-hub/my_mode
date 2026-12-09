@@ -30,5 +30,8 @@ public final class ModNetwork {
                 com.gigongibus.hungrycows.phys.ChopBodyPacket::decode, com.gigongibus.hungrycows.phys.ChopBodyPacket::handle);
         CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.phys.RopeUntiePacket.class, com.gigongibus.hungrycows.phys.RopeUntiePacket::encode,
                 com.gigongibus.hungrycows.phys.RopeUntiePacket::decode, com.gigongibus.hungrycows.phys.RopeUntiePacket::handle);
+        // колесо дій (Fij, 09.12)
+        CHANNEL.registerMessage(id++, CowWheelPacket.Open.class, CowWheelPacket.Open::encode, CowWheelPacket.Open::decode, CowWheelPacket.Open::handle);
+        CHANNEL.registerMessage(id++, CowWheelPacket.Choose.class, CowWheelPacket.Choose::encode, CowWheelPacket.Choose::decode, CowWheelPacket.Choose::handle);
     }
 }

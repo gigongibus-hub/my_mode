@@ -56,7 +56,7 @@ public final class CowFace {
         int now = cow.tickCount;
         boolean sleeping = cow.sleepingVisual() || cow.isUnconsciousVisual() || cow.isDeadOrDying();
         boolean scared = cow.face(HungryCow.FACE_SCARED), angry = cow.face(HungryCow.FACE_ANGRY);
-        boolean drowsy = cow.face(HungryCow.FACE_TIRED) || cow.face(HungryCow.FACE_SICK);
+        boolean drowsy = cow.face(HungryCow.FACE_TIRED) || cow.face(HungryCow.FACE_SICK) || cow.face(HungryCow.FACE_ENJOY);
         int dbg = DEBUG ? (now / 40) % 6 : -1;
         if (DEBUG) {
             sleeping = dbg == 1; scared = dbg == 4; drowsy = false;

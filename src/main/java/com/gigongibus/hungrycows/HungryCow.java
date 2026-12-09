@@ -1033,6 +1033,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     private static final EntityDataAccessor<org.joml.Vector3f> DATA_LOOK =
             SynchedEntityData.defineId(HungryCow.class, EntityDataSerializers.VECTOR3);
     public static final int FACE_SLEEP = 1, FACE_SNIFF = 2, FACE_TIRED = 4, FACE_SICK = 8, FACE_SCARED = 16, FACE_ANGRY = 32, FACE_BLIND = 64, FACE_KNEEL = 128, FACE_BOW = 256;
+    public static final int FACE_ENJOY = 2048;    // гладять у найприємніше місце — мружиться (колесо дій, Fij 09.12)
+    public int enjoyUntil = 0;
     public static final int FACE_SUCKLE = 1024;   // теля смокче (хвостик метляє — Fij прийняв ідею)
     public int suckleUntil = 0;
     public boolean tailWagging = false;   // гравцю: хвостик щойно метляв (повернути на місце)
@@ -1433,6 +1435,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         if (sleeping) f |= FACE_SLEEP;
         if (hiding) f |= FACE_HIDE;
         if (this.tickCount < suckleUntil) f |= FACE_SUCKLE;
+        if (this.tickCount < enjoyUntil) f |= FACE_ENJOY;
         if (this.tickCount < sniffUntil) f |= FACE_SNIFF;
         if (sleep.sleepiness >= TIRED_FROM || fatigue >= TIRED_FROM) f |= FACE_TIRED;
         if (disease.sick() || infection.ill()) f |= FACE_SICK;
@@ -2612,9 +2615,10 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
             return InteractionResult.sidedSuccess(this.level().isClientSide);
         }
         // дотик (етап 5): присісти + ПКМ порожньою рукою — погладити (не під час пологів — там допомога, вище)
+        // Fij (09.12): тепер відкриває КОЛЕСО ДІЙ (де погладити, оглянути) — `CowWheel`
         if (player.isShiftKeyDown() && stack.isEmpty()) {
             if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
-            if (server) touch.pet(player);
+            if (server && player instanceof net.minecraft.server.level.ServerPlayer sp) CowWheel.open(this, sp);
             return InteractionResult.sidedSuccess(this.level().isClientSide);
         }
         // доїння: замість ванільного молока для будь-якої корови

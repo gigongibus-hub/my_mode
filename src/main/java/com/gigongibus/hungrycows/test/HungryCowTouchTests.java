@@ -73,6 +73,38 @@ public class HungryCowTouchTests {
         h.succeed();
     }
 
+    // Колесо дій (Fij, 09.12): шия другові — найприємніше (мружиться); ніс чужому... (друг 20 — ще не друг) — лякається;
+    // огляд пише в чат і в книгу з пером («День N — ім'я», далі рядки)
+    @GameTest(template = "arena", batch = "touch", timeoutTicks = 100)
+    public static void wheelPetAndExamine(GameTestHelper h) {
+        HungryCow a = cow(h, new BlockPos(3, 2, 3)), b = cow(h, new BlockPos(9, 2, 9));
+        freeze(a); freeze(b);
+        FakePlayer pa = player(h, a, 0), pb = player(h, b, 0);
+        a.addTrust(pa, 60, "тест", false);
+        b.addTrust(pb, 20, "тест", false);
+        a.fear = 0; b.fear = 0;
+        double oxy0 = a.chem.oxytocinLevel();
+        a.touch.petSpot(pa, com.gigongibus.hungrycows.CowWheel.Spot.NECK);
+        b.touch.petSpot(pb, com.gigongibus.hungrycows.CowWheel.Spot.NOSE);
+        boolean enjoy = a.enjoyUntil > a.tickCount;
+        net.minecraft.world.item.ItemStack book = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WRITABLE_BOOK);
+        pa.getInventory().add(book);
+        com.gigongibus.hungrycows.CowWheel.examine(a, pa, com.gigongibus.hungrycows.CowWheel.Look.TEETH);
+        com.gigongibus.hungrycows.CowWheel.examine(a, pa, com.gigongibus.hungrycows.CowWheel.Look.EYES);
+        for (net.minecraft.world.item.ItemStack st : pa.getInventory().items) if (st.is(net.minecraft.world.item.Items.WRITABLE_BOOK)) book = st;   // add() кладе копію
+        var pages = book.getOrCreateTag().getList("pages", 8);
+        String page = pages.isEmpty() ? "" : pages.getString(0);
+        LOG.info("[тест] wheelPetAndExamine: шия окситоцин {} -> {}, мружиться {}; ніс не другу страх {}; книга: {}",
+                Math.round(oxy0), Math.round(a.chem.oxytocinLevel()), enjoy, b.fear, page.replace("\n", " | "));
+        boolean ok1 = a.chem.oxytocinLevel() > oxy0 + 5 && enjoy, ok2 = b.fear >= 10;
+        boolean ok3 = pages.size() == 1 && page.startsWith("День") && page.contains("Зуби:") && page.contains("Очі:");
+        a.discard(); b.discard();
+        h.assertTrue(ok1, "шию погладили — не приємно");
+        h.assertTrue(ok2, "ніс не другу — не злякалась");
+        h.assertTrue(ok3, "у книзі не той запис: " + page);
+        h.succeed();
+    }
+
     // 2. Мати й теля поруч, спокійні — вилизують одна одну (дружба росте)
     // 5 хв: вилизування тепер рідше (25% раз на 15 с, Fij: «надто часто») — за 2 хв інколи жодного разу
     @GameTest(template = "arena", batch = "touch", timeoutTicks = 6000)
