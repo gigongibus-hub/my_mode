@@ -17,8 +17,16 @@ public class NewbornCareGoal extends Goal {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     private static final double FIND = 16;          // своє новонароджене — у 16 бл.
     // Fij (02.12, відео: «мати стоїть на теляті, лиже землю»): стає МОРДОЮ ДО ТЕЛЯТИ — так, щоб опущена голова діставала до нього
-    private static final double LICK_REACH = 1.05;  // середина матері — за 1,05 бл. від теляти (× ген розміру): морда якраз над ним
-    private static final double AT_SPOT = 0.35;     // ближче 0,35 бл. до свого місця — стоїть
+    // Перевірка в грі (10.12): з 1,05 бл. передні ноги матері (0,85 бл. від її середини) стояли КРІЗЬ лежаче теля — мати «над» ним.
+    // Тепер середина матері — за ногами + пів теляти вздовж лінії між ними + запас: копита поза телям, опущена морда над його краєм
+    private static final double FRONT_HOOF = 0.85;  // передні копита — 0,85 бл. попереду середини матері (× ген розміру; як у CowEdge)
+    private static final double CALF_HALF_LEN = 1.05, CALF_HALF_WIDTH = 0.4;   // пів довжини / ширини лежачого теляти (× ріст `ageScale`)
+    private static final double HOOF_GAP = 0.1;     // між копитами й телям
+    private static final double AT_SPOT = 0.15;     // ближче 0,15 бл. до свого місця — стоїть
+    private static final double NAV_FROM = 2.0;     // далі «свого кола + 2 бл.» від теляти — іде дорогою, ближче — сама, дугою по колу
+    private static final float BACK_ANGLE = 100F;   // точка позаду (понад 100° від морди) і ближче BACK_MAX — відступає задом
+    private static final double ARC_STEP_DEG = 20;  // обходячи, ціль — на 20° далі по колу
+    private static final double BACK_MAX = 1.0, BACK_SPEED = 0.035;   // бл. / бл. за тік
     private static final float TURN_STEP = 4F;      // тулубом до теляти — до 4° за тік (повертається поволі)
     private static final int SWITCH_MIN = 40, SWITCH_MAX = 100;   // нюхає / лиже по 2–5 с по черзі
     private static final int MOO_EVERY = 300;       // тихо мукає раз на ~15 с
@@ -81,6 +89,13 @@ public class NewbornCareGoal extends Goal {
         orbitDir = cow.getRandom().nextBoolean() ? 1 : -1;
     }
 
+    /** Де стати від середини теляти: передні копита поза ним (теля вздовж лінії — довше, боком — коротше). */
+    private double lickReach() {
+        double along = Math.toRadians(calf.yBodyRot + 90) - orbit;   // кут між тулубом теляти й лінією «теля → мати»
+        double extent = (Math.abs(Math.cos(along)) * CALF_HALF_LEN + Math.abs(Math.sin(along)) * CALF_HALF_WIDTH) * calf.ageScale();
+        return FRONT_HOOF * cow.sizeScale() + extent + HOOF_GAP;
+    }
+
     @Override
     public void tick() {
         if (calf == null) return;
@@ -92,8 +107,8 @@ public class NewbornCareGoal extends Goal {
             }
             nextSpot = ticks + LICK_SPOT_MIN + cow.getRandom().nextInt(LICK_SPOT_MAX - LICK_SPOT_MIN + 1);
         }
-        // своє місце: на колі довкола теляти, за LICK_REACH
-        double reach = LICK_REACH * cow.sizeScale();
+        // своє місце: на колі довкола теляти, копитами поза ним
+        double reach = lickReach();
         net.minecraft.world.phys.Vec3 spot = calf.position().add(Math.cos(orbit) * reach, 0, Math.sin(orbit) * reach);
         // лиже той бік теляти, що до неї (плавно; точка йде за нею, поки обходить)
         net.minecraft.world.phys.Vec3 toCow = new net.minecraft.world.phys.Vec3(cow.getX() - calf.getX(), 0, cow.getZ() - calf.getZ());
@@ -114,11 +129,28 @@ public class NewbornCareGoal extends Goal {
             if (cow.level() instanceof ServerLevel s)
                 s.sendParticles(ParticleTypes.SPLASH, lookPoint.x, lookPoint.y, lookPoint.z, 2, 0.05, 0.03, 0.05, 0);   // слина там, де лиже
         }
-        if (Math.hypot(cow.getX() - spot.x, cow.getZ() - spot.z) > AT_SPOT) {
+        double toSpot = Math.hypot(cow.getX() - spot.x, cow.getZ() - spot.z);
+        if (cow.distanceTo(calf) > reach + NAV_FROM) {   // далеко від теляти — дорогою
             if (ticks % 10 == 1) cow.getNavigation().moveTo(spot.x, cow.getY(), spot.z, WALK_SPEED);
             return;
         }
         cow.getNavigation().stop();
+        if (toSpot > AT_SPOT) {
+            // поруч — прямо в точку (дорога гри веде лише до середини блока, і мати ставала ближче, ніж треба — над телям)
+            float to = (float) Math.toDegrees(Math.atan2(-(spot.x - cow.getX()), spot.z - cow.getZ()));
+            if (Math.abs(net.minecraft.util.Mth.wrapDegrees(to - cow.yBodyRot)) > BACK_ANGLE && toSpot < BACK_MAX) {
+                // точка позаду, близько — відступає задом, не розвертаючись (мордою й далі до теляти)
+                net.minecraft.world.phys.Vec3 back = new net.minecraft.world.phys.Vec3(spot.x - cow.getX(), 0, spot.z - cow.getZ()).normalize().scale(BACK_SPEED);
+                cow.setDeltaMovement(back.x, cow.getDeltaMovement().y, back.z);
+            } else {
+                // обходить ДУГОЮ (навпростець — по хорді — зрізала коло й ставала над телям): точка на колі трохи далі за нею
+                double cur = Math.atan2(cow.getZ() - calf.getZ(), cow.getX() - calf.getX());
+                double step = net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.wrapDegrees(Math.toDegrees(orbit - cur)), -ARC_STEP_DEG, ARC_STEP_DEG);
+                double a = cur + Math.toRadians(step);
+                cow.getMoveControl().setWantedPosition(calf.getX() + Math.cos(a) * reach, cow.getY(), calf.getZ() + Math.sin(a) * reach, WALK_SPEED);
+                return;
+            }
+        }
         // тулубом — мордою до теляти, потроху
         float face = (float) Math.toDegrees(Math.atan2(-(calf.getX() - cow.getX()), calf.getZ() - cow.getZ()));
         float turn = net.minecraft.util.Mth.clamp(net.minecraft.util.Mth.wrapDegrees(face - cow.getYRot()), -TURN_STEP, TURN_STEP);

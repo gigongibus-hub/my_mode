@@ -143,7 +143,21 @@ public class HungryCowCalfTests {
         float[] hp = { calf.getHealth() };
         int[] lookTicks = { 0 }, facedAt = { -1 };
         double[] around = { 0, Double.NaN };   // скільки мати обійшла довкола теляти (градусів), попередній кут
+        int[] lyingNear = { 0 }, legsIn = { 0 };   // тіків, поки теля лежить і мати поруч / з них передні копита матері в теляті
         h.onEachTick(() -> {
+            if (calf.lyingLow() && mother.distanceTo(calf) < 2.0) {
+                lyingNear[0]++;
+                double my = Math.toRadians(mother.yBodyRot), cy = Math.toRadians(calf.yBodyRot);
+                double fx = -Math.sin(my), fz = Math.cos(my), hl = 1.05 * calf.ageScale(), hw = 0.4 * calf.ageScale();
+                boolean in = false;
+                for (int side = -1; side <= 1; side += 2) {   // ліве й праве переднє копито
+                    double px = mother.getX() + fx * 0.85 * mother.sizeScale() + fz * side * 0.3 - calf.getX();
+                    double pz = mother.getZ() + fz * 0.85 * mother.sizeScale() - fx * side * 0.3 - calf.getZ();
+                    double a = px * -Math.sin(cy) + pz * Math.cos(cy), b = px * Math.cos(cy) + pz * Math.sin(cy);
+                    if ((a / hl) * (a / hl) + (b / hw) * (b / hw) < 1) in = true;
+                }
+                if (in) legsIn[0]++;
+            }
             if (calf.newbornLookAroundVisual()) lookTicks[0]++;
             if (calf.newbornBusy()) {
                 double a = Math.toDegrees(Math.atan2(mother.getZ() - calf.getZ(), mother.getX() - calf.getX()));
@@ -181,6 +195,8 @@ public class HungryCowCalfTests {
             h.assertTrue(behind > 0.8, "теля з'явилось не позаду матері: " + behind);
             h.assertTrue(facedAt[0] > 0, "мати не повернулась до теляти");
             h.assertTrue(around[0] > 60, "мати не обходила теля: " + Math.round(around[0]) + "°");
+            LOG.info("[тест] теля лежало біля матері {} тіків, з них її передні копита в теляті {}", lyingNear[0], legsIn[0]);
+            h.assertTrue(legsIn[0] <= lyingNear[0] / 10, "мати стояла над телям (копита в ньому " + legsIn[0] + " з " + lyingNear[0] + " тіків)");
             mother.discard(); calf.discard();
         });
     }

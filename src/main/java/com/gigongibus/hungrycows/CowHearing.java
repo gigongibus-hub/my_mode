@@ -108,7 +108,9 @@ public class CowHearing {
         if (id.equals("hungrycows:tree_fall")) return Kind.TREE;
         if (id.contains("bell")) return Kind.BELL;
         if (id.contains("music_disc") || id.contains("note_block") || id.contains("jukebox")) return Kind.MUSIC;
-        if (id.contains("entity.cow.")) return source instanceof HungryCow c && c.isBaby() ? Kind.CALF : Kind.MOO;
+        if (id.contains(".step")) return null;   // кроки рахує сама (раніше крок теляти «entity.cow.step» рахувався як його клич)
+        // клич — лише справжній клич теляти (перевірка в грі 10.12: його кроки й звичайне мукання мати вважала кличем «не може прийти»)
+        if (id.contains("entity.cow.")) return source instanceof HungryCow c && c.isBaby() && c.tickCount <= c.hearing.callingUntil ? Kind.CALF : Kind.MOO;
         if (id.contains("arrow.shoot") || id.contains("crossbow.shoot") || id.contains("trident.throw")) return Kind.ARROW;
         if (id.contains("attack") || (id.endsWith(".hurt") && !(source instanceof HungryCow))) return Kind.HIT;
         if (id.contains("zombie") || id.contains("skeleton") || id.contains("spider") || id.contains("wolf.growl")
@@ -162,6 +164,7 @@ public class CowHearing {
     public Vec3 comeTo = null;          // приємний звук або клич свого теляти — куди йти
     public int comeUntil = 0;
     public String comeWhy = "";
+    public int callingUntil = -1;   // теля щойно покликало (до цього тіку його мукання — клич)
     private final Deque<String> recentHeard = new ArrayDeque<>();   // для книги
 
     public CowHearing(HungryCow cow) {
@@ -230,6 +233,7 @@ public class CowHearing {
             if (pm != null && !pm.isSpectator() && CowCalfhood.maxDistance(cow) >= 0
                     && cow.distanceToSqr(pm) > Math.max(CALF_CALL_FROM, CowCalfhood.maxDistance(cow)) * Math.max(CALF_CALL_FROM, CowCalfhood.maxDistance(cow))
                     && cow.distanceToSqr(pm) < 64 * 64) {
+                callingUntil = cow.tickCount + 1;
                 cow.playSound(SoundEvents.COW_AMBIENT, CALF_CALL_VOLUME, 1.6F);
                 if (cow.level() instanceof net.minecraft.server.level.ServerLevel sl)
                     sl.sendParticles(net.minecraft.core.particles.ParticleTypes.NOTE, cow.getX(), cow.getEyeY() + 0.5, cow.getZ(), 1, 0, 0, 0, 0);
@@ -240,6 +244,7 @@ public class CowHearing {
             if (hidingQuiet) callFrom = Double.MAX_VALUE / 4;
             else if (CowCalfhood.stage(cow) == CowCalfhood.Stage.HIDING) callFrom = 3;
             if (m != null && far >= 0 && cow.distanceToSqr(m) > callFrom * callFrom) {
+                callingUntil = cow.tickCount + 1;
                 cow.playSound(SoundEvents.COW_AMBIENT, CALF_CALL_VOLUME, 1.6F);   // клич теляти (високий голос)
                 cow.tell("Теля " + cow.family.name + " кличе матір (" + m.family.name + ", " + Math.round(cow.distanceTo(m)) + " бл.)");
                 if (cow.level() instanceof net.minecraft.server.level.ServerLevel sl) {
@@ -302,7 +307,7 @@ public class CowHearing {
                     || cow.distanceTo(m) > CowCalfhood.maxDistance(cow) * 0.6)) {
             comeTo = m.position();
             comeUntil = cow.tickCount + COME_TICKS;
-            comeWhy = "кличе мати " + m.family.name;
+            comeWhy = "як кличе мати " + m.family.name;
         }
         // клич свого теляти (Fij: «мама частіше ходить за телям, ніж теля за нею») — мати відгукується муканням, а теля йде на
         // голос; сама йде до нього, лише коли воно кличе 3 рази за 30 с (не може прийти: застрягло, на повідку)

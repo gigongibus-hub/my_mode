@@ -135,7 +135,10 @@ public class ModForgeEvents {
                 .then(Commands.literal("heat").executes(c -> spawnWith(c.getSource(), "heat", HOT_COW))
                         .then(Commands.argument("спека", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0, 100))
                                 .executes(c -> spawnWith(c.getSource(), "heat", com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "спека")))))
-                .then(Commands.literal("calf").executes(c -> spawnCalf(c.getSource())))
+                .then(Commands.literal("calf").executes(c -> spawnCalf(c.getSource(), 0))
+                        // /hungrycows calf <доба 1–99> — теля вже такого віку (не новонароджене) з матір'ю, для перевірки етапів дитинства
+                        .then(Commands.argument("доба", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 99))
+                                .executes(c -> spawnCalf(c.getSource(), com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "доба")))))
                 .then(Commands.literal("blind").executes(c -> spawnBlind(c.getSource())))
                 // падає тілом (Fij, 29.11): /hungrycows ragdoll [сила 1–10] — найближчу корову (до 16 бл.) штовхнути від гравця й збити з ніг
                 .then(Commands.literal("wound").executes(c -> woundNearest(c.getSource(), false))
@@ -357,7 +360,7 @@ public class ModForgeEvents {
     }
 
     /** Доросла самка з новонародженим телям (її власним: родовід, молоко, запах) */
-    private static int spawnCalf(CommandSourceStack source) {
+    private static int spawnCalf(CommandSourceStack source, int days) {
         HungryCow mother = newCowHere(source);
         HungryCow calf = newCowHere(source);
         if (mother == null || calf == null) return 0;
@@ -376,7 +379,10 @@ public class ModForgeEvents {
         calf.moveTo(at.x, at.y, at.z, mother.getRandom().nextFloat() * 360F, 0);
         source.getLevel().addFreshEntity(mother);
         source.getLevel().addFreshEntity(calf);
-        calf.startNewborn();
+        if (days > 0) {   // старше теля — одразу потрібного віку
+            calf.setAge(-HungryCow.CALF_GROW_TICKS + days * 24000);
+            calf.updateGrowth();
+        } else calf.startNewborn();
         source.sendSuccess(() -> Component.literal(mother.family.name + " і її теля " + calf.family.name), true);
         return 1;
     }

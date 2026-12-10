@@ -377,7 +377,7 @@ public class CowBrain {
         // слух
         x[18] = cow.tickCount < cow.hearing.startleUntil ? 1 : 0;
         x[19] = cow.hearing.comeTo != null && cow.tickCount < cow.hearing.comeUntil ? 1 : 0;
-        x[20] = x[19] > 0 && cow.hearing.comeWhy.startsWith("клич") ? 1 : 0;
+        x[20] = x[19] > 0 && cow.hearing.comeWhy.contains("клич") ? 1 : 0;
         x[21] = Math.min(1, cow.hearing.pleasantNow() / 3.0);
         x[22] = cow.tickCount - cow.hearing.lastHeardTick() < 100 ? 1 : 0;
         x[23] = cow.hearing.maxHabit();
