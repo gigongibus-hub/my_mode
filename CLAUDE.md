@@ -1459,6 +1459,7 @@
   (`noCalfUntil`/`calfNear`; народження й прийняття теляти — `CowCalfhood.calfEpoch`, щоб мати бачила новонароджене одразу: без цього
   newbornStandsAndSuckles падав 2 з 4). СТАЛО: 40 — 5–9 мс, 80 — 11–15 мс (≈0,12 мс на корову); усі 80 знаходять дім. Мозок, зір, нюх,
   слух разом — кілька відсотків, їх не чіпав. Далі найважчі: інший пошук шляху (стадо, бійки биків), `canGoStraight` бігу.
+  Перевірено: hiddenCalfLiesAndIsVisited падає зрідка (~1 з 3) і БЕЗ кешу телят — давня нестабільність, не від швидкості.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
