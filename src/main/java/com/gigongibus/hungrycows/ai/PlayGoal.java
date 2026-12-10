@@ -23,6 +23,7 @@ import java.util.EnumSet;
 public class PlayGoal extends Goal {
     public static final int CHASE = 0, BUTT = 1, FROLIC = 2, PLAYER = 3;
     private static final int CHECK_EVERY = 100;
+    private static final int ACCEPT_TICKS = 20;   // товариш не прийняв запрошення за 1 с (зайнятий) — гри немає
     private static final int TAG_PAUSE = 30;
     /** Для тестів: > 0 — грається в середньому раз на стільки секунд (замість віку) */
     public static double TEST_EVERY = -1;
@@ -50,6 +51,8 @@ public class PlayGoal extends Goal {
         return true;
     }
 
+    private static final boolean DEBUG = System.getenv("HC_PLAY_DEBUG") != null;   // налагодження: стан телят у журнал раз на 10 с
+
     private static boolean ready(HungryCow c) {
         return c.isBaby() && c.isAlive() && CowCalfhood.playEvery(c) > 0 && c.fear < CowCalfhood.PLAY_FEAR_MAX
                 && c.hunger < CowCalfhood.PLAY_HUNGER_MAX && !c.sleeping && !c.isNightTime() && !c.newbornBusy()
@@ -62,6 +65,9 @@ public class PlayGoal extends Goal {
 
     @Override
     public boolean canUse() {
+        if (DEBUG && cow.isBaby() && cow.tickCount % 200 < 2) org.slf4j.LoggerFactory.getLogger("play").info("[play] {} етап {} голод {} страх {} сон {} ніч {} готове {} цілі {}",
+                cow.family.name, CowCalfhood.stage(cow), cow.hunger, cow.fear, cow.sleeping, cow.isNightTime(), ready(cow),
+                cow.goalSelector.getRunningGoals().map(g -> g.getGoal().getClass().getSimpleName()).toList());
         // запросив товариш — граємо одразу
         if (cow.playKind >= 0 && cow.playMate != null && cow.tickCount < cow.playUntil && ready(cow) && cow.playMate.isAlive()) {
             mate = cow.playMate;
@@ -74,6 +80,7 @@ public class PlayGoal extends Goal {
         nextCheck = cow.tickCount + CHECK_EVERY;
         double every = TEST_EVERY > 0 ? TEST_EVERY : CowCalfhood.playEvery(cow);
         if (cow.getRandom().nextDouble() >= CHECK_EVERY / 20.0 / every) return false;
+        if (DEBUG) org.slf4j.LoggerFactory.getLogger("play").info("[play] {} кубик випав (кожні {} с)", cow.family.name, every);
         mate = null;
         double best = Double.MAX_VALUE;
         for (HungryCow c : cow.level().getEntitiesOfClass(HungryCow.class, cow.getBoundingBox().inflate(CowCalfhood.PLAY_MATE_RANGE),
@@ -113,7 +120,9 @@ public class PlayGoal extends Goal {
     public boolean canContinueToUse() {
         if (cow.tickCount >= until || !cow.isAlive() || cow.fear >= CowCalfhood.PLAY_FEAR_MAX || cow.sleeping) return false;
         return switch (kind) {
-            case CHASE, BUTT -> mate != null && mate.isAlive() && mate.distanceTo(cow) < CowCalfhood.PLAY_MATE_RANGE * 1.5;
+            // товариш вийшов із гри (його покликала мати, злякалось…) — і це кидає (перевірка в грі: одне теля 8 с бодалось саме)
+            case CHASE, BUTT -> mate != null && mate.isAlive() && mate.playMate == cow
+                    && !(ticks > ACCEPT_TICKS && mate.playKind >= 0) && mate.distanceTo(cow) < CowCalfhood.PLAY_MATE_RANGE * 1.5;
             case FROLIC -> count > 0;
             case PLAYER -> player != null && playerOk(player) && rounds > 0 && player.distanceTo(cow) < CowCalfhood.PLAY_PLAYER_RANGE * 1.5;
             default -> false;
@@ -128,9 +137,11 @@ public class PlayGoal extends Goal {
         met = false;
         runTo = null;
         cow.playKind = -1;   // запрошення прийнято
+        if (mate != null) cow.playMate = mate;   // обидва знають, з ким грають (вийшов один — виходить і другий)
         cow.playChaser = chaser;
         cow.playTagAt = cow.tickCount;
         STARTED[kind]++;
+        if (DEBUG) org.slf4j.LoggerFactory.getLogger("play").info("[play] {} ПОЧАЛО гру {} з {}", cow.family.name, kind, mate == null ? "—" : mate.family.name);
         switch (kind) {
             case CHASE -> cow.status("грається в наздоганялки з " + mate.family.name);
             case BUTT -> cow.status("бодається з " + mate.family.name);
@@ -249,6 +260,7 @@ public class PlayGoal extends Goal {
 
     @Override
     public void stop() {
+        if (DEBUG) org.slf4j.LoggerFactory.getLogger("play").info("[play] {} кінець гри {} через {} тіків", cow.family.name, kind, ticks);
         if (mate != null && mate.playMate == cow) { mate.playKind = -1; }
         cow.playKind = -1;
         cow.playMate = null;
