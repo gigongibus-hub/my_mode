@@ -117,8 +117,20 @@ public final class CowCalfhood {
     }
 
     /** Своє теля потрібного етапу поруч (найближче) або null */
+    public static final int NO_CALF_RECHECK = 20;   // у корови немає свого теляти поруч — наступна перевірка через 1 с (гальмування, 10.12)
+    public static final double NO_CALF_RANGE = 64;
+    public static int calfEpoch = 0;   // народилось теля чи хтось прийняв теля — +1: усі матері перевіряють одразу, не чекаючи секунди
+
     public static HungryCow ownCalf(HungryCow mother, double radius, Stage... stages) {
         if (mother.isBaby()) return null;
+        // швидко: своїх телят на 64 бл. немає — до наступної секунди й не шукає (цілі питають це щодва тіки)
+        if (mother.tickCount >= mother.noCalfUntil || mother.calfEpochSeen != calfEpoch) {
+            mother.noCalfUntil = mother.tickCount + NO_CALF_RECHECK;
+            mother.calfEpochSeen = calfEpoch;
+            mother.calfNear = !mother.level().getEntitiesOfClass(HungryCow.class, mother.getBoundingBox().inflate(NO_CALF_RANGE),
+                    c -> c.isAlive() && c.isBaby() && mother.isMotherOf(c)).isEmpty();
+        }
+        if (!mother.calfNear) return null;
         HungryCow best = null;
         for (HungryCow c : mother.level().getEntitiesOfClass(HungryCow.class, mother.getBoundingBox().inflate(radius),
                 c -> c.isAlive() && c.isBaby() && mother.isMotherOf(c) && !mother.bond.rejects(c))) {   // відкинуте — не «своє»

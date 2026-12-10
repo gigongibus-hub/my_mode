@@ -99,6 +99,7 @@ public class CowFamily {
 
     // Прийомна мати прийняла теля
     public void adoptBy(HungryCow foster) {
+        CowCalfhood.calfEpoch++;
         motherId = foster.getUUID();
         motherName = foster.family.name;
         fosterMother = true;

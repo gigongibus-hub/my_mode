@@ -1035,6 +1035,9 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public static final int FACE_SLEEP = 1, FACE_SNIFF = 2, FACE_TIRED = 4, FACE_SICK = 8, FACE_SCARED = 16, FACE_ANGRY = 32, FACE_BLIND = 64, FACE_KNEEL = 128, FACE_BOW = 256;
     public static final int FACE_ENJOY = 2048;    // гладять у найприємніше місце — мружиться (колесо дій, Fij 09.12)
     public int enjoyUntil = 0;
+    public boolean calfNear = false;
+    public int calfEpochSeen = -1;
+    public int noCalfUntil = 0;                    // CowCalfhood.ownCalf: своїх телят поруч немає — до цього тіку не шукати
     public static final int FACE_SUCKLE = 1024;   // теля смокче (хвостик метляє — Fij прийняв ідею)
     public int suckleUntil = 0;
     public boolean tailWagging = false;   // гравцю: хвостик щойно метляв (повернути на місце)
@@ -1648,6 +1651,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     /** Щойно народилось: мокре, лежить на боці, кілька разів падає, поки встане; голодне — шукатиме вим'я */
     public void startNewborn() {
         if (this.level().isClientSide) return;
+        CowCalfhood.calfEpoch++;
         wet = CowCalfhood.WET_MAX;
         newbornTries = CowCalfhood.NEWBORN_TRIES_MIN + this.random.nextInt(CowCalfhood.NEWBORN_TRIES_MAX - CowCalfhood.NEWBORN_TRIES_MIN + 1)
                 + (inbreeding.anomaly != CowInbreeding.Anomaly.NONE ? 2 : 0);

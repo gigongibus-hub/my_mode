@@ -233,6 +233,7 @@ public final class CowBody {
     /** Чи може корова розвернутися на місці (x, y, z) — для пошуку шляху: при кожному з ROOM_YAWS поворотів тіло влазить,
      *  на місці чи відступивши (уздовж тіла, убік) до TURN_SHIFT */
     public static boolean roomToTurn(net.minecraft.world.level.BlockGetter level, HungryCow cow, double x, double y, double z) {
+        if (openAround(level, cow, x, y, z)) return true;   // довкола порожньо — розвернеться напевно (швидка перевірка, Fij 10.12: гальмування)
         for (int i = 0; i < ROOM_YAWS; i++) {
             float yaw = i * 360F / ROOM_YAWS;
             if (overlap(level, cow, yaw, x, y, z) == 0) continue;
@@ -242,6 +243,29 @@ public final class CowBody {
             for (double d = STEP * 2; d <= TURN_SHIFT + 1e-6 && !ok; d += STEP * 2)
                 for (double[] dir : dirs) if (overlap(level, cow, yaw, x + dir[0] * d, y, z + dir[1] * d) == 0) { ok = true; break; }
             if (!ok) return false;
+        }
+        return true;
+    }
+
+    /** Довкола місця (на відстань найдовшої частини тіла + відступ) на висотах точок тіла жодного блока з формою —
+     *  тоді за будь-якого повороту тіло влазить; так пошук шляху не рахує 8 поворотів × 6 точок у чистому полі */
+    static boolean openAround(net.minecraft.world.level.BlockGetter level, HungryCow cow, double x, double y, double z) {
+        double k = cow.sizeScale() * cow.ageScale();
+        boolean bull = cow.bullModel();
+        double reach = Math.max((bull ? BULL_NOSE : COW_NOSE), (bull ? BULL_REAR : COW_REAR) + (bull ? BULL_BODY_W : COW_BODY_W)) * k + TURN_SHIFT;
+        int x0 = net.minecraft.util.Mth.floor(x - reach), x1 = net.minecraft.util.Mth.floor(x + reach);
+        int z0 = net.minecraft.util.Mth.floor(z - reach), z1 = net.minecraft.util.Mth.floor(z + reach);
+        double h = cow.getBbHeight();
+        net.minecraft.core.BlockPos.MutableBlockPos p = new net.minecraft.core.BlockPos.MutableBlockPos();
+        int lastY = Integer.MIN_VALUE;
+        for (double hf : HEIGHTS) {
+            int by = net.minecraft.util.Mth.floor(y + h * hf);
+            if (by == lastY) continue;
+            lastY = by;
+            for (int bx = x0; bx <= x1; bx++) for (int bz = z0; bz <= z1; bz++) {
+                p.set(bx, by, bz);
+                if (!level.getBlockState(p).getCollisionShape(level, p).isEmpty()) return false;
+            }
         }
         return true;
     }

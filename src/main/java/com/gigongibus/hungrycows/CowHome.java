@@ -51,6 +51,12 @@ public class CowHome {
     public static final float PATH_SEARCH_MULTIPLIER = 4F; // шлях додому шукає вчетверо довше за звичайний (обхід будівлі до входу)
     public static final int PATHS_PER_SECOND = 6;           // скільки шляхів до кандидатів перевіряє за секунду (звичайно)
     public static final int PATHS_PER_SECOND_HARD = 15;     // ... і перед сном без місця
+    public static final int WORLD_PATHS_PER_TICK = 4;       // на ВЕСЬ світ: не більше 4 таких доріг за тік (80 корів без дому будували
+                                                            //   по 6 щосекунди кожна; так черга розтягується, але гра не гальмує)
+    private static long budgetTick = -1;
+    private static int budgetLeft = 0;
+    public static final int BETTER_PATH_EVERY = 2;          // дім уже є, шукає кращий — одна перевірка дороги раз на 2 с (Fij 10.12: 40 корів
+                                                            //   будували по 6 доріг щосекунди — 60% часу всіх корів)
     public static final int RETRY_UNREACHABLE_TICKS = 600;  // недосяжне місце знову перевіряє лише через 30 с
     private final java.util.Map<BlockPos, Integer> unreachable = new java.util.HashMap<>();
     private int pathBudget = 0;
@@ -255,6 +261,10 @@ public class CowHome {
             Integer retry = unreachable.get(key);
             if (retry != null && cow.tickCount < retry) continue;   // нещодавно не дійшла сюди: спершу інші місця
             if (pathBudget <= 0) continue;                          // цієї секунди шляхів уже досить
+            long gt = cow.level().getGameTime();
+            if (gt != budgetTick) { budgetTick = gt; budgetLeft = WORLD_PATHS_PER_TICK; }
+            if (budgetLeft <= 0) continue;                          // цього тіку інші корови вже набудували доріг
+            budgetLeft--;
             // корова в повітрі (сходинка, стрибок, поштовх): гра тоді взагалі не будує шлях — це не «недосяжно», перевірить пізніше
             if (!cow.onGround() && !cow.isInWater()) continue;
             pathBudget--;
@@ -348,7 +358,7 @@ public class CowHome {
 
     private void scan(int checks) {
         BlockPos o = cow.blockPosition();
-        pathBudget = checks >= BURST_CHECKS ? PATHS_PER_SECOND_HARD : PATHS_PER_SECOND;
+        pathBudget = checks >= BURST_CHECKS ? PATHS_PER_SECOND_HARD : home == null ? PATHS_PER_SECOND : seconds % BETTER_PATH_EVERY == 0 ? 1 : 0;
         if (unreachable.size() > 200) unreachable.entrySet().removeIf(e -> cow.tickCount >= e.getValue());
         int side = SEARCH_RADIUS * 2 + 1;
         for (int i = 0; i < checks; i++) {

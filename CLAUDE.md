@@ -1446,6 +1446,19 @@
   морква, пшениця, кавун, буряк). Колесо напівпрозоре (`RING` 0x7A…; за ним було не видно корову). Книга: записи через порожній рядок
   («День N — ім'я», порожній рядок, рядок, порожній рядок…). У грі ефектів на знімку НЕ впіймав (корова злякалась і відійшла).
   ДАЛІ: «Помити» в Догляді (Fij: «на потім»).
+- ШВИДКІСТЬ (Fij, 10.12: «доробимо всі механіки», почали з гальмування великого стада): замір `test/HungryCowPerfTests.herdTickCost`
+  (партія "perf", bigbarn, трава й вода: 30 с без корів, потім 40, потім 80; пише середній тік сервера `server.tickTimes`, скільки живих і
+  з домом; нічого не вимагає). Профіль — Java Flight Recorder: `JDK_JAVA_OPTIONS="-XX:StartFlightRecording=filename=<тека>/rec_%p.jfr,
+  settings=profile"` перед `./gradlew runGameTestServer`, найбільший файл (`rec_%p.jfr` дослівно — сам сервер) → `jfr print --events
+  jdk.ExecutionSample --stack-depth 64`, порахувати методи `hungrycows`. БУЛО: без корів 3,7 мс, 40 — 15,2 мс, 80 — 26,2 мс (≈0,28 мс на
+  корову); 60% часу корів — `CowHome.scan` → `reachableNear` (дорога ×4 до кожного кращого місця: хлів із входом не дає 13 балів, тож
+  корови з домом вічно шукали кращий по 6 доріг/с), 10% — `CowBody.roomToTurn` у пошуку шляху, `CowCalfhood.ownCalf` щодва тіки з
+  `MotherVisitGoal`/`NewbornCareGoal`. ЗРОБЛЕНО (поведінка та сама): `CowHome` — з домом одна перевірка дороги раз на 2 с
+  (`BETTER_PATH_EVERY`), на весь світ не більше 4 таких доріг за тік (`WORLD_PATHS_PER_TICK`); `CowBody.openAround` — довкола порожньо на
+  довжину тіла + 0,3 → «розвернеться» без 8 поворотів × 6 точок; `ownCalf` — своїх телят на 64 бл. немає → до секунди не шукає
+  (`noCalfUntil`/`calfNear`; народження й прийняття теляти — `CowCalfhood.calfEpoch`, щоб мати бачила новонароджене одразу: без цього
+  newbornStandsAndSuckles падав 2 з 4). СТАЛО: 40 — 5–9 мс, 80 — 11–15 мс (≈0,12 мс на корову); усі 80 знаходять дім. Мозок, зір, нюх,
+  слух разом — кілька відсотків, їх не чіпав. Далі найважчі: інший пошук шляху (стадо, бійки биків), `canGoStraight` бігу.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
