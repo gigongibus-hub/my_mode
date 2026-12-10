@@ -146,7 +146,7 @@ public class CowTouch {
         if (f == CowWheel.Feel.NOSE && !friend) {
             cow.fear = Math.min(100, cow.fear + NOSE_FEAR);
             cow.tell(cow.family.name + " смикнула головою від руки");
-            cow.getLookControl().setLookAt(player.getX() * 2 - cow.getX(), cow.getEyeY(), player.getZ() * 2 - cow.getZ());
+            CowWheel.refuseFx(cow, player);
             return;
         }
         cow.chem.onPetted(f.oxy, f.calm);

@@ -97,7 +97,7 @@ public class HungryCowTouchTests {
         LOG.info("[тест] wheelPetAndExamine: шия окситоцин {} -> {}, мружиться {}; ніс не другу страх {}; книга: {}",
                 Math.round(oxy0), Math.round(a.chem.oxytocinLevel()), enjoy, b.fear, page.replace("\n", " | "));
         boolean ok1 = a.chem.oxytocinLevel() > oxy0 + 5 && enjoy, ok2 = b.fear >= 10;
-        boolean ok3 = pages.size() == 1 && page.startsWith("День") && page.contains("Зуби:") && page.contains("Очі:");
+        boolean ok3 = pages.size() == 1 && page.startsWith("День") && page.contains("Зуби:") && page.contains("\n\nОчі:");
         a.discard(); b.discard();
         h.assertTrue(ok1, "шию погладили — не приємно");
         h.assertTrue(ok2, "ніс не другу — не злякалась");
@@ -138,6 +138,24 @@ public class HungryCowTouchTests {
         h.assertTrue(fill1 > 0 && fill1 <= 100, "відро молока не з'явилось");
         h.assertTrue(thirst1 == 30 && waterFill == 50, "напоїла не половиною відра: спрага " + thirst1 + ", у відрі " + waterFill);
         h.assertTrue(wheat == 4 && hunger1 < 50, "пшениця не по одній: " + wheat);
+        h.succeed();
+    }
+
+    // Колесо: годування показує всю їжу з інвентаря (Fij: «взяв яблуко й моркву — видно лише яблуко»)
+    @GameTest(template = "arena", batch = "touch", timeoutTicks = 40)
+    public static void wheelShowsAllFood(GameTestHelper h) {
+        HungryCow a = cow(h, new BlockPos(5, 2, 5));
+        FakePlayer p = player(h, a, 90);
+        p.getInventory().clearContent();
+        net.minecraft.world.item.Item[] items = { net.minecraft.world.item.Items.APPLE, net.minecraft.world.item.Items.CARROT,
+                net.minecraft.world.item.Items.WHEAT, net.minecraft.world.item.Items.MELON_SLICE, net.minecraft.world.item.Items.BEETROOT };
+        for (int i = 0; i < items.length; i++) p.getInventory().setItem(i * 3, new net.minecraft.world.item.ItemStack(items[i], 4));
+        var opts = com.gigongibus.hungrycows.CowWheel.feedOptions(p, a);
+        StringBuilder sb = new StringBuilder();
+        for (var o : opts) sb.append(o.stack().getItem()).append(' ');
+        LOG.info("[тест] wheelShowsAllFood: {}", sb);
+        a.discard();
+        h.assertTrue(opts.size() == items.length, "показано не все: " + sb);
         h.succeed();
     }
 

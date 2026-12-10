@@ -32,7 +32,8 @@ public class CowWheelScreen extends Screen {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     private static final int OUTER = 92, INNER = 40, CENTER = 34;   // радіуси кільця й середньої кнопки (пікселі інтерфейсу)
     private static final float GAP_DEG = 1.6F;                       // щілина між секторами
-    private static final int RING = 0xC8211A15, RING_HOVER = 0xE88A6A3E, CENTER_COL = 0xD8130F0C, CENTER_HOVER = 0xE85E4A2C;
+    // напівпрозоре (Fij, 10.12: за колесом не видно, що робить корова)
+    private static final int RING = 0x7A211A15, RING_HOVER = 0xB08A6A3E, CENTER_COL = 0x96130F0C, CENTER_HOVER = 0xC05E4A2C;
     private static final int EDGE = 0x60E8D9B8;                       // тонка світла обвідка
     private static final int TEXT = 0xFFEFE4CC, TEXT_DIM = 0xFFB8AB90, TITLE = 0xFFF5ECD6;
 

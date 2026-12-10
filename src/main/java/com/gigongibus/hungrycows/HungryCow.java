@@ -2523,6 +2523,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public void drinkWaterPortion(int amount) {
         thirst = Math.max(0, thirst - amount);
         this.playSound(SoundEvents.GENERIC_DRINK, 1.0F, 1.0F);
+        CowWheel.drinkFx(this, false);
     }
 
     /** Колесо дій: напоїти теля молоком — частка відра (0…1); сирота вважає гравця матір'ю */
@@ -2530,6 +2531,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         hunger = Math.max(0, hunger - (int) Math.round(CALF_BUCKET_FOOD * share));
         thirst = Math.max(0, thirst - (int) Math.round(DRINK_AMOUNT * share));
         this.playSound(SoundEvents.GENERIC_DRINK, 1.0F, 1.0F);
+        CowWheel.drinkFx(this, true);
         if (family.isOrphan()) family.adoptByPlayer(player);
     }
 
@@ -2659,25 +2661,28 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     }
 
     /** Годувати предметом із руки чи з колеса дій (сервер): та сама логіка, що ПКМ їжею. Стос зменшується на 1, якщо з'їла */
-    public void feedFromHand(Player player, ItemStack stack) {
+    public boolean feedFromHand(Player player, ItemStack stack) {
         Item item = stack.getItem();
         CowFood food = CowFood.get(item);
-        if (food == null) return;
+        if (food == null) return false;
         // теля, поки мале, п'є лише молоко
         if (this.isBaby()) {
             tell("Теля " + family.name + " п'є лише молоко");
-            return;
+            CowWheel.refuseFx(this, player);
+            return false;
         }
-        if (choking) return;                         // подавлена корова нічого не бере
+        if (choking) return false;                   // подавлена корова нічого не бере
         // після цієї їжі їй уже ставало погано: не бере
         if (memory.avoids(item)) {
             tell(family.name + " відвертається: пам'ятає, що від цього було погано");
-            return;
+            CowWheel.refuseFx(this, player);
+            return false;
         }
         // смак: зовсім несмачне не бере, якщо не дуже голодна
         if (taste.refuses(item)) {
             tell(family.name + " нюхає й відвертається: не смакує");
-            return;
+            CowWheel.refuseFx(this, player);
+            return false;
         }
         // ласощі (що дають довіру) беруться завжди, іншу безпечну їжу сита здорова корова відкидає
         boolean treat = CowTrust.feedGain(item) > 0;
@@ -2687,7 +2692,11 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
             rewardPlayer(player, item, food);
             if (!player.getAbilities().instabuild) stack.shrink(1);
             this.playSound(SoundEvents.GENERIC_EAT, 1.0F, 1.0F);
+            CowWheel.eatFx(this, new ItemStack(item));
+            return true;
         }
+        CowWheel.refuseFx(this, player);             // сита: нюхає й відвертається (Fij: «не видно, що сталось»)
+        return false;
     }
 
     // чи діє зараз власний урон від їжі (токсин або повільна смерть)

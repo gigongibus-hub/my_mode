@@ -142,6 +142,7 @@ public final class CowWheel {
     public static void choose(ServerPlayer p, int cowId, Mode mode, int ordinal, int slot, int pct) {
         if (!(p.level().getEntity(cowId) instanceof HungryCow cow) || !cow.isAlive()) return;
         if (p.distanceToSqr(cow) > (REACH + 1) * (REACH + 1)) return;
+        p.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);   // рука тягнеться до корови — видно й іншим
         switch (mode) {
             case LOOK -> {
                 if (ordinal >= 0 && ordinal < Look.values().length) examine(cow, p, Look.values()[ordinal]);
@@ -278,6 +279,7 @@ public final class CowWheel {
         if (taken > 0 && cow.milk.take(taken)) {
             cow.playSound(net.minecraft.sounds.SoundEvents.COW_MILK, 1.0F, 1.0F);
             cow.getLookControl().setLookAt(p, 10F, 10F);
+            milkFx(cow, taken);
         } else {
             p.displayClientMessage(Component.literal(cow.milk.amount() < 2 ? "Вим'я порожнє" : "Нема куди доїти"), true);
         }
@@ -329,6 +331,11 @@ public final class CowWheel {
         p.sendSystemMessage(Component.literal(cow.family.name + " — " + head + text));
         cow.getLookControl().setLookAt(p, 10F, 10F);
         writeToBook(p, cow, head + text);
+        if (p.level() instanceof net.minecraft.server.level.ServerLevel sl) {          // торкнувся — легкий шелест шерсті
+            Vec3 at = partPoint(cow, l.part);
+            sl.sendParticles(net.minecraft.core.particles.ParticleTypes.WHITE_ASH, at.x, at.y, at.z, 6, 0.15, 0.1, 0.15, 0.01);
+        }
+        cow.playSound(net.minecraft.sounds.SoundEvents.WOOL_HIT, 0.4F, 1.4F);
     }
 
     /** Є книга з пером — записати (за днями: «День 3 — Ромашка», далі рядки) */
@@ -341,12 +348,12 @@ public final class CowWheel {
         String header = "День " + day + " — " + cow.family.name;
         ListTag pages = book.getOrCreateTag().getList("pages", 8);
         String last = pages.isEmpty() ? "" : pages.getString(pages.size() - 1);
-        if (!pages.isEmpty() && last.startsWith(header) && last.length() + line.length() + 1 < BOOK_PAGE_CHARS) {
-            pages.set(pages.size() - 1, StringTag.valueOf(last + "\n" + line));
+        if (!pages.isEmpty() && last.startsWith(header) && last.length() + line.length() + 2 < BOOK_PAGE_CHARS) {
+            pages.set(pages.size() - 1, StringTag.valueOf(last + "\n\n" + line));
         } else {
             if (pages.size() >= BOOK_MAX_PAGES) return;
             if (pages.size() == 1 && last.isEmpty()) pages.remove(0);   // порожня перша сторінка нової книги
-            pages.add(StringTag.valueOf(header + "\n" + line));
+            pages.add(StringTag.valueOf(header + "\n\n" + line));
         }
         book.getOrCreateTag().put("pages", pages);
     }
@@ -373,5 +380,65 @@ public final class CowWheel {
             if (p.level() instanceof net.minecraft.server.level.ServerLevel sl)
                 sl.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH, p.getX(), p.getY() + 0.3, p.getZ(), 12, 0.4, 0.1, 0.4, 0.1);
         }
+    }
+
+    // ---------- що видно у світі (Fij, 10.12: «не видно, що ти зробив») ----------
+    public static final int EAT_CRUMBS = 10;            // крихти їжі з рота
+    public static final int REFUSE_PUFFS = 3;           // пирхнула — клубочки з носа
+    public static final int MILK_DROPS_PER_10 = 4;      // краплі молока: 4 на кожні 10 подоєного
+
+    /** Де морда (у бика далеко попереду), на висоті рота */
+    public static Vec3 muzzle(HungryCow cow) {
+        double a = Math.toRadians(cow.getYHeadRot());
+        double ahead = cow.bullModel() ? 1.3 : 0.9 * cow.sizeScale() * cow.ageScale();
+        return cow.position().add(-Math.sin(a) * ahead, cow.getBbHeight() * 0.7, Math.cos(a) * ahead);
+    }
+
+    /** Точка частини тіла (голова, бік, зад, вим'я) — для частинок */
+    public static Vec3 partPoint(HungryCow cow, Part part) {
+        double a = Math.toRadians(cow.yBodyRot), k = cow.sizeScale() * cow.ageScale();
+        Vec3 fwd = new Vec3(-Math.sin(a), 0, Math.cos(a));
+        return switch (part) {
+            case HEAD -> muzzle(cow);
+            case BODY -> cow.position().add(0, cow.getBbHeight() * 0.75, 0);
+            case REAR -> cow.position().add(fwd.scale(-0.7 * k)).add(0, cow.getBbHeight() * 0.7, 0);
+            case UDDER -> cow.position().add(fwd.scale(-0.45 * k)).add(0, cow.getBbHeight() * 0.3, 0);
+        };
+    }
+
+    /** З'їла з рук: крихти тієї їжі з рота, голова донизу */
+    public static void eatFx(HungryCow cow, ItemStack food) {
+        if (!(cow.level() instanceof net.minecraft.server.level.ServerLevel sl)) return;
+        Vec3 m = muzzle(cow);
+        sl.sendParticles(new net.minecraft.core.particles.ItemParticleOption(net.minecraft.core.particles.ParticleTypes.ITEM, food),
+                m.x, m.y - 0.1, m.z, EAT_CRUMBS, 0.12, 0.08, 0.12, 0.05);
+        cow.graze(m.add(0, -0.6, 0));
+    }
+
+    /** Не взяла: пирхає (клубочки з носа, тихе мукання) і відвертає голову від гравця */
+    public static void refuseFx(HungryCow cow, Player p) {
+        if (!(cow.level() instanceof net.minecraft.server.level.ServerLevel sl)) return;
+        Vec3 m = muzzle(cow);
+        sl.sendParticles(net.minecraft.core.particles.ParticleTypes.POOF, m.x, m.y, m.z, REFUSE_PUFFS, 0.05, 0.02, 0.05, 0.01);
+        cow.playSound(net.minecraft.sounds.SoundEvents.COW_AMBIENT, 0.5F, 0.6F);
+        cow.getLookControl().setLookAt(cow.getX() * 2 - p.getX(), cow.getEyeY(), cow.getZ() * 2 - p.getZ());
+    }
+
+    /** Попила з відра: бризки з морди (молоко — білі краплі) */
+    public static void drinkFx(HungryCow cow, boolean milk) {
+        if (!(cow.level() instanceof net.minecraft.server.level.ServerLevel sl)) return;
+        Vec3 m = muzzle(cow);
+        if (milk) sl.sendParticles(net.minecraft.core.particles.ParticleTypes.SNOWFLAKE, m.x, m.y - 0.15, m.z, 6, 0.1, 0.05, 0.1, 0.0);
+        else sl.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH, m.x, m.y - 0.15, m.z, 10, 0.12, 0.05, 0.12, 0.1);
+        cow.graze(m.add(0, -0.6, 0));
+    }
+
+    /** Подоїла: білі краплі з-під вимені, що більше — то більше */
+    static void milkFx(HungryCow cow, int units) {
+        if (!(cow.level() instanceof net.minecraft.server.level.ServerLevel sl)) return;
+        Vec3 u = partPoint(cow, Part.UDDER);
+        int n = Math.max(3, units * MILK_DROPS_PER_10 / 10);
+        sl.sendParticles(net.minecraft.core.particles.ParticleTypes.SNOWFLAKE, u.x, u.y, u.z, n, 0.12, 0.05, 0.12, 0.0);
+        sl.sendParticles(net.minecraft.core.particles.ParticleTypes.SPLASH, u.x, cow.getY() + 0.05, u.z, n, 0.2, 0.0, 0.2, 0.05);
     }
 }
