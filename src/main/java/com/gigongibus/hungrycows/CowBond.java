@@ -89,6 +89,28 @@ public class CowBond {
     public void secondTick() {
         if (cow.isBaby()) calfSecond();
         else motherSecond();
+        if (DEBUG && (cow.tickCount / 20) % 5 == 0) debugLine();
+    }
+
+    /** Налагодження (змінна середовища HC_BOND_DEBUG): раз на 5 с у журнал — де корова, з ким, що робить */
+    public static final boolean DEBUG = System.getenv("HC_BOND_DEBUG") != null;
+
+    private void debugLine() {
+        StringBuilder b = new StringBuilder("[bond] ").append(cow.family.name)
+                .append(cow.isBaby() ? " теля " + CowCalfhood.stage(cow) : " доросла")
+                .append(String.format(" @%.1f,%.1f", cow.getX(), cow.getZ()));
+        HungryCow m = cow.isBaby() ? cow.family.findMother() : null;
+        if (m != null) b.append(String.format(" мати %s %.1f бл. межа %.0f", m.family.name, cow.distanceTo(m), CowCalfhood.maxDistance(cow)));
+        if (lost) b.append(" ЗАГУБИЛОСЬ");
+        if (searching) b.append(" ШУКАЄ");
+        if (rejected != null) b.append(" НЕ ПРИЙМАЄ (" + acceptFeeds + ")");
+        if (refusedByMother > 0) b.append(" відганяли " + refusedByMother);
+        if (cow.nanny) b.append(" НЯНЬКА");
+        if (cow.isLeashed()) b.append(" на повідку");
+        b.append(" голод ").append(cow.hunger).append(" цілі ")
+                .append(cow.goalSelector.getRunningGoals().map(g -> g.getGoal().getClass().getSimpleName().replace("Goal", ""))
+                        .collect(java.util.stream.Collectors.joining(",")));
+        com.mojang.logging.LogUtils.getLogger().info(b.toString());
     }
 
     private void calfSecond() {
@@ -106,7 +128,7 @@ public class CowBond {
             if (++lostSeconds >= LOST_AFTER) setLost(true, m);
         } else {
             lostSeconds = 0;
-            if (lost && d <= far) setLost(false, d <= FOUND_NEAR ? m : null);   // повернулось у свою межу; впритул — зустріч
+            if (lost && d <= far) setLost(false, d <= FOUND_NEAR && cow.vision.canSee(m) ? m : null);   // повернулось у свою межу; впритул і бачить — зустріч
         }
         if (lost) cow.chem.addStress(LOST_CORTISOL);
     }
@@ -135,15 +157,15 @@ public class CowBond {
         double far = CowCalfhood.maxDistance(calf);
         if (far < 0 || st == CowCalfhood.Stage.HIDING || st == CowCalfhood.Stage.NEWBORN) { missingSeconds = 0; stopSearch(); return; }
         double d = Math.sqrt(best);
-        if (d <= far || cow.vision.canSee(calf)) lastCalfPos = calf.blockPosition();
-        if (d > far + MISSING_EXTRA && !cow.vision.canSee(calf)) {
+        boolean sees = cow.vision.canSee(calf);
+        if (d <= far || sees) lastCalfPos = calf.blockPosition();
+        if (d > far + MISSING_EXTRA && !sees) {
             missingSeconds++;
-        } else if (searching && d > FOUND_NEAR) {
-            missingSeconds = 0;   // бачить теля — іде до нього
         } else {
             missingSeconds = 0;
-            if (searching && d <= FOUND_NEAR) { stopSearch(); reunion(cow, calf); }
-            else if (!searching && d <= far) missingSeconds = 0;   // шукає, поки не підійде впритул
+            // знайшлись — лише впритул І бачать одне одного (перевірка в грі 15.12: через кам'яну стіну за 3 бл. «знаходились»,
+            // мати заспокоювалась біля стіни, а теля лишалось замкненим; тепер мати шукає далі й мукає біля огорожі)
+            if (searching && d <= FOUND_NEAR && sees) { stopSearch(); reunion(cow, calf); }
         }
         if (!searching && missingSeconds >= MISSING_AFTER && cow.tickCount >= searchPauseUntil) {
             searching = true;

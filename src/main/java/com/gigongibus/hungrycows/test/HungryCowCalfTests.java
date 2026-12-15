@@ -194,7 +194,9 @@ public class HungryCowCalfTests {
                     falls, tries, stoodAt[0] / 20.0, drankAt[0] / 20.0, calf.wetNow(), String.format("%.1f", maxMotherDist[0]));
             h.assertTrue(falls <= 3, "падало забагато: " + falls);   // Fij 09.12: падає рідко (0–1 раз, поки встане)
             LOG.info("[тест] новонароджене поранене: {}; морда від вимені, коли пило: {}", hurts, String.format("%.2f", calf.lastDrinkUdder));
-            h.assertTrue(calf.lastDrinkUdder < 0.7, "пило далеко від вимені: " + String.format("%.2f", calf.lastDrinkUdder) + " бл.");
+            // стає збоку на 0,65 і п'є, ближче 0,25 до того місця — тож буває до ~0,72 (заміри 15.12: 0,59–0,71 і до, і після змін);
+            // помилка, яку тест ловить, давала 0,85
+            h.assertTrue(calf.lastDrinkUdder < 0.75, "пило далеко від вимені: " + String.format("%.2f", calf.lastDrinkUdder) + " бл.");
             h.assertTrue(hurts.isEmpty(), "новонароджене поранилось: " + hurts);
             h.assertTrue(calf.wetNow() < 50, "мати не вилизала (мокре " + calf.wetNow() + ")");
             LOG.info("[тест] новонароджене роззиралось {} с; з'явилось позаду матері на {} бл.; мати повернулась до нього на {} с, обійшла довкола {}°",

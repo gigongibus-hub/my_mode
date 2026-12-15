@@ -2030,6 +2030,11 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         public boolean canContinueToUse() {
             return super.canContinueToUse() && cow.brain.allows(CowBrain.Action.WANDER);
         }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {   // правило мода: кожна ціль щотіку (перевірка 15.12)
+            return true;
+        }
     }
 
     // Іти за ласощами в руці гравця: з мозком — коли хоче їсти, цікавиться або йде до друга
@@ -2047,6 +2052,11 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
                     || cow.brain.is(CowBrain.Action.FRIEND))) return false;
             return super.canUse();
         }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {   // правило мода: кожна ціль щотіку (перевірка 15.12)
+            return true;
+        }
     }
 
     // Ванільна паніка спрацьовує й від ударів, а це вже робить FearGoal.
@@ -2059,6 +2069,11 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         @Override
         protected boolean shouldPanic() {
             return this.mob.isFreezing() || this.mob.isOnFire();
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {   // правило мода: кожна ціль щотіку (перевірка 15.12)
+            return true;
         }
     }
 

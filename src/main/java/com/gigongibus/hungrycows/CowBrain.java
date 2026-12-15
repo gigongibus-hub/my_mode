@@ -811,13 +811,19 @@ public class CowBrain {
         c.putDouble("AvgReward", avgReward);
         c.putInt("Episodes", episodes);
         c.putInt("OneShot", oneShotLessons);
-        tag.put("Brain", c);
+        tag.put(SAVE_KEY, c);
     }
+
+    // Під назвою «Brain» гра зберігає пам'ять звичайних мобів і, завантажуючи, сварилась у журналі на наш мозок
+    // («No key memories», перевірка 15.12). Тепер свій ключ; старі збереження читаються з «Brain», якщо там наш мозок.
+    private static final String SAVE_KEY = "HcBrain", OLD_KEY = "Brain";
 
     // Старе збереження (мозок 29→12→10, без «Net») — мозок створюється новий: інстинкти ті самі, досвід з нуля
     public void load(CompoundTag tag) {
-        if (!tag.contains("Brain")) return;
-        CompoundTag c = tag.getCompound("Brain");
+        CompoundTag c;
+        if (tag.contains(SAVE_KEY)) c = tag.getCompound(SAVE_KEY);
+        else if (tag.getCompound(OLD_KEY).contains("Net")) c = tag.getCompound(OLD_KEY);
+        else return;
         avgReward = c.getDouble("AvgReward");
         episodes = c.getInt("Episodes");
         oneShotLessons = c.getInt("OneShot");

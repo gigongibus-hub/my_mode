@@ -7,6 +7,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
 
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
@@ -20,16 +26,23 @@ import java.util.Map;
  * Нових кольорів код не вигадує: кожен піксель — суміш пікселів Fij (лише посилена різниця). Однакові на око корови ділять
  * текстуру (гени по 4, яскравість по 0,1). Лише в грі гравця.
  */
+@Mod.EventBusSubscriber(modid = HungryCowsMod.MODID, value = Dist.CLIENT)
 public final class CowCoatMix {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final int COATS = 8;               // скільки текстур Fij (coat_0 — основна, посередині)
     public static final float RING = 38F;            // інші 7 стоять по колу з радіусом 38 довкола середини (50, 50)
     public static final float SPREAD = 16F;          // наскільки «розмита» частка кожної: менше — корови ближчі до одного варіанта
     public static final int GENE_STEP = 4;           // гени округлюються до 4 (однакові на око корови ділять текстуру)
+    // Звільнення пам'яті (перевірка 15.12): раніше кожна побачена суміш лишалась у пам'яті до кінця гри
+    public static final int KEEP = 64;               // стільки сумішей тримати завжди (здебільшого всі корови поруч)
+    public static final int UNUSED_TICKS = 1200;     // понад KEEP — звільняти ті, яких не малювали 1 хв
+    public static final int CLEAN_EVERY = 600;       // перевіряти раз на 30 с (між кадрами, не під час малювання)
 
     private CowCoatMix() {}
 
     private static final Map<Integer, ResourceLocation> CACHE = new HashMap<>();
+    private static final Map<Integer, Long> LAST_USED = new HashMap<>();
+    private static long clientTicks = 0;
     private static NativeImage[] coats;
     private static boolean failed = false;
 
@@ -42,6 +55,7 @@ public final class CowCoatMix {
     public static ResourceLocation texture(int mix, ResourceLocation fallback) {
         int color = (mix & 0x7F) / GENE_STEP, pattern = ((mix >> 7) & 0x7F) / GENE_STEP, boost = (mix >> 14) & 0x1F;
         int key = color | pattern << 8 | boost << 16;
+        LAST_USED.put(key, clientTicks);
         ResourceLocation rl = CACHE.get(key);
         if (rl != null) return rl;
         if (!load()) return fallback;
@@ -50,6 +64,40 @@ public final class CowCoatMix {
         Minecraft.getInstance().getTextureManager().register(rl, new DynamicTexture(img));
         CACHE.put(key, rl);
         return rl;
+    }
+
+    /** Раз на 30 с: давно не мальовані суміші понад KEEP — з пам'яті (знадобиться знову — намалюється заново) */
+    @SubscribeEvent
+    public static void onTick(TickEvent.ClientTickEvent e) {
+        if (e.phase != TickEvent.Phase.END) return;
+        clientTicks++;
+        if (clientTicks % CLEAN_EVERY != 0 || CACHE.size() <= KEEP) return;
+        CACHE.entrySet().removeIf(en -> {
+            if (clientTicks - LAST_USED.getOrDefault(en.getKey(), 0L) < UNUSED_TICKS) return false;
+            Minecraft.getInstance().getTextureManager().release(en.getValue());
+            LAST_USED.remove(en.getKey());
+            return true;
+        });
+    }
+
+    /** Вийшов зі світу — усе звільнити (і текстури Fij: новий набір ресурсів підхопиться в наступному світі) */
+    @SubscribeEvent
+    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut e) {
+        releaseAll();
+    }
+
+    public static void releaseAll() {
+        for (ResourceLocation rl : CACHE.values()) Minecraft.getInstance().getTextureManager().release(rl);
+        CACHE.clear();
+        LAST_USED.clear();
+        if (coats != null) for (NativeImage img : coats) if (img != null) img.close();
+        coats = null;
+        failed = false;
+    }
+
+    /** Для перевірки: скільки сумішей зараз у пам'яті */
+    public static int cached() {
+        return CACHE.size();
     }
 
     private static boolean load() {

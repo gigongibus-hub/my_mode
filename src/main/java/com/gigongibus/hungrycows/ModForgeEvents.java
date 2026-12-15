@@ -156,7 +156,10 @@ public class ModForgeEvents {
                 .then(Commands.literal("calf").executes(c -> spawnCalf(c.getSource(), 0))
                         // /hungrycows calf <доба 1–99> — теля вже такого віку (не новонароджене) з матір'ю, для перевірки етапів дитинства
                         .then(Commands.argument("доба", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 99))
-                                .executes(c -> spawnCalf(c.getSource(), com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "доба")))))
+                                .executes(c -> spawnCalf(c.getSource(), com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "доба")))
+                                // /hungrycows calf <доба> reject — мати не приймає це теля (перевірка відкидання й привчання на повідку)
+                                .then(Commands.literal("reject").executes(c -> spawnCalf(c.getSource(),
+                                        com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "доба"), true)))))
                 .then(Commands.literal("blind").executes(c -> spawnBlind(c.getSource())))
                 // падає тілом (Fij, 29.11): /hungrycows ragdoll [сила 1–10] — найближчу корову (до 16 бл.) штовхнути від гравця й збити з ніг
                 .then(Commands.literal("wound").executes(c -> woundNearest(c.getSource(), false))
@@ -379,6 +382,10 @@ public class ModForgeEvents {
 
     /** Доросла самка з новонародженим телям (її власним: родовід, молоко, запах) */
     private static int spawnCalf(CommandSourceStack source, int days) {
+        return spawnCalf(source, days, false);
+    }
+
+    private static int spawnCalf(CommandSourceStack source, int days, boolean reject) {
         HungryCow mother = newCowHere(source);
         HungryCow calf = newCowHere(source);
         if (mother == null || calf == null) return 0;
@@ -401,7 +408,9 @@ public class ModForgeEvents {
             calf.setAge(-HungryCow.CALF_GROW_TICKS + days * 24000);
             calf.updateGrowth();
         } else calf.startNewborn();
-        source.sendSuccess(() -> Component.literal(mother.family.name + " і її теля " + calf.family.name), true);
+        if (reject) mother.bond.reject(calf);
+        source.sendSuccess(() -> Component.literal(mother.family.name + " і її теля " + calf.family.name
+                + (reject ? " (не приймає)" : "")), true);
         return 1;
     }
 
