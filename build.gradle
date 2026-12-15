@@ -191,6 +191,11 @@ tasks.named('jar', Jar).configure {
         ])
     }
 
+    // Тести (GameTest) і їхні майданчики потрібні лише для перевірки в розробці (runGameTestServer бере класи з
+    // build/classes, не з jar) — у файл мода для гравців не кладемо (Fij, 15.12).
+    exclude 'com/gigongibus/hungrycows/test/**'
+    exclude 'data/hungrycows/structures/**'
+
     // This is the preferred method to reobfuscate your jar file
     finalizedBy 'reobfJar'
 }

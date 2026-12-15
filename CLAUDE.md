@@ -1488,8 +1488,10 @@
   BodyCollision, CowHearing, CowSmell, CowInfection, CowHayBlock, Wind. ClientLevel 1 лишається і зі старим кодом — не від мода.
   2) `mods.toml`: GeckoLib `[4.8.4,)` (було `[4.4,)`, а збирається з 4.8.4). 3) olderCalfRoamsFurther: теля дитсадку саме вибирало мозком
   «до рідних» (тоді йде з половини межі — так задумано); тест тепер рахує лише примусове «тягне» (не FAMILY) і пише причину. 5/5.
-  НЕ ВИПРАВЛЕНО (чекає Fij): без рецептів у виживанні — 3 зубила, киянка, 3 креслення, амітистова лупа; тести в jar гравця; опис мода
-  в `mods.toml` застарів; кеш мастей `CowCoatMix` не звільняється; BrainStroll/BrainTempt/FirePanic без `requiresUpdateEveryTick`.
+  Fij (15.12): тести й тестові майданчики (`structures/`) — НЕ в jar гравця (`build.gradle` `jar { exclude … }`; 1,93 → 1,57 МБ;
+  GameTest у розробці бере `build/classes` — працюють); опис мода новий (`gradle.properties` `mod_description`, \u-коди, укр. + англ.),
+  шаблонні коментарі з `mods.toml` прибрано. Рецепти зубил, киянки, креслень і лупи — Fij: «не чіпай, потім розберемося».
+  НЕ ВИПРАВЛЕНО: кеш мастей `CowCoatMix` не звільняється; BrainStroll/BrainTempt/FirePanic без `requiresUpdateEveryTick`.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
