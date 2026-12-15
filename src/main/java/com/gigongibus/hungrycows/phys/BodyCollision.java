@@ -35,6 +35,8 @@ public final class BodyCollision {
     public static final double RIDE_GAP = 0.12;       // ноги вище бруска на стільки — ще «стоїть на ньому»
 
     private static final Map<Level, Set<WoodBodyEntity>> BODIES = new WeakHashMap<>();
+    /** Світ закрився — забути його (інакше старий світ лишається в пам'яті; ModForgeEvents.onLevelUnload) */
+    public static void forget(Level level) { BODIES.remove(level); }
     private static final Map<Entity, Ride> RIDES = Collections.synchronizedMap(new WeakHashMap<>());
 
     /** На чому стоїть істота: тіло й точка під ногами в системі тіла */

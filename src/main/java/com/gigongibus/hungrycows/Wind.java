@@ -22,6 +22,8 @@ public final class Wind {
     public static final double RANGE_AGAINST = 4;                   // проти вітру
 
     private static final Map<Level, Wind> WINDS = new WeakHashMap<>();
+    /** Світ закрився — забути його (інакше старий світ лишається в пам'яті; ModForgeEvents.onLevelUnload) */
+    public static void forget(Level level) { WINDS.remove(level); }
 
     private double angle;        // куди дме, градуси (0 = на південь, +z; 90 = на захід, −x — як поворот у грі)
     private boolean calm;

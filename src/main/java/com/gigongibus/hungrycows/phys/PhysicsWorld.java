@@ -107,6 +107,10 @@ public final class PhysicsWorld {
 
     public static boolean DEBUG = false, DEBUG_BREAK = false;
     private static final Map<ServerLevel, PhysicsWorld> ALL = new WeakHashMap<>();
+    /** Світ закрився — забути його (інакше старий світ лишається в пам'яті; ModForgeEvents.onLevelUnload) */
+    public static void forget(net.minecraft.world.level.Level level) { ALL.remove(level); }
+    /** Чи є фізичний світ для цього світу (для тесту) */
+    public static boolean exists(net.minecraft.world.level.Level level) { return ALL.containsKey(level); }
 
     public static PhysicsWorld of(ServerLevel level) {
         return ALL.computeIfAbsent(level, PhysicsWorld::new);

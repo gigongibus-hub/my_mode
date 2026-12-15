@@ -67,7 +67,7 @@ description='''${mod_description}'''
 [[dependencies.${mod_id}]]
     modId="geckolib"
     mandatory=true
-    versionRange="[4.4,)"
+    versionRange="[4.8.4,)"   # мод зібрано з GeckoLib 4.8.4; старіша — може впасти (перевірка 15.12)
     ordering="NONE"
     side="BOTH"
 

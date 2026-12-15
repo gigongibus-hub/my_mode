@@ -1479,6 +1479,17 @@
   ще до 8 с «бодалось» саме — тепер гра триває, лише поки товариш у ній (`mate.playMate == cow`; обидва знають партнера) і
   прийняв запрошення за 1 с (`ACCEPT_TICKS`). Рамки (F3+B) підтвердили: «теля далеко» на знімку — витоптана земля.
   НЕ ДИВИВСЯ: нянька, загубилось, відкидання.
+- ПОВНА ПЕРЕВІРКА (Fij, 15.12: «перевір мод на прогалини й баги»): повний прогін 240/242 (itchyCowScratches — давнє; olderCalfRoamsFurther);
+  окремий сервер (`runServer`, світ `srvcheck` — прибрано) запускається без помилок; журнал гри без відсутніх моделей/текстур; переклади
+  всіх назв є; кожен блок щось дає при ламанні; тестові значення — релізні; пакет колеса сервер перевіряє (відстань, клітинка, відсотки).
+  ВИПРАВЛЕНО: 1) ВИТІК ПАМ'ЯТІ — `PhysicsWorld.ALL`, `CowHearing.SOUNDS` (звук тримає джерело → світ) та ін. — WeakHashMap не
+  відпускав світ, бо значення посилались на нього: після виходу в меню в пам'яті лишались усі 3 виміри (jmap: ServerLevel 3, PhysicsWorld
+  3; після виправлення 0 і 0). Тепер `ModForgeEvents.onLevelUnload` (`LevelEvent.Unload`) → `forgetLevel`: `forget(level)` у PhysicsWorld,
+  BodyCollision, CowHearing, CowSmell, CowInfection, CowHayBlock, Wind. ClientLevel 1 лишається і зі старим кодом — не від мода.
+  2) `mods.toml`: GeckoLib `[4.8.4,)` (було `[4.4,)`, а збирається з 4.8.4). 3) olderCalfRoamsFurther: теля дитсадку саме вибирало мозком
+  «до рідних» (тоді йде з половини межі — так задумано); тест тепер рахує лише примусове «тягне» (не FAMILY) і пише причину. 5/5.
+  НЕ ВИПРАВЛЕНО (чекає Fij): без рецептів у виживанні — 3 зубила, киянка, 3 креслення, амітистова лупа; тести в jar гравця; опис мода
+  в `mods.toml` застарів; кеш мастей `CowCoatMix` не звільняється; BrainStroll/BrainTempt/FirePanic без `requiresUpdateEveryTick`.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

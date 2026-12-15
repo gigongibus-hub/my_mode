@@ -97,6 +97,8 @@ public class CowSmell {
     }
 
     private static final Map<Level, Deque<Trail>> TRAILS = new WeakHashMap<>();
+    /** Світ закрився — забути його (інакше старий світ лишається в пам'яті; ModForgeEvents.onLevelUnload) */
+    public static void forget(Level level) { TRAILS.remove(level); }
 
     private final HungryCow cow;
     private final Map<String, Scent> smelled = new HashMap<>();

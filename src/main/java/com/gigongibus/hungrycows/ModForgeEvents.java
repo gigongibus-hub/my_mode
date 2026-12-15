@@ -29,6 +29,24 @@ import java.lang.reflect.Field;
 // Події гри (не завантаження мода): зомбі нападають на корів, корови лякаються вибухів
 @Mod.EventBusSubscriber(modid = HungryCowsMod.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public class ModForgeEvents {
+    /** Світ закрився (вихід у меню, зміна виміру в гравця): забути все, що мод пам'ятав про нього. Перевірка 15.12: фізика дерев
+     *  і слух корів тримали старий світ у пам'яті (WeakHashMap не відпускає, коли значення посилається на сам світ) —
+     *  кожен перезахід у світ за одну сесію лишав у пам'яті ще один світ. */
+    @SubscribeEvent
+    public static void onLevelUnload(net.minecraftforge.event.level.LevelEvent.Unload e) {
+        if (e.getLevel() instanceof net.minecraft.world.level.Level level) forgetLevel(level);
+    }
+
+    public static void forgetLevel(net.minecraft.world.level.Level level) {
+        com.gigongibus.hungrycows.phys.PhysicsWorld.forget(level);
+        com.gigongibus.hungrycows.phys.BodyCollision.forget(level);
+        CowHearing.forget(level);
+        CowSmell.forget(level);
+        CowInfection.forget(level);
+        CowHayBlock.forget(level);
+        Wind.forget(level);
+    }
+
 
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final int TEST_LABOR_IN_SECONDS = 10;  // команда /hungrycows birth: через скільки секунд почнуться пологи

@@ -280,6 +280,8 @@ public class CowInfection {
     // ---------- спільна вода й сіно, руки гравця (ящур) ----------
 
     private static final Map<Level, Map<Long, Long>> SPOTS = new java.util.WeakHashMap<>();
+    /** Світ закрився — забути його (інакше старий світ лишається в пам'яті; ModForgeEvents.onLevelUnload) */
+    public static void forget(Level level) { SPOTS.remove(level); }
 
     /** Корова пила чи їла сіно тут: хвора — лишає заразу, здорова — може підхопити */
     public void atSharedSpot(boolean water) {

@@ -101,6 +101,10 @@ public class CowHearing {
     private static long nextSeq = 0;   // номер звуку по порядку (за часом не можна: у тому самому тіку звук міг прозвучати після того, як корова слухала)
 
     private static final Map<Level, Deque<Sound>> SOUNDS = new WeakHashMap<>();
+    /** Світ закрився — забути його (інакше старий світ лишається в пам'яті; ModForgeEvents.onLevelUnload) */
+    public static void forget(Level level) { SOUNDS.remove(level); }
+    /** Скільки світів пам'ятає (для тесту) */
+    public static boolean remembers(Level level) { return SOUNDS.containsKey(level); }
 
     // Що визначити з назви звуку гри
     public static Kind classify(String id, Entity source) {

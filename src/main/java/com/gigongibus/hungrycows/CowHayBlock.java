@@ -281,6 +281,8 @@ public class CowHayBlock extends HayBlock implements net.minecraft.world.level.b
 
     /** Лічильники секунд для кожного блока сіна: [незв'язане поза купою, вологість, біля вогню]. Не зберігаються (після перезаходу — з нуля). */
     private static final Map<Level, Map<Long, int[]>> TIMERS = new java.util.WeakHashMap<>();
+    /** Світ закрився — забути його (інакше старий світ лишається в пам'яті; ModForgeEvents.onLevelUnload) */
+    public static void forget(Level level) { TIMERS.remove(level); }
 
     private static int[] timers(Level level, BlockPos pos) {
         return TIMERS.computeIfAbsent(level, l -> new HashMap<>()).computeIfAbsent(pos.asLong(), k -> new int[3]);

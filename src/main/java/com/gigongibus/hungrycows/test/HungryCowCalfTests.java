@@ -69,15 +69,23 @@ public class HungryCowCalfTests {
         for (HungryCow c : new HungryCow[] { young[0], old[0] }) c.setNoAi(true);   // матері стоять
         young[1].hunger = 0; old[1].hunger = 0;
         boolean[] pulled = { false };
+        String[] why = { "" };
         h.onEachTick(() -> {
-            if (old[1].goalSelector.getRunningGoals().anyMatch(g -> g.getGoal() instanceof com.gigongibus.hungrycows.ai.FollowMotherGoal
-                    || g.getGoal() instanceof com.gigongibus.hungrycows.ai.ComeToSoundGoal)) pulled[0] = true;
+            // теля саме вирішило сходити до матері (мозок «до рідних» — тоді воно йде вже з половини межі) — це не «тягне», так і задумано
+            // (перевірка 15.12: тест падав ~2 з 4 саме через це)
+            if (!pulled[0] && !old[1].brain.is(com.gigongibus.hungrycows.CowBrain.Action.FAMILY) && old[1].goalSelector.getRunningGoals().anyMatch(g -> g.getGoal() instanceof com.gigongibus.hungrycows.ai.FollowMotherGoal
+                    || g.getGoal() instanceof com.gigongibus.hungrycows.ai.ComeToSoundGoal)) {
+                pulled[0] = true;
+                why[0] = String.format("на %.1f с, за %.1f бл.; цілі %s; чує «%s»; межа %.0f", h.getTick() / 20.0, old[1].distanceTo(old[0]),
+                        old[1].goalSelector.getRunningGoals().map(g -> g.getGoal().getClass().getSimpleName()).toList(),
+                        old[1].hearing.comeWhy, CowCalfhood.maxDistance(old[1])) + "; мозок: " + old[1].brain.current().title;
+            }
         });
         h.runAfterDelay(900, () -> {   // 45 с: новонароджене дорогою спотикається (раз на 3–8 бл.) і щоразу полежить до 13 с (Fij 03.12)
             double dy = young[1].distanceTo(young[0]), dold = old[1].distanceTo(old[0]);
             LOG.info("[тест] відстань від матері: новонароджене {} бл., дитсадок {} бл.", String.format("%.1f", dy), String.format("%.1f", dold));
             h.assertTrue(dy < 6.5, "новонароджене не повернулось: " + dy);
-            h.assertTrue(!pulled[0], "дитсадок за 10 бл. від матері пішов до неї (" + String.format("%.1f", dold) + " бл.)");
+            h.assertTrue(!pulled[0], "дитсадок за 10 бл. від матері пішов до неї (" + String.format("%.1f", dold) + " бл.): " + why[0]);
             for (HungryCow c : new HungryCow[] { young[0], young[1], old[0], old[1] }) c.discard();
             h.succeed();
         });
