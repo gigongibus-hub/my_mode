@@ -255,6 +255,11 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public static final int FIRE_CHECK_SECONDS = 5;            // як часто дивитись, чи щось горить поруч
     public static final int FIRE_RADIUS = 4;                   // на скільки блоків навколо
 
+    // ================= ПОВОРОТ ГОЛОВИ (Fij, 16.12: «корови надто різко повертають голову») =================
+    // Цілі просять повернути голову з будь-якою швидкістю (часто 30° за тік = 600° за секунду) — корова її не перевищує
+    public static final float HEAD_TURN_CALM = 6F;       // спокійна: не швидше 6° за тік (90° — за ~0,75 с)
+    public static final float HEAD_TURN_ALERT = 15F;     // налякана, бик націлився чи б'є: не швидше 15° за тік (90° — за 0,3 с)
+
     // ================= ТІЛО (гени) =================
     public static final float SIZE_MIN = 0.85F;          // розмір: ген 0 → 85% звичайного ...
     public static final float SIZE_MAX = 1.15F;          // ... ген 100 → 115%
@@ -488,6 +493,14 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
             @Override
             protected boolean resetXRotOnTick() {
                 return !headDown;
+            }
+
+            // голова вбік не швидше HEAD_TURN_* за тік, хоч би яку швидкість просила ціль (нахил угору-вниз гра щотіку
+            // скидає й ставить заново, тож його не обмежуємо — плавність нахилу дає модель у грі гравця)
+            @Override
+            public void tick() {
+                this.yMaxRotSpeed = Math.min(this.yMaxRotSpeed, headTurnSpeed());
+                super.tick();
             }
         };
         repro.rollBirthLimit();
@@ -902,7 +915,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     public boolean hidingVisual() {
         return face(FACE_HIDE);
     }
-    public float headYawNow = 0, headPitchNow = 0;       // лише в грі гравця: плавний поворот голови                       // лише в грі гравця: плавна швидкість програвання
+    public float headYawNow = 0, headPitchNow = 0; public long headSmoothNanos = 0;       // лише в грі гравця: плавний поворот голови                       // лише в грі гравця: плавна швидкість програвання
     private final software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache geoCache =
             software.bernie.geckolib.util.GeckoLibUtil.createInstanceCache(this);
 
@@ -960,6 +973,13 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     public boolean grazing() {
         return grazeAt != null && this.tickCount < grazeUntil;
+    }
+
+    /** Найбільша швидкість повороту голови вбік, градусів за тік: спокійна повільно, налякана чи в бійці швидше */
+    public float headTurnSpeed() {
+        Anim a = animNow();
+        boolean alert = headDown || a == Anim.PREPARE || a == Anim.ATTACK || stillAfraid();
+        return alert ? HEAD_TURN_ALERT : HEAD_TURN_CALM;
     }
 
     @Override

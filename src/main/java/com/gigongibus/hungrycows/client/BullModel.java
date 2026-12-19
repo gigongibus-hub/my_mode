@@ -26,7 +26,8 @@ public class BullModel extends GeoModel<HungryCow> {
     private static final String HEAD = "golowabez";
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final float DRINK_PITCH = 50F;   // п'є — голова (не шия) донизу на 50° (в анімації пиття голова не рухається)
-    public static final float HEAD_SMOOTH = 0.15F; // голова повертається плавно (15% за кадр), а не стрибком
+    public static final float HEAD_HALF_TIME = 0.2F; // голова повертається плавно: за 0,2 с проходить половину шляху до цілі —
+                                                     // за часом, а не за кадрами (було 15% за кадр: при 144 FPS майже стрибком)
     public static final float LOOK_PITCH_MAX = 30F;
     public static final float KNEEL_KNEE = 1.6F;   // на колінах: нижня половина передньої ноги складена назад (~92°) …
     public static final float KNEEL_HIP = -0.12F;  // … верхня трохи вперед (знак як у ванільній моделі: мінус — низ уперед) // головою вгору/вниз не більше 30°
@@ -221,8 +222,12 @@ public class BullModel extends GeoModel<HungryCow> {
             float down = a == HungryCow.Anim.GRAZE ? HungryCow.GRAZE_MAX_PITCH : LOOK_PITCH_MAX;   // їсть — голова нижче
             pitch = Mth.clamp(data.headPitch(), -down, LOOK_PITCH_MAX);
         }
-        cow.headYawNow += (yaw - cow.headYawNow) * HEAD_SMOOTH;
-        cow.headPitchNow += (pitch - cow.headPitchNow) * HEAD_SMOOTH;
+        long now = System.nanoTime();
+        float dt = cow.headSmoothNanos == 0 ? 1F : Math.min(1F, (now - cow.headSmoothNanos) / 1.0E9F);   // секунд від минулого кадру
+        cow.headSmoothNanos = now;
+        float k = 1F - (float) Math.pow(0.5, dt / HEAD_HALF_TIME);   // яку частку шляху пройти за цей кадр
+        cow.headYawNow += (yaw - cow.headYawNow) * k;
+        cow.headPitchNow += (pitch - cow.headPitchNow) * k;
         head.setRotY(head.getInitialSnapshot().getRotY() + cow.headYawNow * Mth.DEG_TO_RAD);
         head.setRotX(head.getInitialSnapshot().getRotX() + cow.headPitchNow * Mth.DEG_TO_RAD);
     }
