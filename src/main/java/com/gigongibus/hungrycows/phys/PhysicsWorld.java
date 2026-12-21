@@ -93,6 +93,8 @@ public final class PhysicsWorld {
     public static final int HINGE_MAX_TICKS = 300;   // за 15 с — однаково
     public static final double SLEEP_V = 0.08, SLEEP_W = 0.1;   // повільніше — «майже стоїть»
     public static final int SLEEP_TICKS = 15;         // стільки тіків майже стоїть — засинає
+    public static final double WAKE_V = 0.25, WAKE_W = 0.3;  // будить сплячу, лише якщо рухається швидше (бл./с, рад/с)
+    public static final int LEAF_SUPPORT_POINTS = 2;  // спить на власному листі, якщо листя торкається опори хоч у 2 точках
     public static final int SUPPORT_CHECK = 10;       // сплячі раз на 0,5 с перевіряють, чи є опора
     public static final double HIT_MIN = 2.0;         // (Fij «сильніше б'є»: було 2,5)         // повільніше — не б'є
     public static final double HIT_PER_SPEED = 1.8;   // (було 1,1)   // шкода: 1,1 × швидкість × √(вага/5) …
@@ -102,18 +104,31 @@ public final class PhysicsWorld {
     public static final double ENTITY_DENSITY = 0.1;  // (Fij «важче штовхнути»: було 0,17) // маса істоти: об'єм рамки × 0,17 (гравець ≈ 0,11 колоди)
     public static final double PUSHABLE_MASS = 0.6;   // легші тіла (шматки до ~половинки) істота штовхає ногою; колоду й дерево — ні (Fij «важче»: було 1,5)
     public static final double THUD_SPEED = 3.0;      // удар швидше — гупає (звук, пил)
+    public static boolean DEBUG_SKIP = false;   // налагодження: чому тіло не рахується (далеко від гравців), коли світ фізики забуто
     public static final double ACTIVE_RANGE = 96;     // далі від усіх гравців — не рахується (спить)
     public static final int MAX_BODIES = 300;         // більше — найстаріші сплячі стають блоками
 
-    public static boolean DEBUG = false, DEBUG_BREAK = false;
+    public static boolean DEBUG = false, DEBUG_BREAK = false, DEBUG_WAKE = false;
     private static final Map<ServerLevel, PhysicsWorld> ALL = new WeakHashMap<>();
     /** Світ закрився — забути його (інакше старий світ лишається в пам'яті; ModForgeEvents.onLevelUnload) */
-    public static void forget(net.minecraft.world.level.Level level) { ALL.remove(level); }
+    public static void forget(net.minecraft.world.level.Level level) {
+        PhysicsWorld w = ALL.remove(level);
+        if (DEBUG_SKIP && w != null) com.mojang.logging.LogUtils.getLogger().info("[фізика] ЗАБУТО світ {} (тіл {})", level.dimension().location(), w.bodies.size(), new Throwable());
+    }
     /** Чи є фізичний світ для цього світу (для тесту) */
     public static boolean exists(net.minecraft.world.level.Level level) { return ALL.containsKey(level); }
 
+    /** Для тесту: чи веде фізика це тіло */
+    public static boolean tracks(WoodBodyEntity e) {
+        PhysicsWorld w = ALL.get(e.level());
+        return w != null && w.bodies.contains(e);
+    }
+
     public static PhysicsWorld of(ServerLevel level) {
-        return ALL.computeIfAbsent(level, PhysicsWorld::new);
+        return ALL.computeIfAbsent(level, l -> {
+            if (DEBUG_SKIP) com.mojang.logging.LogUtils.getLogger().info("[фізика] НОВИЙ світ {}", l.dimension().location());
+            return new PhysicsWorld(l);
+        });
     }
 
     final ServerLevel level;
@@ -224,16 +239,27 @@ public final class PhysicsWorld {
         shapes.clear();
         bodies.removeIf(Entity::isRemoved);
         if (bodies.isEmpty()) return;
-        boolean noPlayers = level.players().isEmpty();
+        // лише справжні гравці (перевірка 20.12: несправжні гравці — інших модів чи тестів — «будили» облік відстані, і тіла
+        // далеко від них застигали в повітрі, не засинали й не ставали блоками)
+        List<? extends net.minecraft.world.entity.player.Player> real = level.players().stream()
+                .filter(p -> !(p instanceof net.minecraftforge.common.util.FakePlayer)).toList();
+        boolean noPlayers = real.isEmpty();
         long time = level.getGameTime();
         List<WoodBodyEntity> active = new ArrayList<>();
         for (WoodBodyEntity e : bodies) {
             RigidBody b = e.body;
             if (b.dirty) b.recompute();
             if (b.mass <= 0) continue;
-            if (!noPlayers && level.getNearestPlayer(e, ACTIVE_RANGE) == null) continue;
+            if (!noPlayers && real.stream().noneMatch(p -> p.distanceToSqr(e) <= ACTIVE_RANGE * ACTIVE_RANGE)) {
+                if (DEBUG_SKIP && e.tickCount % 200 == 0) com.mojang.logging.LogUtils.getLogger().info("[фізика] тіло {} пропущено: гравці {}", e.getId(),
+                        real.stream().map(p -> p.getClass().getSimpleName() + " " + p.getName().getString()).toList());
+                continue;
+            }
             if (water(b) && (b.asleep && flowing(b))) b.asleep = false;          // течія несе — не спить
-            if (b.asleep && (time + e.getId()) % SUPPORT_CHECK == 0 && !supported(b)) b.asleep = false;
+            if (b.asleep && (time + e.getId()) % SUPPORT_CHECK == 0 && !supported(b)) {
+                b.asleep = false;
+                if (DEBUG_WAKE) com.mojang.logging.LogUtils.getLogger().info("[фізика] тіло {} розбуджено: без опори", e.getId());
+            }
             active.add(e);
         }
         // скільки підкроків: жодна точка не зсувається більше MAX_MOVE
@@ -366,7 +392,11 @@ public final class PhysicsWorld {
         worldContacts(b, cs);
         for (WoodBodyEntity o : bodies) if (o.body != b) bodyContacts(b, o.body, cs);
         for (Contact c : cs) if (c.n.y > 0.3 && !c.leaf) return true;
-        return false;
+        // лежить на власній кроні (листя на землі) — теж опора (перевірка 20.12: такий шматок будився раз на 0,5 с, просідав
+        // і ніколи не засинав — не ставав блоками); листя, що не тримає, ламається само (LEAF_HOLD)
+        int leafSupport = 0;
+        for (Contact c : cs) if (c.n.y > 0.3 && c.leaf) leafSupport++;
+        return leafSupport >= LEAF_SUPPORT_POINTS;
     }
 
     private void substep(List<WoodBodyEntity> active, double dt) {
@@ -394,9 +424,15 @@ public final class PhysicsWorld {
                 int n0 = cs.size();
                 bodyContacts(a, b, cs);
                 bodyContacts(b, a, cs);
-                if (cs.size() > n0) {                                          // торкнулись — прокидаються обидва
-                    if (a.asleep) { a.asleep = false; a.still = 0; }
-                    if (b.asleep) { b.asleep = false; b.still = 0; }
+                if (cs.size() > n0) {
+                    // торкнулись: сплячу будить лише та, що справді рухається (перевірка 20.12: два шматки, що лежали впритул,
+                    // будили один одного по черзі без кінця — ніколи не засинали й не ставали блоками); ледь ворушиться — сплячу
+                    // вважає нерухомою опорою
+                    RigidBody sleeping = a.asleep ? a : b.asleep ? b : null, awake = sleeping == a ? b : a;
+                    if (sleeping != null && (awake.v.length() > WAKE_V || awake.w.length() > WAKE_W)) {
+                        sleeping.asleep = false;
+                        sleeping.still = 0;
+                    }
                 }
             }
         prestep(cs, dt);

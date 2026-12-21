@@ -137,8 +137,9 @@ public class HungryCowFellTests {
         for (WoodBodyEntity e : l) {
             v = Math.max(v, e.body.v.length()); w = Math.max(w, e.body.w.length()); if (e.body.asleep) asleep++; parts += e.body.alive();
             double up = e.body.q.transform(new org.joml.Vector3d(0, 1, 0)).y;
-            if (!e.body.asleep || e.body.mass > 5) sb.append(String.format(" {%d ч., m %.1f, v %.2f, w %.2f, угору %.2f%s%s}", e.body.alive(), e.body.mass, e.body.v.length(),
-                    e.body.w.length(), up, e.body.hinged ? ", шарнір" : "", e.body.asleep ? ", спить" : ""));
+            if (!e.body.asleep || e.body.mass > 5) sb.append(String.format(" {%d ч., m %.1f, v %.2f, w %.2f, угору %.2f%s%s спокій %d вода %s у фізиці %s тік %d}", e.body.alive(), e.body.mass, e.body.v.length(),
+                    e.body.w.length(), up, e.body.hinged ? ", шарнір" : "", e.body.asleep ? ", спить" : "", e.body.still, e.body.inWater,
+                    com.gigongibus.hungrycows.phys.PhysicsWorld.tracks(e), e.tickCount));
         }
         return String.format(" [%d тіл, сплять %d, частин %d, v %.2f, w %.2f%s]", l.size(), asleep, parts, v, w, sb);
     }
@@ -169,6 +170,15 @@ public class HungryCowFellTests {
     @GameTest(template = "arena", batch = "fell_big", timeoutTicks = 700)
     public static void fancyOakFalls(GameTestHelper h) {
         TestWorld.calm(h);
+        // тварини, що лишились від попередніх тестів на цьому місці, раз на ~2 с штовхали колоду — вона не засинала (перевірка 20.12)
+        h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(40),
+                e -> !(e instanceof net.minecraft.world.entity.player.Player)).forEach(net.minecraft.world.entity.Entity::discard);
+        // дуб падає за межі майданчика — туди, де стояли попередні тести (місця ті самі): прибрати все, що вони лишили над землею
+        for (int x = -16; x < 15 + 16; x++) for (int y = 2; y < 30; y++) for (int z = -16; z < 15 + 16; z++) {
+            if (x >= 0 && x < 15 && z >= 0 && z < 15) continue;   // свій майданчик — свіжий
+            BlockPos p = h.absolutePos(new BlockPos(x, y, z));
+            if (!h.getLevel().getBlockState(p).isAir()) h.getLevel().setBlock(p, Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
         Wind.set(h.getLevel(), 0, true);
         BlockPos base = new BlockPos(3, 2, 7);
         BlockPos abs = h.absolutePos(base);

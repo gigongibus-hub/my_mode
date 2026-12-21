@@ -63,14 +63,17 @@ public class HungryCowSleepTests {
     }
 
     private static boolean inBarn(GameTestHelper h, HungryCow cow) {
-        return CowHome.shelterScore(h.getLevel(), cow.blockPosition()) > 0;
+        // під дахом (перевірка 20.12: «бали укриття» посеред великого хліва — 0, бо стіни далі 6 бл., і корову, що спала посередині,
+        // тест рахував «надворі»)
+        return CowHome.hasRoof(h.getLevel(), cow.blockPosition()) || CowHome.shelterScore(h.getLevel(), cow.blockPosition()) > 0;
     }
 
     private static String state(GameTestHelper h, HungryCow cow) {
         BlockPos home = cow.home.home();
-        return String.format("%s: %s, спить %s, сон %d, дім %s (бали %d), [%s]", cow.family.name,
+        BlockPos ent = cow.home.entrance();
+        return String.format("%s: %s, спить %s, сон %d, дім %s (бали %d) вхід %s, [%s]", cow.family.name,
                 inBarn(h, cow) ? "у хліві" : "надворі", cow.sleeping ? "так" : "ні", Math.round(cow.sleep.sleepiness),
-                home == null ? "немає" : home.toShortString(), cow.home.homeScore(),
+                home == null ? "немає" : home.toShortString(), cow.home.homeScore(), ent == null ? "невідомий" : ent.toShortString(),
                 cow.getCustomName() == null ? "" : cow.getCustomName().getString());
     }
 
@@ -121,6 +124,18 @@ public class HungryCowSleepTests {
                 if (c.gate.waiting && !was[i]) waitStarts[i]++;
                 was[i] = c.gate.waiting;
                 if (asleep[i] < 0 && inBarn(h, c) && c.sleeping) asleep[i] = (int) h.getTick() - nightStart[0];
+                // стан кожні 5 с ночі, поки не заснула в хліві (щоб знати, чому застрягла)
+                if (asleep[i] < 0 && (h.getTick() - nightStart[0]) % 100 == 50) {
+                    net.minecraft.world.phys.Vec3 o = h.absoluteVec(net.minecraft.world.phys.Vec3.ZERO);
+                    net.minecraft.world.level.pathfinder.Path pp = c.getNavigation().getPath();
+                    BlockPos gd = c.gate.door();
+                    LOG.info("[тест] коридор, ніч {} с: {} ({}, {}) черга {} вхід {} | шлях {} | {} | {}", (h.getTick() - nightStart[0]) / 20,
+                            c.family.name, String.format("%.1f", c.getX() - o.x), String.format("%.1f", c.getZ() - o.z), c.gate.waiting,
+                            gd == null ? "-" : gd.subtract(h.absolutePos(BlockPos.ZERO)).toShortString(),
+                            pp == null ? "немає" : pp.getNextNodeIndex() + "/" + pp.getNodeCount() + (pp.isDone() ? " готово" : ""),
+                            c.goalSelector.getRunningGoals().map(g -> g.getGoal().getClass().getSimpleName()).collect(java.util.stream.Collectors.joining(",")),
+                            state(h, c));
+                }
             }
         });
         Runnable clear = () -> {
@@ -284,7 +299,33 @@ public class HungryCowSleepTests {
         int[] doorAt = new int[cows.size()];         // коли кожна вперше ступила в прохід
         java.util.Arrays.fill(doorAt, -1);
         int[] waitedTicks = new int[cows.size()];    // скільки стояла в черзі
+        boolean[] escaped = new boolean[cows.size()];
+        net.minecraft.world.phys.Vec3[] lastPos = new net.minecraft.world.phys.Vec3[cows.size()];
+        int size = big ? 81 : 17;
         h.onEachTick(() -> {
+            // вийшла за огорожу майданчика: записати, як (перевірка 20.12)
+            net.minecraft.world.phys.Vec3 o0 = h.absoluteVec(net.minecraft.world.phys.Vec3.ZERO);
+            for (int i = 0; i < cows.size(); i++) {
+                HungryCow c = cows.get(i);
+                double rx = c.getX() - o0.x, rz = c.getZ() - o0.z;
+                double ry = c.getY() - o0.y;
+                if (!escaped[i] && lastPos[i] != null && (ry > 3.7 || c.getY() - lastPos[i].y > 1.5)) {
+                    escaped[i] = true;
+                    LOG.info("[тест] {}: {} ЗЛЕТІЛА тік {} y {} (було {}) Δ {} фаза {} лежить {} новонар {} цілі {}", name, c.family.name, h.getTick(),
+                            String.format("%.2f", ry), String.format("%.2f", lastPos[i].y - o0.y), c.getDeltaMovement(), c.ragdollPhase,
+                            c.ragdoll != null, c.newbornVisual(),
+                            c.goalSelector.getRunningGoals().map(g -> g.getGoal().getClass().getSimpleName()).collect(java.util.stream.Collectors.joining(",")));
+                }
+                if (!escaped[i] && (rx < 0.5 || rz < 0.5 || rx > size - 0.5 || rz > size - 0.5)) {
+                    escaped[i] = true;
+                    LOG.info("[тест] {}: {} ЗА ОГОРОЖЕЮ тік {} ({}, {}, y {}) було {} рух {} землі {} м'яке {} фаза {} верхи {} цілі {}", name, c.family.name, h.getTick(),
+                            String.format("%.2f", rx), String.format("%.2f", rz), String.format("%.2f", c.getY() - o0.y),
+                            lastPos[i] == null ? "-" : String.format("(%.2f, %.2f, y %.2f)", lastPos[i].x - o0.x, lastPos[i].z - o0.z, lastPos[i].y - o0.y),
+                            c.getDeltaMovement(), c.onGround(), c.tickCount < c.ghostUntil, c.ragdollPhase, c.isPassenger(),
+                            c.goalSelector.getRunningGoals().map(g -> g.getGoal().getClass().getSimpleName()).collect(java.util.stream.Collectors.joining(",")));
+                }
+                lastPos[i] = c.position();
+            }
             if (nightStart[0] < 0) return;
             for (int i = 0; i < cows.size(); i++) {
                 HungryCow c = cows.get(i);

@@ -47,6 +47,7 @@ public class SleepGoal extends Goal {
     private static final int WAIT_LEADER_MIN = 200;      // увечері ватажок ще не вдома — інші зволікають 10 ...
     private static final int WAIT_LEADER_MAX = 400;      // ... – 20 с (ватажок уже вдома — ідуть одразу)
     private static final int MAX_FAILED_PATHS = 5;       // стільки разів шляху немає / не наближається — інше місце
+    private static final int EDGE_LOOK = 3;              // дім на порозі: «середину» хліва шукає за 3 бл. від нього (не лягає у вході)
     private static final int LEARN_DOOR_EVERY = 100;     // вхід невідомий — пробує дізнатися раз на 5 с
     private static final int RETRY_HOME_TICKS = 600;     // спить надворі, хоча дім є — через 30 с знову йде додому
     private static final int SEEK_TICKS = 600;           // без місця для сну шукає 30 с ...
@@ -431,9 +432,21 @@ public class SleepGoal extends Goal {
     private java.util.Set<BlockPos> interior(BlockPos base) {
         java.util.Set<BlockPos> seen = new java.util.HashSet<>();
         java.util.ArrayDeque<BlockPos> queue = new java.util.ArrayDeque<>();
-        if (!CowHome.hasRoof(cow.level(), base) || CowHome.atEdge(cow.level(), base)) return seen;
-        seen.add(base.immutable());
-        queue.add(base.immutable());
+        BlockPos start = base;
+        if (!CowHome.hasRoof(cow.level(), base) || CowHome.atEdge(cow.level(), base)) {
+            // дім на порозі (перевірка 20.12: корова лягала просто у вході, а сплячу не зіштовхнути — решта стада стояла
+            // надворі): шукаємо найближчу справжню «середину» поруч і рахуємо від неї
+            start = null;
+            double best = Double.MAX_VALUE;
+            for (BlockPos n : BlockPos.betweenClosed(base.offset(-EDGE_LOOK, -1, -EDGE_LOOK), base.offset(EDGE_LOOK, 1, EDGE_LOOK))) {
+                if (!CowHome.standable(cow.level(), n) || !CowHome.hasRoof(cow.level(), n) || CowHome.atEdge(cow.level(), n)) continue;
+                double d = n.distSqr(base);
+                if (d < best) { best = d; start = n.immutable(); }
+            }
+            if (start == null) return seen;
+        }
+        seen.add(start.immutable());
+        queue.add(start.immutable());
         while (!queue.isEmpty()) {
             BlockPos c = queue.poll();
             for (net.minecraft.core.Direction d : net.minecraft.core.Direction.Plane.HORIZONTAL) {
@@ -488,7 +501,8 @@ public class SleepGoal extends Goal {
         }
         // тісно (малий хлів, багато корів) і жодного вільного досяжного місця — іде на саме спільне місце, якщо там ніхто
         // не лежить (раніше: «не знайшла» і по колу «не дійшла, пробує знову»)
-        if (p == null && CowHome.standable(cow.level(), base) && !claimedExactly(base)) p = base.immutable();
+        if (p == null && CowHome.standable(cow.level(), base) && !claimedExactly(base)
+                && !(CowHome.atEdge(cow.level(), base) && !interior(base).isEmpty())) p = base.immutable();   // не на порозі, якщо є середина
         if (p == null) cow.tell(cow.family.name + " не знайшла вільного місця в домі, до якого можна дійти");
         return p;
     }
