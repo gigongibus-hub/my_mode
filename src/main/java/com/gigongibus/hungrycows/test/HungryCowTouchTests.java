@@ -105,6 +105,56 @@ public class HungryCowTouchTests {
         h.succeed();
     }
 
+    // Доїння — це час (Fij, 21.12): сідає 2,5 с (молоко ще не тече), доїть по 2 за півсекунди (відро наповнюється частинами),
+    // корова стоїть; одне відро (25) — ~6,5 с доїння; потім встає. Друге доїння — «досить» посередині: подоєне лишається.
+    @GameTest(template = "arena", batch = "touch", timeoutTicks = 600)
+    public static void milkingTakesTime(GameTestHelper h) {
+        HungryCow a = cow(h, new BlockPos(7, 2, 7));
+        freeze(a);
+        FakePlayer p = player(h, a, 90);
+        a.addTrust(p, 60, "тест", false);
+        a.milk.startLactation(true);
+        int milk0 = a.milk.amount();
+        p.getInventory().clearContent();
+        p.getInventory().setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BUCKET, 3));
+        boolean started = com.gigongibus.hungrycows.CowMilking.start(a, p, 25);
+        net.minecraft.world.phys.Vec3 spot = com.gigongibus.hungrycows.CowMilking.spotOf(p);
+        if (spot != null) p.setPos(spot.x, spot.y, spot.z);
+        boolean immobile = a.isImmobile();
+        int[] at = new int[6];
+        h.runAfterDelay(40, () -> { at[0] = a.milk.amount(); p.setPos(spot.x, spot.y, spot.z); });                     // ще сідає
+        h.runAfterDelay(90, () -> at[1] = a.milk.amount());                      // доїть ~2 с
+        h.runAfterDelay(50 + 13 * 10 + 5, () -> at[2] = a.milk.amount());        // відро подоєне
+        h.runAfterDelay(50 + 13 * 10 + 70, () -> {                               // встав
+            at[3] = com.gigongibus.hungrycows.CowMilking.busy(p) ? 1 : 0;
+            at[4] = a.isImmobile() ? 1 : 0;
+            // друге: почав і «досить» через 3 с доїння
+            com.gigongibus.hungrycows.CowMilking.start(a, p, 25);
+            net.minecraft.world.phys.Vec3 s2 = com.gigongibus.hungrycows.CowMilking.spotOf(p);
+            if (s2 != null) p.setPos(s2.x, s2.y, s2.z);
+        });
+        int base2 = 50 + 13 * 10 + 70;
+        h.runAfterDelay(base2 + 50 + 30, () -> { at[5] = a.milk.amount(); com.gigongibus.hungrycows.CowMilking.cancel(p); });
+        h.runAfterDelay(base2 + 50 + 30 + 80, () -> {
+            int after = a.milk.amount();
+            boolean stillBusy = com.gigongibus.hungrycows.CowMilking.busy(p);
+            int buckets = 0, fillSum = 0;
+            for (var st : p.getInventory().items) if (st.is(com.gigongibus.hungrycows.ModItems.QUALITY_MILK_BUCKET.get())) { buckets += st.getCount(); fillSum += com.gigongibus.hungrycows.CowWheel.fill(st); }
+            LOG.info("[тест] milkingTakesTime: почав {}, стоїть {}, молоко {} -> сідає {} -> 2 с доїння {} -> відро {}; встав (доїть ще {}, стоїть {}); друге: 3 с {} -> «досить» {} (доїть {}); відер молока {}, налито {}%",
+                    started, immobile, milk0, at[0], at[1], at[2], at[3], at[4], at[5], after, stillBusy, buckets, fillSum);
+            a.discard();
+            h.assertTrue(started && immobile, "не почала доїти або корова не стоїть");
+            h.assertTrue(at[0] == milk0, "молоко потекло, поки гравець ще сідає");
+            h.assertTrue(at[1] < milk0 && at[1] > milk0 - 25, "за 2 с доїння не потроху: " + milk0 + " -> " + at[1]);
+            h.assertTrue(milk0 - at[2] == 25, "одне відро — не 25: " + (milk0 - at[2]));
+            h.assertTrue(at[3] == 0 && at[4] == 0, "не встав або корова досі стоїть");
+            h.assertTrue(at[5] < at[2], "друге доїння не почалось: " + at[2] + " -> " + at[5]);
+            h.assertTrue(after >= at[5] - 2, "«досить» не зупинило доїння: " + at[5] + " -> " + after);
+            h.assertTrue(!stillBusy && after > at[2] - 25, "після «досить» доїння не скінчилось: " + at[2] + " -> " + after);
+            h.succeed();
+        });
+    }
+
     // Колесо: догляд і годування (Fij, 09.12): подоїти 50% у порожнє відро → відро налите частково; ще 100% — доливає;
     // вода з відра — половина спраги знято, відро лишилось на 50%; пшениця — по одній
     @GameTest(template = "arena", batch = "touch", timeoutTicks = 100)

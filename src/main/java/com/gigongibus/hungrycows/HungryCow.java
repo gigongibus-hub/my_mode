@@ -1398,7 +1398,8 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
 
     @Override
     public boolean isImmobile() {
-        return super.isImmobile() || ragdollPhase != 0 || nbState != NB_NONE;
+        return super.isImmobile() || ragdollPhase != 0 || nbState != NB_NONE
+                || (!this.level().isClientSide && CowMilking.milked(this));     // Fij (21.12): доять — стоїть
     }
 
     @Override
@@ -2537,6 +2538,12 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         tell("Подоєно " + family.name + ": якість " + milk.quality().letter + ", лишилось " + milk.amount());
     }
 
+    /** Доїти з анімацією (справжній гравець, корова дійна) — інакше по-старому одразу */
+    private boolean milkSlowly(Player player) {
+        return player instanceof net.minecraft.server.level.ServerPlayer sp && !(sp instanceof net.minecraftforge.common.util.FakePlayer)
+                && sp.connection != null && !this.isBaby() && repro.isFemale() && milk.isLactating();
+    }
+
     // ПКМ порожньою кружкою: молоко тієї ж якості; бере чверть відра (MUG_MILK_COST)
     private void tryMilkMug(Player player, ItemStack stack) {
         if (this.isBaby() || !repro.isFemale() || !milk.isLactating()) return;
@@ -2678,12 +2685,15 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         }
         // доїння: замість ванільного молока для будь-якої корови
         if (stack.is(Items.BUCKET)) {
-            if (server) tryMilk(player, hand, stack);
+            // Fij (21.12): доїти — це час (сідає, доїть, встає) — одне відро; несправжній гравець (тести) — одразу, як було
+            if (server && milkSlowly(player)) CowMilking.start(this, (net.minecraft.server.level.ServerPlayer) player, CowWheel.bucketCap(player));
+            else if (server) tryMilk(player, hand, stack);
             return InteractionResult.sidedSuccess(this.level().isClientSide);
         }
         // доїння в порожню дерев'яну кружку (ремесло, Fij «щоб можна було наливати»): менше молока, ніж на відро
         if (stack.is(com.gigongibus.hungrycows.carve.Carving.MUG.get()) && com.gigongibus.hungrycows.carve.MugItem.drink(stack).isEmpty()) {
-            if (server) tryMilkMug(player, stack);
+            if (server && milkSlowly(player)) CowMilking.start(this, (net.minecraft.server.level.ServerPlayer) player, CowMilk.MUG_COST);
+            else if (server) tryMilkMug(player, stack);
             return InteractionResult.sidedSuccess(this.level().isClientSide);
         }
         // теля п'є молоко з відра

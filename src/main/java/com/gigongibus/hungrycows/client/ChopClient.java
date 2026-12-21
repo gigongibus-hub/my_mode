@@ -2,6 +2,7 @@ package com.gigongibus.hungrycows.client;
 
 import com.gigongibus.hungrycows.HungryCowsMod;
 import com.gigongibus.hungrycows.ModNetwork;
+import com.gigongibus.hungrycows.anim.PlayerAnim;
 import com.gigongibus.hungrycows.chop.ChopPacket;
 import com.gigongibus.hungrycows.chop.Chopping;
 import com.gigongibus.hungrycows.chop.WoodPiece;
@@ -53,6 +54,7 @@ public final class ChopClient {
     private static Direction face;
     private static Direction.Axis axis;
     private static float power;
+    private static boolean tree;          // рубає стовбур дерева (замах збоку) — інакше колоду / шматок (замах згори)
     // фізичне тіло (Fij, 21.11: «рубається фізичним»): котре тіло й котра частина; рамка й осі — у системі тіла
     private static int bodyId = -1, bodyPart;
 
@@ -99,7 +101,7 @@ public final class ChopClient {
     public static void onTick(TickEvent.ClientTickEvent e) {
         if (e.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null || mc.screen != null) { charging = false; return; }
+        if (mc.player == null || mc.level == null || mc.screen != null) { stopCharge(); return; }
         boolean down = mc.options.keyAttack.isDown();
         if (!charging) {
             BlockPos pos = lookedPos(mc);
@@ -116,6 +118,7 @@ public final class ChopClient {
                 if (!startAxis(p)) { charging = false; bodyId = -1; return; }
                 charging = true;
                 power = 0;
+                PlayerAnims.playLocal(PlayerAnim.CHOP_LOG_CHARGE);
                 return;
             }
             bodyId = -1;
@@ -134,12 +137,14 @@ public final class ChopClient {
                 axis = Direction.Axis.Y;
                 at = mc.level.getBlockEntity(pos) instanceof com.gigongibus.hungrycows.fell.FellingCutBlockEntity cut
                         ? cut.at() : com.gigongibus.hungrycows.fell.Felling.DEFAULT_AT;
-            }
+                tree = true;
+            } else tree = false;
             power = 0;
+            PlayerAnims.playLocal(tree ? PlayerAnim.CHOP_TREE_CHARGE : PlayerAnim.CHOP_LOG_CHARGE);
             return;
         }
         WoodPiece p = current(mc);
-        if (p == null || !Chopping.holdsAxe(mc.player)) { charging = false; return; }
+        if (p == null || !Chopping.holdsAxe(mc.player)) { stopCharge(); return; }
         if (down) {
             power = Math.min(1, power + 1F / Chopping.GAUGE_TICKS);
             return;
@@ -147,6 +152,13 @@ public final class ChopClient {
         if (bodyId >= 0) ModNetwork.CHANNEL.sendToServer(new ChopBodyPacket(bodyId, bodyPart, axis.ordinal(), at, power));
         else ModNetwork.CHANNEL.sendToServer(new ChopPacket(target, index, axis.ordinal(), at, power));
         mc.player.swing(InteractionHand.MAIN_HAND);
+        charging = false;
+        PlayerAnims.playLocal(tree && bodyId < 0 ? PlayerAnim.CHOP_TREE_STRIKE : PlayerAnim.CHOP_LOG_STRIKE);
+    }
+
+    /** Перестав замахуватись без удару — сокиру опустити */
+    private static void stopCharge() {
+        if (charging) PlayerAnims.playLocal(PlayerAnim.NONE);
         charging = false;
     }
 

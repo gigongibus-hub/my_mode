@@ -33,5 +33,10 @@ public final class ModNetwork {
         // колесо дій (Fij, 09.12)
         CHANNEL.registerMessage(id++, CowWheelPacket.Open.class, CowWheelPacket.Open::encode, CowWheelPacket.Open::decode, CowWheelPacket.Open::handle);
         CHANNEL.registerMessage(id++, CowWheelPacket.Choose.class, CowWheelPacket.Choose::encode, CowWheelPacket.Choose::decode, CowWheelPacket.Choose::handle);
+        // анімації гравця (Fij, 21.12): доїння й рубання
+        CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.anim.PlayerAnimPacket.Play.class, com.gigongibus.hungrycows.anim.PlayerAnimPacket.Play::encode,
+                com.gigongibus.hungrycows.anim.PlayerAnimPacket.Play::decode, com.gigongibus.hungrycows.anim.PlayerAnimPacket.Play::handle);
+        CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.anim.PlayerAnimPacket.Request.class, com.gigongibus.hungrycows.anim.PlayerAnimPacket.Request::encode,
+                com.gigongibus.hungrycows.anim.PlayerAnimPacket.Request::decode, com.gigongibus.hungrycows.anim.PlayerAnimPacket.Request::handle);
     }
 }

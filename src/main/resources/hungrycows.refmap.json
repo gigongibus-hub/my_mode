@@ -5,6 +5,12 @@
     },
     "com/gigongibus/hungrycows/mixin/ServerGamePacketListenerMixin": {
       "noBlocksAround": "Lnet/minecraft/server/network/ServerGamePacketListenerImpl;m_9793_(Lnet/minecraft/world/entity/Entity;)Z"
+    },
+    "com/gigongibus/hungrycows/mixin/client/PlayerModelMixin": {
+      "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V": "Lnet/minecraft/client/model/PlayerModel;m_6973_(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V"
+    },
+    "com/gigongibus/hungrycows/mixin/client/ItemInHandLayerMixin": {
+      "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V": "Lnet/minecraft/client/renderer/entity/layers/ItemInHandLayer;m_6494_(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V"
     }
   },
   "data": {
@@ -14,6 +20,12 @@
       },
       "com/gigongibus/hungrycows/mixin/ServerGamePacketListenerMixin": {
         "noBlocksAround": "Lnet/minecraft/server/network/ServerGamePacketListenerImpl;m_9793_(Lnet/minecraft/world/entity/Entity;)Z"
+      },
+      "com/gigongibus/hungrycows/mixin/client/PlayerModelMixin": {
+        "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V": "Lnet/minecraft/client/model/PlayerModel;m_6973_(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V"
+      },
+      "com/gigongibus/hungrycows/mixin/client/ItemInHandLayerMixin": {
+        "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V": "Lnet/minecraft/client/renderer/entity/layers/ItemInHandLayer;m_6494_(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V"
       }
     }
   }

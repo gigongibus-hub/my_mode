@@ -153,7 +153,11 @@ public final class CowWheel {
                 if (s.part == Part.UDDER && (cow.isBaby() || !cow.repro.isFemale())) return;
                 cow.touch.petSpot(p, s);
             }
-            case CARE -> milk(cow, p, clampPct(pct));
+            case CARE -> {
+                // Fij (21.12): доїти — це час: сідає біля вимені, доїть руками, встає. Несправжній гравець (тести) — одразу, як було
+                if (p instanceof net.minecraftforge.common.util.FakePlayer || p.connection == null) milk(cow, p, clampPct(pct));
+                else CowMilking.start(cow, p, (int) Math.floor(cow.milk.amount() * clampPct(pct) / 100.0));
+            }
             case FEED -> feed(cow, p, slot, clampPct(pct));
         }
     }
@@ -240,9 +244,28 @@ public final class CowWheel {
     /** Подоїти pct% того, що у вимені: у відра з інвентаря (спершу недолиті того ж молока, потім порожні), далі в порожні кружки */
     static void milk(HungryCow cow, ServerPlayer p, int pct) {
         if (cow.isBaby() || !cow.repro.isFemale() || !cow.milk.isLactating()) return;
-        boolean friend = p.hasEffect(ModEffects.COW_FRIEND.get());
-        int cap = friend ? CowMilk.FRIEND_BUCKET_COST : CowMilk.BUCKET_COST;   // скільки молока вміщує відро
         int units = (int) Math.floor(cow.milk.amount() * pct / 100.0);
+        int taken = fillContainers(cow, p, units);
+        if (taken > 0 && cow.milk.take(taken)) {
+            cow.playSound(net.minecraft.sounds.SoundEvents.COW_MILK, 1.0F, 1.0F);
+            cow.getLookControl().setLookAt(p, 10F, 10F);
+            milkFx(cow, taken);
+        } else {
+            p.displayClientMessage(Component.literal(cow.milk.amount() < 2 ? "Вим'я порожнє" : "Нема куди доїти"), true);
+        }
+    }
+
+    /** Скільки молока вміщує відро для цього гравця */
+    public static int bucketCap(net.minecraft.world.entity.player.Player p) {
+        return p.hasEffect(ModEffects.COW_FRIEND.get()) ? CowMilk.FRIEND_BUCKET_COST : CowMilk.BUCKET_COST;
+    }
+
+    /**
+     * Розлити units молока цієї корови по посуду гравця (спершу недолиті відра того ж молока, потім порожні відра, далі порожні
+     * кружки — по MUG_COST); повертає, скільки влізло. З вимені НЕ забирає — це робить той, хто кличе.
+     */
+    public static int fillContainers(HungryCow cow, ServerPlayer p, int units) {
+        int cap = bucketCap(p);
         MilkQuality q = cow.milk.quality();
         var inv = p.getInventory();
         int taken = 0;
@@ -276,13 +299,20 @@ public final class CowWheel {
             com.gigongibus.hungrycows.carve.MugItem.fillMilk(s, q);
             units -= CowMilk.MUG_COST; taken += CowMilk.MUG_COST;
         }
-        if (taken > 0 && cow.milk.take(taken)) {
-            cow.playSound(net.minecraft.sounds.SoundEvents.COW_MILK, 1.0F, 1.0F);
-            cow.getLookControl().setLookAt(p, 10F, 10F);
-            milkFx(cow, taken);
-        } else {
-            p.displayClientMessage(Component.literal(cow.milk.amount() < 2 ? "Вим'я порожнє" : "Нема куди доїти"), true);
+        return taken;
+    }
+
+    /** Чи є в гравця куди доїти молоко цієї корови (недолите відро того ж молока, порожнє відро чи порожня кружка) */
+    public static boolean hasRoom(HungryCow cow, net.minecraft.world.entity.player.Player p) {
+        MilkQuality q = cow.milk.quality();
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            if (s.is(Items.BUCKET)) return true;
+            if (s.is(ModItems.QUALITY_MILK_BUCKET.get()) && QualityMilkBucketItem.quality(s) == q && fill(s) < 100) return true;
+            if (s.is(com.gigongibus.hungrycows.carve.Carving.MUG.get()) && com.gigongibus.hungrycows.carve.MugItem.drink(s).isEmpty()) return true;
         }
+        return false;
     }
 
     // ---------- огляд ----------
