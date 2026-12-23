@@ -87,6 +87,9 @@ public final class PlayerAnims {
     public static float FPT_RAISE_TILT = 10F, FPT_RAISE_ROLL = -35F;
     public static float[] FPT_HIT_MOVE = { -0.4F, 0.2F, -0.2F };              // удар упоперек, лезо до прицілу (підібрано в грі)
     public static float FPT_HIT_TILT = 25F, FPT_HIT_ROLL = 60F;
+    // руки на руків'ї (зсув x y z і поворот угору-вниз, убік, нахил від того, як гра малює порожню руку; налагодження «fparm …»)
+    public static float[] FP_RIGHT_ARM = { 0.18F, 0F, 0.05F, 0F, 0F, 0F };         // кулак на кінці руків'я (підібрано в грі)
+    public static float[] FP_LEFT_ARM = { 1.3F, -0.3F, 0.1F, 0F, 0F, -10F };       // ліва — під правою на тому ж руків'ї
     public static final float MILK_DROP_SIZE = 0.7F;    // цівка молока — товщина крапель
     public static final double MILK_DROP_STEP = 0.04;   // і як густо (бл. між краплями по висоті)
     public static final float MODEL_PX = 0.9375F / 16F; // піксель моделі гравця у блоках (гравець малюється ×0,9375)
@@ -338,7 +341,7 @@ public final class PlayerAnims {
 
     /** З mixin-у: наприкінці `PlayerModel.setupAnim` — поставити позу анімації */
     public static void apply(PlayerModel<?> model, LivingEntity entity, float walk) {
-        if (!(entity instanceof Player)) return;
+        if (!(entity instanceof Player) || drawingHand) return;
         Track tr = TRACKS.get(entity.getId());
         if (tr == null) return;
         double t = now(Minecraft.getInstance().getPartialTick());
@@ -493,10 +496,47 @@ public final class PlayerAnims {
         } catch (Exception x) {
             com.mojang.logging.LogUtils.getLogger().error("Рука від першої особи не малюється", x);
         }
+        // руки, що тримають руків'я (гра сама руку з предметом не малює — сокира «висіла б у повітрі»)
+        if (!mc.player.isInvisible()) {
+            drawArm(pose, e.getMultiBufferSource(), e.getPackedLight(), true, FP_RIGHT_ARM, e.getEquipProgress());
+            drawArm(pose, e.getMultiBufferSource(), e.getPackedLight(), false, FP_LEFT_ARM, e.getEquipProgress());
+        }
+        pose.popPose();
+    }
+
+    /**
+     * Рука від першої особи — так, як гра малює порожню руку (`ItemInHandRenderer.renderPlayerArm`), але ще зсунута/повернута
+     * на off (x, y, z, поворот угору-вниз, убік, нахил), щоб кулак лягав на руків'я сокири
+     */
+    private static void drawArm(com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buf, int light,
+                                boolean right, float[] off, float equip) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!(mc.getEntityRenderDispatcher().getRenderer(mc.player) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer r)) return;
+        float f = right ? 1 : -1;
+        pose.pushPose();
+        pose.translate(off[0], off[1], off[2]);
+        pose.mulPose(Axis.XP.rotationDegrees(off[3]));
+        pose.mulPose(Axis.YP.rotationDegrees(off[4]));
+        pose.mulPose(Axis.ZP.rotationDegrees(off[5]));
+        pose.translate(f * 0.64F, -0.6F + equip * -0.6F, -0.72F);
+        pose.mulPose(Axis.YP.rotationDegrees(f * 45.0F));
+        pose.translate(f * -1.0F, 3.6F, 3.5F);
+        pose.mulPose(Axis.ZP.rotationDegrees(f * 120.0F));
+        pose.mulPose(Axis.XP.rotationDegrees(200.0F));
+        pose.mulPose(Axis.YP.rotationDegrees(f * -135.0F));
+        pose.translate(f * 5.6F, 0.0F, 0.0F);
+        drawingHand = true;                        // гра для руки кличе setupAnim — нашої пози від третьої особи тут не треба
+        try {
+            if (right) r.renderRightHand(pose, buf, light, mc.player);
+            else r.renderLeftHand(pose, buf, light, mc.player);
+        } finally {
+            drawingHand = false;
+        }
         pose.popPose();
     }
 
     private static Method renderArm;
+    private static boolean drawingHand;
     private static Boolean debugTree;
 
     /** Висота замаху від першої особи: 0…1 замах, до −1 — удар униз, потім назад до 0 */
@@ -550,6 +590,10 @@ public final class PlayerAnims {
                     FPT_RAISE_MOVE = rm; FPT_RAISE_TILT = Float.parseFloat(a[4]); FPT_RAISE_ROLL = Float.parseFloat(a[5]);
                     FPT_HIT_MOVE = hm; FPT_HIT_TILT = Float.parseFloat(a[9]); FPT_HIT_ROLL = Float.parseFloat(a[10]);
                 }
+            }
+            for (String l : lines) if (l.startsWith("fparm ")) {          // fparm r0..r5 l0..l5
+                String[] a = l.trim().split(" ");
+                for (int i = 0; i < 6; i++) { FP_RIGHT_ARM[i] = Float.parseFloat(a[1 + i]); FP_LEFT_ARM[i] = Float.parseFloat(a[7 + i]); }
             }
             debugTree = lines[0].startsWith("fpt:") ? Boolean.TRUE : lines[0].startsWith("fp:") ? Boolean.FALSE : null;
             if (lines[0].startsWith("fpt:")) return Float.parseFloat(lines[0].substring(4).trim());
@@ -612,11 +656,12 @@ public final class PlayerAnims {
 
     /** true — налагодження показало свою позу (тоді звичайну не ставити) */
     public static boolean debugApply(PlayerModel<?> model, LivingEntity entity) {
-        if (DEBUG_CLIP == null || entity != Minecraft.getInstance().player) return false;
+        if (DEBUG_CLIP == null || entity != Minecraft.getInstance().player || drawingHand) return false;
         String name = DEBUG_CLIP;
         if (name.equals("file")) {                       // ім'я кліпу — з файлу anim_debug.txt у теці гри (міняти, не перезапускаючи)
             try { name = java.nio.file.Files.readString(java.nio.file.Path.of("anim_debug.txt")).trim(); } catch (Exception x) { return false; }
-            if (name.isEmpty() || name.equals("off")) { debugLast = null; return false; }
+            name = name.split("\n")[0].trim();
+            if (name.isEmpty() || name.equals("off") || name.startsWith("fp") || name.startsWith("aim")) { debugLast = null; return false; }
             if (name.equals("face")) {                   // повернутись до найближчої дорослої корови (перевірка доїння)
                 Player me = (Player) entity;
                 HungryCow cow = null;
