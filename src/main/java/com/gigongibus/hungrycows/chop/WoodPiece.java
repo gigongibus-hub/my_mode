@@ -138,6 +138,31 @@ public final class WoodPiece {
         return p;
     }
 
+    /**
+     * Єдиний вигляд для предмета (Fij, 23.12: «однакові шматки повинні стакатись»): волокна вгору, ширший бік уздовж x, а з усіх
+     * поворотів і віддзеркалень — той, де грані йдуть у найменшому порядку. Половинка з корою ліворуч чи праворуч — той самий предмет.
+     * Розруб (чорний край) — на всіх гранях-розколах: по торцю не видно, рубали його чи він такий був.
+     */
+    public WoodPiece canonical() {
+        WoodPiece up = grain == Direction.Axis.Y ? this : reoriented(grain == Direction.Axis.X ? new int[]{ 1, 0, 2 } : new int[]{ 0, 2, 1 });
+        WoodPiece best = null;
+        for (int[] perm : new int[][]{ { 0, 1, 2 }, { 2, 1, 0 } }) {
+            WoodPiece o = up.reoriented(perm);
+            if (o.sx < o.sz) continue;
+            for (int mirror = 0; mirror < 8; mirror++) {
+                WoodPiece m = o.copy();
+                for (int a = 0; a < 3; a++) if ((mirror >> a & 1) != 0) { m.faces[2 * a] = o.faces[2 * a + 1]; m.faces[2 * a + 1] = o.faces[2 * a]; }
+                if (best == null || java.util.Arrays.compare(m.faces, best.faces) < 0) best = m;
+            }
+        }
+        best.x = best.y = best.z = 0;
+        best.notch = 0;
+        best.notchAxis = best.notchAt = -1;
+        best.cut = 0;
+        for (int f = 0; f < 6; f++) if (best.faces[f] == SPLIT) best.cut |= (byte) (1 << f);
+        return best;
+    }
+
     private static int indexOf(int[] perm, int v) {
         for (int i = 0; i < 3; i++) if (perm[i] == v) return i;
         return 0;

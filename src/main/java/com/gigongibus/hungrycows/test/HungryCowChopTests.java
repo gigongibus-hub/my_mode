@@ -369,4 +369,165 @@ public class HungryCowChopTests {
         h.assertTrue(same, "нечіпана скіпка повернулась не тією: " + back);
         h.succeed();
     }
+
+    // Fij (23.12): «з двох сторін є два шматки, посередині розрубати — половинки пропадають»: дерева до і після порівну
+    @GameTest(template = "arena", batch = "chop_between", timeoutTicks = 1500)
+    public static void nothingLostBetweenTwoA(GameTestHelper h) { between(h); }
+
+    @GameTest(template = "arena", batch = "chop_between", timeoutTicks = 1500)
+    public static void nothingLostBetweenTwoB(GameTestHelper h) { between(h); }
+
+    @GameTest(template = "arena", batch = "chop_between", timeoutTicks = 1500)
+    public static void nothingLostBetweenTwoC(GameTestHelper h) { between(h); }
+
+    private static final int ROUNDS = 8, ROUND_TICKS = 160;
+
+    /** Колода, половинка лежачи (одна чи дві одна на одній) або четвертинка — у клітинку */
+    private static void scenePiece(GameTestHelper h, BlockPos at, int kind, net.minecraft.util.RandomSource r) {
+        Direction.Axis g = r.nextBoolean() ? Direction.Axis.X : Direction.Axis.Z;
+        if (kind == 0) { h.setBlock(at, Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, r.nextInt(3) == 0 ? Direction.Axis.Y : g)); return; }
+        h.setBlock(at, Chopping.WOOD_PILE.get());
+        var be = (WoodPileBlockEntity) h.getBlockEntity(at);
+        WoodPiece half = WoodPiece.whole(Direction.Axis.Y, true, false, WoodPiece.OAK).split(Direction.Axis.X, 8, 0)[0];
+        WoodPiece p = kind == 3 ? half.split(Direction.Axis.Z, 8, 0)[1] : half;
+        for (int i = 0; i < (kind == 2 ? 2 : 1); i++) be.add(p, r.nextInt(4) != 0, 8, 8, g);
+    }
+
+    /** Усе дерево на майданчику (частки колоди): блоки, купи, фізичні тіла, предмети */
+    private static double woodOn(GameTestHelper h, StringBuilder where) {
+        double sum = 0;
+        for (int x = -2; x < 17; x++) for (int z = -2; z < 17; z++) for (int y = 0; y < 8; y++) {
+            BlockPos b = h.absolutePos(new BlockPos(x, y, z));
+            if (h.getLevel().getBlockState(b).is(Blocks.OAK_LOG)) sum++;
+            if (h.getLevel().getBlockEntity(b) instanceof WoodPileBlockEntity be) for (WoodPiece p : be.pieces()) sum += p.fraction();
+        }
+        var box = new net.minecraft.world.phys.AABB(h.absolutePos(new BlockPos(-2, -40, -2)), h.absolutePos(new BlockPos(17, 30, 17)));
+        for (var e : h.getLevel().getEntitiesOfClass(com.gigongibus.hungrycows.phys.WoodBodyEntity.class, box)) {
+            for (var p : e.body.parts) if (!p.gone && p.piece != null) sum += p.piece.fraction();
+            where.append(" тіло ").append(h.relativeVec(e.position())).append(" спить ").append(e.body.asleep);
+        }
+        for (var e : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, box)) {
+            if (e.getItem().is(Chopping.WOOD_PIECE.get())) {
+                sum += WoodPieceItem.piece(e.getItem()).fraction() * e.getItem().getCount();
+                where.append(" предмет ").append(h.relativeVec(e.position()));
+            }
+        }
+        return sum;
+    }
+
+    private static void between(GameTestHelper h) {
+        TestWorld.calm(h);
+        var r = h.getLevel().random;
+        var p = new net.minecraftforge.common.util.FakePlayer(h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "[between]"));
+        double[] before = new double[1];
+        int[] chopped = new int[1], lost = new int[1], items = new int[1], stuck = new int[1];
+        StringBuilder[] log = { new StringBuilder() };
+        for (int round = 0; round < ROUNDS; round++) {
+            int n = round;
+            h.runAfterDelay(5 + n * ROUND_TICKS, () -> {
+                HungryCowFellTests.clear(h, 0);
+                h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(BlockPos.ZERO)).inflate(20))
+                        .forEach(net.minecraft.world.entity.Entity::discard);
+                log[0] = new StringBuilder();
+                java.util.List<BlockPos> mids = new ArrayList<>();
+                for (int i = 0; i < 6; i++) {
+                    BlockPos mid = new BlockPos(3 + 8 * (i % 2), 2, 3 + 4 * (i / 2));
+                    boolean alongX = r.nextBoolean();
+                    int[] k = { r.nextInt(4), r.nextInt(4), r.nextInt(4) };
+                    scenePiece(h, alongX ? mid.west() : mid.north(), k[0], r);
+                    scenePiece(h, mid, k[1], r);
+                    scenePiece(h, alongX ? mid.east() : mid.south(), k[2], r);
+                    mids.add(mid);
+                    log[0].append(" [").append(mid.toShortString()).append(alongX ? " X " : " Z ").append(k[0]).append(k[1]).append(k[2]);
+                }
+                before[0] = woodOn(h, new StringBuilder());
+                for (BlockPos mid : mids) {
+                    BlockPos at = h.absolutePos(mid);
+                    p.moveTo(at.getX() + 0.5, at.getY() + 1, at.getZ() - 1.5, 0, 30);
+                    p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.NETHERITE_AXE));
+                    var list = Chopping.targetPieces(h.getLevel(), at);
+                    if (list == null) continue;
+                    int idx = list.size() - 1;
+                    Direction.Axis ax = r.nextBoolean() ? Direction.Axis.X : Direction.Axis.Z;
+                    int size = list.get(idx).size(ax);
+                    var res = Chopping.chop(h.getLevel(), p, at, idx, ax, r.nextInt(3) == 0 ? 2 + r.nextInt(Math.max(1, size - 3)) : size / 2, 0.95F + r.nextFloat() * 0.05F);
+                    if (res == Chopping.Result.CLEAN || res == Chopping.Result.HARD) chopped[0]++;
+                    log[0].append(" | ").append(mid.toShortString()).append(' ').append(ax).append(' ').append(res);
+                }
+            });
+            h.runAfterDelay(5 + n * ROUND_TICKS + ROUND_TICKS - 5, () -> {
+                StringBuilder where = new StringBuilder();
+                double now = woodOn(h, where);
+                if (where.indexOf("предмет") >= 0) items[0]++;
+                if (where.indexOf("тіло") >= 0) stuck[0]++;
+                if (Math.abs(now - before[0]) > 1e-3 || where.length() > 0) {
+                    if (Math.abs(now - before[0]) > 1e-3) lost[0]++;
+                    LOG.info("[тест] nothingLostBetweenTwo: {} майданчик {} було {} стало {}:{} //{}", h.getLevel().getGameTime(), h.absolutePos(BlockPos.ZERO), before[0], now, where, log[0]);
+                }
+            });
+        }
+        h.runAfterDelay(5 + ROUNDS * ROUND_TICKS + 2, () -> {
+            LOG.info("[тест] nothingLostBetweenTwo: розрубів {}, раундів з утратою {}, з предметами {}, де шматок застряг {}", chopped[0], lost[0], items[0], stuck[0]);
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(lost[0] == 0, "дерево пропало: " + lost[0] + " з " + ROUNDS);
+            h.assertTrue(stuck[0] == 0, "за 8 с шматок не ліг: " + stuck[0] + " з " + ROUNDS);
+            h.succeed();
+        });
+    }
+
+    // Fij (23.12): однакові шматки складаються в стос — хоч куди лежала колода й з якого боку розколота; різні — ні
+    @GameTest(template = "platform", batch = "chop")
+    public static void equalPiecesStack(GameTestHelper h) {
+        java.util.Map<String, java.util.Set<net.minecraft.nbt.CompoundTag>> kinds = new java.util.TreeMap<>();
+        for (Direction.Axis grain : Direction.Axis.values())
+            for (Direction.Axis cut : Direction.Axis.values()) {
+                WoodPiece whole = WoodPiece.whole(grain, true, false, WoodPiece.OAK);
+                for (WoodPiece half : whole.split(cut, 8, 0)) {
+                    kinds.computeIfAbsent(cut == grain ? "впоперек ½" : "вздовж ½", k -> new java.util.HashSet<>()).add(WoodPieceItem.of(half).getTag());
+                    for (Direction.Axis cut2 : Direction.Axis.values()) {
+                        if (cut2 == grain || cut2 == cut || cut == grain) continue;
+                        for (WoodPiece q : half.split(cut2, 8, 0))
+                            for (int[] perm : new int[][]{ { 0, 1, 2 }, { 2, 0, 1 }, { 1, 2, 0 } })     // ще й перекинулась, коли падала
+                                kinds.computeIfAbsent("вздовж ¼", k -> new java.util.HashSet<>()).add(WoodPieceItem.of(q.reoriented(perm)).getTag());
+                    }
+                }
+            }
+        StringBuilder sb = new StringBuilder();
+        kinds.forEach((k, v) -> sb.append(k).append(": ").append(v.size()).append("; "));
+        LOG.info("[тест] equalPiecesStack: різних записів — {}", sb);
+        h.assertTrue(kinds.values().stream().allMatch(v -> v.size() == 1), "однакові шматки не складаються: " + sb);
+        h.assertTrue(kinds.values().stream().distinct().count() == kinds.size(), "різні шматки складаються разом");
+        // віддати назад — та сама половинка: розмір, кора, волокна
+        WoodPiece back = WoodPieceItem.piece(WoodPieceItem.of(WoodPiece.whole(Direction.Axis.X, true, false, WoodPiece.OAK).split(Direction.Axis.Z, 5, 0)[1]));
+        int bark = 0, split = 0, end = 0;
+        for (byte f : back.faces) if (f == WoodPiece.BARK) bark++; else if (f == WoodPiece.SPLIT) split++; else end++;
+        h.assertTrue(back.volume() == 16 * 16 * 11 && bark == 3 && split == 1 && end == 2 && back.sy == 16, "шматок змінився");
+        h.succeed();
+    }
+
+    // Fij (23.12): ріг низької купи рівно посередині половинки — фізика видавала NaN, і шматок зникав назавжди
+    @GameTest(template = "arena", batch = "chop", timeoutTicks = 200)
+    public static void cornerInMiddleKeepsPiece(GameTestHelper h) {
+        TestWorld.calm(h);
+        WoodPiece half = WoodPiece.whole(Direction.Axis.Y, true, false, WoodPiece.OAK).split(Direction.Axis.X, 8, 0)[0];
+        int was = com.gigongibus.hungrycows.phys.WoodBodyEntity.lostPlace, n = 9;
+        for (int i = 0; i < n; i++) {
+            BlockPos at = new BlockPos(2 + 5 * (i % 3), 2, 2 + 5 * (i / 3));
+            h.setBlock(at, Chopping.WOOD_PILE.get());
+            ((WoodPileBlockEntity) h.getBlockEntity(at)).add(half, true, 8, 8, Direction.Axis.X);
+            BlockPos b = h.absolutePos(at);
+            // середина половинки (завширшки 8 пікс.) по x — рівно на східному краю купи; вище — щоразу інакше
+            com.gigongibus.hungrycows.phys.WoodBodyEntity.spawnPiece(h.getLevel(), half,
+                    new org.joml.Vector3d(b.getX() + 0.75, b.getY() + i * 0.05, b.getZ() + 0.375), new org.joml.Vector3d(), new org.joml.Vector3d());
+        }
+        h.runAfterDelay(150, () -> {
+            StringBuilder where = new StringBuilder();
+            double now = woodOn(h, where);
+            int nan = com.gigongibus.hungrycows.phys.WoodBodyEntity.lostPlace - was;
+            LOG.info("[тест] cornerInMiddleKeepsPiece: NaN {}, дерева {} (треба {}){}", nan, now, n, where);
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(nan == 0 && Math.abs(now - n) < 1e-6, "половинка пропала: " + now + ", NaN " + nan);
+            h.succeed();
+        });
+    }
 }

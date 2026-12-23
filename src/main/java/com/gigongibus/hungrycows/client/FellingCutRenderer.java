@@ -77,7 +77,7 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
                 if (d.getAxis() == Direction.Axis.Y) { u = v[0]; w = v[2]; }
                 else { u = d.getAxis() == Direction.Axis.X ? v[2] : v[0]; w = 16 - v[1]; }
                 vc.vertex(p.pose(), v[0] / 16F, v[1] / 16F, v[2] / 16F).color(c, c, c, 1F).uv(t.getU(u), t.getV(w))
-                        .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(p.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
+                        .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(p.normal(), 0, 1, 0).endVertex();
             }
         }
     }

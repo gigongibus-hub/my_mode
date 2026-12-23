@@ -126,7 +126,7 @@ public class WorkpieceRenderer implements BlockEntityRenderer<WorkpieceBlockEnti
             vc.vertex(p.pose(), c[0] / 16F, c[1] / 16F, c[2] / 16F).color(r, g, b, 1F)
                     .uv(tex.getU(Math.max(0, Math.min(16, uu))), tex.getV(Math.max(0, Math.min(16, vv))))
                     .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
-                    .normal(p.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
+                    .normal(p.normal(), 0, 1, 0).endVertex();
         }
     }
 
@@ -166,6 +166,6 @@ public class WorkpieceRenderer implements BlockEntityRenderer<WorkpieceBlockEnti
         for (float[] c : q)
             vc.vertex(p.pose(), c[0] / 16F, c[1] / 16F, c[2] / 16F).color(r, g, b, 1F)
                     .uv(tex.getU(8), tex.getV(8)).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
-                    .normal(p.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
+                    .normal(p.normal(), 0, 1, 0).endVertex();
     }
 }

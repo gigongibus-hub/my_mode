@@ -66,7 +66,8 @@ public final class Chopping {
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, HungryCowsMod.MODID);
 
     public static final RegistryObject<Block> WOOD_PILE = HungryCowsMod.BLOCKS.register("wood_pile", () ->
-            new WoodPileBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BROWN).strength(1.0F).sound(SoundType.WOOD).noOcclusion()));
+            // dynamicShape: форма залежить від вмісту — інакше гра запам'ятовує одну форму-заглушку як тверду (Fij, 23.12: шматки падали всередину купи)
+            new WoodPileBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BROWN).strength(1.0F).sound(SoundType.WOOD).noOcclusion().dynamicShape()));
     @SuppressWarnings("DataFlowIssue")
     public static final RegistryObject<BlockEntityType<WoodPileBlockEntity>> WOOD_PILE_BE = BLOCK_ENTITIES.register("wood_pile", () ->
             BlockEntityType.Builder.of(WoodPileBlockEntity::new, WOOD_PILE.get()).build(null));

@@ -19,6 +19,7 @@ import net.minecraft.world.level.Level;
 public class WoodPieceItem extends Item {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final float[] SIZE_FROM = { 0.9F, 0.4F, 0.2F, 0.09F };   // частка колоди: ціла / половинка / четвертинка / поліно / скіпка
+    public static final int NORMALIZE_EVERY = 40;        // раз на стільки тіків старі шматки в інвентарі — до єдиного вигляду
     public static final String[] SIZE_KEYS = { "log", "half", "quarter", "billet", "splinter" };
 
     public WoodPieceItem(Properties p) {
@@ -39,11 +40,7 @@ public class WoodPieceItem extends Item {
 
     public static ItemStack of(WoodPiece p) {
         ItemStack s = new ItemStack(Chopping.WOOD_PIECE.get());
-        // однакові шматки — однаковий запис (волокна вгору, ширший бік уздовж x), щоб складались у стос
-        WoodPiece c = p;
-        if (c.grain != Direction.Axis.Y) c = c.reoriented(c.grain == Direction.Axis.X ? new int[]{ 1, 0, 2 } : new int[]{ 0, 2, 1 });
-        if (c.sx < c.sz) c = c.reoriented(new int[]{ 2, 1, 0 });
-        s.getOrCreateTag().put("Piece", c.itemTag());
+        s.getOrCreateTag().put("Piece", p.canonical().save());   // однакові шматки — однаковий запис, щоб складались у стос
         return s;
     }
 
@@ -51,6 +48,14 @@ public class WoodPieceItem extends Item {
         CompoundTag t = s.getTag();
         if (t != null && t.contains("Piece")) return WoodPiece.load(t.getCompound("Piece"));
         return WoodPiece.whole(Direction.Axis.Y, true, false);
+    }
+
+    /** Шматки, що вже лежать в інвентарі зі старим записом, — теж до єдиного вигляду */
+    @Override
+    public void inventoryTick(ItemStack stack, Level level, net.minecraft.world.entity.Entity holder, int slot, boolean selected) {
+        if (level.isClientSide || holder.tickCount % NORMALIZE_EVERY != 0 || !stack.hasTag() || !stack.getTag().contains("Piece")) return;
+        CompoundTag now = piece(stack).canonical().save();
+        if (!now.equals(stack.getTag().getCompound("Piece"))) stack.getTag().put("Piece", now);
     }
 
     @Override

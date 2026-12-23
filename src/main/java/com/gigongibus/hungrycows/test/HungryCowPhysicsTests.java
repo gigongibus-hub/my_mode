@@ -99,8 +99,10 @@ public class HungryCowPhysicsTests {
     public static void piecesStack(GameTestHelper h) {
         TestWorld.calm(h);
         BlockPos a = h.absolutePos(new BlockPos(10, 2, 10));
-        var low = WoodBodyEntity.spawnPiece(h.getLevel(), half(), new Vector3d(a.getX(), a.getY() + 0.02, a.getZ()), new Vector3d(), new Vector3d());
-        var high = WoodBodyEntity.spawnPiece(h.getLevel(), half(), new Vector3d(a.getX() + 0.1, a.getY() + 2, a.getZ() + 0.05), new Vector3d(), new Vector3d(0, 0.5, 0));
+        WoodPiece flat = half();                              // пласкі: сторчма вони самі перекидаються вбік (23.12) і верхня чесно сповзає
+        flat.sy = 8; flat.sz = 16;
+        var low = WoodBodyEntity.spawnPiece(h.getLevel(), flat, new Vector3d(a.getX(), a.getY() + 0.02, a.getZ()), new Vector3d(), new Vector3d());
+        var high = WoodBodyEntity.spawnPiece(h.getLevel(), flat, new Vector3d(a.getX() + 0.1, a.getY() + 2, a.getZ() + 0.05), new Vector3d(), new Vector3d(0, 0.5, 0));
         double[] hy = { 0 }, ly = { 0 };
         h.runAfterDelay(50, () -> { hy[0] = lowest(high); ly[0] = low.body.aabb()[4]; });
         h.runAfterDelay(160, () -> {

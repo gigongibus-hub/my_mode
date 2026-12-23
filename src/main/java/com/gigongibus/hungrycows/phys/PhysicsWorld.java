@@ -521,7 +521,8 @@ public final class PhysicsWorld {
                             if (solidAt(corner.x + 0.01, corner.y + 0.01, corner.z + 0.01) && solidAt(corner.x - 0.01, corner.y + 0.01, corner.z - 0.01)
                                     && solidAt(corner.x + 0.01, corner.y + 0.01, corner.z - 0.01) && solidAt(corner.x - 0.01, corner.y + 0.01, corner.z + 0.01)) continue;
                             double[] pen = { ex, ey, ez };
-                            double[] sg = { Math.signum(dx), Math.signum(dy), Math.signum(dz) };
+                            // кут рівно посередині бруска: signum дає 0 → напрям (0, 0, 0) → NaN, і шматок зникав назавжди (Fij, 23.12)
+                            double[] sg = { dx < 0 ? -1 : 1, dy < 0 ? -1 : 1, dz < 0 ? -1 : 1 };
                             int best = -1;
                             for (int a = 0; a < 3; a++) {
                                 // вихід крізь грань, за якою інший брусок цього ж тіла, — не вихід

@@ -131,7 +131,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         ResourceLocation[] rl = tex(w.wood);
         TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[2]) };
         for (Direction d : Direction.values())
-            face(vc, p, d, w, tex[Math.max(0, Math.min(2, w.faces[d.get3DDataValue()]))], shaded ? shade(d) : 1F, light);
+            face(vc, p, d, w, tex[Math.max(0, Math.min(2, w.faces[d.get3DDataValue()]))], shaded ? shade(d) : 1F, light, shaded);
     }
 
     public static void drawStrings(List<WoodPiece> all, int count, PoseStack pose, MultiBufferSource buf, int light) {
@@ -184,7 +184,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
             float[] v = q[i];
             vc.vertex(p.pose(), v[0] / 16F, v[1] / 16F, v[2] / 16F).color(c, c, c * 0.92F, 1F)
                     .uv(tex.getU(uv[i][0]), tex.getV(uv[i][1])).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
-                    .normal(p.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
+                    .normal(p.normal(), 0, 1, 0).endVertex();
         }
     }
 
@@ -202,7 +202,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
     public static final double NOTCH_OUT = 0.03;     // риска засічки трохи над поверхнею
 
     /** Грань бруска (у пікселях) — текстура вирізається з того місця, де брусок лежить */
-    private static void face(VertexConsumer vc, PoseStack.Pose p, Direction d, WoodPiece w, TextureAtlasSprite tex, float c, int light) {
+    private static void face(VertexConsumer vc, PoseStack.Pose p, Direction d, WoodPiece w, TextureAtlasSprite tex, float c, int light, boolean shaded) {
         // Fij: розруб має бути видно — грані розрубу трохи «всередину», між шматками тонка щілина
         float g = GAP;
         float x0 = w.x + gap(w, Direction.WEST, g), y0 = w.y + gap(w, Direction.DOWN, g), z0 = w.z + gap(w, Direction.NORTH, g);
@@ -220,12 +220,15 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         int ua = -1, va = -1;
         for (int a = 0; a < 3; a++) if (a != na) { if (ua < 0) ua = a; else va = a; }
         if (ga != na) { va = ga; ua = 3 - na - ga; }                 // бік: волокна вздовж V
+        // у купі затінення вже в кольорі (як у звичайних блоків) — грань «дивиться вгору», щоб гра не затемнила її вдруге
+        // (Fij, 23.12, фото: боки купи були майже чорні)
+        float nx = shaded ? 0 : d.getStepX(), ny = shaded ? 1 : d.getStepY(), nz = shaded ? 0 : d.getStepZ();
         for (float[] v : q) {
             float uu = v[ua], vv = 16 - v[va];
             vc.vertex(p.pose(), v[0] / 16F, v[1] / 16F, v[2] / 16F).color(c, c, c, 1F)
                     .uv(tex.getU(Math.max(0, Math.min(16, uu))), tex.getV(Math.max(0, Math.min(16, vv))))
                     .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
-                    .normal(p.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
+                    .normal(p.normal(), nx, ny, nz).endVertex();
         }
     }
 }

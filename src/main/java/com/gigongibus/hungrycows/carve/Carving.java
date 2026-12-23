@@ -75,7 +75,8 @@ public final class Carving {
     // Fij (19.11): кружку більше НЕ складають у верстаку — лише склеюють смолою (пакет `glue/`)
 
     public static final RegistryObject<Block> WORKPIECE = HungryCowsMod.BLOCKS.register("workpiece", () ->
-            new WorkpieceBlock(BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(1.5F).sound(SoundType.WOOD).noOcclusion()));
+            // dynamicShape: форма залежить від вмісту — інакше гра запам'ятовує одну форму-заглушку як тверду (Fij, 23.12: шматки падали всередину купи)
+            new WorkpieceBlock(BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(1.5F).sound(SoundType.WOOD).noOcclusion().dynamicShape()));
     @SuppressWarnings("DataFlowIssue")
     public static final RegistryObject<net.minecraft.world.level.block.entity.BlockEntityType<WorkpieceBlockEntity>> WORKPIECE_BE =
             BLOCK_ENTITIES.register("workpiece", () ->
