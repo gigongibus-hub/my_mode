@@ -6,6 +6,8 @@ import com.gigongibus.hungrycows.anim.PlayerAnim;
 import com.gigongibus.hungrycows.chop.ChopPacket;
 import com.gigongibus.hungrycows.chop.Chopping;
 import com.gigongibus.hungrycows.chop.WoodPiece;
+import com.gigongibus.hungrycows.fell.Felling;
+import com.gigongibus.hungrycows.fell.FellingCutBlockEntity;
 import com.gigongibus.hungrycows.phys.BodyChop;
 import com.gigongibus.hungrycows.phys.BodyCollision;
 import com.gigongibus.hungrycows.phys.ChopBodyPacket;
@@ -36,7 +38,7 @@ import java.util.List;
 
 /**
  * РОЗРУБКА в грі гравця (Fij): затиснув ЛКМ сокирою на колоді / шматку — гра не ламає блок; з'являється рамка розрубу (де пройде
- * лезо) і шкала сили біля прицілу, що наповнюється, поки тримаєш. ←/→ — зсунути рамку на піксель, ↑/↓ — повернути (інша вісь).
+ * лезо) і шкала сили біля прицілу, що наповнюється, поки тримаєш. Рамка йде за поглядом (Fij, 23.12): куди дивишся — там і розруб; ↑/↓ — вздовж чи впоперек.
  * Відпустив — удар (`ChopPacket`). Без написів: лише рамка, шкала, звук і тріски.
  */
 @Mod.EventBusSubscriber(modid = HungryCowsMod.MODID, value = Dist.CLIENT)
@@ -84,7 +86,7 @@ public final class ChopClient {
             int[] hit = BodyChop.pick(e.body, eye, look, limit);
             if (hit == null) continue;
             limit = hit[2] / 1000.0;
-            best = new int[]{ e.getId(), hit[0], hit[1] };
+            best = new int[]{ e.getId(), hit[0], hit[1], hit[2] };
         }
         return best;
     }
@@ -104,41 +106,8 @@ public final class ChopClient {
         if (mc.player == null || mc.level == null || mc.screen != null) { stopCharge(); return; }
         boolean down = mc.options.keyAttack.isDown();
         if (!charging) {
-            BlockPos pos = lookedPos(mc);
-            int[] bt = down ? bodyTarget(mc) : null;
-            if (bt != null) {                                              // фізичне тіло ближче — рубати його
-                WoodBodyEntity be = mc.level.getEntity(bt[0]) instanceof WoodBodyEntity x ? x : null;
-                WoodPiece p = be == null ? null : BodyChop.pieceOf(be.body.parts.get(bt[1]));
-                if (p == null) return;
-                bodyId = bt[0];
-                bodyPart = bt[1];
-                target = null;
-                index = 0;
-                face = Direction.from3DDataValue(bt[2]);
-                if (!startAxis(p)) { charging = false; bodyId = -1; return; }
-                charging = true;
-                power = 0;
-                PlayerAnims.playLocal(PlayerAnim.CHOP_LOG_CHARGE);
-                return;
-            }
-            bodyId = -1;
-            if (!down || pos == null || !Chopping.canChop(mc.level, mc.player, pos)) return;
-            List<WoodPiece> pieces = Chopping.targetPieces(mc.level, pos);
-            int[] hit = pieces == null ? null : Chopping.pick(pieces, pos, mc.player.getEyePosition(), mc.player.getLookAngle());
-            if (hit == null) return;
+            if (!down || !aim(mc, false)) return;
             charging = true;
-            target = pos;
-            index = hit[0];
-            face = Direction.from3DDataValue(hit[1]);
-            WoodPiece p = pieces.get(index);
-            if (!startAxis(p)) { charging = false; return; }
-            // стовбур дерева (Fij): лише горизонтально; рамка — там, де вже є зарубка, або низько
-            if (com.gigongibus.hungrycows.fell.Felling.isTrunk(mc.level, pos)) {
-                axis = Direction.Axis.Y;
-                at = mc.level.getBlockEntity(pos) instanceof com.gigongibus.hungrycows.fell.FellingCutBlockEntity cut
-                        ? cut.at() : com.gigongibus.hungrycows.fell.Felling.DEFAULT_AT;
-                tree = true;
-            } else tree = false;
             power = 0;
             PlayerAnims.playLocal(tree ? PlayerAnim.CHOP_TREE_CHARGE : PlayerAnim.CHOP_LOG_CHARGE);
             return;
@@ -146,6 +115,7 @@ public final class ChopClient {
         WoodPiece p = current(mc);
         if (p == null || !Chopping.holdsAxe(mc.player)) { stopCharge(); return; }
         if (down) {
+            aim(mc, true);                                                  // лінія йде за поглядом; дивишся повз — стоїть, де була
             power = Math.min(1, power + 1F / Chopping.GAUGE_TICKS);
             return;
         }
@@ -153,7 +123,7 @@ public final class ChopClient {
         else ModNetwork.CHANNEL.sendToServer(new ChopPacket(target, index, axis.ordinal(), at, power));
         mc.player.swing(InteractionHand.MAIN_HAND);
         charging = false;
-        PlayerAnims.playLocal(tree && bodyId < 0 ? PlayerAnim.CHOP_TREE_STRIKE : PlayerAnim.CHOP_LOG_STRIKE);
+        PlayerAnims.playLocal(tree ? PlayerAnim.CHOP_TREE_STRIKE : PlayerAnim.CHOP_LOG_STRIKE);
     }
 
     /** Перестав замахуватись без удару — сокиру опустити */
@@ -162,17 +132,56 @@ public final class ChopClient {
         charging = false;
     }
 
-    /** Спершу — уздовж волокон (розколоти), рамка посередині; є засічка (сокира застрягла) — рамка одразу на ній */
-    private static boolean startAxis(WoodPiece p) {
-        axis = null;
-        for (Direction.Axis a : Direction.Axis.values()) if (a != face.getAxis() && a != p.grain && p.size(a) >= 2) { axis = a; break; }
-        if (axis == null) for (Direction.Axis a : Direction.Axis.values()) if (a != face.getAxis() && p.size(a) >= 2) { axis = a; break; }
-        if (axis == null) return false;
-        at = p.size(axis) / 2;
-        if (p.notchAxis >= 0 && p.notchAxis != face.getAxis().ordinal()) {
-            axis = Direction.Axis.values()[p.notchAxis];
-            at = p.notchAt;
+    /**
+     * Прицілитись туди, куди дивиться гравець: що рубати, як стоїть лінія і де вона. follow — уже замахнувся: стовбур на колоду
+     * (і навпаки) не міняти. false — там нема чого рубати (усе лишається, як було).
+     */
+    private static boolean aim(Minecraft mc, boolean follow) {
+        Vec3 eye = mc.player.getEyePosition(), look = mc.player.getLookAngle();
+        int[] bt = bodyTarget(mc);
+        if (bt != null) {                                                  // фізичне тіло ближче — рубати його
+            if (follow && tree || !(mc.level.getEntity(bt[0]) instanceof WoodBodyEntity be)) return false;
+            var part = be.body.parts.get(bt[1]);
+            WoodPiece p = BodyChop.pieceOf(part);
+            if (p == null) return false;
+            Direction f = Direction.from3DDataValue(bt[2]);
+            Direction.Axis a = Chopping.chooseAxis(p, f, follow && bodyId == bt[0] ? axis : null, look, x -> BodyChop.axisWorld(be.body, x));
+            if (a == null) return false;
+            Vec3 hit = eye.add(look.scale(bt[3] / 1000.0));
+            org.joml.Vector3d local = be.body.toLocal(new org.joml.Vector3d(hit.x, hit.y, hit.z), new org.joml.Vector3d()).sub(BodyChop.cellOf(part));
+            bodyId = bt[0];
+            bodyPart = bt[1];
+            target = null;
+            index = 0;
+            face = f;
+            axis = a;
+            at = Chopping.lineAt(p, a, a.choose(local.x, local.y, local.z) * 16);
+            tree = false;
+            return true;
         }
+        BlockPos pos = lookedPos(mc);
+        if (pos == null || !Chopping.canChop(mc.level, mc.player, pos)) return false;
+        List<WoodPiece> pieces = Chopping.targetPieces(mc.level, pos);
+        int[] hit = pieces == null ? null : Chopping.pick(pieces, pos, eye, look);
+        if (hit == null) return false;
+        boolean trunk = Felling.isTrunk(mc.level, pos);
+        if (follow && trunk != tree) return false;
+        WoodPiece p = pieces.get(hit[0]);
+        Direction f = Direction.from3DDataValue(hit[1]);
+        Direction.Axis a = trunk ? Direction.Axis.Y : Chopping.chooseAxis(p, f, follow && bodyId < 0 ? axis : null, look, Chopping::unit);
+        if (a == null) return false;
+        Vec3 px = eye.subtract(pos.getX(), pos.getY(), pos.getZ()).scale(16).add(look.scale(hit[2] / 1000.0));
+        int line = Chopping.lineAt(p, a, a.choose(px.x, px.y, px.z));
+        // стовбур дерева: лише збоку; зарубку вже почато — лінія на ній, інакше — на висоті погляду
+        if (trunk) line = mc.level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut ? cut.at()
+                : Math.max(Felling.MIN_AT, Math.min(Felling.MAX_AT, line));
+        bodyId = -1;
+        target = pos;
+        index = hit[0];
+        face = f;
+        axis = a;
+        at = line;
+        tree = trunk;
         return true;
     }
 
@@ -186,49 +195,21 @@ public final class ChopClient {
         return pieces == null || index >= pieces.size() ? null : pieces.get(index);
     }
 
-    /** Стрілки: ←/→ зсувають рамку туди, куди на екрані; ↑/↓ — повернути на іншу вісь */
+    /** ↑/↓ — повернути лінію (вздовж чи впоперек); пласко — не можна; де вона стоїть — вирішує погляд */
     @SubscribeEvent
     public static void onKey(InputEvent.Key e) {
-        if (!charging || (e.getAction() != GLFW.GLFW_PRESS && e.getAction() != GLFW.GLFW_REPEAT)) return;
+        if (!charging || tree || e.getAction() != GLFW.GLFW_PRESS || (e.getKey() != GLFW.GLFW_KEY_UP && e.getKey() != GLFW.GLFW_KEY_DOWN)) return;
         Minecraft mc = Minecraft.getInstance();
         WoodPiece p = current(mc);
         if (p == null || mc.player == null) return;
-        int k = e.getKey();
-        boolean trunk = bodyId < 0 && com.gigongibus.hungrycows.fell.Felling.isTrunk(mc.level, target);
-        if (trunk && mc.level.getBlockEntity(target) instanceof com.gigongibus.hungrycows.fell.FellingCutBlockEntity) return;   // зарубку вже почато
-        if (trunk && k != GLFW.GLFW_KEY_LEFT && k != GLFW.GLFW_KEY_RIGHT) return;   // стовбур — лише горизонтально, висоту стрілками ←/→
-        if (trunk) {
-            at = Math.max(com.gigongibus.hungrycows.fell.Felling.MIN_AT, Math.min(com.gigongibus.hungrycows.fell.Felling.MAX_AT,
-                    at + (k == GLFW.GLFW_KEY_RIGHT ? 1 : -1)));
-            return;
-        }
-        if (k == GLFW.GLFW_KEY_UP || k == GLFW.GLFW_KEY_DOWN) {
-            for (Direction.Axis a : Direction.Axis.values())
-                if (a != axis && a != face.getAxis() && p.size(a) >= 2) { axis = a; at = p.size(a) / 2; break; }
-        } else if (k == GLFW.GLFW_KEY_LEFT || k == GLFW.GLFW_KEY_RIGHT) {
-            int dir = k == GLFW.GLFW_KEY_RIGHT ? 1 : -1;
-            at = Math.max(1, Math.min(p.size(axis) - 1, at + dir * screenSign(mc, axis)));
-        }
-    }
-
-    /** Чи «праворуч» на екрані — це «більше» по осі */
-    private static int screenSign(Minecraft mc, Direction.Axis a) {
         WoodBodyEntity be = body(mc);
-        if (be != null) {                                     // вісь тіла — куди вона у світі
-            org.joml.Vector3d w = be.body.rot.transform(new org.joml.Vector3d(a == Direction.Axis.X ? 1 : 0, a == Direction.Axis.Y ? 1 : 0, a == Direction.Axis.Z ? 1 : 0));
-            Vec3 look = mc.player.getLookAngle();
-            double r = -look.z * w.x + look.x * w.z;
-            if (Math.abs(r) > 0.3) return r > 0 ? 1 : -1;
-            if (Math.abs(w.y) > 0.5) return w.y > 0 ? 1 : -1;
-            return look.x * w.x + look.y * w.y + look.z * w.z >= 0 ? 1 : -1;
-        }
-        if (a == Direction.Axis.Y) return 1;                  // по висоті: → — вище
-        Vec3 look = mc.player.getLookAngle();
-        Vec3 right = new Vec3(-look.z, 0, look.x);
-        double d = a == Direction.Axis.X ? right.x : right.z;
-        if (Math.abs(d) > 0.3) return d > 0 ? 1 : -1;
-        double f = a == Direction.Axis.X ? look.x : look.z;   // вісь «від себе» — → далі
-        return f >= 0 ? 1 : -1;
+        for (Direction.Axis a : Direction.Axis.values())
+            if (a != axis && Chopping.axisFits(p, face, a, x -> be != null ? BodyChop.axisWorld(be.body, x) : Chopping.unit(x))) {
+                axis = a;
+                at = p.size(a) / 2;
+                aim(mc, true);
+                break;
+            }
     }
 
     /** Рамка розрубу: прямокутник там, де пройде лезо */

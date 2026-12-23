@@ -80,6 +80,43 @@ public class HungryCowChopTests {
         h.succeed();
     }
 
+    // 1б. Лінія за поглядом і без пласких розрубів (Fij, 23.12)
+    @GameTest(template = "arena", batch = "chop", timeoutTicks = 20)
+    public static void lineFollowsGaze(GameTestHelper h) {
+        BlockPos o = BlockPos.ZERO;
+        WoodPiece up = WoodPiece.whole(Direction.Axis.Y, true, false), lying = WoodPiece.whole(Direction.Axis.X, true, false);
+        // дивиться збоку (з півночі) на точку x пікселів: лінія прямовисна й саме там
+        StringBuilder bad = new StringBuilder();
+        for (WoodPiece p : List.of(up, lying)) for (double x : new double[]{ 0.2, 3, 8, 12.4, 15.9 }) {
+            var eye = new net.minecraft.world.phys.Vec3(0.3, 1.6, -2);
+            var look = new net.minecraft.world.phys.Vec3(x / 16, 0.5, 0).subtract(eye).normalize();
+            int[] hit = Chopping.pick(List.of(p), o, eye, look);
+            Direction f = Direction.from3DDataValue(hit[1]);
+            Direction.Axis a = Chopping.chooseAxis(p, f, null, look, Chopping::unit);
+            var px = eye.scale(16).add(look.scale(hit[2] / 1000.0));
+            int at = Chopping.lineAt(p, a, px.x);
+            if (f != Direction.NORTH || a != Direction.Axis.X || at != Math.max(1, Math.min(15, Math.round(x)))) bad.append(p.grain).append(' ').append(x).append(" → ").append(a).append(at).append("; ");
+        }
+        // згори: стояча — лінія від гравця вперед; лежача — вздовж волокон; пласко — ніколи
+        var south = new net.minecraft.world.phys.Vec3(0, -0.8, 0.6);
+        var east = new net.minecraft.world.phys.Vec3(0.6, -0.8, 0);
+        var topS = Chopping.chooseAxis(up, Direction.UP, null, south, Chopping::unit);
+        var topE = Chopping.chooseAxis(up, Direction.UP, null, east, Chopping::unit);
+        var topLying = Chopping.chooseAxis(lying, Direction.UP, null, south, Chopping::unit);
+        boolean flat = false;
+        for (Direction f : Direction.values()) for (WoodPiece p : List.of(up, lying)) flat |= Chopping.axisFits(p, f, Direction.Axis.Y, Chopping::unit);
+        WoodPiece notched = up.copy();
+        notched.notchAxis = Direction.Axis.X.ordinal();
+        notched.notchAt = 6;
+        notched.notch = 0.3F;
+        int snap = Chopping.lineAt(notched, Direction.Axis.X, 7.6), away = Chopping.lineAt(notched, Direction.Axis.X, 11);
+        LOG.info("[тест] lineFollowsGaze: мимо погляду «{}»; згори {} {} лежача {}; пласко {}; засічка 6: {} / {}", bad, topS, topE, topLying, flat, snap, away);
+        h.assertTrue(bad.isEmpty(), "лінія не там, куди дивиться: " + bad);
+        h.assertTrue(topS == Direction.Axis.X && topE == Direction.Axis.Z && topLying == Direction.Axis.Z, "згори лінія не так: " + topS + topE + topLying);
+        h.assertTrue(!flat && snap == 6 && away == 11, "пласко " + flat + ", засічка " + snap + "/" + away);
+        h.succeed();
+    }
+
     // 2. У світі: колода темного дуба на камені — сокирою розколюється, лишається купою з двох половинок, сокира −1; присівши — ні;
     //    стовбур (колода над колодою) і дуб — ні
     @GameTest(template = "arena", batch = "chop", timeoutTicks = 20)
@@ -98,6 +135,7 @@ public class HungryCowChopTests {
         p.setShiftKeyDown(true);
         var sneak = Chopping.chop(h.getLevel(), p, h.absolutePos(log), 0, Direction.Axis.X, 8, 0.8F);
         p.setShiftKeyDown(false);
+        h.assertTrue(Chopping.chop(h.getLevel(), p, h.absolutePos(log), 0, Direction.Axis.Y, 8, 1F) == Chopping.Result.NONE, "колода рубається пласко");
         var r = Chopping.chop(h.getLevel(), p, h.absolutePos(log), 0, Direction.Axis.X, 8, 0.8F);
         // Fij (20.11): половинки розлітаються фізичними тілами
         var flew = h.getLevel().getEntitiesOfClass(com.gigongibus.hungrycows.phys.WoodBodyEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(log)).inflate(1.5));

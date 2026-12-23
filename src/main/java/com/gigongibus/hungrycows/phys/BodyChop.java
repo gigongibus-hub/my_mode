@@ -75,6 +75,13 @@ public final class BodyChop {
         return res;
     }
 
+    /** Куди вісь тіла дивиться у світі */
+    public static Vec3 axisWorld(RigidBody b, Direction.Axis a) {
+        Vec3 u = Chopping.unit(a);
+        Vector3d w = b.rot.transform(new Vector3d(u.x, u.y, u.z));
+        return new Vec3(w.x, w.y, w.z);
+    }
+
     /** Удар гравця по частині тіла (з пакета) */
     public static Chopping.Result chop(ServerLevel level, Player player, WoodBodyEntity e, int index, Direction.Axis axis, int at, float power) {
         if (e == null || e.isRemoved() || !Chopping.holdsAxe(player) || player.isShiftKeyDown()) return Chopping.Result.NONE;
@@ -83,6 +90,7 @@ public final class BodyChop {
         Part target = b.parts.get(index);
         WoodPiece w = pieceOf(target);
         if (w == null) return Chopping.Result.NONE;
+        if (Chopping.flat(axisWorld(b, axis))) return Chopping.Result.NONE;      // пласко не рубається (Fij, 23.12)
         Vector3d cell = cellOf(target);
         Vector3d mid = b.toWorld(cell.x + (w.x + w.sx / 2.0) / 16, cell.y + (w.y + w.sy / 2.0) / 16, cell.z + (w.z + w.sz / 2.0) / 16, new Vector3d());
         if (player.distanceToSqr(mid.x, mid.y, mid.z) > Chopping.REACH * Chopping.REACH) return Chopping.Result.NONE;

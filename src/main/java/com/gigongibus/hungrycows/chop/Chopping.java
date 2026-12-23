@@ -37,7 +37,7 @@ import java.util.List;
 /**
  * РОЗРУБКА ДЕРЕВА (Fij, 18.11: «Charged Attack + Power Gauge»). Колода темного дуба на землі (під нею твердий блок, над нею —
  * не стовбур і не листя) або шматок у купі. Затиснув ЛКМ із сокирою (не присівши) — з'являється рамка розрубу й шкала сили, що
- * наповнюється, поки тримаєш (`client/ChopClient`); стрілки ←/→ зсувають рамку, ↑/↓ повертають; відпустив — удар (`ChopPacket` → `chop`).
+ * наповнюється, поки тримаєш (`client/ChopClient`); рамка йде за поглядом гравця (Fij, 23.12), ↑/↓ — вздовж чи впоперек; пласко (горизонтально) рубається лише стовбур; відпустив — удар (`ChopPacket` → `chop`).
  * Розруб уздовж волокон легший за поперечний, більший шматок — важчий. Замало сили — сокира застрягає (наступний удар туди ж
  * доповнює); вистачило — розруб рівно по рамці; засильно — так само рівно, але тріски летять і сокира зношується вдвічі. Обидві частини лишаються лежати купою (`WoodPileBlock`): рубай далі
  * (половини → четвертини → … → 16), забирай ПКМ, складай будь-які разом.
@@ -58,6 +58,10 @@ public final class Chopping {
     public static final int MIN_PIECE = 1;                   // тонше 1 пікселя не рубається
     public static final double REACH = 6.0;                  // блоків
     public static final int AXE_WEAR = 1;                    // сокира −1 за удар
+    // Fij (23.12): «прибрати можливість рубати горизонтально» — площина розрубу не може лежати пласко (крім стовбура дерева);
+    // «лінія — там, куди гравець дивиться»
+    public static final double FLAT_FROM = 0.75;             // вісь розрубу дивиться вгору більше, ніж на стільки (1 = прямо вгору), — «пласко»
+    public static final int NOTCH_SNAP = 2;                  // дивишся ближче 2 пікс. до засічки — лінія стає точно на неї
 
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, HungryCowsMod.MODID);
 
@@ -170,9 +174,47 @@ public final class Chopping {
             best = tmin;
             Direction.Axis ax = Direction.Axis.values()[axis];
             Direction face = Direction.fromAxisAndDirection(ax, dd[axis] > 0 ? Direction.AxisDirection.NEGATIVE : Direction.AxisDirection.POSITIVE);
-            res = new int[]{ i, face.get3DDataValue() };
+            res = new int[]{ i, face.get3DDataValue(), (int) (tmin * 1000) };
         }
         return res;
+    }
+
+    /** Розруб пласкою (горизонтальною) площиною: axisWorld — куди вісь розрубу дивиться у світі */
+    public static boolean flat(Vec3 axisWorld) {
+        return Math.abs(axisWorld.y) > FLAT_FROM;
+    }
+
+    public static Vec3 unit(Direction.Axis a) {
+        return new Vec3(a == Direction.Axis.X ? 1 : 0, a == Direction.Axis.Y ? 1 : 0, a == Direction.Axis.Z ? 1 : 0);
+    }
+
+    /** Чи можна так поставити лінію: не паралельно грані, на яку дивишся, не пласко, і є що ділити */
+    public static boolean axisFits(WoodPiece p, Direction face, Direction.Axis a, java.util.function.Function<Direction.Axis, Vec3> world) {
+        return a != face.getAxis() && p.size(a) >= 2 * MIN_PIECE && !flat(world.apply(a));
+    }
+
+    /**
+     * Як поставити лінію: як уже стоїть (keep), інакше по засічці, інакше вздовж волокон, інакше впоперек; з двох однакових — та, що
+     * йде від гравця вперед (як падає сокира). null — ніяк.
+     */
+    public static Direction.Axis chooseAxis(WoodPiece p, Direction face, Direction.Axis keep, Vec3 look, java.util.function.Function<Direction.Axis, Vec3> world) {
+        if (keep != null && axisFits(p, face, keep, world)) return keep;
+        if (p.notchAxis >= 0 && axisFits(p, face, Direction.Axis.values()[p.notchAxis], world)) return Direction.Axis.values()[p.notchAxis];
+        Direction.Axis best = null;
+        double bestScore = -1;
+        for (Direction.Axis a : Direction.Axis.values()) {
+            if (!axisFits(p, face, a, world)) continue;
+            double score = (a == p.grain ? 0 : 10) + 1 - Math.abs(world.apply(a).dot(look));
+            if (score > bestScore) { bestScore = score; best = a; }
+        }
+        return best;
+    }
+
+    /** Де лінія: піксель під прицілом (coord — у пікселях клітинки вздовж axis); біля засічки — точно на ній */
+    public static int lineAt(WoodPiece p, Direction.Axis axis, double coord) {
+        int at = (int) Math.round(coord - p.pos(axis));
+        if (p.notchAxis == axis.ordinal() && Math.abs(at - p.notchAt) <= NOTCH_SNAP) return p.notchAt;
+        return Math.max(MIN_PIECE, Math.min(p.size(axis) - MIN_PIECE, at));
     }
 
     /** Скільки сили треба, щоб розрубати шматок площиною поперек axis */
@@ -212,6 +254,7 @@ public final class Chopping {
         if (!holdsAxe(player) || player.isShiftKeyDown() || player.distanceToSqr(Vec3.atCenterOf(pos)) > REACH * REACH) return Result.NONE;
         if (com.gigongibus.hungrycows.fell.Felling.isTrunk(level, pos))         // стовбур — зарубка, лише горизонтально
             return axis == Direction.Axis.Y ? com.gigongibus.hungrycows.fell.Felling.cut(level, player, pos, at, power) : Result.NONE;
+        if (flat(unit(axis))) return Result.NONE;                                // пласко — лише стовбур (Fij, 23.12)
         List<WoodPiece> pieces = targetPieces(level, pos);
         if (pieces == null) return Result.NONE;
         power = Math.max(0, Math.min(1, power));
