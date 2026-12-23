@@ -68,8 +68,11 @@ public final class PlayerAnims {
     public static final double MILK_LOOP_FROM = 1.0, MILK_LOOP_TO = 11.0;   // milk: перша секунда — руки до дійок, далі по колу (рівно 10 тактів)
     public static final double CHOP_RAISED = 0.5;       // с у chop_log / chop_tree: сокира найвище (кінець замаху)
     public static final double CHOP_HIT = 1.0;          // с: удар
-    public static final double STRIKE_SECONDS = 0.16;   // удар униз — швидко
-    public static final double STRIKE_HOLD = 0.12;      // після удару сокира ще мить на місці
+    public static final double STRIKE_SECONDS = 0.16;   // удар униз — швидко (у відео Fij від замаху до дерева ~0,17 с)
+    // після удару кліп грає далі (від CHOP_HIT до кінця файла, справжній час): сокира застрягла й мить стоїть, потім ривок
+    // назад — висмикнув (як у відео Fij: ~0,25 с у дереві)
+    public static final float FP_PULL_FROM = 0.25F;     // с після удару — від першої особи починає висмикувати
+    public static final float FP_PULL = 0.25F;          // наскільки піднімає сокиру, висмикуючи (частка висоти замаху)
     public static final double CHOP_OUT = 0.35;         // потім — до звичайної пози
     public static final float MILK_LOOK = 0.35F;        // доїть — голова лише трохи йде за поглядом
     public static final float WALK_LEGS = 3F;           // рубає йдучи — ноги звичайні (×швидкість ходи)
@@ -322,6 +325,8 @@ public final class PlayerAnims {
                 // удар — та сама дорога, що в кліпі (від замаху до удару, крізь проміжні пози), а різниця від недотягнутого
                 // замаху (відпустив раніше) поступово зникає
                 AnimClip c = clip(chopClip(tr.kind));
+                if (e > STRIKE_SECONDS)                    // удар уже влучив: далі кліп як є — тримає в дереві, висмикує
+                    yield clipPose(c, Math.min(c.length, CHOP_HIT + (e - STRIKE_SECONDS)), m, vanilla, 1, legs);
                 float k = (float) Math.min(1, e / STRIKE_SECONDS);
                 k = k * k;
                 Pose path = clipPose(c, CHOP_RAISED + (CHOP_HIT - CHOP_RAISED) * k, m, vanilla, 1, legs);
@@ -329,6 +334,11 @@ public final class PlayerAnims {
             }
             default -> null;
         };
+    }
+
+    /** Скільки після удару ще грає кліп (сокира в дереві, висмикнув) */
+    private static double strikeAfter(PlayerAnim k) {
+        return Math.max(0.05, clip(chopClip(k)).length - CHOP_HIT);
     }
 
     private static String chopClip(PlayerAnim k) {
@@ -371,7 +381,7 @@ public final class PlayerAnims {
             if (!(p instanceof Player pl) || p.isRemoved()) return true;
             double el = t - tr.start;
             if (tr.kind == PlayerAnim.NONE) return el > tr.changeDur;
-            if ((tr.kind == PlayerAnim.CHOP_LOG_STRIKE || tr.kind == PlayerAnim.CHOP_TREE_STRIKE) && el > STRIKE_SECONDS + STRIKE_HOLD) {
+            if ((tr.kind == PlayerAnim.CHOP_LOG_STRIKE || tr.kind == PlayerAnim.CHOP_TREE_STRIKE) && el > STRIKE_SECONDS + strikeAfter(tr.kind)) {
                 tr.from = tr.last; tr.kind = PlayerAnim.NONE; tr.start = t; tr.changeDur = CHOP_OUT; tr.fpStart = tr.fpLast;
                 return false;
             }
@@ -549,7 +559,8 @@ public final class PlayerAnims {
             }
             case CHOP_LOG_STRIKE, CHOP_TREE_STRIKE -> {
                 float k = (float) Math.min(1, e / STRIKE_SECONDS);
-                yield Mth.lerp(k * k, tr.fpStart, -1F);
+                float pull = (float) Mth.clamp((e - STRIKE_SECONDS - FP_PULL_FROM) / Math.max(0.05, strikeAfter(tr.kind) - FP_PULL_FROM), 0, 1);
+                yield Mth.lerp(k * k, tr.fpStart, -1F) + FP_PULL * pull * pull * (3 - 2 * pull);
             }
             case NONE -> {
                 float k = (float) Math.min(1, e / tr.changeDur);

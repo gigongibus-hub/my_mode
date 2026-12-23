@@ -42,13 +42,13 @@ public class HungryCowAnimTests {
         Vector3f prevR = null;
         boolean descends = true;
         float maxGap = 0, maxWaistDrift = 0, maxCross = -99;
-        for (double t = 0; t <= 1.0001; t += 0.0625) {
+        for (double t = 0; t <= c.length + 0.0001; t += 0.03125) {
             Vector3f r = PlayerRig.hand(c, t, true), l = PlayerRig.hand(c, t, false);
             maxGap = Math.max(maxGap, r.distance(l));
             maxCross = Math.max(maxCross, r.x - l.x);                                 // права лівіше лівої — руки навхрест
             Vector3f w = PlayerRig.waist(c, t);
             maxWaistDrift = Math.max(maxWaistDrift, Math.abs(w.z) + Math.abs(w.y - PlayerRig.WAIST));
-            if (t > 0.5 && prevR != null && r.y < prevR.y - 0.01) descends = false;   // удар — кулаки лише йдуть униз
+            if (t > 0.5 && t <= 1.0001 && prevR != null && r.y < prevR.y - 0.3F) descends = false;   // удар — кулаки лише йдуть униз (0,3 — вершина дуги над головою)
             if (t >= 0.5) prevR = r;
             log.append(String.format(" t%.2f: права %s ліва %s тулуб %.0f°;", t, v(r), v(l), PlayerRig.bodyPitch(c, t)));
         }
@@ -68,6 +68,7 @@ public class HungryCowAnimTests {
         // ноги розставлені
         float[] rl = c.sample("rightLeg", 0, 0.5), ll = c.sample("leftLeg", 0, 0.5);
         h.assertTrue(rl != null && ll != null && rl[2] >= 4 && ll[2] <= -4, "ноги не розставлені");
+        stuckThenPulled(h, c);
         h.succeed();
     }
 
@@ -78,7 +79,7 @@ public class HungryCowAnimTests {
         AnimClip c = load("chop_tree");
         StringBuilder log = new StringBuilder();
         float maxGap = 0, maxCross = -99, maxWaistDrift = 0;
-        for (double t = 0; t <= 1.0001; t += 0.0625) {
+        for (double t = 0; t <= c.length + 0.0001; t += 0.03125) {
             Vector3f r = PlayerRig.hand(c, t, true), l = PlayerRig.hand(c, t, false);
             maxGap = Math.max(maxGap, r.distance(l));
             maxCross = Math.max(maxCross, r.x - l.x);
@@ -92,9 +93,22 @@ public class HungryCowAnimTests {
         h.assertTrue(maxGap <= 4.5F, "кулаки розходяться на " + maxGap);
         h.assertTrue(maxCross <= 0.5F, "руки навхрест на " + maxCross);
         h.assertTrue(maxWaistDrift <= 0.6F, "тулуб гнеться не в поясі: " + maxWaistDrift);
-        h.assertTrue(up.x <= -6 && up.y <= 2, "замах не збоку праворуч на висоті плечей: " + v(up));
+        // відео Fij: сокира за правим плечем, кулаки біля вуха — вище плечей (плечі на 2 пікс. під шиєю)
+        h.assertTrue(up.x <= -6 && up.y <= -2, "замах не за правим плечем на висоті голови: " + v(up));
+        // і тулуб на замаху сильно повернутий праворуч, на ударі — назад, трохи ліворуч
+        h.assertTrue(PlayerRig.bodyYaw(c, 0.5) >= 40 && PlayerRig.bodyYaw(c, 1.0) <= 0, "тулуб не закручується: замах " + PlayerRig.bodyYaw(c, 0.5));
         h.assertTrue(mid.y >= 11 && mid.z <= -6 && Math.abs(mid.x) <= 3, "удар не низько перед собою: " + v(mid));
         h.assertTrue(PlayerRig.bodyPitch(c, 1.0) >= 20, "на ударі тулуб не нахилився");
+        stuckThenPulled(h, c);
         h.succeed();
+    }
+
+    // відео Fij: сокира після удару мить стоїть у дереві (кулаки майже не рухаються), потім ривок — висмикує (кулаки вгору й до себе)
+    static void stuckThenPulled(GameTestHelper h, AnimClip c) {
+        h.assertTrue(c.length >= 1.3, "немає «застрягла й висмикнув» після удару (кліп до " + c.length + ")");
+        Vector3f hit = PlayerRig.hand(c, 1.0, true), hold = PlayerRig.hand(c, 1.25, true), pull = PlayerRig.hand(c, c.length, true);
+        LOG.info("[тест] застрягла {} → {}, висмикнув {}", v(hit), v(hold), v(pull));
+        h.assertTrue(hit.distance(hold) <= 1.5F, "сокира не тримається в дереві: " + v(hit) + " → " + v(hold));
+        h.assertTrue(pull.y <= hold.y - 1 && pull.z >= hold.z, "не висмикує: " + v(hold) + " → " + v(pull));
     }
 }
