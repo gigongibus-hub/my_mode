@@ -12,7 +12,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.mojang.math.Axis;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.PlayerModel;
@@ -79,31 +78,26 @@ public final class PlayerAnims {
     public static final float WALK_LEGS = 3F;           // рубає йдучи — ноги звичайні (×швидкість ходи)
     public static final double WALK_TO_SPOT = 0.25;     // сідаючи — частка шляху до місця за тік
     public static final float TURN_TO_COW = 0.2F;       // сідаючи — частка повороту до корови за тік
-    // від першої особи (рубання): сокира обертається довкола кулака
-    // (не final — налагодження «fpset …» міняє їх у грі без перезапуску)
-    public static float[] FP_PIVOT = { 0.56F, -0.52F, -0.72F };                // де кулак правої руки на екрані
-    public static float[] FP_RAISE_MOVE = { -0.15F, 0.85F, 0.05F };            // замах: угору, за верх екрана
-    public static float FP_RAISE_TILT = 25F, FP_RAISE_ROLL = 15F;              // сокира нахиляється назад, за голову
-    public static float[] FP_HIT_MOVE = { -0.57F, 0.16F, -0.28F };          // удар: до середини, від себе
-    public static float FP_HIT_TILT = 57F, FP_HIT_ROLL = 0F;                   // лезо вперед-униз, у приціл, ребром до гравця (підібрано в грі)
-    public static float FP_ARM_TILT = 45F, FP_ARM_ROLL = 45F;                  // руки під час удару: від гравця до руків'я, хоч як стоїть лезо
-    public static float[] FP_GRIP = { 0F, -0.235F, 0.085F };                   // ліва рука нижче правої по руків'ю (від кулака правої)
-    // лезо стає по лінії розрубу (Fij, 23.12): уздовж погляду — сокиру видно з ребра; упоперек — руків'я праворуч від гравця.
-    // Уся сокира з руками повертається довкола місця удару (прямо перед очима)
-    public static float[] FP_CONTACT = { 0F, 0F, -1.25F };                     // місце удару (перед очима)
+    // ВІД ПЕРШОЇ ОСОБИ (Fij, 23.12: «сокира не зовсім у руці й не зовсім правильно повертається»). Сокира ставиться за руків'ям і
+    // лезом (куди дивиться руків'я, куди — лезо, де вістря), а руки — ЗА СОКИРОЮ: кулак точно на руків'ї, рука йде від плеча.
+    // Місця — у просторі погляду: x праворуч, y угору, z до гравця (уперед — мінус). «fpv НАЗВА x y z» — міняє в грі (налагодження)
+    public static final float FP_AXE = 0.68F;          // розмір сокири (як у грі)
+    public static final float FP_ARM = 0.6F;          // розмір руки (щоб кулак до сокири був як збоку, від третьої особи)
+    // картинка сокири 16×16 (від середини, пікс.): уздовж руків'я (+ до леза) і впоперек (+ до вістря)
+    public static final float[] FP_HAND_R = { -2.8F, -0.35F }, FP_HAND_L = { -6.8F, -0.35F }, FP_EDGE = { 3.9F, 3.9F };
+    public static final Map<String, float[]> FP = new HashMap<>(Map.of(
+            "shoulder", new float[]{ 0.5F, -0.75F, 0.2F },    // праве плече (ліве — дзеркально)
+            "contact", new float[]{ 0F, 0F, -1.35F },           // де вістря в мить удару: у прицілі
+            "up", new float[]{ 0.45F, 0.6F, -0.25F },         // колода: права рука в замаху (праворуч, щоб не закривати лінію)
+            "updir", new float[]{ 0F, 0.55F, 0.8F },           //   і куди тоді руків'я (за голову)
+            "treeup", new float[]{ 0.55F, 0.6F, -0.1F },        // стовбур: права рука в замаху (за правим плечем)
+            "treeupdir", new float[]{ 0.6F, 0.65F, 0.45F },
+            "tree", new float[]{ -40F, -22F, 15F },             // стовбур, удар: поворот руків'я, нахил донизу, нахил леза (градуси)
+            "log", new float[]{ -18F, 0.5F, 0.12F }));          // колода, удар: нахил руків'я донизу (мінус — руки нижче за лезо, щоб лезо було видно); частка повороту лінії в замаху; дуга вперед
+    public static final float FP_ARMS_IN = 3F;         // руки з'являються знизу за перші 1/3 замаху
+    public static final float FP_LEFT_IN = 0.2F, FP_LEFT_FROM = 0.25F, FP_LEFT_AT = 0.42F;   // ліве плече йде праворуч (до 0,2), коли руки праворуч (від 0,25 до 0,42): рукав не закриває приціл
     public static final float FP_TURN_LEFT = -45F;     // лінія далі ліворуч, ніж це, — та сама лінія з другого боку (руків'я праворуч)
     public static final float FP_TURN_TIME = 0.08F;    // с: за стільки проходить більшу частину повороту до нової лінії
-    // стовбур: замах праворуч назад, удар упоперек униз (налагодження «fptset …»)
-    // стовбур — як у відео Fij від першої особи: замах — руки вгору-праворуч за край екрана; удар — кулаки внизу посередині,
-    // руків'я від них угору-праворуч уперед, лезо в стовбурі (підібрано в грі)
-    public static float[] FPT_PIVOT = { 0.56F, -0.52F, -0.72F };               // довкола чого обертається (стовбур)
-    public static float[] FPT_RAISE_MOVE = { 0.3F, 0.95F, 0.1F };
-    public static float FPT_RAISE_TILT = 40F, FPT_RAISE_ROLL = -30F;
-    public static float[] FPT_HIT_MOVE = { -0.5F, 0.3F, -0.2F };
-    public static float FPT_HIT_TILT = 0F, FPT_HIT_ROLL = -35F;
-    // руки на руків'ї (зсув x y z і поворот угору-вниз, убік, нахил від того, як гра малює порожню руку; налагодження «fparm …»)
-    public static float[] FP_RIGHT_ARM = { 0.18F, 0F, 0.05F, 0F, 0F, 0F };         // кулак на кінці руків'я (підібрано в грі)
-    public static float[] FP_LEFT_ARM = { 1.3F, -0.3F, 0.1F, 0F, 0F, -10F };       // ліва — під правою на тому ж руків'ї
     // Fij (23.12: «руки висять»): рука від першої особи в грі коротка (кисть і шматок рукава біля кута екрана) — піднята, вона
     // висіла посеред екрана обрубком. Тепер за нею ще кілька шматків рукава — до плеча за краєм екрана
     public static int FP_SLEEVES = 5;                  // скільки шматків рукава додати
@@ -190,8 +184,8 @@ public final class PlayerAnims {
         if (!drawingHand) return false;
         float d = FP_SLEEVE_STEP * handPiece, thin = 1 - 0.02F * handPiece;   // тонші — кисть продовження схована в попередньому шматку
         for (ModelPart p : new ModelPart[] { m.rightArm, m.rightSleeve, m.leftArm, m.leftSleeve }) {
-            p.x += Mth.sin(p.zRot) * d;                // уздовж руки, до плеча
-            p.y -= Mth.cos(p.zRot) * d;
+            p.setPos(0, -d, 0);                        // рука прямо вздовж y (куди вона йде — вирішує drawArm), шматки — до плеча
+            p.setRotation(0, 0, 0);
             p.xScale = p.zScale = thin;
         }
         // верхній шар рукава (браслети тощо) — лише на самій руці, інакше повторюється на кожному шматку (видимість гра ставить щоразу сама)
@@ -291,10 +285,10 @@ public final class PlayerAnims {
         float yaw;
         double strokeT = -1;        // доїння: час кліпу в минулому тіку (для цівок у такт рукам)
         boolean cancelSent;
-        float fpLast, fpStart;
-        float turn, turnShown;      // від першої особи: на скільки сокира розвернута до лінії розрубу (градуси)
+        Fp fpLast, fpStart;         // від першої особи: де сокира зараз і звідки почався цей рух
+        float turn;      // від першої особи: на скільки сокира розвернута до лінії розрубу (градуси)
         long turnNanos;
-        boolean treeLast;           // останній замах був на стовбур (щоб і повернення було «збоку»)      // від першої особи: висота замаху (1 — над головою, < 0 — удар униз), щоб переходити плавно
+        boolean treeLast;           // останній замах був на стовбур
     }
 
     private static final Map<Integer, Track> TRACKS = new HashMap<>();
@@ -513,91 +507,140 @@ public final class PlayerAnims {
         // рубання від першої особи: сокира піднімається над головою (за шкалою сили) і б'є вниз перед собою
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || e.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND) return;
-        Float r = debugFirstPerson();
         Track tr = TRACKS.get(mc.player.getId());
-        if (r == null) {
-            if (tr == null || !(tr.kind.chop() || tr.kind == PlayerAnim.NONE && tr.fpStart != 0)) return;
-            r = fpRaise(tr, now(e.getPartialTick()));
-            tr.fpLast = r;
+        Fp p = debugFirstPerson(e.getInterpolatedPitch());
+        if (p == null) {
+            if (tr == null) return;
+            tr.fpLast = p = tr.kind.chop() || tr.kind == PlayerAnim.NONE && tr.fpStart != null
+                    ? firstPerson(tr, now(e.getPartialTick()), e.getInterpolatedPitch(), mc.player.getViewYRot(e.getPartialTick())) : null;
+            if (p == null) return;
         }
-        if (Math.abs(r) < 1.0E-3F) return;
-        boolean tree = debugTree != null ? debugTree : tr != null && (tr.kind.chop()
-                ? tr.kind == PlayerAnim.CHOP_TREE_CHARGE || tr.kind == PlayerAnim.CHOP_TREE_STRIKE : tr.treeLast);
-        if (tr != null && tr.kind.chop()) tr.treeLast = tree;
-        float[] rm = tree ? FPT_RAISE_MOVE : FP_RAISE_MOVE, hm = tree ? FPT_HIT_MOVE : FP_HIT_MOVE;
-        float rt = tree ? FPT_RAISE_TILT : FP_RAISE_TILT, rr = tree ? FPT_RAISE_ROLL : FP_RAISE_ROLL;
-        float ht = tree ? FPT_HIT_TILT : FP_HIT_TILT, hr = tree ? FPT_HIT_ROLL : FP_HIT_ROLL;
         e.setCanceled(true);
         var pose = e.getPoseStack();
         pose.pushPose();
-        float up = Math.max(0, r), down = Math.max(0, -r);
-        float[] piv = tree ? FPT_PIVOT : FP_PIVOT;
-        if (!tree && (tr != null || debugTurn != null)) {
-            float turn = debugTurn != null ? debugTurn : lineTurn(tr, mc.player.getViewYRot(e.getPartialTick()));
-            float pitch = e.getInterpolatedPitch() * Mth.DEG_TO_RAD;
-            pose.translate(FP_CONTACT[0], FP_CONTACT[1], FP_CONTACT[2]);
-            pose.mulPose(new Quaternionf().rotationAxis(turn * Mth.DEG_TO_RAD, 0, Mth.cos(pitch), Mth.sin(pitch)));   // довкола вертикалі світу
-            pose.translate(-FP_CONTACT[0], -FP_CONTACT[1], -FP_CONTACT[2]);
-        }
-        pose.translate(piv[0], piv[1], piv[2]);
-        pose.translate(rm[0] * up + hm[0] * down, rm[1] * up + hm[1] * down, rm[2] * up + hm[2] * down);
-        pose.mulPose(Axis.XP.rotationDegrees(rt * up - ht * down));
-        pose.mulPose(Axis.ZP.rotationDegrees(rr * up + hr * down));
-        pose.translate(-piv[0], -piv[1], -piv[2]);
-        try {
-            if (renderArm == null) renderArm = ObfuscationReflectionHelper.findMethod(net.minecraft.client.renderer.ItemInHandRenderer.class, "m_109371_",
-                    net.minecraft.client.player.AbstractClientPlayer.class, float.class, float.class, net.minecraft.world.InteractionHand.class,
-                    float.class, net.minecraft.world.item.ItemStack.class, float.class, com.mojang.blaze3d.vertex.PoseStack.class,
-                    net.minecraft.client.renderer.MultiBufferSource.class, int.class);
-            renderArm.invoke(mc.getEntityRenderDispatcher().getItemInHandRenderer(), mc.player, e.getPartialTick(), e.getInterpolatedPitch(),
-                    e.getHand(), 0F, e.getItemStack(), e.getEquipProgress(), pose, e.getMultiBufferSource(), e.getPackedLight());
-        } catch (Exception x) {
-            com.mojang.logging.LogUtils.getLogger().error("Рука від першої особи не малюється", x);
-        }
+        pose.translate(0, e.getEquipProgress() * -0.6F, 0);
+        pose.pushPose();
+        pose.translate(p.at.x, p.at.y, p.at.z);
+        pose.mulPose(p.rot);
+        pose.scale(FP_AXE, FP_AXE, FP_AXE);
+        mc.getItemRenderer().renderStatic(mc.player, e.getItemStack(), net.minecraft.world.item.ItemDisplayContext.NONE, false, pose,
+                e.getMultiBufferSource(), mc.level, e.getPackedLight(), net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 0);
+        pose.popPose();
         // руки, що тримають руків'я (гра сама руку з предметом не малює — сокира «висіла б у повітрі»)
         if (!mc.player.isInvisible()) {
-            var axe = new org.joml.Matrix4f(pose.last().pose());
-            pose.popPose();
-            pose.pushPose();
-            for (boolean right : new boolean[]{ true, false }) {
-                pose.pushPose();
-                if (!tree) {                       // кулак — там, де руків'я, а рука йде від гравця (не крутиться разом із лезом)
-                    Vector3f grip = new Vector3f(piv[0], piv[1], piv[2]);
-                    if (!right) grip.add(FP_GRIP[0], FP_GRIP[1], FP_GRIP[2]);
-                    Vector3f at = new org.joml.Matrix4f(pose.last().pose()).invert().mul(axe).transformPosition(new Vector3f(grip));
-                    pose.translate(at.x, at.y, at.z);
-                    pose.mulPose(Axis.XP.rotationDegrees(rt * up - FP_ARM_TILT * down));
-                    pose.mulPose(Axis.ZP.rotationDegrees(rr * up + FP_ARM_ROLL * down));
-                    pose.translate(-grip.x, -grip.y, -grip.z);
-                } else pose.mulPoseMatrix(new org.joml.Matrix4f(pose.last().pose()).invert().mul(axe));
-                drawArm(pose, e.getMultiBufferSource(), e.getPackedLight(), right, right ? FP_RIGHT_ARM : FP_LEFT_ARM, e.getEquipProgress());
-                pose.popPose();
-            }
+            drawArm(pose, e.getMultiBufferSource(), e.getPackedLight(), true, p);
+            drawArm(pose, e.getMultiBufferSource(), e.getPackedLight(), false, p);
         }
         pose.popPose();
     }
 
-    /**
-     * Рука від першої особи — так, як гра малює порожню руку (`ItemInHandRenderer.renderPlayerArm`), але ще зсунута/повернута
-     * на off (x, y, z, поворот угору-вниз, убік, нахил), щоб кулак лягав на руків'я сокири
-     */
+    /** Де сокира від першої особи: місце середини картинки, поворот, наскільки видно руки (0…1) */
+    record Fp(Vector3f at, Quaternionf rot, float arms) {
+        /** Точка сокири: along — уздовж руків'я, out — до вістря (пікс. картинки від середини) */
+        Vector3f point(float[] px) {
+            float k = FP_AXE / 16F * Mth.SQRT_OF_TWO / 2;
+            return rot.transform(new Vector3f((px[0] - px[1]) * k, (px[0] + px[1]) * k, 0)).add(at);
+        }
+
+        Vector3f handle() {
+            return rot.transform(new Vector3f(1, 1, 0).normalize());
+        }
+
+        /** Сокира, у якої точка px — у місці where, руків'я дивиться вздовж dir, вістря — до edge */
+        static Fp of(float[] px, Vector3f where, Vector3f dir, Vector3f edge) {
+            Vector3f d = new Vector3f(dir).normalize();
+            Vector3f b = new Vector3f(edge).sub(new Vector3f(d).mul(edge.dot(d))).normalize();
+            Vector3f x = new Vector3f(d).sub(b).normalize(), y = new Vector3f(d).add(b).normalize();
+            Fp f = new Fp(new Vector3f(), new Quaternionf().setFromNormalized(new org.joml.Matrix3f(x, y, new Vector3f(x).cross(y))), 1);
+            f.at.set(new Vector3f(where).sub(f.point(px)));
+            return f;
+        }
+
+        /** Між a і b: права рука — рівно (з дугою вперед), сокира обертається довкола неї */
+        static Fp mix(Fp a, Fp b, float k, float arc) {
+            Fp f = new Fp(new Vector3f(), new Quaternionf(a.rot).slerp(b.rot, k), Mth.lerp(k, a.arms, b.arms));
+            Vector3f hand = a.point(FP_HAND_R).lerp(b.point(FP_HAND_R), k).add(0, 0, -arc * 4 * k * (1 - k));
+            f.at.set(hand.sub(f.point(FP_HAND_R)));
+            return f;
+        }
+
+        /** Як гра тримає сокиру завжди (перша особа, `item/handheld`) — щоб замах починався без стрибка */
+        static Fp idle() {
+            return new Fp(new Vector3f(0.56F + 1.13F / 16, -0.52F + 3.2F / 16, -0.72F + 1.13F / 16),
+                    new Quaternionf().rotationXYZ(0, -Mth.HALF_PI, 25 * Mth.DEG_TO_RAD), 0);
+        }
+    }
+
+    private static Vector3f fpv(String name) {
+        float[] v = FP.get(name);
+        return new Vector3f(v[0], v[1], v[2]);
+    }
+
+    /** Напрям у світі (без повороту вбік) у просторі погляду: turn — ліворуч від погляду, down — донизу (градуси) */
+    private static Vector3f worldDir(float turn, float down, float pitch) {
+        return new Vector3f(0, 0, -1).rotateX(-down * Mth.DEG_TO_RAD).rotateY(turn * Mth.DEG_TO_RAD).rotateX(pitch * Mth.DEG_TO_RAD);
+    }
+
+    private static Fp raised(boolean tree, float turn) {
+        if (tree) return Fp.of(FP_HAND_R, fpv("treeup"), fpv("treeupdir"), new Vector3f(0.6F, 0.2F, -1));
+        float t = turn * FP.get("log")[1] * Mth.DEG_TO_RAD;
+        return Fp.of(FP_HAND_R, fpv("up"), fpv("updir").rotateY(t), new Vector3f(0, 0.8F, -0.55F).rotateY(t));
+    }
+
+    /** Мить удару: вістря в прицілі, лезо точно в площині розрубу (вона прямовисна й іде вздовж лінії), руків'я — вздовж лінії */
+    private static Fp hit(boolean tree, float turn, float pitch) {
+        if (tree) {
+            float[] v = FP.get("tree");
+            Vector3f d = worldDir(v[0], v[1], pitch), b = worldDir(v[0] + 90, 0, pitch).rotateAxis(v[2] * Mth.DEG_TO_RAD, d.x, d.y, d.z);
+            return Fp.of(FP_EDGE, fpv("contact"), d, b);
+        }
+        return Fp.of(FP_EDGE, fpv("contact"), worldDir(turn, FP.get("log")[0], pitch), worldDir(0, 90, pitch));
+    }
+
+    private static Fp firstPerson(Track tr, double t, float pitch, float yaw) {
+        double e = t - tr.start;
+        if (tr.kind.chop()) tr.treeLast = tr.kind == PlayerAnim.CHOP_TREE_CHARGE || tr.kind == PlayerAnim.CHOP_TREE_STRIKE;
+        boolean tree = tr.treeLast;
+        float turn = tree ? 0 : lineTurn(tr, yaw);
+        Fp from = tr.fpStart == null ? Fp.idle() : tr.fpStart;
+        return switch (tr.kind) {
+            case CHOP_LOG_CHARGE, CHOP_TREE_CHARGE -> {
+                float k = (float) (chargeT(e) / CHOP_RAISED);
+                yield Fp.mix(from, raised(tree, turn), k * (2 - k), 0);
+            }
+            case CHOP_LOG_STRIKE, CHOP_TREE_STRIKE -> {
+                float k = (float) Math.min(1, e / STRIKE_SECONDS);
+                float pull = !tree ? 0 : (float) Mth.clamp((e - STRIKE_SECONDS - FP_PULL_FROM) / Math.max(0.05, strikeAfter(tr.kind) - FP_PULL_FROM), 0, 1);
+                Fp f = Fp.mix(from, hit(tree, turn, pitch), k * k, FP.get("log")[2]);
+                yield pull <= 0 ? f : Fp.mix(f, raised(true, 0), FP_PULL * pull * pull * (3 - 2 * pull), 0);
+            }
+            case NONE -> {
+                float k = (float) Math.min(1, e / tr.changeDur);
+                yield k >= 1 ? null : Fp.mix(from, Fp.idle(), k * k * (3 - 2 * k), 0);
+            }
+            default -> null;
+        };
+    }
+
+    /** Рука від плеча до руків'я: кулак — точно на ньому, руків'я проходить крізь кулак */
     private static void drawArm(com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buf, int light,
-                                boolean right, float[] off, float equip) {
+                                boolean right, Fp p) {
         Minecraft mc = Minecraft.getInstance();
         if (!(mc.getEntityRenderDispatcher().getRenderer(mc.player) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer r)) return;
-        float f = right ? 1 : -1;
+        Vector3f fist = p.point(right ? FP_HAND_R : FP_HAND_L), shoulder = fpv("shoulder");
+        if (!right) shoulder.x = Mth.clampedLerp(-shoulder.x, FP_LEFT_IN, (fist.x - FP_LEFT_FROM) / (FP_LEFT_AT - FP_LEFT_FROM));   // замах праворуч — тулуб повертається, ліве плече за руками
+        float in = Math.min(1, p.arms * FP_ARMS_IN);
+        fist.lerp(new Vector3f(shoulder.x, -1.1F, -0.4F), 1 - in);
+        Vector3f y = new Vector3f(fist).sub(shoulder).normalize(), h = p.handle();
+        Vector3f z = new Vector3f(h).sub(new Vector3f(y).mul(h.dot(y)));
+        if (z.lengthSquared() < 1.0E-4F) z.set(0, 1, 0).sub(new Vector3f(y).mul(y.y));
+        z.normalize();
         pose.pushPose();
-        pose.translate(off[0], off[1], off[2]);
-        pose.mulPose(Axis.XP.rotationDegrees(off[3]));
-        pose.mulPose(Axis.YP.rotationDegrees(off[4]));
-        pose.mulPose(Axis.ZP.rotationDegrees(off[5]));
-        pose.translate(f * 0.64F, -0.6F + equip * -0.6F, -0.72F);
-        pose.mulPose(Axis.YP.rotationDegrees(f * 45.0F));
-        pose.translate(f * -1.0F, 3.6F, 3.5F);
-        pose.mulPose(Axis.ZP.rotationDegrees(f * 120.0F));
-        pose.mulPose(Axis.XP.rotationDegrees(200.0F));
-        pose.mulPose(Axis.YP.rotationDegrees(f * -135.0F));
-        pose.translate(f * 5.6F, 0.0F, 0.0F);
+        pose.translate(fist.x, fist.y, fist.z);
+        pose.mulPose(new Quaternionf().setFromNormalized(new org.joml.Matrix3f(new Vector3f(y).cross(z), y, z)));
+        pose.scale(FP_ARM, FP_ARM, FP_ARM);
+        float middle = "slim".equals(mc.player.getModelName()) ? 0.5F : 1F;          // середина руки (пікс. від плеча вбік)
+        pose.translate((right ? middle : -middle) / 16F, -8F / 16F, 0);             // кулак — за 2 пікс. від кінця руки
         drawingHand = true;                        // гра для руки кличе setupAnim — нашої пози від третьої особи тут не треба
         try {
             for (handPiece = 0; handPiece <= FP_SLEEVES; handPiece++) {
@@ -622,37 +665,12 @@ public final class PlayerAnims {
             if (a < FP_TURN_LEFT) a += 180;
             if (a >= 180 + FP_TURN_LEFT) a -= 180;
             tr.turn += (a - tr.turn) * (1 - (float) Math.exp(-dt / FP_TURN_TIME));
-            tr.turnShown = tr.turn;
-        } else if (tr.kind == PlayerAnim.NONE) tr.turn = tr.fpStart == 0 ? 0 : tr.turnShown * Mth.clamp(tr.fpLast / tr.fpStart, 0, 1);
+        } else if (tr.kind == PlayerAnim.NONE) tr.turn = 0;
         return tr.turn;
     }
 
-    private static Float debugTurn;
-    private static Method renderArm;
     private static boolean drawingHand;
     private static int handPiece;                      // який шматок руки малюється (0 — кисть)
-    private static Boolean debugTree;
-
-    /** Висота замаху від першої особи: 0…1 замах, до −1 — удар униз, потім назад до 0 */
-    private static float fpRaise(Track tr, double t) {
-        double e = t - tr.start;
-        return switch (tr.kind) {
-            case CHOP_LOG_CHARGE, CHOP_TREE_CHARGE -> {
-                float k = (float) (chargeT(e) / CHOP_RAISED);
-                yield tr.fpStart + (k * (2 - k) - tr.fpStart) * (float) Math.min(1, e / BLEND_IN);
-            }
-            case CHOP_LOG_STRIKE, CHOP_TREE_STRIKE -> {
-                float k = (float) Math.min(1, e / STRIKE_SECONDS);
-                float pull = tr.kind != PlayerAnim.CHOP_TREE_STRIKE ? 0 : (float) Mth.clamp((e - STRIKE_SECONDS - FP_PULL_FROM) / Math.max(0.05, strikeAfter(tr.kind) - FP_PULL_FROM), 0, 1);
-                yield Mth.lerp(k * k, tr.fpStart, -1F) + FP_PULL * pull * pull * (3 - 2 * pull);
-            }
-            case NONE -> {
-                float k = (float) Math.min(1, e / tr.changeDur);
-                yield tr.fpStart * (1 - k * k * (3 - 2 * k));
-            }
-            default -> 0;
-        };
-    }
 
     /** Налагодження: «aim x y z» — повернутись до середини блока */
     private static void debugAim(Minecraft mc) {
@@ -668,45 +686,20 @@ public final class PlayerAnims {
         }
     }
 
-    /** Налагодження: «fp:0.8» у anim_debug.txt — застигла висота замаху від першої особи */
-    private static Float debugFirstPerson() {
+    /** Налагодження (anim_debug.txt): «fp:0.8» замах, «fp:-0.5» посеред удару, «fpt:…» — стовбур; «fpturn 90», «fpv НАЗВА x y z» */
+    private static Fp debugFirstPerson(float pitch) {
         if (!"file".equals(DEBUG_CLIP)) return null;
         try {
-            String s = java.nio.file.Files.readString(java.nio.file.Path.of("anim_debug.txt")).trim();
-            String[] lines = s.split("\n");
-            for (String l : lines) if (l.startsWith("fpset ") || l.startsWith("fptset ")) {   // fpset rx ry rz rTilt rRoll hx hy hz hTilt hRoll
+            String[] lines = java.nio.file.Files.readString(java.nio.file.Path.of("anim_debug.txt")).trim().split("\n");
+            if (!lines[0].startsWith("fp:") && !lines[0].startsWith("fpt:")) return null;
+            boolean tree = lines[0].startsWith("fpt:");
+            float v = Float.parseFloat(lines[0].substring(lines[0].indexOf(':') + 1).trim()), turn = 0;
+            for (String l : lines) {
                 String[] a = l.trim().split(" ");
-                float[] rm = { Float.parseFloat(a[1]), Float.parseFloat(a[2]), Float.parseFloat(a[3]) };
-                float[] hm = { Float.parseFloat(a[6]), Float.parseFloat(a[7]), Float.parseFloat(a[8]) };
-                if (l.startsWith("fpset ")) {
-                    FP_RAISE_MOVE = rm; FP_RAISE_TILT = Float.parseFloat(a[4]); FP_RAISE_ROLL = Float.parseFloat(a[5]);
-                    FP_HIT_MOVE = hm; FP_HIT_TILT = Float.parseFloat(a[9]); FP_HIT_ROLL = Float.parseFloat(a[10]);
-                } else {
-                    FPT_RAISE_MOVE = rm; FPT_RAISE_TILT = Float.parseFloat(a[4]); FPT_RAISE_ROLL = Float.parseFloat(a[5]);
-                    FPT_HIT_MOVE = hm; FPT_HIT_TILT = Float.parseFloat(a[9]); FPT_HIT_ROLL = Float.parseFloat(a[10]);
-                }
+                if (a[0].equals("fpturn")) turn = Float.parseFloat(a[1]);
+                if (a[0].equals("fpv")) FP.put(a[1], new float[]{ Float.parseFloat(a[2]), Float.parseFloat(a[3]), Float.parseFloat(a[4]) });
             }
-            debugTurn = null;
-            for (String l : lines) if (l.startsWith("fpturn ")) debugTurn = Float.parseFloat(l.substring(7).trim());
-            for (String l : lines) if (l.startsWith("fpg ")) {
-                String[] a = l.trim().split(" ");
-                for (int i = 0; i < 3; i++) FP_GRIP[i] = Float.parseFloat(a[1 + i]);
-                FP_ARM_TILT = Float.parseFloat(a[4]); FP_ARM_ROLL = Float.parseFloat(a[5]);
-            }
-            for (String l : lines) if (l.startsWith("fpcon ")) for (int i = 0; i < 3; i++) FP_CONTACT[i] = Float.parseFloat(l.trim().split(" ")[1 + i]);
-            for (String l : lines) if (l.startsWith("fplen ")) FP_SLEEVES = Integer.parseInt(l.substring(6).trim());
-            for (String l : lines) if (l.startsWith("fppiv ") || l.startsWith("fptpiv ")) {   // точка обертання x y z
-                String[] a = l.trim().split(" ");
-                float[] t = l.startsWith("fppiv ") ? FP_PIVOT : FPT_PIVOT;
-                for (int i = 0; i < 3; i++) t[i] = Float.parseFloat(a[1 + i]);
-            }
-            for (String l : lines) if (l.startsWith("fparm ")) {          // fparm r0..r5 l0..l5
-                String[] a = l.trim().split(" ");
-                for (int i = 0; i < 6; i++) { FP_RIGHT_ARM[i] = Float.parseFloat(a[1 + i]); FP_LEFT_ARM[i] = Float.parseFloat(a[7 + i]); }
-            }
-            debugTree = lines[0].startsWith("fpt:") ? Boolean.TRUE : lines[0].startsWith("fp:") ? Boolean.FALSE : null;
-            if (lines[0].startsWith("fpt:")) return Float.parseFloat(lines[0].substring(4).trim());
-            return lines[0].startsWith("fp:") ? Float.parseFloat(lines[0].substring(3).trim()) : null;
+            return v >= 0 ? Fp.mix(Fp.idle(), raised(tree, turn), v, 0) : Fp.mix(raised(tree, turn), hit(tree, turn, pitch), -v, FP.get("log")[2]);
         } catch (Exception x) {
             return null;
         }
