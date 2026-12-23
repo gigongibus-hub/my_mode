@@ -142,11 +142,6 @@ public class ModEvents {
             event.enqueueWork(() -> net.minecraft.client.renderer.item.ItemProperties.register(ModBlocks.HAY_ITEM.get(),
                     new net.minecraft.resources.ResourceLocation(HungryCowsMod.MODID, "variant"),
                     (stack, level, entity, seed) -> CowHayBlock.variant(stack) * 0.01F + 0.001F));
-            // шматок колоди: картинка за розміром (0 ціла … 4 скіпка)
-            event.enqueueWork(() -> net.minecraft.client.renderer.item.ItemProperties.register(com.gigongibus.hungrycows.chop.Chopping.WOOD_PIECE.get(),
-                    new net.minecraft.resources.ResourceLocation(HungryCowsMod.MODID, "size"),
-                    (stack, level, entity, seed) -> com.gigongibus.hungrycows.chop.WoodPieceItem.sizeClass(
-                            com.gigongibus.hungrycows.chop.WoodPieceItem.piece(stack).fraction()) * 0.25F));
             // пензлик зі смолою (Fij): щетина помаранчева
             event.enqueueWork(() -> net.minecraft.client.renderer.item.ItemProperties.register(com.gigongibus.hungrycows.glue.Glue.BRISTLE_BRUSH.get(),
                     new net.minecraft.resources.ResourceLocation(HungryCowsMod.MODID, "resin"),

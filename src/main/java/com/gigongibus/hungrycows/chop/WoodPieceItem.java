@@ -25,6 +25,12 @@ public class WoodPieceItem extends Item {
         super(p);
     }
 
+    /** Об'ємний у руці, інвентарі й на землі (Fij, 23.12) */
+    @Override
+    public void initializeClient(java.util.function.Consumer<net.minecraftforge.client.extensions.common.IClientItemExtensions> c) {
+        c.accept(com.gigongibus.hungrycows.client.WoodItemRenderer.EXTENSION);
+    }
+
     /** 0 ціла … 4 скіпка */
     public static int sizeClass(float fraction) {
         for (int i = 0; i < SIZE_FROM.length; i++) if (fraction >= SIZE_FROM[i]) return i;

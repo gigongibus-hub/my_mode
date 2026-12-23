@@ -24,6 +24,12 @@ public class WoodBundleItem extends Item {
         super(p);
     }
 
+    /** Об'ємний у руці, інвентарі й на землі (Fij, 23.12) */
+    @Override
+    public void initializeClient(java.util.function.Consumer<net.minecraftforge.client.extensions.common.IClientItemExtensions> c) {
+        c.accept(com.gigongibus.hungrycows.client.WoodItemRenderer.EXTENSION);
+    }
+
     public static ItemStack of(WoodPileBlockEntity be) {
         ItemStack s = new ItemStack(Chopping.WOOD_BUNDLE.get());
         s.getOrCreateTag().put("Pieces", be.piecesTag());

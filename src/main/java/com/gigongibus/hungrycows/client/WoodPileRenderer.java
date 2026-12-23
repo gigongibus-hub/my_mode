@@ -47,20 +47,17 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
 
     @Override
     public void render(WoodPileBlockEntity be, float partial, PoseStack pose, MultiBufferSource buf, int light, int overlay) {
-        var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+        drawPile(be.pieces(), be.strings(), pose, buf, light, true, true);
+    }
+
+    /** Уся купа: шматки, нитки, стики, засічки (і в світі, і в'язанка в руці чи інвентарі — `WoodItemRenderer`) */
+    public static void drawPile(List<WoodPiece> all, int strings, PoseStack pose, MultiBufferSource buf, int light, boolean shaded, boolean seams) {
         VertexConsumer vc = buf.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));
         PoseStack.Pose p = pose.last();
-        for (WoodPiece w : be.pieces()) {
-            ResourceLocation[] rl = tex(w.wood);
-            TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[2]) };
-            for (Direction d : Direction.values()) {
-                byte kind = w.faces[d.get3DDataValue()];
-                face(vc, p, d, w, tex[Math.max(0, Math.min(2, kind))], shade(d), light);
-            }
-        }
-        if (be.strings() > 0) strings(be, vc, p, light);   // до ліній: інший буфер закінчує цей
+        for (WoodPiece w : all) drawPiece(w, vc, p, light, shaded);
+        if (strings > 0) strings(all, strings, vc, p, light);   // до ліній: інший буфер закінчує цей
+        if (!seams) return;
         // стики (Fij): де шматок торкається іншого або це грань розрубу — чорна лінія по краю грані
-        List<WoodPiece> all = be.pieces();
         VertexConsumer lines = buf.getBuffer(RenderType.lines());
         for (WoodPiece w : all)
             for (Direction d : Direction.values()) {
@@ -75,7 +72,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
                         mn[0] / 16, mn[1] / 16, mn[2] / 16, mx[0] / 16, mx[1] / 16, mx[2] / 16, SEAM_DARK, SEAM_DARK, SEAM_DARK, 1F);
             }
         // засічка: де сокира застрягла — темна риска навколо шматка
-        for (WoodPiece w : be.pieces()) {
+        for (WoodPiece w : all) {
             if (w.notchAxis < 0) continue;
             double[] mn = { w.x, w.y, w.z }, mx = { w.x + w.sx, w.y + w.sy, w.z + w.sz };
             int a = w.notchAxis;
@@ -137,8 +134,11 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
             face(vc, p, d, w, tex[Math.max(0, Math.min(2, w.faces[d.get3DDataValue()]))], shaded ? shade(d) : 1F, light);
     }
 
-    private static void strings(WoodPileBlockEntity be, VertexConsumer vc, PoseStack.Pose p, int light) {
-        List<WoodPiece> all = be.pieces();
+    public static void drawStrings(List<WoodPiece> all, int count, PoseStack pose, MultiBufferSource buf, int light) {
+        strings(all, count, buf.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS)), pose.last(), light);
+    }
+
+    private static void strings(List<WoodPiece> all, int count, VertexConsumer vc, PoseStack.Pose p, int light) {
         float[] mn = { 16, 16, 16 }, mx = { 0, 0, 0 };
         int[] grainVol = new int[3];
         for (WoodPiece w : all) {
@@ -149,7 +149,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         int g = 0;
         for (int k = 1; k < 3; k++) if (grainVol[k] > grainVol[g]) g = k;
         TextureAtlasSprite tex = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(STRING);
-        for (int i = 0; i < be.strings(); i++) {
+        for (int i = 0; i < count; i++) {
             float at = Math.round(mn[g] + (mx[g] - mn[g]) * (i == 0 ? 0.25F : 0.75F)) + 0.5F;
             for (WoodPiece w : all) {
                 int[] a = { w.x, w.y, w.z }, s = { w.sx, w.sy, w.sz };

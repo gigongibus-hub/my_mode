@@ -1,32 +1,145 @@
 {
- "parent": "minecraft:item/generated",
+ "parent": "minecraft:builtin/entity",
+ "gui_light": "side",
  "textures": {
-  "layer0": "hungrycows:item/chop/log"
+  "particle": "minecraft:block/dark_oak_log"
  },
- "overrides": [
-  {
-   "predicate": {
-    "hungrycows:size": 0.25
-   },
-   "model": "hungrycows:item/wood_piece_half"
+ "display": {
+  "gui": {
+   "rotation": [
+    30,
+    225,
+    0
+   ],
+   "translation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.7,
+    0.7,
+    0.7
+   ]
   },
-  {
-   "predicate": {
-    "hungrycows:size": 0.5
-   },
-   "model": "hungrycows:item/wood_piece_quarter"
+  "ground": {
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "translation": [
+    0,
+    3,
+    0
+   ],
+   "scale": [
+    0.35,
+    0.35,
+    0.35
+   ]
   },
-  {
-   "predicate": {
-    "hungrycows:size": 0.75
-   },
-   "model": "hungrycows:item/wood_piece_billet"
+  "fixed": {
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "translation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.7,
+    0.7,
+    0.7
+   ]
   },
-  {
-   "predicate": {
-    "hungrycows:size": 1.0
-   },
-   "model": "hungrycows:item/wood_piece_splinter"
+  "head": {
+   "rotation": [
+    0,
+    0,
+    0
+   ],
+   "translation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    1,
+    1,
+    1
+   ]
+  },
+  "thirdperson_righthand": {
+   "rotation": [
+    75,
+    45,
+    0
+   ],
+   "translation": [
+    0,
+    2.5,
+    0
+   ],
+   "scale": [
+    0.5,
+    0.5,
+    0.5
+   ]
+  },
+  "thirdperson_lefthand": {
+   "rotation": [
+    75,
+    45,
+    0
+   ],
+   "translation": [
+    0,
+    2.5,
+    0
+   ],
+   "scale": [
+    0.5,
+    0.5,
+    0.5
+   ]
+  },
+  "firstperson_righthand": {
+   "rotation": [
+    0,
+    45,
+    0
+   ],
+   "translation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.5,
+    0.5,
+    0.5
+   ]
+  },
+  "firstperson_lefthand": {
+   "rotation": [
+    0,
+    225,
+    0
+   ],
+   "translation": [
+    0,
+    0,
+    0
+   ],
+   "scale": [
+    0.5,
+    0.5,
+    0.5
+   ]
   }
- ]
+ }
 }

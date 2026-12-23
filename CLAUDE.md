@@ -1575,6 +1575,10 @@
   гравця вперед) → упоперек; збоку на колоді — лише прямовисна. Ближче 2 пікс. до засічки — на ній (`NOTCH_SNAP`). Стоячу колоду
   вкоротити тепер не можна — лише лежачу. Тест `lineFollowsGaze` (партія "chop"). У грі: стояча, лежача колода, верх, ↑, стовбур —
   видно; на фізичному тілі — лише тестом. «Горизонтально» = пласка площина — моє розуміння, Fij не уточнював.
+  ВІДРУБКИ ОБ'ЄМНІ (Fij, 23.12): предмети `wood_piece` і `wood_bundle` — справжні бруски свого розміру в руці, інвентарі й на землі
+  (`client/WoodItemRenderer` через `initializeClient`, малює `WoodPileRenderer.drawPile`; `display` — у `models/item/`, батько
+  `builtin/entity`). Тимчасові пласкі значки `item/chop/*` і властивість `size` прибрано. Чорні лінії стиків — лише на в'язанці не в
+  інвентарі (на малому значку все ставало чорним); в інвентарі шматки в'язанки — за щілинами (`GUI_GAP`). У грі перевірено.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
