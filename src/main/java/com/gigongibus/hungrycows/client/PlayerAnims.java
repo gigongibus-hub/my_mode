@@ -86,10 +86,12 @@ public final class PlayerAnims {
     public static float[] FP_HIT_MOVE = { -0.35F, 0.1F, -0.2F };              // удар: до середини, від себе
     public static float FP_HIT_TILT = 45F, FP_HIT_ROLL = 45F;                  // лезо вперед-униз, у приціл (підібрано в грі)
     // стовбур: замах праворуч назад, удар упоперек униз (налагодження «fptset …»)
-    public static float[] FPT_RAISE_MOVE = { 0.15F, 0.15F, 0.1F };            // замах праворуч, за край екрана
-    public static float FPT_RAISE_TILT = 10F, FPT_RAISE_ROLL = -35F;
-    public static float[] FPT_HIT_MOVE = { -0.4F, 0.2F, -0.2F };              // удар упоперек, лезо до прицілу (підібрано в грі)
-    public static float FPT_HIT_TILT = 25F, FPT_HIT_ROLL = 60F;
+    // стовбур — як у відео Fij від першої особи: замах — руки вгору-праворуч за край екрана; удар — кулаки внизу посередині,
+    // руків'я від них угору-праворуч уперед, лезо в стовбурі (підібрано в грі)
+    public static float[] FPT_RAISE_MOVE = { 0.3F, 0.95F, 0.1F };
+    public static float FPT_RAISE_TILT = 40F, FPT_RAISE_ROLL = -30F;
+    public static float[] FPT_HIT_MOVE = { -0.5F, 0.3F, -0.2F };
+    public static float FPT_HIT_TILT = 0F, FPT_HIT_ROLL = -35F;
     // руки на руків'ї (зсув x y z і поворот угору-вниз, убік, нахил від того, як гра малює порожню руку; налагодження «fparm …»)
     public static float[] FP_RIGHT_ARM = { 0.18F, 0F, 0.05F, 0F, 0F, 0F };         // кулак на кінці руків'я (підібрано в грі)
     public static float[] FP_LEFT_ARM = { 1.3F, -0.3F, 0.1F, 0F, 0F, -10F };       // ліва — під правою на тому ж руків'ї
