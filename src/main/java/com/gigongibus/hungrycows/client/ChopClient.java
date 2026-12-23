@@ -50,7 +50,12 @@ public final class ChopClient {
     public static final float LINE_R = 1F, LINE_G = 0.95F, LINE_B = 0.8F, LINE_A = 0.9F;   // рамка — світла, ледь тепла
     public static final int BAR_W = 3, BAR_H = 24, BAR_DX = 9;                              // шкала праворуч від прицілу
 
+    // відвернувся посеред замаху (Fij, 23.12): стільки тіків чекає (погляд лише зіскочив з краю), далі опускає сокиру
+    public static final int AWAY_TICKS = 5;
+
     private static boolean charging;
+    private static int away;              // скільки тіків поспіль дивиться повз
+    private static boolean holdOff;       // відвернувся, а ЛКМ ще затиснута — не ламати те, на що тепер дивиться
     private static BlockPos target;
     private static int index, at;
     private static Direction face;
@@ -66,7 +71,7 @@ public final class ChopClient {
         if (!e.isAttack()) return;
         Minecraft mc = Minecraft.getInstance();
         BlockPos pos = lookedPos(mc);
-        if (charging || mc.player != null && bodyTarget(mc) != null
+        if (charging || holdOff || mc.player != null && bodyTarget(mc) != null
                 || (pos != null && mc.player != null && Chopping.canChop(mc.level, mc.player, pos))) {
             e.setCanceled(true);
             e.setSwingHand(false);
@@ -105,17 +110,24 @@ public final class ChopClient {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || mc.screen != null) { stopCharge(); return; }
         boolean down = mc.options.keyAttack.isDown();
+        if (!down) holdOff = false;
         if (!charging) {
             if (!down || !aim(mc, false)) return;
             charging = true;
+            away = 0;
             power = 0;
             PlayerAnims.playLocal(tree ? PlayerAnim.CHOP_TREE_CHARGE : PlayerAnim.CHOP_LOG_CHARGE);
             return;
         }
         WoodPiece p = current(mc);
         if (p == null || !Chopping.holdsAxe(mc.player)) { stopCharge(); return; }
+        // лінія йде за поглядом; дивишся повз — рамки немає, сила не росте; відпустив або відвернувся надовго — удару немає
+        away = aim(mc, true) ? 0 : away + 1;
+        if (away > 0) {
+            if (!down || away >= AWAY_TICKS) { stopCharge(); holdOff = down; }
+            return;
+        }
         if (down) {
-            aim(mc, true);                                                  // лінія йде за поглядом; дивишся повз — стоїть, де була
             power = Math.min(1, power + 1F / Chopping.GAUGE_TICKS);
             return;
         }
@@ -215,7 +227,7 @@ public final class ChopClient {
     /** Рамка розрубу: прямокутник там, де пройде лезо */
     @SubscribeEvent
     public static void onRender(RenderLevelStageEvent e) {
-        if (!charging || e.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+        if (!charging || away > 0 || e.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         Minecraft mc = Minecraft.getInstance();
         WoodPiece p = current(mc);
         if (p == null) return;
@@ -253,7 +265,7 @@ public final class ChopClient {
     /** Шкала сили біля прицілу (без цифр): знизу вгору, колір від зеленого до червоного */
     public static void registerOverlay(RegisterGuiOverlaysEvent e) {
         e.registerAbove(VanillaGuiOverlay.CROSSHAIR.id(), "chop_gauge", (gui, g, partial, w, h) -> {
-            if (!charging) return;
+            if (!charging || away > 0) return;
             int x = w / 2 + BAR_DX, y = h / 2 - BAR_H / 2, fill = Math.round(power * BAR_H);
             g.fill(x - 1, y - 1, x + BAR_W + 1, y + BAR_H + 1, 0xA0000000);
             int r = (int) (255 * Math.min(1, power * 2)), gr = (int) (255 * Math.min(1, 2 - power * 2));

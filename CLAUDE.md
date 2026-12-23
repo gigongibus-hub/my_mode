@@ -1588,6 +1588,9 @@
   спинився сторчма, за 0,25 с сам перекидається на широкий бік (`WoodBodyEntity.tipOver`, `TIP_*`, до 3 спроб), у купу — завжди
   пласко; обрубок поваленого дерева — за волокнами, як було (`addGrain`). Тести: layFlatSneakUpright (усі розміри),
   standingPiecesTipOver (партія "phys_tip"). У грі видно.
+  ВІДВЕРНУВСЯ — УДАРУ НЕМАЄ (Fij, 23.12: «відвертається, опускає мишку — дерево рубається, а повинно перестати»): `ChopClient` —
+  дивиться повз: рамка й шкала зникають, сила не росте; відпустив ЛКМ — нічого; повз довше 0,25 с (`AWAY_TICKS`) — опускає сокиру
+  (глянув назад, не відпускаючи, — замах з нуля); поки ЛКМ затиснута, блок, на який дивиться, не ламається (`holdOff`).
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
