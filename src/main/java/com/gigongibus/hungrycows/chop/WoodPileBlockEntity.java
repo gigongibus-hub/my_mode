@@ -85,8 +85,8 @@ public class WoodPileBlockEntity extends BlockEntity {
 
     /**
      * Покласти шматок (Fij, 18.11: «дивно складається»): туди, куди клацнув (tx, tz — пікселі в блоці), рівно по сітці (кратно 4,
-     * не влазить — по пікселю), найнижче, де є опора. Стоячи — волокна вгору (можна повернути на 90°, щоб влізло); присівши —
-     * лежачи, волокна вздовж погляду (along). Не влазить так — false (не кладе як завгодно).
+     * не влазить — по пікселю), найнижче, де є опора. Стоячи (присівши) — волокна вгору (можна повернути на 90°, щоб влізло);
+     * лежачи — волокна вздовж погляду (along), пласко на ширшому боці, а на ребро — лише коли пласко ніде не влазить. Не влазить так — false (не кладе як завгодно).
      */
     public boolean add(WoodPiece fromItem, boolean lying, double tx, double tz, Direction.Axis along) {
         if (strings > 0) return false;                    // перев'язану (чи з ниткою) не докладеш
@@ -101,12 +101,15 @@ public class WoodPileBlockEntity extends BlockEntity {
             WoodPiece l1 = along == Direction.Axis.Z ? up.reoriented(new int[]{ 0, 2, 1 }) : up.reoriented(new int[]{ 1, 0, 2 });
             orients.add(l1);
             orients.add(along == Direction.Axis.Z ? up.reoriented(new int[]{ 2, 0, 1 }) : up.reoriented(new int[]{ 1, 2, 0 }));
+            orients.sort(java.util.Comparator.comparingInt(o -> o.sy));   // спершу пласко
         }
         boolean[] occ = occupancy();
         WoodPiece best = null;
         double bestScore = Double.MAX_VALUE;
-        for (int pass = 0; pass < 2; pass++) {
-            for (WoodPiece p : orients) {
+        // лежачи: пласко по сітці, пласко по пікселю, на ребро по сітці, на ребро по пікселю; стоячи — обидва повороти нарівно
+        for (int round = 0; round < (lying ? 4 : 2); round++) {
+            int pass = round % 2;
+            for (WoodPiece p : lying ? orients.subList(round / 2, round / 2 + 1) : orients) {
                 int n = WoodPiece.FULL;
                 // сітка — розмір самого шматка (половинки — 0 або 8, четвертинки — 0/4/8/12), не ділить 16 — по 4; удруге — по пікселю
                 int stepX = pass == 1 ? 1 : n % p.sx == 0 ? p.sx : 4, stepZ = pass == 1 ? 1 : n % p.sz == 0 ? p.sz : 4;

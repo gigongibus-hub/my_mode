@@ -215,6 +215,46 @@ public class HungryCowChopTests {
         h.succeed();
     }
 
+    // 7. Покласти з руки (Fij, 23.12): половинка — лежачи, пласко (8 заввишки), волокна за поглядом; друга лягає зверху; третя не влазить;
+    //    присівши — стоячи (16 заввишки, волокна вгору)
+    @GameTest(template = "arena", batch = "chop", timeoutTicks = 20)
+    public static void layFlatSneakUpright(GameTestHelper h) {
+        var lvl = h.getLevel();
+        BlockPos a = new BlockPos(4, 2, 4), b = new BlockPos(8, 2, 4);
+        var p = new net.minecraftforge.common.util.FakePlayer(lvl, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "pile"));
+        p.setYRot(0);                                      // дивиться на південь — вісь z
+        p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
+                WoodPieceItem.of(new WoodPiece(0, 0, 0, 8, 16, 16, Direction.Axis.Y)).copyWithCount(8));
+        boolean first = place(h, p, a, false), second = place(h, p, a, false), third = place(h, p, a, false), up = place(h, p, b, true);
+        String flat = boxes((WoodPileBlockEntity) h.getBlockEntity(a)), upright = boxes((WoodPileBlockEntity) h.getBlockEntity(b));
+        int left = p.getMainHandItem().getCount();
+        h.setBlock(a, Blocks.AIR);
+        h.setBlock(b, Blocks.AIR);
+        LOG.info("[тест] layFlatSneakUpright: лежачи {}, присівши {}, лишилось {}", flat, upright, left);
+        h.assertTrue(first && second && !third && flat.equals("z 16x8x16@0 z 16x8x16@8 "), "лежачи не пласко: " + flat);
+        h.assertTrue(up && upright.startsWith("y ") && upright.contains("x16x"), "присівши не стоїть: " + upright);
+        h.assertTrue(left == 5, "забрало не 3 шматки: " + left);
+        h.succeed();
+    }
+
+    private static boolean place(GameTestHelper h, net.minecraft.world.entity.player.Player p, BlockPos rel, boolean sneak) {
+        BlockPos abs = h.absolutePos(rel);
+        boolean pile = h.getLevel().getBlockEntity(abs) instanceof WoodPileBlockEntity;
+        BlockPos on = pile ? abs : abs.below();
+        p.setShiftKeyDown(sneak);
+        var r = p.getMainHandItem().useOn(new net.minecraft.world.item.context.UseOnContext(p, net.minecraft.world.InteractionHand.MAIN_HAND,
+                new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(on), Direction.UP, on, false)));
+        p.setShiftKeyDown(false);
+        return r.consumesAction();
+    }
+
+    private static String boxes(WoodPileBlockEntity be) {
+        StringBuilder sb = new StringBuilder();
+        for (WoodPiece w : be.pieces()) sb.append(w.grain.getName()).append(' ').append(w.sx).append('x').append(w.sy).append('x').append(w.sz)
+                .append('@').append(w.y).append(' ');
+        return sb.toString();
+    }
+
     private static String describe(WoodPileBlockEntity be) {
         StringBuilder sb = new StringBuilder();
         for (WoodPiece w : be.pieces()) sb.append(w.save()).append(';');
@@ -265,7 +305,7 @@ public class HungryCowChopTests {
         for (BlockPos bp : new BlockPos[]{ at4, at5, at6 }) h.setBlock(bp, Blocks.AIR);
         h.assertTrue(right == 8 && left == 0, "не кладеться туди, куди клацнув: " + right + " " + left);
         h.assertTrue(tidy, "четвертинки не лягли рівно 2×2: " + q);
-        h.assertTrue(lyingOk, "присівши не лягла вздовж погляду: " + lyingP.grain + " " + lyingP.sz);
+        h.assertTrue(lyingOk, "не лягла вздовж погляду: " + lyingP.grain + " " + lyingP.sz);
         // забрали нижню половинку — верхня осідає
         BlockPos at3 = new BlockPos(11, 2, 4);
         h.setBlock(at3, Chopping.WOOD_PILE.get());
