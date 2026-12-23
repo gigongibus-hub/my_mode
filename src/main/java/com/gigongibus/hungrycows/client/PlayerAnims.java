@@ -70,7 +70,8 @@ public final class PlayerAnims {
     public static final double CHOP_HIT = 1.0;          // с: удар
     public static final double STRIKE_SECONDS = 0.16;   // удар униз — швидко (у відео Fij від замаху до дерева ~0,17 с)
     // після удару кліп грає далі (від CHOP_HIT до кінця файла, справжній час): сокира застрягла й мить стоїть, потім ривок
-    // назад — висмикнув (як у відео Fij: ~0,25 с у дереві)
+    // назад — висмикнув (як у відео Fij: ~0,25 с у дереві); лише стовбур — колода за картинками Fij, без цього
+    public static final double STRIKE_HOLD = 0.12;      // колода (картинки Fij): після удару сокира ще мить на місці
     public static final float FP_PULL_FROM = 0.25F;     // с після удару — від першої особи починає висмикувати
     public static final float FP_PULL = 0.25F;          // наскільки піднімає сокиру, висмикуючи (частка висоти замаху)
     public static final double CHOP_OUT = 0.35;         // потім — до звичайної пози
@@ -340,7 +341,7 @@ public final class PlayerAnims {
 
     /** Скільки після удару ще грає кліп (сокира в дереві, висмикнув) */
     private static double strikeAfter(PlayerAnim k) {
-        return Math.max(0.05, clip(chopClip(k)).length - CHOP_HIT);
+        return Math.max(STRIKE_HOLD, clip(chopClip(k)).length - CHOP_HIT);
     }
 
     private static String chopClip(PlayerAnim k) {
@@ -561,7 +562,7 @@ public final class PlayerAnims {
             }
             case CHOP_LOG_STRIKE, CHOP_TREE_STRIKE -> {
                 float k = (float) Math.min(1, e / STRIKE_SECONDS);
-                float pull = (float) Mth.clamp((e - STRIKE_SECONDS - FP_PULL_FROM) / Math.max(0.05, strikeAfter(tr.kind) - FP_PULL_FROM), 0, 1);
+                float pull = tr.kind != PlayerAnim.CHOP_TREE_STRIKE ? 0 : (float) Mth.clamp((e - STRIKE_SECONDS - FP_PULL_FROM) / Math.max(0.05, strikeAfter(tr.kind) - FP_PULL_FROM), 0, 1);
                 yield Mth.lerp(k * k, tr.fpStart, -1F) + FP_PULL * pull * pull * (3 - 2 * pull);
             }
             case NONE -> {

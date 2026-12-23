@@ -1557,6 +1557,8 @@
   Fij (23.12: «на відео рубання дерева — зроби його»): від першої особи стовбур — теж за відео (`FPT_*`): замах — руки вгору-праворуч
   за край екрана; удар — кулаки внизу посередині, руків'я вгору-праворуч уперед у стовбур; ривок — трохи до себе. Підібрано в грі
   («fpt:r» + «fptset»).
+  Fij (23.12: «не колоди, а дерева — для колоди інша анімація»): КОЛОДА повернута до версії за картинками Fij (1 с, без широкої
+  стійки, «застрягла» й ривка з відео; після удару тримає `STRIKE_HOLD` 0,12 с; від першої особи без ривка). Відео — ЛИШЕ для стовбура.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

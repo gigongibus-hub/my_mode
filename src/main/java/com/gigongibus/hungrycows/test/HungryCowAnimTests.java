@@ -68,7 +68,6 @@ public class HungryCowAnimTests {
         // ноги розставлені
         float[] rl = c.sample("rightLeg", 0, 0.5), ll = c.sample("leftLeg", 0, 0.5);
         h.assertTrue(rl != null && ll != null && rl[2] >= 4 && ll[2] <= -4, "ноги не розставлені");
-        stuckThenPulled(h, c);
         h.succeed();
     }
 
