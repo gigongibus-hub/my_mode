@@ -4,6 +4,7 @@ import com.gigongibus.hungrycows.CowWheel;
 import com.gigongibus.hungrycows.HungryCow;
 import com.gigongibus.hungrycows.HungryCowsMod;
 import com.gigongibus.hungrycows.ModNetwork;
+import com.gigongibus.hungrycows.anim.AnimClip;
 import com.gigongibus.hungrycows.anim.PlayerAnim;
 import com.gigongibus.hungrycows.anim.PlayerAnimPacket;
 import com.gigongibus.hungrycows.chop.Chopping;
@@ -74,94 +75,39 @@ public final class PlayerAnims {
     public static final float WALK_LEGS = 3F;           // рубає йдучи — ноги звичайні (×швидкість ходи)
     public static final double WALK_TO_SPOT = 0.25;     // сідаючи — частка шляху до місця за тік
     public static final float TURN_TO_COW = 0.2F;       // сідаючи — частка повороту до корови за тік
+    // від першої особи (рубання): сокира обертається довкола кулака
+    // (не final — налагодження «fpset …» міняє їх у грі без перезапуску)
+    public static float[] FP_PIVOT = { 0.56F, -0.52F, -0.72F };                // де кулак правої руки на екрані
+    public static float[] FP_RAISE_MOVE = { -0.15F, 0.85F, 0.05F };            // замах: угору, за верх екрана
+    public static float FP_RAISE_TILT = 25F, FP_RAISE_ROLL = 15F;              // сокира нахиляється назад, за голову
+    public static float[] FP_HIT_MOVE = { -0.35F, 0.1F, -0.2F };              // удар: до середини, від себе
+    public static float FP_HIT_TILT = 45F, FP_HIT_ROLL = 45F;                  // лезо вперед-униз, у приціл (підібрано в грі)
+    // стовбур: замах праворуч назад, удар упоперек униз (налагодження «fptset …»)
+    public static float[] FPT_RAISE_MOVE = { 0.15F, 0.15F, 0.1F };            // замах праворуч, за край екрана
+    public static float FPT_RAISE_TILT = 10F, FPT_RAISE_ROLL = -35F;
+    public static float[] FPT_HIT_MOVE = { -0.4F, 0.2F, -0.2F };              // удар упоперек, лезо до прицілу (підібрано в грі)
+    public static float FPT_HIT_TILT = 25F, FPT_HIT_ROLL = 60F;
     public static final float MILK_DROP_SIZE = 0.7F;    // цівка молока — товщина крапель
     public static final double MILK_DROP_STEP = 0.04;   // і як густо (бл. між краплями по висоті)
     public static final float MODEL_PX = 0.9375F / 16F; // піксель моделі гравця у блоках (гравець малюється ×0,9375)
 
     // ---------- кліпи ----------
 
-    /** Одна анімація з файлу: кістка → [обертання, зсув, розмір] (кожне — ключі за часом) */
-    static final class Clip {
-        final double length;
-        final Map<String, Channel[]> bones = new HashMap<>();
-        Clip(double length) { this.length = length; }
+    private static final Map<String, AnimClip> CLIPS = new HashMap<>();
 
-        /** Значення каналу ch (0 обертання, 1 зсув, 2 розмір) кістки в час t; немає — null */
-        float[] sample(String bone, int ch, double t) {
-            Channel[] c = bones.get(bone);
-            return c == null || c[ch] == null ? null : c[ch].at(t);
-        }
-    }
-
-    static final class Channel {
-        final double[] t;
-        final float[][] v;
-        Channel(double[] t, float[][] v) { this.t = t; this.v = v; }
-
-        float[] at(double time) {
-            if (time <= t[0]) return v[0];
-            int n = t.length;
-            if (time >= t[n - 1]) return v[n - 1];
-            int i = 1;
-            while (t[i] < time) i++;
-            double k = (time - t[i - 1]) / (t[i] - t[i - 1]);
-            float[] a = v[i - 1], b = v[i];
-            return new float[]{ (float) (a[0] + (b[0] - a[0]) * k), (float) (a[1] + (b[1] - a[1]) * k), (float) (a[2] + (b[2] - a[2]) * k) };
-        }
-    }
-
-    private static final Map<String, Clip> CLIPS = new HashMap<>();
-
-    static Clip clip(String name) {
+    static AnimClip clip(String name) {
         return CLIPS.computeIfAbsent(name, PlayerAnims::load);
     }
 
-    private static Clip load(String name) {
+    private static AnimClip load(String name) {
         ResourceLocation rl = new ResourceLocation(HungryCowsMod.MODID, "player_animations/" + name + ".json");
         try (Reader r = new InputStreamReader(Minecraft.getInstance().getResourceManager().getResourceOrThrow(rl).open(), StandardCharsets.UTF_8)) {
-            JsonObject anims = JsonParser.parseReader(r).getAsJsonObject().getAsJsonObject("animations");
-            JsonObject a = anims.entrySet().iterator().next().getValue().getAsJsonObject();
-            Clip c = new Clip(a.has("animation_length") ? a.get("animation_length").getAsDouble() : 1);
-            if (a.has("bones")) for (var be : a.getAsJsonObject("bones").entrySet()) {
-                JsonObject b = be.getValue().getAsJsonObject();
-                Channel[] ch = new Channel[3];
-                String[] keys = { "rotation", "position", "scale" };
-                for (int i = 0; i < 3; i++) if (b.has(keys[i])) ch[i] = channel(b.get(keys[i]));
-                c.bones.put(be.getKey(), ch);
-            }
+            AnimClip c = AnimClip.parse(r);
             return c;
         } catch (Exception e) {
             com.mojang.logging.LogUtils.getLogger().error("Анімація гравця {} не читається", rl, e);
-            return new Clip(1);
+            return new AnimClip(1);
         }
-    }
-
-    private static Channel channel(JsonElement e) {
-        if (!e.isJsonObject()) return new Channel(new double[]{ 0 }, new float[][]{ vec(e) });
-        var entries = new java.util.ArrayList<>(e.getAsJsonObject().entrySet());
-        entries.sort((x, y) -> Double.compare(Double.parseDouble(x.getKey()), Double.parseDouble(y.getKey())));
-        double[] t = new double[entries.size()];
-        float[][] v = new float[entries.size()][];
-        for (int i = 0; i < t.length; i++) {
-            t[i] = Double.parseDouble(entries.get(i).getKey());
-            JsonElement val = entries.get(i).getValue();
-            if (val.isJsonObject()) val = val.getAsJsonObject().has("post") ? val.getAsJsonObject().get("post") : val.getAsJsonObject().get("pre");
-            v[i] = vec(val);
-        }
-        return new Channel(t, v);
-    }
-
-    private static float[] vec(JsonElement e) {
-        if (e.isJsonArray()) {
-            JsonArray a = e.getAsJsonArray();
-            return new float[]{ num(a.get(0)), num(a.get(1)), num(a.get(2)) };
-        }
-        float f = num(e);
-        return new float[]{ f, f, f };
-    }
-
-    private static float num(JsonElement e) {
-        try { return e.getAsFloat(); } catch (Exception x) { return 0; }   // вирази molang — 0
     }
 
     // ---------- поза ----------
@@ -178,6 +124,18 @@ public final class PlayerAnims {
             Pose p = new Pose();
             for (int i = 0; i < 6; i++) { p.rot[i] = rot[i].clone(); p.pos[i] = pos[i].clone(); p.scale[i] = scale[i].clone(); }
             System.arraycopy(root, 0, p.root, 0, 3);
+            return p;
+        }
+
+        /** a + s × (b − c) */
+        static Pose addDiff(Pose a, Pose b, Pose c, float s) {
+            Pose p = a.copy();
+            for (int i = 0; i < 6; i++) for (int j = 0; j < 3; j++) {
+                p.rot[i][j] += Mth.wrapDegrees((b.rot[i][j] - c.rot[i][j]) * Mth.RAD_TO_DEG) * Mth.DEG_TO_RAD * s;
+                p.pos[i][j] += (b.pos[i][j] - c.pos[i][j]) * s;
+                p.scale[i][j] += (b.scale[i][j] - c.scale[i][j]) * s;
+            }
+            for (int j = 0; j < 3; j++) p.root[j] += (b.root[j] - c.root[j]) * s;
             return p;
         }
 
@@ -229,7 +187,7 @@ public final class PlayerAnims {
      * Поза кліпу в час t (як у Blockbench): голова й руки — діти тулуба; vanilla — поза гри цього кадру (з неї — погляд голови й,
      * якщо legsShare > 0, ноги); look — яка частка погляду додається до голови.
      */
-    private static Pose clipPose(Clip c, double t, PlayerModel<?> m, Pose vanilla, float look, float legsShare) {
+    private static Pose clipPose(AnimClip c, double t, PlayerModel<?> m, Pose vanilla, float look, float legsShare) {
         Pose p = new Pose();
         float[][] rotDeg = new float[6][], off = new float[6][];
         for (int i = 0; i < 6; i++) {
@@ -289,6 +247,8 @@ public final class PlayerAnims {
         float yaw;
         double strokeT = -1;        // доїння: час кліпу в минулому тіку (для цівок у такт рукам)
         boolean cancelSent;
+        float fpLast, fpStart;
+        boolean treeLast;           // останній замах був на стовбур (щоб і повернення було «збоку»)      // від першої особи: висота замаху (1 — над головою, < 0 — удар униз), щоб переходити плавно
     }
 
     private static final Map<Integer, Track> TRACKS = new HashMap<>();
@@ -338,6 +298,7 @@ public final class PlayerAnims {
         tr.start = t;
         tr.strokeT = -1;
         tr.cancelSent = false;
+        tr.fpStart = tr.fpLast;
         return tr;
     }
 
@@ -355,9 +316,13 @@ public final class PlayerAnims {
             case MILK_STAND -> clipPose(clip("milk_stand"), Math.min(e, clip("milk_stand").length), m, vanilla, MILK_LOOK, 0);
             case CHOP_LOG_CHARGE, CHOP_TREE_CHARGE -> clipPose(clip(chopClip(tr.kind)), chargeT(e), m, vanilla, 1, legs);
             case CHOP_LOG_STRIKE, CHOP_TREE_STRIKE -> {
-                Clip c = clip(chopClip(tr.kind));
+                // удар — та сама дорога, що в кліпі (від замаху до удару, крізь проміжні пози), а різниця від недотягнутого
+                // замаху (відпустив раніше) поступово зникає
+                AnimClip c = clip(chopClip(tr.kind));
                 float k = (float) Math.min(1, e / STRIKE_SECONDS);
-                yield Pose.lerp(clipPose(c, tr.chargeT, m, vanilla, 1, legs), clipPose(c, CHOP_HIT, m, vanilla, 1, legs), k * k);
+                k = k * k;
+                Pose path = clipPose(c, CHOP_RAISED + (CHOP_HIT - CHOP_RAISED) * k, m, vanilla, 1, legs);
+                yield Pose.addDiff(path, clipPose(c, tr.chargeT, m, vanilla, 1, legs), clipPose(c, CHOP_RAISED, m, vanilla, 1, legs), 1 - k);
             }
             default -> null;
         };
@@ -395,6 +360,7 @@ public final class PlayerAnims {
         if (e.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) { TRACKS.clear(); return; }
+        debugAim(mc);
         double t = now(0);
         TRACKS.entrySet().removeIf(en -> {
             Track tr = en.getValue();
@@ -403,7 +369,7 @@ public final class PlayerAnims {
             double el = t - tr.start;
             if (tr.kind == PlayerAnim.NONE) return el > tr.changeDur;
             if ((tr.kind == PlayerAnim.CHOP_LOG_STRIKE || tr.kind == PlayerAnim.CHOP_TREE_STRIKE) && el > STRIKE_SECONDS + STRIKE_HOLD) {
-                tr.from = tr.last; tr.kind = PlayerAnim.NONE; tr.start = t; tr.changeDur = CHOP_OUT;
+                tr.from = tr.last; tr.kind = PlayerAnim.NONE; tr.start = t; tr.changeDur = CHOP_OUT; tr.fpStart = tr.fpLast;
                 return false;
             }
             if (tr.kind.milking()) milkTick(mc, pl, tr, el);
@@ -490,7 +456,107 @@ public final class PlayerAnims {
 
     @SubscribeEvent
     public static void onHand(RenderHandEvent e) {
-        if (localMilk() != null) e.setCanceled(true);
+        if (localMilk() != null) { e.setCanceled(true); return; }
+        // рубання від першої особи: сокира піднімається над головою (за шкалою сили) і б'є вниз перед собою
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || e.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND) return;
+        Float r = debugFirstPerson();
+        Track tr = TRACKS.get(mc.player.getId());
+        if (r == null) {
+            if (tr == null || !(tr.kind.chop() || tr.kind == PlayerAnim.NONE && tr.fpStart != 0)) return;
+            r = fpRaise(tr, now(e.getPartialTick()));
+            tr.fpLast = r;
+        }
+        if (Math.abs(r) < 1.0E-3F) return;
+        boolean tree = debugTree != null ? debugTree : tr != null && (tr.kind.chop()
+                ? tr.kind == PlayerAnim.CHOP_TREE_CHARGE || tr.kind == PlayerAnim.CHOP_TREE_STRIKE : tr.treeLast);
+        if (tr != null && tr.kind.chop()) tr.treeLast = tree;
+        float[] rm = tree ? FPT_RAISE_MOVE : FP_RAISE_MOVE, hm = tree ? FPT_HIT_MOVE : FP_HIT_MOVE;
+        float rt = tree ? FPT_RAISE_TILT : FP_RAISE_TILT, rr = tree ? FPT_RAISE_ROLL : FP_RAISE_ROLL;
+        float ht = tree ? FPT_HIT_TILT : FP_HIT_TILT, hr = tree ? FPT_HIT_ROLL : FP_HIT_ROLL;
+        e.setCanceled(true);
+        var pose = e.getPoseStack();
+        pose.pushPose();
+        float up = Math.max(0, r), down = Math.max(0, -r);
+        pose.translate(FP_PIVOT[0], FP_PIVOT[1], FP_PIVOT[2]);
+        pose.translate(rm[0] * up + hm[0] * down, rm[1] * up + hm[1] * down, rm[2] * up + hm[2] * down);
+        pose.mulPose(Axis.XP.rotationDegrees(rt * up - ht * down));
+        pose.mulPose(Axis.ZP.rotationDegrees(rr * up + hr * down));
+        pose.translate(-FP_PIVOT[0], -FP_PIVOT[1], -FP_PIVOT[2]);
+        try {
+            if (renderArm == null) renderArm = ObfuscationReflectionHelper.findMethod(net.minecraft.client.renderer.ItemInHandRenderer.class, "m_109371_",
+                    net.minecraft.client.player.AbstractClientPlayer.class, float.class, float.class, net.minecraft.world.InteractionHand.class,
+                    float.class, net.minecraft.world.item.ItemStack.class, float.class, com.mojang.blaze3d.vertex.PoseStack.class,
+                    net.minecraft.client.renderer.MultiBufferSource.class, int.class);
+            renderArm.invoke(mc.getEntityRenderDispatcher().getItemInHandRenderer(), mc.player, e.getPartialTick(), e.getInterpolatedPitch(),
+                    e.getHand(), 0F, e.getItemStack(), e.getEquipProgress(), pose, e.getMultiBufferSource(), e.getPackedLight());
+        } catch (Exception x) {
+            com.mojang.logging.LogUtils.getLogger().error("Рука від першої особи не малюється", x);
+        }
+        pose.popPose();
+    }
+
+    private static Method renderArm;
+    private static Boolean debugTree;
+
+    /** Висота замаху від першої особи: 0…1 замах, до −1 — удар униз, потім назад до 0 */
+    private static float fpRaise(Track tr, double t) {
+        double e = t - tr.start;
+        return switch (tr.kind) {
+            case CHOP_LOG_CHARGE, CHOP_TREE_CHARGE -> {
+                float k = (float) (chargeT(e) / CHOP_RAISED);
+                yield tr.fpStart + (k * (2 - k) - tr.fpStart) * (float) Math.min(1, e / BLEND_IN);
+            }
+            case CHOP_LOG_STRIKE, CHOP_TREE_STRIKE -> {
+                float k = (float) Math.min(1, e / STRIKE_SECONDS);
+                yield Mth.lerp(k * k, tr.fpStart, -1F);
+            }
+            case NONE -> {
+                float k = (float) Math.min(1, e / tr.changeDur);
+                yield tr.fpStart * (1 - k * k * (3 - 2 * k));
+            }
+            default -> 0;
+        };
+    }
+
+    /** Налагодження: «aim x y z» — повернутись до середини блока */
+    private static void debugAim(Minecraft mc) {
+        if (!"file".equals(DEBUG_CLIP) || mc.player == null) return;
+        try {
+            String s = java.nio.file.Files.readString(java.nio.file.Path.of("anim_debug.txt")).trim();
+            if (!s.startsWith("aim ")) return;
+            String[] a = s.split(" ");
+            Vec3 d = new Vec3(Double.parseDouble(a[1]) + 0.5, Double.parseDouble(a[2]) + 0.9, Double.parseDouble(a[3]) + 0.5).subtract(mc.player.getEyePosition());
+            mc.player.setYRot((float) (Math.toDegrees(Math.atan2(d.z, d.x)) - 90));
+            mc.player.setXRot((float) -Math.toDegrees(Math.atan2(d.y, d.horizontalDistance())));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Налагодження: «fp:0.8» у anim_debug.txt — застигла висота замаху від першої особи */
+    private static Float debugFirstPerson() {
+        if (!"file".equals(DEBUG_CLIP)) return null;
+        try {
+            String s = java.nio.file.Files.readString(java.nio.file.Path.of("anim_debug.txt")).trim();
+            String[] lines = s.split("\n");
+            for (String l : lines) if (l.startsWith("fpset ") || l.startsWith("fptset ")) {   // fpset rx ry rz rTilt rRoll hx hy hz hTilt hRoll
+                String[] a = l.trim().split(" ");
+                float[] rm = { Float.parseFloat(a[1]), Float.parseFloat(a[2]), Float.parseFloat(a[3]) };
+                float[] hm = { Float.parseFloat(a[6]), Float.parseFloat(a[7]), Float.parseFloat(a[8]) };
+                if (l.startsWith("fpset ")) {
+                    FP_RAISE_MOVE = rm; FP_RAISE_TILT = Float.parseFloat(a[4]); FP_RAISE_ROLL = Float.parseFloat(a[5]);
+                    FP_HIT_MOVE = hm; FP_HIT_TILT = Float.parseFloat(a[9]); FP_HIT_ROLL = Float.parseFloat(a[10]);
+                } else {
+                    FPT_RAISE_MOVE = rm; FPT_RAISE_TILT = Float.parseFloat(a[4]); FPT_RAISE_ROLL = Float.parseFloat(a[5]);
+                    FPT_HIT_MOVE = hm; FPT_HIT_TILT = Float.parseFloat(a[9]); FPT_HIT_ROLL = Float.parseFloat(a[10]);
+                }
+            }
+            debugTree = lines[0].startsWith("fpt:") ? Boolean.TRUE : lines[0].startsWith("fp:") ? Boolean.FALSE : null;
+            if (lines[0].startsWith("fpt:")) return Float.parseFloat(lines[0].substring(4).trim());
+            return lines[0].startsWith("fp:") ? Float.parseFloat(lines[0].substring(3).trim()) : null;
+        } catch (Exception x) {
+            return null;
+        }
     }
 
     // увесь гравець нижче / уперед (кістка root у файлах Fij) — сідає навпочіпки
@@ -568,7 +634,7 @@ public final class PlayerAnims {
         double fixed = -1;                               // «chop_log@0.5» — застигла поза в цей час
         int at = name.indexOf('@');
         if (at > 0) { fixed = Double.parseDouble(name.substring(at + 1)); name = name.substring(0, at); }
-        Clip c = clip(name);
+        AnimClip c = clip(name);
         double t = fixed >= 0 ? fixed : now(Minecraft.getInstance().getPartialTick()) % (c.length + 0.5);
         Pose out = clipPose(c, Math.min(t, c.length), model, capture(model), 0, 0);
         write(model, out);
