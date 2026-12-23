@@ -40,21 +40,107 @@ public class WoodPieceItem extends Item {
 
     public static ItemStack of(WoodPiece p) {
         ItemStack s = new ItemStack(Chopping.WOOD_PIECE.get());
-        s.getOrCreateTag().put("Piece", p.canonical().save());   // однаковий розмір — однаковий запис, щоб складались у стос
+        s.getOrCreateTag().put("Piece", p.canonical().save());
         return s;
     }
 
+    /** Шматок, що зверху стосу (його й кладеш) */
     public static WoodPiece piece(ItemStack s) {
+        WoodPiece p = base(s);
+        if (s.getTag() == null || !s.getTag().contains("Looks") || s.getCount() < 1) return p;
+        int[] l = looks(s);
+        return p.withLook(l[l.length - 1]);
+    }
+
+    private static WoodPiece base(ItemStack s) {
         CompoundTag t = s.getTag();
         if (t != null && t.contains("Piece")) return WoodPiece.load(t.getCompound("Piece"));
         return WoodPiece.whole(Direction.Axis.Y, true, false);
     }
 
-    /** Шматки, що вже лежать в інвентарі зі старим записом, — теж до єдиного вигляду */
+    // ---------- стос (Fij, 23.12): складається за розміром, але кожен шматок пам'ятає СВОЮ кору ----------
+    // «Looks» — вигляд кожного шматка стосу, верхній — останній. Немає — усі однакові, як «Piece».
+
+    /** Складаються разом: той самий розмір і дерево (кора може бути різна) */
+    public static boolean stacks(ItemStack a, ItemStack b) {
+        return a.getItem() instanceof WoodPieceItem && b.getItem() instanceof WoodPieceItem && base(a).canonical().stacksWith(base(b).canonical());
+    }
+
+    private static int[] looks(ItemStack s) {
+        return looks(s, s.getCount());
+    }
+
+    /** Вигляди n шматків за записом стосу: записано більше — перші n; менше — бракує тих, де кори найменше (нова кора не з'являється) */
+    private static int[] looks(ItemStack s, int n) {
+        int[] l = s.getTag() == null ? new int[0] : s.getTag().getIntArray("Looks");
+        if (l.length == 0) l = new int[]{ base(s).look() };
+        if (l.length == n) return l;
+        if (l.length > n) return java.util.Arrays.copyOf(l, n);
+        int least = l[0];
+        for (int v : l) if (WoodPiece.barkSides(v) < WoodPiece.barkSides(least)) least = v;
+        int[] out = new int[n];
+        java.util.Arrays.fill(out, 0, n - l.length, least);
+        System.arraycopy(l, 0, out, n - l.length, l.length);
+        return out;
+    }
+
+    private static void setLooks(ItemStack s, int[] l) {
+        if (s.isEmpty() || l.length == 0) return;
+        s.getOrCreateTag().put("Piece", base(s).withLook(l[l.length - 1]).save());
+        if (java.util.Arrays.stream(l).distinct().count() < 2) s.getTag().remove("Looks");
+        else s.getTag().putIntArray("Looks", l);
+    }
+
+    /** До стосу into вже додали moved штук зі стосу from (from ще цілий) — додати їхні вигляди */
+    public static void absorbed(ItemStack into, ItemStack from, int fromCount, int moved) {
+        if (moved <= 0) return;
+        int had = into.getCount() - moved;
+        int[] a = had > 0 ? looks(into, had) : new int[0], b = looks(from, fromCount), l = java.util.Arrays.copyOf(a, had + moved);
+        System.arraycopy(b, b.length - moved, l, had, moved);
+        setLooks(into, l);
+    }
+
+    /** Перекласти до max штук з from в into; скільки переклало */
+    public static int merge(ItemStack into, ItemStack from, int max, int limit) {
+        int n = Math.min(Math.min(max, from.getCount()), Math.min(limit, into.getMaxStackSize()) - into.getCount());
+        if (n <= 0 || !stacks(into, from)) return 0;
+        int was = from.getCount();
+        into.grow(n);
+        absorbed(into, from, was, n);
+        int[] rest = java.util.Arrays.copyOf(looks(from, was), was - n);
+        from.shrink(n);
+        setLooks(from, rest);
+        return n;
+    }
+
+    /** Стос поділили (забрали половину, викинули один): забрані — верхні */
+    public static void splitOff(ItemStack left, ItemStack taken) {
+        int[] all = looks(taken, left.getCount() + taken.getCount());
+        setLooks(taken, java.util.Arrays.copyOfRange(all, left.getCount(), all.length));
+        setLooks(left, java.util.Arrays.copyOf(all, left.getCount()));
+    }
+
+    /** Клацнув стосом по стосу в інвентарі: ЛКМ — усе, ПКМ — один */
+    @Override
+    public boolean overrideOtherStackedOnMe(ItemStack me, ItemStack carried, net.minecraft.world.inventory.Slot slot,
+                                            net.minecraft.world.inventory.ClickAction action, net.minecraft.world.entity.player.Player player,
+                                            net.minecraft.world.entity.SlotAccess access) {
+        if (!slot.allowModification(player) || !slot.mayPlace(carried)) return false;
+        if (merge(me, carried, action == net.minecraft.world.inventory.ClickAction.PRIMARY ? carried.getCount() : 1, slot.getMaxStackSize(me)) == 0) return false;
+        slot.setChanged();
+        return true;
+    }
+
+    /** Старі шматки в інвентарі — до єдиного повороту; кількість змінилась повз нас — запис виглядів під неї */
     @Override
     public void inventoryTick(ItemStack stack, Level level, net.minecraft.world.entity.Entity holder, int slot, boolean selected) {
         if (level.isClientSide || holder.tickCount % NORMALIZE_EVERY != 0 || !stack.hasTag() || !stack.getTag().contains("Piece")) return;
-        CompoundTag now = piece(stack).canonical().save();
+        int[] l = stack.getTag().getIntArray("Looks");
+        if (l.length > 0) {
+            if (l.length != stack.getCount()) setLooks(stack, looks(stack));
+            return;
+        }
+        CompoundTag now = base(stack).canonical().save();
         if (!now.equals(stack.getTag().getCompound("Piece"))) stack.getTag().put("Piece", now);
     }
 
@@ -97,6 +183,6 @@ public class WoodPieceItem extends Item {
 
     private static void done(UseOnContext ctx, BlockPos pos) {
         ctx.getLevel().playSound(null, pos, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1F, 0.9F);
-        if (ctx.getPlayer() == null || !ctx.getPlayer().getAbilities().instabuild) ctx.getItemInHand().shrink(1);
+        if (ctx.getPlayer() == null || !ctx.getPlayer().getAbilities().instabuild) ctx.getItemInHand().split(1);
     }
 }

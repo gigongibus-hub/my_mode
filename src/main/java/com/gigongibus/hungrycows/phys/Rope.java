@@ -74,7 +74,7 @@ public final class Rope {
         if (!(e.getTarget() instanceof AbstractHorse horse) || !e.getItemStack().is(Items.LEAD) || !(e.getLevel() instanceof ServerLevel level)) return;
         Pending p = PENDING.remove(e.getEntity().getUUID());
         if (p == null || level.getGameTime() - p.time > PENDING_TICKS) return;
-        if (!(level.getEntity(p.body) instanceof WoodBodyEntity body) || body.isRemoved()) return;
+        if (!(level.getEntity(p.body) instanceof WoodBodyEntity body) || body.isRemoved() || body.left()) return;
         tie(body, horse, new Vector3d(p.x, p.y, p.z), e.getEntity(), e.getItemStack());
         e.setCanceled(true);
         e.setCancellationResult(InteractionResult.SUCCESS);

@@ -6,7 +6,10 @@
   "refmap": "hungrycows.refmap.json",
   "mixins": [
     "EntityMixin",
-    "ServerGamePacketListenerMixin"
+    "ServerGamePacketListenerMixin",
+    "ItemStackMixin",
+    "InventoryMixin",
+    "ContainerMenuMixin"
   ],
   "injectors": {
     "defaultRequire": 1

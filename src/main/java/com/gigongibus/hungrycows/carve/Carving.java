@@ -133,7 +133,7 @@ public final class Carving {
             VoxelMask keep = be0.blueprint() instanceof BlueprintItem bp && level.getServer() != null ? CarveTemplates.keep3d(level.getServer(), bp.template) : null;
             be0.setPiece(com.gigongibus.hungrycows.chop.WoodPieceItem.piece(held), keep);
             level.playSound(null, clicked, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1F, 0.9F);
-            if (player == null || !player.getAbilities().instabuild) held.shrink(1);
+            if (player == null || !player.getAbilities().instabuild) held.split(1);
             return true;
         }
         if (isStrippedLog(held) && st.is(WORKPIECE.get()) && level.getBlockEntity(clicked) instanceof WorkpieceBlockEntity be && !be.hasLog()) {

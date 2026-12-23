@@ -475,62 +475,103 @@ public class HungryCowChopTests {
         });
     }
 
-    // Fij (23.12): однакові шматки складаються в стос — хоч куди лежала колода й з якого боку розколота; різні — ні
+    /** Скільки граней кори на всіх шматках стосів разом — розкладає їх по одному, як гравець */
+    private static java.util.List<Integer> looksOf(net.minecraft.world.item.ItemStack stack) {
+        java.util.List<Integer> l = new java.util.ArrayList<>();
+        net.minecraft.world.item.ItemStack s = stack.copy();
+        while (!s.isEmpty()) l.add(WoodPieceItem.piece(s.split(1)).look());
+        java.util.Collections.sort(l);
+        return l;
+    }
+
+    // Fij (23.12): складаються за розміром, хоч кора різна; але кожен у стосі лишається зі СВОЄЮ корою (обрубана не з'являється знову)
     @GameTest(template = "platform", batch = "chop")
     public static void equalPiecesStack(GameTestHelper h) {
-        java.util.Map<String, java.util.Set<net.minecraft.nbt.CompoundTag>> kinds = new java.util.TreeMap<>();
-        for (Direction.Axis grain : Direction.Axis.values())
-            for (Direction.Axis cut : Direction.Axis.values()) {
-                WoodPiece whole = WoodPiece.whole(grain, true, false, WoodPiece.OAK);
-                for (WoodPiece half : whole.split(cut, 8, 0)) {
-                    kinds.computeIfAbsent(cut == grain ? "впоперек ½" : "вздовж ½", k -> new java.util.HashSet<>()).add(WoodPieceItem.of(half).getTag());
-                    for (Direction.Axis cut2 : Direction.Axis.values()) {
-                        if (cut2 == grain || cut2 == cut || cut == grain) continue;
-                        for (WoodPiece q : half.split(cut2, 8, 0))
-                            for (int[] perm : new int[][]{ { 0, 1, 2 }, { 2, 0, 1 }, { 1, 2, 0 } })     // ще й перекинулась, коли падала
-                                kinds.computeIfAbsent("вздовж ¼", k -> new java.util.HashSet<>()).add(WoodPieceItem.of(q.reoriented(perm)).getTag());
-                    }
-                }
+        // 16 полін з однієї колоди: з кута, з краю, з середини
+        java.util.List<net.minecraft.world.item.ItemStack> billets = new java.util.ArrayList<>();
+        java.util.List<Integer> real = new java.util.ArrayList<>();
+        for (WoodPiece slab : quarters(WoodPiece.whole(Direction.Axis.X, true, false, WoodPiece.OAK), Direction.Axis.Y))
+            for (WoodPiece q : quarters(slab, Direction.Axis.Z)) {
+                billets.add(WoodPieceItem.of(q));
+                real.add(q.canonical().look());
             }
-        StringBuilder sb = new StringBuilder();
-        kinds.forEach((k, v) -> sb.append(k).append(": ").append(v.size()).append("; "));
-        LOG.info("[тест] equalPiecesStack: різних записів — {}", sb);
-        h.assertTrue(kinds.values().stream().allMatch(v -> v.size() == 1), "однакові шматки не складаються: " + sb);
-        h.assertTrue(kinds.values().stream().distinct().count() == kinds.size(), "різні шматки складаються разом");
-        // Fij (23.12): той самий розмір, а кора в різних місцях (з краю, з кута, з середини колоди) — теж один стос
-        java.util.Set<net.minecraft.nbt.CompoundTag> billets = new java.util.HashSet<>(), slabs = new java.util.HashSet<>();
-        java.util.Set<String> looks = new java.util.HashSet<>();
-        WoodPiece rest = WoodPiece.whole(Direction.Axis.Y, true, false, WoodPiece.OAK);
-        for (int i = 0; i < 4; i++) {
-            WoodPiece[] s = i < 3 ? rest.split(Direction.Axis.X, 4, 0) : new WoodPiece[]{ rest, null };
-            slabs.add(WoodPieceItem.of(s[0]).getTag());
-            WoodPiece r = s[0];
-            for (int j = 0; j < 4; j++) {
-                WoodPiece[] q = j < 3 ? r.split(Direction.Axis.Z, 4, 0) : new WoodPiece[]{ r, null };
-                billets.add(WoodPieceItem.of(q[0]).getTag());
-                looks.add(java.util.Arrays.toString(q[0].faces));
-                r = q[1];
+        java.util.Collections.sort(real);
+        int bark = real.stream().mapToInt(WoodPiece::barkSides).sum();
+        h.assertTrue(real.stream().distinct().count() == 3 && bark == 16, "вигляди: " + real);
+        // підібрав усі — один стос (у сумці гравця), кора кожного своя
+        var player = net.minecraftforge.common.util.FakePlayerFactory.get(h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "stacker"));
+        var inv = player.getInventory();
+        billets.forEach(s -> h.assertTrue(inv.add(s.copy()), "не взяв"));
+        var all = inv.getItem(0);
+        h.assertTrue(all.getCount() == 16 && inv.getItem(1).isEmpty(), "не один стос: " + all.getCount());
+        h.assertTrue(looksOf(all).equals(real), "кора змінилась після підбирання: " + looksOf(all) + " / " + real);
+        // половину забрав мишкою, поклав назад (ЛКМ), потім shift + клац у скриню
+        var half = all.split(8);
+        java.util.List<Integer> both = new java.util.ArrayList<>(looksOf(all));
+        both.addAll(looksOf(half));
+        java.util.Collections.sort(both);
+        h.assertTrue(all.getCount() == 8 && both.equals(real), "кора змінилась після поділу");
+        int one = WoodPieceItem.merge(all, half, 1, 64), rest = WoodPieceItem.merge(all, half, 64, 64);
+        h.assertTrue(one == 1 && rest == 7 && half.isEmpty() && looksOf(all).equals(real), "кора змінилась після складання");
+        var chest = new net.minecraft.world.SimpleContainer(27);
+        chest.setItem(0, inv.getItem(0).split(8));
+        var menu = net.minecraft.world.inventory.ChestMenu.threeRows(1, inv, chest);
+        for (var slot : menu.slots) if (slot.container == inv && slot.hasItem()) menu.quickMoveStack(player, slot.index);
+        h.assertTrue(chest.getItem(0).getCount() == 16 && chest.getItem(1).isEmpty() && inv.getItem(0).isEmpty() && looksOf(chest.getItem(0)).equals(real),
+                "shift + клац: " + chest.getItem(0) + ", " + chest.getItem(1) + ", " + inv.getItem(0));
+        // обрубав кору з усіх боків, підібрав, поклав — і далі без кори
+        WoodPiece core = WoodPiece.whole(Direction.Axis.Y, true, false, WoodPiece.OAK);
+        core = core.split(Direction.Axis.X, 4, 0)[1].split(Direction.Axis.X, 8, 0)[0].split(Direction.Axis.Z, 4, 0)[1].split(Direction.Axis.Z, 8, 0)[0];
+        WoodPiece again = WoodPieceItem.piece(WoodPieceItem.of(core));
+        h.assertTrue(WoodPiece.barkSides(again.look()) == 0 && again.volume() == 8 * 8 * 16, "кора з'явилась знову");
+        // інше дерево, інший розмір, обтесана ціла — окремо
+        WoodPiece oak = WoodPiece.whole(Direction.Axis.Y, true, false, WoodPiece.OAK);
+        for (WoodPiece o : new WoodPiece[]{ WoodPiece.whole(Direction.Axis.Y, false, false, WoodPiece.OAK), WoodPiece.whole(Direction.Axis.Y, true, false, WoodPiece.SPRUCE),
+                oak.split(Direction.Axis.X, 7, 0)[0], oak.split(Direction.Axis.Y, 8, 0)[0] })
+            h.assertFalse(net.minecraft.world.item.ItemStack.isSameItemSameTags(WoodPieceItem.of(oak), WoodPieceItem.of(o)), "різне склалося разом");
+        LOG.info("[тест] equalPiecesStack: 16 полін, 3 вигляди {} — один стос, кори {} до і після", real.stream().distinct().toList(), bark);
+        h.succeed();
+    }
+
+    private static java.util.List<WoodPiece> quarters(WoodPiece p, Direction.Axis a) {
+        java.util.List<WoodPiece> l = new java.util.ArrayList<>();
+        for (int i = 0; i < 3; i++) { WoodPiece[] s = p.split(a, 4, 0); l.add(s[0]); p = s[1]; }
+        l.add(p);
+        return l;
+    }
+
+    // Fij (23.12: «дерево різко розвертається»): фізичний шматок лягає найменшим поворотом, кора лишається з того боку, де була,
+    // а гравцю йде, звідки він приїхав (плавно довертається)
+    @GameTest(template = "platform", batch = "chop")
+    public static void pieceSettlesWithoutJump(GameTestHelper h) {
+        BlockPos at = new BlockPos(4, 2, 4);
+        BlockPos b = h.absolutePos(at);
+        double worst = 0;
+        for (int deg = 0; deg < 360; deg += 20)
+            for (int flip = 0; flip < 2; flip++) {
+                h.setBlock(at, Chopping.WOOD_PILE.get());
+                WoodPileBlockEntity pile = (WoodPileBlockEntity) h.getBlockEntity(at);
+                // четвертинка пласко: 16 уздовж x, 4 заввишки, 8 завширшки; кора лише з боку −z
+                WoodPiece w = new WoodPiece(0, 0, 0, 16, 4, 8, Direction.Axis.X);
+                w.wood = WoodPiece.OAK;
+                java.util.Arrays.fill(w.faces, WoodPiece.SPLIT);
+                w.faces[4] = w.faces[5] = WoodPiece.END;
+                w.faces[Direction.NORTH.get3DDataValue()] = WoodPiece.BARK;
+                var q = new org.joml.Quaterniond().rotateY(Math.toRadians(deg)).rotateX(flip * Math.PI);
+                var c = new org.joml.Vector3d(b.getX() + 0.5, b.getY() + 0.125, b.getZ() + 0.5);
+                var len = q.transform(new org.joml.Vector3d(1, 0, 0));
+                h.assertTrue(pile.addBody(w, q, c, true, Math.abs(len.x) >= Math.abs(len.z) ? Direction.Axis.X : Direction.Axis.Z), "не ліг");
+                WoodPiece p = pile.pieces().get(0);
+                double angle = Math.toDegrees(2 * Math.acos(Math.min(1, Math.abs(p.fromTurn.w))));
+                worst = Math.max(worst, angle);
+                var side = q.transform(new org.joml.Vector3d(0, 0, -1));
+                Direction want = Direction.getNearest(side.x, side.y, side.z);
+                h.assertTrue(p.faces[want.get3DDataValue()] == WoodPiece.BARK, "кора перескочила: " + deg + "° " + flip);
+                h.assertTrue(pile.getUpdateTag().getList("Pieces", 10).getCompound(0).contains("From"), "гравцю не сказано, звідки");
+                h.setBlock(at, net.minecraft.world.level.block.Blocks.AIR);
             }
-            rest = s[1];
-        }
-        LOG.info("[тест] equalPiecesStack: 16 полін різних на вигляд {} — записів {}, 4 дошки — записів {}", looks.size(), billets.size(), slabs.size());
-        h.assertTrue(looks.size() > 4 && billets.size() == 1 && slabs.size() == 1, "однаковий розмір не складається");
-        // справжнє підбирання: два різні на вигляд — у гравця один стос із двох
-        var inv = new net.minecraft.world.SimpleContainer(4);
-        WoodPiece mid = WoodPiece.whole(Direction.Axis.X, true, false, WoodPiece.OAK).split(Direction.Axis.Z, 8, 0)[0];
-        inv.addItem(WoodPieceItem.of(mid.split(Direction.Axis.Y, 4, 0)[0]));
-        inv.addItem(WoodPieceItem.of(mid.split(Direction.Axis.Y, 4, 0)[1].split(Direction.Axis.Y, 4, 0)[0]));
-        h.assertTrue(inv.getItem(0).getCount() == 2 && inv.getItem(1).isEmpty(), "у сумці не один стос");
-        // інше дерево, інший розмір, обтесана — окремо
-        WoodPiece oak = WoodPiece.whole(Direction.Axis.Y, true, false, WoodPiece.OAK), bare = WoodPiece.whole(Direction.Axis.Y, false, false, WoodPiece.OAK),
-                spruce = WoodPiece.whole(Direction.Axis.Y, true, false, WoodPiece.SPRUCE);
-        h.assertTrue(java.util.Set.of(WoodPieceItem.of(oak).getTag(), WoodPieceItem.of(bare).getTag(), WoodPieceItem.of(spruce).getTag(),
-                WoodPieceItem.of(oak.split(Direction.Axis.X, 7, 0)[0]).getTag()).size() == 4, "різне склалося разом");
-        // віддати назад — та сама половинка: розмір, кора, волокна
-        WoodPiece back = WoodPieceItem.piece(WoodPieceItem.of(WoodPiece.whole(Direction.Axis.X, true, false, WoodPiece.OAK).split(Direction.Axis.Z, 5, 0)[1]));
-        int bark = 0, split = 0, end = 0;
-        for (byte f : back.faces) if (f == WoodPiece.BARK) bark++; else if (f == WoodPiece.SPLIT) split++; else end++;
-        h.assertTrue(back.volume() == 16 * 16 * 11 && bark == 3 && split == 1 && end == 2 && back.sy == 16, "шматок змінився");
+        LOG.info("[тест] pieceSettlesWithoutJump: найбільший доворот {}°", Math.round(worst));
+        h.assertTrue(worst < 46, "розвернувся на " + worst);
         h.succeed();
     }
 

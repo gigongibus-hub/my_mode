@@ -115,6 +115,35 @@ public class WoodPileBlockEntity extends BlockEntity {
         return place(orients, tx, tz);
     }
 
+    // ================= ТАБЛИЦЯ ЧИСЕЛ =================
+    public static final int HOLD_TICKS = 4;              // спершу стільки тіків лежить, як лежав (поки зникає саме тіло — `LEAVE_TICKS`)
+    public static final int GLIDE_TICKS = 9;             // стільки тіків шматок плавно довертається на своє місце (Fij: «різко розвертається»)
+
+    /**
+     * Покласти шматок, що лежав фізичним тілом: найменшим поворотом від того, як лежить (q — поворот тіла, c — середина у світі).
+     * flat — найтоншим боком угору, найдовшим уздовж along; інакше — волокна вздовж along (обрубок поваленого дерева).
+     * У гравця він не стрибає, а плавно довертається (`fromMove`/`fromTurn`).
+     */
+    public boolean addBody(WoodPiece w, org.joml.Quaterniondc q, org.joml.Vector3dc c, boolean flat, Direction.Axis along) {
+        List<WoodPiece> orients = new ArrayList<>();
+        int best = Integer.MIN_VALUE;
+        for (org.joml.Quaterniond t : WoodPiece.turnsNear(q)) {
+            WoodPiece o = w.rotated(new org.joml.Matrix3d().rotation(t));
+            if (!flat && o.grain != along) continue;
+            int rank = flat ? -o.sy * 1000 + o.size(along) * 10 : 0;
+            if (rank > best) { best = rank; orients.clear(); }
+            if (rank < best) continue;
+            o.fromTurn = new org.joml.Quaternionf(new org.joml.Quaterniond(q).mul(t.conjugate(new org.joml.Quaterniond())));
+            orients.add(o);
+        }
+        if (!place(orients, (c.x() - worldPosition.getX()) * 16, (c.z() - worldPosition.getZ()) * 16)) return false;
+        WoodPiece p = pieces.get(pieces.size() - 1);
+        p.fromMove = new org.joml.Vector3f((float) (c.x() - worldPosition.getX() - (p.x + p.sx / 2.0) / 16),
+                (float) (c.y() - worldPosition.getY() - (p.y + p.sy / 2.0) / 16), (float) (c.z() - worldPosition.getZ() - (p.z + p.sz / 2.0) / 16));
+        p.fromTick = level == null ? 0 : level.getGameTime();
+        return true;
+    }
+
     private boolean place(List<WoodPiece> orients, double tx, double tz) {
         if (strings > 0) return false;                    // перев'язану (чи з ниткою) не докладеш
         boolean[] occ = occupancy();
@@ -214,15 +243,27 @@ public class WoodPileBlockEntity extends BlockEntity {
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
+        List<WoodPiece> was = List.copyOf(pieces);
         pieces.clear();
-        for (Tag t : tag.getList("Pieces", Tag.TAG_COMPOUND)) pieces.add(WoodPiece.load((CompoundTag) t));
+        for (Tag t : tag.getList("Pieces", Tag.TAG_COMPOUND)) {
+            WoodPiece p = WoodPiece.load((CompoundTag) t);
+            p.loadArrival((CompoundTag) t);
+            // купа змінилась, поки шматок довертається, — продовжує, а не спочатку
+            if (p.fromMove != null) for (WoodPiece o : was)
+                if (o.fromMove != null && o.fromTick == p.fromTick && o.fromMove.equals(p.fromMove)) p.fromNanos = o.fromNanos;
+            pieces.add(p);
+        }
         strings = tag.getInt("Strings");
         shape = null;
     }
 
     @Override
     public CompoundTag getUpdateTag() {
-        return saveWithoutMetadata();
+        CompoundTag tag = saveWithoutMetadata();
+        ListTag l = tag.getList("Pieces", Tag.TAG_COMPOUND);
+        for (int i = 0; i < pieces.size(); i++)
+            if (level != null && level.getGameTime() - pieces.get(i).fromTick <= HOLD_TICKS + GLIDE_TICKS) pieces.get(i).saveArrival(l.getCompound(i));
+        return tag;
     }
 
     @Override

@@ -26,7 +26,7 @@ public record ChopBodyPacket(int entity, int index, int axis, int at, float powe
         ServerPlayer p = ctx.get().getSender();
         ctx.get().enqueueWork(() -> {
             if (p == null || m.axis < 0 || m.axis > 2) return;
-            if (p.level().getEntity(m.entity) instanceof WoodBodyEntity e)
+            if (p.level().getEntity(m.entity) instanceof WoodBodyEntity e && !e.left())
                 BodyChop.chop((ServerLevel) p.level(), p, e, m.index, Direction.Axis.values()[m.axis], m.at, m.power);
         });
         ctx.get().setPacketHandled(true);

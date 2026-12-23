@@ -60,7 +60,7 @@ public final class Blast {
         }
         blocks.removeIf(done::contains);                                     // колоди не зникають — стали тілом
         // відкинути: щойно зроблені й уже фізичні тіла поруч
-        for (Entity en : e.getAffectedEntities()) if (en instanceof WoodBodyEntity w && !made.contains(w)) made.add(w);
+        for (Entity en : e.getAffectedEntities()) if (en instanceof WoodBodyEntity w && !w.left() && !made.contains(w)) made.add(w);
         for (WoodBodyEntity w : BodyCollision.near(level, new net.minecraft.world.phys.AABB(c, c).inflate(RANGE)))
             if (!made.contains(w)) made.add(w);
         for (WoodBodyEntity w : made) push(w.body, c);

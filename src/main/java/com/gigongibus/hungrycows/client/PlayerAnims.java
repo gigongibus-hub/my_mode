@@ -84,8 +84,15 @@ public final class PlayerAnims {
     public static float[] FP_PIVOT = { 0.56F, -0.52F, -0.72F };                // де кулак правої руки на екрані
     public static float[] FP_RAISE_MOVE = { -0.15F, 0.85F, 0.05F };            // замах: угору, за верх екрана
     public static float FP_RAISE_TILT = 25F, FP_RAISE_ROLL = 15F;              // сокира нахиляється назад, за голову
-    public static float[] FP_HIT_MOVE = { -0.35F, 0.1F, -0.2F };              // удар: до середини, від себе
-    public static float FP_HIT_TILT = 45F, FP_HIT_ROLL = 45F;                  // лезо вперед-униз, у приціл (підібрано в грі)
+    public static float[] FP_HIT_MOVE = { -0.57F, 0.16F, -0.28F };          // удар: до середини, від себе
+    public static float FP_HIT_TILT = 57F, FP_HIT_ROLL = 0F;                   // лезо вперед-униз, у приціл, ребром до гравця (підібрано в грі)
+    public static float FP_ARM_TILT = 45F, FP_ARM_ROLL = 45F;                  // руки під час удару: від гравця до руків'я, хоч як стоїть лезо
+    public static float[] FP_GRIP = { 0F, -0.235F, 0.085F };                   // ліва рука нижче правої по руків'ю (від кулака правої)
+    // лезо стає по лінії розрубу (Fij, 23.12): уздовж погляду — сокиру видно з ребра; упоперек — руків'я праворуч від гравця.
+    // Уся сокира з руками повертається довкола місця удару (прямо перед очима)
+    public static float[] FP_CONTACT = { 0F, 0F, -1.25F };                     // місце удару (перед очима)
+    public static final float FP_TURN_LEFT = -45F;     // лінія далі ліворуч, ніж це, — та сама лінія з другого боку (руків'я праворуч)
+    public static final float FP_TURN_TIME = 0.08F;    // с: за стільки проходить більшу частину повороту до нової лінії
     // стовбур: замах праворуч назад, удар упоперек униз (налагодження «fptset …»)
     // стовбур — як у відео Fij від першої особи: замах — руки вгору-праворуч за край екрана; удар — кулаки внизу посередині,
     // руків'я від них угору-праворуч уперед, лезо в стовбурі (підібрано в грі)
@@ -285,6 +292,8 @@ public final class PlayerAnims {
         double strokeT = -1;        // доїння: час кліпу в минулому тіку (для цівок у такт рукам)
         boolean cancelSent;
         float fpLast, fpStart;
+        float turn, turnShown;      // від першої особи: на скільки сокира розвернута до лінії розрубу (градуси)
+        long turnNanos;
         boolean treeLast;           // останній замах був на стовбур (щоб і повернення було «збоку»)      // від першої особи: висота замаху (1 — над головою, < 0 — удар униз), щоб переходити плавно
     }
 
@@ -523,6 +532,13 @@ public final class PlayerAnims {
         pose.pushPose();
         float up = Math.max(0, r), down = Math.max(0, -r);
         float[] piv = tree ? FPT_PIVOT : FP_PIVOT;
+        if (!tree && (tr != null || debugTurn != null)) {
+            float turn = debugTurn != null ? debugTurn : lineTurn(tr, mc.player.getViewYRot(e.getPartialTick()));
+            float pitch = e.getInterpolatedPitch() * Mth.DEG_TO_RAD;
+            pose.translate(FP_CONTACT[0], FP_CONTACT[1], FP_CONTACT[2]);
+            pose.mulPose(new Quaternionf().rotationAxis(turn * Mth.DEG_TO_RAD, 0, Mth.cos(pitch), Mth.sin(pitch)));   // довкола вертикалі світу
+            pose.translate(-FP_CONTACT[0], -FP_CONTACT[1], -FP_CONTACT[2]);
+        }
         pose.translate(piv[0], piv[1], piv[2]);
         pose.translate(rm[0] * up + hm[0] * down, rm[1] * up + hm[1] * down, rm[2] * up + hm[2] * down);
         pose.mulPose(Axis.XP.rotationDegrees(rt * up - ht * down));
@@ -540,8 +556,23 @@ public final class PlayerAnims {
         }
         // руки, що тримають руків'я (гра сама руку з предметом не малює — сокира «висіла б у повітрі»)
         if (!mc.player.isInvisible()) {
-            drawArm(pose, e.getMultiBufferSource(), e.getPackedLight(), true, FP_RIGHT_ARM, e.getEquipProgress());
-            drawArm(pose, e.getMultiBufferSource(), e.getPackedLight(), false, FP_LEFT_ARM, e.getEquipProgress());
+            var axe = new org.joml.Matrix4f(pose.last().pose());
+            pose.popPose();
+            pose.pushPose();
+            for (boolean right : new boolean[]{ true, false }) {
+                pose.pushPose();
+                if (!tree) {                       // кулак — там, де руків'я, а рука йде від гравця (не крутиться разом із лезом)
+                    Vector3f grip = new Vector3f(piv[0], piv[1], piv[2]);
+                    if (!right) grip.add(FP_GRIP[0], FP_GRIP[1], FP_GRIP[2]);
+                    Vector3f at = new org.joml.Matrix4f(pose.last().pose()).invert().mul(axe).transformPosition(new Vector3f(grip));
+                    pose.translate(at.x, at.y, at.z);
+                    pose.mulPose(Axis.XP.rotationDegrees(rt * up - FP_ARM_TILT * down));
+                    pose.mulPose(Axis.ZP.rotationDegrees(rr * up + FP_ARM_ROLL * down));
+                    pose.translate(-grip.x, -grip.y, -grip.z);
+                } else pose.mulPoseMatrix(new org.joml.Matrix4f(pose.last().pose()).invert().mul(axe));
+                drawArm(pose, e.getMultiBufferSource(), e.getPackedLight(), right, right ? FP_RIGHT_ARM : FP_LEFT_ARM, e.getEquipProgress());
+                pose.popPose();
+            }
         }
         pose.popPose();
     }
@@ -580,6 +611,23 @@ public final class PlayerAnims {
         pose.popPose();
     }
 
+    /** Поворот сокири до лінії розрубу: поки замахується — плавно йде за лінією, удар — тримає, опускає — повертається */
+    private static float lineTurn(Track tr, float yaw) {
+        long now = System.nanoTime();
+        float dt = Math.min(0.1F, (now - tr.turnNanos) / 1.0E9F);
+        tr.turnNanos = now;
+        Float to = ChopClient.lineTurn(yaw);
+        if (to != null) {
+            float a = to % 180;                        // лінія однакова з обох боків
+            if (a < FP_TURN_LEFT) a += 180;
+            if (a >= 180 + FP_TURN_LEFT) a -= 180;
+            tr.turn += (a - tr.turn) * (1 - (float) Math.exp(-dt / FP_TURN_TIME));
+            tr.turnShown = tr.turn;
+        } else if (tr.kind == PlayerAnim.NONE) tr.turn = tr.fpStart == 0 ? 0 : tr.turnShown * Mth.clamp(tr.fpLast / tr.fpStart, 0, 1);
+        return tr.turn;
+    }
+
+    private static Float debugTurn;
     private static Method renderArm;
     private static boolean drawingHand;
     private static int handPiece;                      // який шматок руки малюється (0 — кисть)
@@ -638,6 +686,14 @@ public final class PlayerAnims {
                     FPT_HIT_MOVE = hm; FPT_HIT_TILT = Float.parseFloat(a[9]); FPT_HIT_ROLL = Float.parseFloat(a[10]);
                 }
             }
+            debugTurn = null;
+            for (String l : lines) if (l.startsWith("fpturn ")) debugTurn = Float.parseFloat(l.substring(7).trim());
+            for (String l : lines) if (l.startsWith("fpg ")) {
+                String[] a = l.trim().split(" ");
+                for (int i = 0; i < 3; i++) FP_GRIP[i] = Float.parseFloat(a[1 + i]);
+                FP_ARM_TILT = Float.parseFloat(a[4]); FP_ARM_ROLL = Float.parseFloat(a[5]);
+            }
+            for (String l : lines) if (l.startsWith("fpcon ")) for (int i = 0; i < 3; i++) FP_CONTACT[i] = Float.parseFloat(l.trim().split(" ")[1 + i]);
             for (String l : lines) if (l.startsWith("fplen ")) FP_SLEEVES = Integer.parseInt(l.substring(6).trim());
             for (String l : lines) if (l.startsWith("fppiv ") || l.startsWith("fptpiv ")) {   // точка обертання x y z
                 String[] a = l.trim().split(" ");

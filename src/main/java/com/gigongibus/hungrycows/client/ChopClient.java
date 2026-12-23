@@ -273,6 +273,20 @@ public final class ChopClient {
         });
     }
 
+    /**
+     * На скільки лінія розрубу повернута від погляду (градуси, довкола вертикалі): 0 — уздовж погляду, 90 — упоперек. Сокира
+     * розвертається так само (Fij, 23.12: «сокира правильно не розвертається»). null — нічого не рубає.
+     */
+    public static Float lineTurn(float yaw) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!charging || axis == null || tree) return null;
+        WoodBodyEntity be = body(mc);
+        Vec3 n = be != null ? BodyChop.axisWorld(be.body, axis) : Chopping.unit(axis);
+        // слід площини на землі ⟂ n; кут від погляду до нього
+        double line = Math.toDegrees(Math.atan2(n.x, -n.z)), look = Math.toDegrees(Math.atan2(Math.cos(Math.toRadians(yaw)), -Math.sin(Math.toRadians(yaw))));
+        return (float) (line - look);
+    }
+
     /** Для перевірки в грі */
     public static boolean charging() {
         return charging;

@@ -11,6 +11,7 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraftforge.client.model.data.ModelData;
@@ -28,7 +29,12 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
         var dispatcher = Minecraft.getInstance().getBlockRenderer();
         Quaternionf q = new Quaternionf(e.prevQ).slerp(e.curQ, partial);
         var origin = e.getPosition(partial);
-        for (Part p : e.body.parts) {
+        CompoundTag plan = e.glidePlanClient();
+        long[] cells = plan.getLongArray("C");
+        byte[] axes = plan.getByteArray("A");
+        float gl = cells.length == 0 ? 0 : smooth((System.nanoTime() - e.glideNanos) / 5.0E7F / WoodBodyEntity.GLIDE_TICKS);
+        for (int i = 0; i < e.body.parts.size(); i++) {
+            Part p = e.body.parts.get(i);
             if (p.gone) continue;
             Vector3f wc = q.transform(new Vector3f((float) p.c.x, (float) p.c.y, (float) p.c.z));
             int l = light(e, origin.x + wc.x, origin.y + wc.y, origin.z + wc.z);
@@ -40,6 +46,21 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
                         p.c.z - (p.piece.z + p.piece.sz / 2.0) / 16);
                 WoodPileRenderer.drawPiece(p.piece, buf.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS)), pose.last(), l, false);
                 WoodPileRenderer.drawCuts(p.piece, pose, buf);
+            } else if (p.state != null && gl > 0 && i < cells.length) {   // дерево стає блоками: кожна частина плавно їде на своє місце
+                pose.popPose();
+                pose.pushPose();
+                if (axes[i] == 3) {                                       // місця немає — тане
+                    pose.translate(wc.x, wc.y, wc.z);
+                    pose.mulPose(q);
+                    pose.scale(1 - gl, 1 - gl, 1 - gl);
+                } else {
+                    BlockPos to = BlockPos.of(cells[i]);
+                    pose.translate(wc.x + (to.getX() + 0.5 - origin.x - wc.x) * gl, wc.y + (to.getY() + 0.5 - origin.y - wc.y) * gl,
+                            wc.z + (to.getZ() + 0.5 - origin.z - wc.z) * gl);
+                    pose.mulPose(new Quaternionf(q).slerp(new Quaternionf(turnTo(q, p.state, axes[i])), gl));
+                }
+                pose.translate(-0.5, -0.5, -0.5);
+                dispatcher.renderSingleBlock(p.state, pose, buf, l, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, null);
             } else if (p.state != null) {
                 pose.translate(p.c.x - 0.5, p.c.y - 0.5, p.c.z - 0.5);
                 dispatcher.renderSingleBlock(p.state, pose, buf, l, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, null);
@@ -49,6 +70,25 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
         rope(e, partial, pose, buf, q, origin);
         ties(e, partial, pose, buf, q, origin);
         super.render(e, yaw, partial, pose, buf, light);
+    }
+
+    static float smooth(float k) {
+        k = net.minecraft.util.Mth.clamp(k, 0, 1);
+        return k * k * (3 - 2 * k);
+    }
+
+    /** Найближчий поворот «по сітці», після якого вісь колоди дивиться вздовж axis (листя — просто найближчий) */
+    private static Quaternionf turnTo(Quaternionf q, net.minecraft.world.level.block.state.BlockState st, int axis) {
+        var prop = net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS;
+        var turns = com.gigongibus.hungrycows.chop.WoodPiece.turnsNear(new org.joml.Quaterniond(q));
+        if (st.hasProperty(prop)) {
+            int own = st.getValue(prop).ordinal();
+            for (var t : turns) {
+                var v = t.transform(new org.joml.Vector3d(own == 0 ? 1 : 0, own == 1 ? 1 : 0, own == 2 ? 1 : 0));
+                if (Math.abs(axis == 0 ? v.x : axis == 1 ? v.y : v.z) > 0.9) return new Quaternionf(t);
+            }
+        }
+        return new Quaternionf(turns.get(0));
     }
 
     // мотузка до коня (Fij, 21.11): як ванільний повідець — два перехрещені смужки з провисанням

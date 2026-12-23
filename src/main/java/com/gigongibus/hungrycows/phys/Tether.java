@@ -140,7 +140,7 @@ public final class Tether {
             } else if (p.body == best.getId()) {
                 PENDING.remove(pl.getUUID());                                          // та сама колода — передумав
                 knotSound(level, at);
-            } else if (level.getEntity(p.body) instanceof WoodBodyEntity from && !from.isRemoved()) {
+            } else if (level.getEntity(p.body) instanceof WoodBodyEntity from && !from.isRemoved() && !from.left()) {
                 tie(from, p.local, best, local, null, pl, stack);
                 PENDING.remove(pl.getUUID());
             } else PENDING.put(pl.getUUID(), new Pending(best.getId(), local, null, level.getGameTime()));
@@ -149,7 +149,7 @@ public final class Tether {
         }
         if (fence == null) return false;
         Vector3d fp = new Vector3d(fence.getX() + 0.5, fence.getY() + FENCE_KNOT_Y, fence.getZ() + 0.5);
-        if (p != null && p.fence == null && level.getEntity(p.body) instanceof WoodBodyEntity from && !from.isRemoved()) {
+        if (p != null && p.fence == null && level.getEntity(p.body) instanceof WoodBodyEntity from && !from.isRemoved() && !from.left()) {
             tie(from, p.local, null, null, fence, pl, stack);
             PENDING.remove(pl.getUUID());
         } else if (p != null && fence.equals(p.fence)) {

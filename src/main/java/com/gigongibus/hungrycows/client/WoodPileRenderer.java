@@ -47,7 +47,27 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
 
     @Override
     public void render(WoodPileBlockEntity be, float partial, PoseStack pose, MultiBufferSource buf, int light, int overlay) {
-        drawPile(be.pieces(), be.strings(), pose, buf, light, true, true);
+        // шматок, що щойно ліг, — плавно довертається зі свого місця (Fij, 23.12: «різко розвертається»)
+        List<WoodPiece> lying = be.pieces(), moving = new java.util.ArrayList<>();
+        long now = System.nanoTime();
+        for (WoodPiece w : be.pieces())
+            if (w.fromMove != null && now - w.fromNanos < (WoodPileBlockEntity.HOLD_TICKS + WoodPileBlockEntity.GLIDE_TICKS) * 50_000_000L) moving.add(w);
+        if (!moving.isEmpty()) {
+            lying = new java.util.ArrayList<>(be.pieces());
+            lying.removeAll(moving);
+        }
+        if (!lying.isEmpty()) drawPile(lying, be.strings(), pose, buf, light, true, true);
+        for (WoodPiece w : moving) {
+            float k = 1 - WoodBodyRenderer.smooth(((now - w.fromNanos) / 5.0E7F - WoodPileBlockEntity.HOLD_TICKS) / WoodPileBlockEntity.GLIDE_TICKS);
+            float cx = (w.x + w.sx / 2F) / 16, cy = (w.y + w.sy / 2F) / 16, cz = (w.z + w.sz / 2F) / 16;
+            pose.pushPose();
+            pose.translate(cx + w.fromMove.x * k, cy + w.fromMove.y * k, cz + w.fromMove.z * k);
+            pose.mulPose(new org.joml.Quaternionf().slerp(w.fromTurn, k));
+            pose.translate(-cx, -cy, -cz);
+            drawPiece(w, buf.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS)), pose.last(), light, true);
+            drawCuts(w, pose, buf);
+            pose.popPose();
+        }
     }
 
     /** Уся купа: шматки, нитки, стики, засічки (і в світі, і в'язанка в руці чи інвентарі — `WoodItemRenderer`) */
