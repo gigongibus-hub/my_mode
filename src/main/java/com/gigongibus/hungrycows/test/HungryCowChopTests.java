@@ -497,6 +497,35 @@ public class HungryCowChopTests {
         LOG.info("[тест] equalPiecesStack: різних записів — {}", sb);
         h.assertTrue(kinds.values().stream().allMatch(v -> v.size() == 1), "однакові шматки не складаються: " + sb);
         h.assertTrue(kinds.values().stream().distinct().count() == kinds.size(), "різні шматки складаються разом");
+        // Fij (23.12): той самий розмір, а кора в різних місцях (з краю, з кута, з середини колоди) — теж один стос
+        java.util.Set<net.minecraft.nbt.CompoundTag> billets = new java.util.HashSet<>(), slabs = new java.util.HashSet<>();
+        java.util.Set<String> looks = new java.util.HashSet<>();
+        WoodPiece rest = WoodPiece.whole(Direction.Axis.Y, true, false, WoodPiece.OAK);
+        for (int i = 0; i < 4; i++) {
+            WoodPiece[] s = i < 3 ? rest.split(Direction.Axis.X, 4, 0) : new WoodPiece[]{ rest, null };
+            slabs.add(WoodPieceItem.of(s[0]).getTag());
+            WoodPiece r = s[0];
+            for (int j = 0; j < 4; j++) {
+                WoodPiece[] q = j < 3 ? r.split(Direction.Axis.Z, 4, 0) : new WoodPiece[]{ r, null };
+                billets.add(WoodPieceItem.of(q[0]).getTag());
+                looks.add(java.util.Arrays.toString(q[0].faces));
+                r = q[1];
+            }
+            rest = s[1];
+        }
+        LOG.info("[тест] equalPiecesStack: 16 полін різних на вигляд {} — записів {}, 4 дошки — записів {}", looks.size(), billets.size(), slabs.size());
+        h.assertTrue(looks.size() > 4 && billets.size() == 1 && slabs.size() == 1, "однаковий розмір не складається");
+        // справжнє підбирання: два різні на вигляд — у гравця один стос із двох
+        var inv = new net.minecraft.world.SimpleContainer(4);
+        WoodPiece mid = WoodPiece.whole(Direction.Axis.X, true, false, WoodPiece.OAK).split(Direction.Axis.Z, 8, 0)[0];
+        inv.addItem(WoodPieceItem.of(mid.split(Direction.Axis.Y, 4, 0)[0]));
+        inv.addItem(WoodPieceItem.of(mid.split(Direction.Axis.Y, 4, 0)[1].split(Direction.Axis.Y, 4, 0)[0]));
+        h.assertTrue(inv.getItem(0).getCount() == 2 && inv.getItem(1).isEmpty(), "у сумці не один стос");
+        // інше дерево, інший розмір, обтесана — окремо
+        WoodPiece oak = WoodPiece.whole(Direction.Axis.Y, true, false, WoodPiece.OAK), bare = WoodPiece.whole(Direction.Axis.Y, false, false, WoodPiece.OAK),
+                spruce = WoodPiece.whole(Direction.Axis.Y, true, false, WoodPiece.SPRUCE);
+        h.assertTrue(java.util.Set.of(WoodPieceItem.of(oak).getTag(), WoodPieceItem.of(bare).getTag(), WoodPieceItem.of(spruce).getTag(),
+                WoodPieceItem.of(oak.split(Direction.Axis.X, 7, 0)[0]).getTag()).size() == 4, "різне склалося разом");
         // віддати назад — та сама половинка: розмір, кора, волокна
         WoodPiece back = WoodPieceItem.piece(WoodPieceItem.of(WoodPiece.whole(Direction.Axis.X, true, false, WoodPiece.OAK).split(Direction.Axis.Z, 5, 0)[1]));
         int bark = 0, split = 0, end = 0;

@@ -40,7 +40,7 @@ public class WoodPieceItem extends Item {
 
     public static ItemStack of(WoodPiece p) {
         ItemStack s = new ItemStack(Chopping.WOOD_PIECE.get());
-        s.getOrCreateTag().put("Piece", p.canonical().save());   // однакові шматки — однаковий запис, щоб складались у стос
+        s.getOrCreateTag().put("Piece", p.canonical().save());   // однаковий розмір — однаковий запис, щоб складались у стос
         return s;
     }
 

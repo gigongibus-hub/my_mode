@@ -138,29 +138,36 @@ public final class WoodPiece {
         return p;
     }
 
+    /** Поперечний зріз (пікс.²), від якого на шматку з одного кута колоди видно дві грані кори, а не одну */
+    public static final int TWO_BARK_FROM = 64;
+
     /**
-     * Єдиний вигляд для предмета (Fij, 23.12: «однакові шматки повинні стакатись»): волокна вгору, ширший бік уздовж x, а з усіх
-     * поворотів і віддзеркалень — той, де грані йдуть у найменшому порядку. Половинка з корою ліворуч чи праворуч — той самий предмет.
-     * Розруб (чорний край) — на всіх гранях-розколах: по торцю не видно, рубали його чи він такий був.
+     * Єдиний вигляд для предмета (Fij, 23.12: «не повинні виглядати однаково, а повинні бути за розміром однакові»): шматки того
+     * самого дерева й розміру — один предмет, хоч де в них кора. Волокна вгору, ширший бік уздовж x, а кора — за розміром:
+     * цілий обхват — довкола; на всю ширину колоди (половинка) — з трьох боків; четвертинка — з двох; менші — з одного.
      */
     public WoodPiece canonical() {
-        WoodPiece up = grain == Direction.Axis.Y ? this : reoriented(grain == Direction.Axis.X ? new int[]{ 1, 0, 2 } : new int[]{ 0, 2, 1 });
-        WoodPiece best = null;
-        for (int[] perm : new int[][]{ { 0, 1, 2 }, { 2, 1, 0 } }) {
-            WoodPiece o = up.reoriented(perm);
-            if (o.sx < o.sz) continue;
-            for (int mirror = 0; mirror < 8; mirror++) {
-                WoodPiece m = o.copy();
-                for (int a = 0; a < 3; a++) if ((mirror >> a & 1) != 0) { m.faces[2 * a] = o.faces[2 * a + 1]; m.faces[2 * a + 1] = o.faces[2 * a]; }
-                if (best == null || java.util.Arrays.compare(m.faces, best.faces) < 0) best = m;
-            }
+        int along = size(grain), wide = 0, thin = FULL;
+        for (Direction.Axis a : Direction.Axis.values())
+            if (a != grain) { wide = Math.max(wide, size(a)); thin = Math.min(thin, size(a)); }
+        WoodPiece p = new WoodPiece(0, 0, 0, wide, along, thin, Direction.Axis.Y);
+        p.wood = wood;
+        boolean round = thin == FULL, bark = !round;
+        if (round)      // не розколота вздовж: обтесана лишається обтесаною
+            for (Direction d : Direction.values()) if (d.getAxis() != grain && faces[d.get3DDataValue()] == BARK) bark = true;
+        for (Direction d : Direction.values()) {
+            boolean here = switch (d) {
+                case NORTH -> true;
+                case WEST -> wide == FULL || wide * thin >= TWO_BARK_FROM;
+                case EAST -> wide == FULL;
+                case SOUTH -> round;
+                default -> false;
+            };
+            int f = d.get3DDataValue();
+            p.faces[f] = d.getAxis() == Direction.Axis.Y ? END : bark && here ? BARK : SPLIT;
+            if (p.faces[f] == SPLIT) p.cut |= (byte) (1 << f);      // розкол — чорний край
         }
-        best.x = best.y = best.z = 0;
-        best.notch = 0;
-        best.notchAxis = best.notchAt = -1;
-        best.cut = 0;
-        for (int f = 0; f < 6; f++) if (best.faces[f] == SPLIT) best.cut |= (byte) (1 << f);
-        return best;
+        return p;
     }
 
     private static int indexOf(int[] perm, int v) {
