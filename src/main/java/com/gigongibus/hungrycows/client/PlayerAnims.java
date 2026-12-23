@@ -89,6 +89,7 @@ public final class PlayerAnims {
     // стовбур: замах праворуч назад, удар упоперек униз (налагодження «fptset …»)
     // стовбур — як у відео Fij від першої особи: замах — руки вгору-праворуч за край екрана; удар — кулаки внизу посередині,
     // руків'я від них угору-праворуч уперед, лезо в стовбурі (підібрано в грі)
+    public static float[] FPT_PIVOT = { 0.56F, -0.52F, -0.72F };               // довкола чого обертається (стовбур)
     public static float[] FPT_RAISE_MOVE = { 0.3F, 0.95F, 0.1F };
     public static float FPT_RAISE_TILT = 40F, FPT_RAISE_ROLL = -30F;
     public static float[] FPT_HIT_MOVE = { -0.5F, 0.3F, -0.2F };
@@ -96,6 +97,10 @@ public final class PlayerAnims {
     // руки на руків'ї (зсув x y z і поворот угору-вниз, убік, нахил від того, як гра малює порожню руку; налагодження «fparm …»)
     public static float[] FP_RIGHT_ARM = { 0.18F, 0F, 0.05F, 0F, 0F, 0F };         // кулак на кінці руків'я (підібрано в грі)
     public static float[] FP_LEFT_ARM = { 1.3F, -0.3F, 0.1F, 0F, 0F, -10F };       // ліва — під правою на тому ж руків'ї
+    // Fij (23.12: «руки висять»): рука від першої особи в грі коротка (кисть і шматок рукава біля кута екрана) — піднята, вона
+    // висіла посеред екрана обрубком. Тепер за нею ще кілька шматків рукава — до плеча за краєм екрана
+    public static int FP_SLEEVES = 5;                  // скільки шматків рукава додати
+    public static final float FP_SLEEVE_STEP = 6F;     // довжина шматка (пікс. моделі; верхня половина руки — рукав)
     public static final float MILK_DROP_SIZE = 0.7F;    // цівка молока — товщина крапель
     public static final double MILK_DROP_STEP = 0.04;   // і як густо (бл. між краплями по висоті)
     public static final float MODEL_PX = 0.9375F / 16F; // піксель моделі гравця у блоках (гравець малюється ×0,9375)
@@ -162,6 +167,29 @@ public final class PlayerAnims {
 
     private static ModelPart part(PlayerModel<?> m, int i) {
         return switch (i) { case HEAD -> m.head; case BODY -> m.body; case RARM -> m.rightArm; case LARM -> m.leftArm; case RLEG -> m.rightLeg; default -> m.leftLeg; };
+    }
+
+    /** Перед позою гри — усі частини гравця в початкове положення (див. `PlayerModelMixin`) */
+    public static void resetPose(PlayerModel<?> m) {
+        for (ModelPart p : new ModelPart[] { m.head, m.hat, m.body, m.jacket, m.rightArm, m.rightSleeve, m.leftArm, m.leftSleeve,
+                m.rightLeg, m.rightPants, m.leftLeg, m.leftPants }) {
+            p.resetPose();
+            p.xScale = p.yScale = p.zScale = 1;
+        }
+    }
+
+    /** З `PlayerModelMixin`: малюємо руку від першої особи під час рубання — `handPiece` 0 сама рука, далі продовження рукава */
+    public static boolean stretchHand(PlayerModel<?> m) {
+        if (!drawingHand) return false;
+        float d = FP_SLEEVE_STEP * handPiece, thin = 1 - 0.02F * handPiece;   // тонші — кисть продовження схована в попередньому шматку
+        for (ModelPart p : new ModelPart[] { m.rightArm, m.rightSleeve, m.leftArm, m.leftSleeve }) {
+            p.x += Mth.sin(p.zRot) * d;                // уздовж руки, до плеча
+            p.y -= Mth.cos(p.zRot) * d;
+            p.xScale = p.zScale = thin;
+        }
+        // верхній шар рукава (браслети тощо) — лише на самій руці, інакше повторюється на кожному шматку (видимість гра ставить щоразу сама)
+        if (handPiece > 0) m.rightSleeve.visible = m.leftSleeve.visible = false;
+        return true;
     }
 
     private static Pose capture(PlayerModel<?> m) {
@@ -494,11 +522,12 @@ public final class PlayerAnims {
         var pose = e.getPoseStack();
         pose.pushPose();
         float up = Math.max(0, r), down = Math.max(0, -r);
-        pose.translate(FP_PIVOT[0], FP_PIVOT[1], FP_PIVOT[2]);
+        float[] piv = tree ? FPT_PIVOT : FP_PIVOT;
+        pose.translate(piv[0], piv[1], piv[2]);
         pose.translate(rm[0] * up + hm[0] * down, rm[1] * up + hm[1] * down, rm[2] * up + hm[2] * down);
         pose.mulPose(Axis.XP.rotationDegrees(rt * up - ht * down));
         pose.mulPose(Axis.ZP.rotationDegrees(rr * up + hr * down));
-        pose.translate(-FP_PIVOT[0], -FP_PIVOT[1], -FP_PIVOT[2]);
+        pose.translate(-piv[0], -piv[1], -piv[2]);
         try {
             if (renderArm == null) renderArm = ObfuscationReflectionHelper.findMethod(net.minecraft.client.renderer.ItemInHandRenderer.class, "m_109371_",
                     net.minecraft.client.player.AbstractClientPlayer.class, float.class, float.class, net.minecraft.world.InteractionHand.class,
@@ -540,9 +569,12 @@ public final class PlayerAnims {
         pose.translate(f * 5.6F, 0.0F, 0.0F);
         drawingHand = true;                        // гра для руки кличе setupAnim — нашої пози від третьої особи тут не треба
         try {
-            if (right) r.renderRightHand(pose, buf, light, mc.player);
-            else r.renderLeftHand(pose, buf, light, mc.player);
+            for (handPiece = 0; handPiece <= FP_SLEEVES; handPiece++) {
+                if (right) r.renderRightHand(pose, buf, light, mc.player);
+                else r.renderLeftHand(pose, buf, light, mc.player);
+            }
         } finally {
+            handPiece = 0;
             drawingHand = false;
         }
         pose.popPose();
@@ -550,6 +582,7 @@ public final class PlayerAnims {
 
     private static Method renderArm;
     private static boolean drawingHand;
+    private static int handPiece;                      // який шматок руки малюється (0 — кисть)
     private static Boolean debugTree;
 
     /** Висота замаху від першої особи: 0…1 замах, до −1 — удар униз, потім назад до 0 */
@@ -604,6 +637,12 @@ public final class PlayerAnims {
                     FPT_RAISE_MOVE = rm; FPT_RAISE_TILT = Float.parseFloat(a[4]); FPT_RAISE_ROLL = Float.parseFloat(a[5]);
                     FPT_HIT_MOVE = hm; FPT_HIT_TILT = Float.parseFloat(a[9]); FPT_HIT_ROLL = Float.parseFloat(a[10]);
                 }
+            }
+            for (String l : lines) if (l.startsWith("fplen ")) FP_SLEEVES = Integer.parseInt(l.substring(6).trim());
+            for (String l : lines) if (l.startsWith("fppiv ") || l.startsWith("fptpiv ")) {   // точка обертання x y z
+                String[] a = l.trim().split(" ");
+                float[] t = l.startsWith("fppiv ") ? FP_PIVOT : FPT_PIVOT;
+                for (int i = 0; i < 3; i++) t[i] = Float.parseFloat(a[1 + i]);
             }
             for (String l : lines) if (l.startsWith("fparm ")) {          // fparm r0..r5 l0..l5
                 String[] a = l.trim().split(" ");
