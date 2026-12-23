@@ -85,31 +85,43 @@ public class WoodPileBlockEntity extends BlockEntity {
 
     /**
      * Покласти шматок (Fij, 18.11: «дивно складається»): туди, куди клацнув (tx, tz — пікселі в блоці), рівно по сітці (кратно 4,
-     * не влазить — по пікселю), найнижче, де є опора. Стоячи (присівши) — волокна вгору (можна повернути на 90°, щоб влізло);
-     * лежачи — волокна вздовж погляду (along), пласко на ширшому боці, а на ребро — лише коли пласко ніде не влазить. Не влазить так — false (не кладе як завгодно).
+     * не влазить — по пікселю), найнижче, де є опора. Лежачи — ЗАВЖДИ найтоншим боком угору, найдовшим уздовж погляду (along)
+     * (Fij, 23.12: «малі ставляться вертикально» — короткі, відрубані впоперек, лежали «волокнами» й тому стояли, як монета на
+     * ребрі). Стоячи — найдовшим боком угору (можна повернути на 90°, щоб влізло). Не влазить так — false (інакше не кладе).
      */
     public boolean add(WoodPiece fromItem, boolean lying, double tx, double tz, Direction.Axis along) {
-        if (strings > 0) return false;                    // перев'язану (чи з ниткою) не докладеш
+        List<WoodPiece> orients = new ArrayList<>();
+        int[][] perms = { { 0, 1, 2 }, { 2, 1, 0 }, { 1, 0, 2 }, { 0, 2, 1 }, { 1, 2, 0 }, { 2, 0, 1 } };
+        int best = Integer.MIN_VALUE;
+        for (int[] perm : perms) {
+            WoodPiece o = fromItem.reoriented(perm);
+            // головне — висота; потім (лежачи) довжина вздовж погляду; однаково — вирішують волокна
+            int rank = lying ? -o.sy * 1000 + o.size(along) * 10 + (o.grain == along ? 1 : 0)
+                    : o.sy * 1000 + (o.grain == Direction.Axis.Y ? 1 : 0);
+            if (rank > best) { best = rank; orients.clear(); }
+            if (rank == best) orients.add(o);
+        }
+        return place(orients, tx, tz);
+    }
+
+    /** Покласти так, щоб волокна йшли вздовж осі світу (обрубок поваленого дерева продовжує стовбур) */
+    public boolean addGrain(WoodPiece fromItem, Direction.Axis grain, double tx, double tz) {
         WoodPiece up = fromItem.grain == Direction.Axis.Y ? fromItem
                 : fromItem.reoriented(fromItem.grain == Direction.Axis.X ? new int[]{ 1, 0, 2 } : new int[]{ 0, 2, 1 });
         List<WoodPiece> orients = new ArrayList<>();
-        if (!lying) {
-            orients.add(up);
-            orients.add(up.reoriented(new int[]{ 2, 1, 0 }));
-        } else {
-            // волокна (вісь y у «стоячому») лягають уздовж погляду
-            WoodPiece l1 = along == Direction.Axis.Z ? up.reoriented(new int[]{ 0, 2, 1 }) : up.reoriented(new int[]{ 1, 0, 2 });
-            orients.add(l1);
-            orients.add(along == Direction.Axis.Z ? up.reoriented(new int[]{ 2, 0, 1 }) : up.reoriented(new int[]{ 1, 2, 0 }));
-            orients.sort(java.util.Comparator.comparingInt(o -> o.sy));   // спершу пласко
-        }
+        for (int[] perm : grain == Direction.Axis.Y ? new int[][]{ { 0, 1, 2 }, { 2, 1, 0 } }
+                : grain == Direction.Axis.Z ? new int[][]{ { 0, 2, 1 }, { 2, 0, 1 } } : new int[][]{ { 1, 0, 2 }, { 1, 2, 0 } })
+            orients.add(up.reoriented(perm));
+        return place(orients, tx, tz);
+    }
+
+    private boolean place(List<WoodPiece> orients, double tx, double tz) {
+        if (strings > 0) return false;                    // перев'язану (чи з ниткою) не докладеш
         boolean[] occ = occupancy();
         WoodPiece best = null;
         double bestScore = Double.MAX_VALUE;
-        // лежачи: пласко по сітці, пласко по пікселю, на ребро по сітці, на ребро по пікселю; стоячи — обидва повороти нарівно
-        for (int round = 0; round < (lying ? 4 : 2); round++) {
-            int pass = round % 2;
-            for (WoodPiece p : lying ? orients.subList(round / 2, round / 2 + 1) : orients) {
+        for (int pass = 0; pass < 2; pass++) {
+            for (WoodPiece p : orients) {
                 int n = WoodPiece.FULL;
                 // сітка — розмір самого шматка (половинки — 0 або 8, четвертинки — 0/4/8/12), не ділить 16 — по 4; удруге — по пікселю
                 int stepX = pass == 1 ? 1 : n % p.sx == 0 ? p.sx : 4, stepZ = pass == 1 ? 1 : n % p.sz == 0 ? p.sz : 4;

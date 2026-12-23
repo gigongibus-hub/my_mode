@@ -142,6 +142,45 @@ public class HungryCowPhysicsTests {
         });
     }
 
+    // 4б. Шматки, що спинились сторчма (Fij, 23.12), самі перекидаються й лягають купою пласко: половинка, четвертинка, скіпка, «монета»
+    @GameTest(template = "arena", batch = "phys_tip", timeoutTicks = 260)
+    public static void standingPiecesTipOver(GameTestHelper h) {
+        TestWorld.calm(h);
+        int[][] dims = { { 8, 16, 16 }, { 8, 16, 8 }, { 4, 16, 8 }, { 4, 16, 4 }, { 16, 16, 4 }, { 16, 16, 16 } };
+        java.util.List<WoodBodyEntity> all = new java.util.ArrayList<>();
+        for (int i = 0; i < dims.length; i++) {
+            BlockPos at = h.absolutePos(new BlockPos(2 + 5 * (i % 3), 2, 3 + 7 * (i / 3)));
+            all.add(WoodBodyEntity.spawnPiece(h.getLevel(), new com.gigongibus.hungrycows.chop.WoodPiece(0, 0, 0, dims[i][0], dims[i][1], dims[i][2],
+                    Direction.Axis.Y), new Vector3d(at.getX(), at.getY() + 0.01, at.getZ()), new Vector3d(), new Vector3d()));
+        }
+        int[] flatByFall = { 0 };
+        boolean[] seen = new boolean[dims.length];
+        h.onEachTick(() -> {
+            for (int i = 0; i < all.size(); i++) {
+                var e = all.get(i);
+                if (seen[i] || e.isRemoved() || !e.body.asleep) continue;
+                double tall = e.body.aabb()[4] - e.body.aabb()[1];
+                if (tall < Math.min(dims[i][0], dims[i][2]) / 16.0 + 0.08) { seen[i] = true; flatByFall[0]++; }
+            }
+        });
+        h.runAfterDelay(200, () -> {
+            StringBuilder sb = new StringBuilder();
+            int pieces = 0, flat = 0;
+            for (int x = 0; x < 15; x++) for (int z = 0; z < 15; z++) for (int y = 2; y < 4; y++)
+                if (h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(x, y, z))) instanceof WoodPileBlockEntity be)
+                    for (var w : be.pieces()) {
+                        pieces++;
+                        if (w.sy <= Math.min(w.sx, w.sz)) flat++;
+                        sb.append(w.sx).append('x').append(w.sy).append('x').append(w.sz).append(' ');
+                    }
+            LOG.info("[тест] standingPiecesTipOver: лягли самі {} з {}, у купах {} (пласко {}): {}", flatByFall[0], dims.length, pieces, flat, sb);
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(pieces == dims.length && flat == pieces, "не всі лежать пласко: " + sb);
+            h.assertTrue(flatByFall[0] == dims.length, "не перекинулись самі: " + flatByFall[0]);
+            h.succeed();
+        });
+    }
+
     // 5. ЛКМ штовхає шматок, ПКМ — забрати в руки
     @GameTest(template = "arena", batch = "phys", timeoutTicks = 100)
     public static void punchAndPickPiece(GameTestHelper h) {

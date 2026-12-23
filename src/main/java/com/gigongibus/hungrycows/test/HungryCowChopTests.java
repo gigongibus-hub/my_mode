@@ -233,6 +233,25 @@ public class HungryCowChopTests {
         LOG.info("[тест] layFlatSneakUpright: лежачи {}, присівши {}, лишилось {}", flat, upright, left);
         h.assertTrue(first && second && !third && flat.equals("z 16x8x16@0 z 16x8x16@8 "), "лежачи не пласко: " + flat);
         h.assertTrue(up && upright.startsWith("y ") && upright.contains("x16x"), "присівши не стоїть: " + upright);
+        // усі розміри, які виходять із розрубки (і короткі, відрубані впоперек): лежачи — найтонший бік угору, стоячи — найдовший
+        int[] sz = { 2, 4, 6, 8, 12, 16 };
+        BlockPos c = new BlockPos(6, 2, 8);
+        StringBuilder bad = new StringBuilder();
+        int checked = 0;
+        for (int x : sz) for (int y : sz) for (int z : sz) for (Direction.Axis look : new Direction.Axis[]{ Direction.Axis.X, Direction.Axis.Z }) {
+            for (boolean lie : new boolean[]{ true, false }) {
+                h.setBlock(c, Chopping.WOOD_PILE.get());
+                var be = (WoodPileBlockEntity) h.getBlockEntity(c);
+                boolean ok = be.add(WoodPieceItem.piece(WoodPieceItem.of(new WoodPiece(0, 0, 0, x, y, z, Direction.Axis.Y))), lie, 8, 8, look);
+                int want = lie ? Math.min(x, Math.min(y, z)) : Math.max(x, Math.max(y, z));
+                if (!ok || be.pieces().get(0).sy != want || lie && be.pieces().get(0).size(look) != Math.max(x, Math.max(y, z)))
+                    bad.append(x).append('x').append(y).append('x').append(z).append(lie ? " лежачи; " : " стоячи; ");
+                h.setBlock(c, Blocks.AIR);
+                checked++;
+            }
+        }
+        LOG.info("[тест] layFlatSneakUpright: перевірено {} способів, не так: {}", checked, bad);
+        h.assertTrue(bad.isEmpty(), "лягло не так: " + bad);
         h.assertTrue(left == 5, "забрало не 3 шматки: " + left);
         h.succeed();
     }

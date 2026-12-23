@@ -52,6 +52,11 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final int TREE_REST_TICKS = 400;     // дерево лежить нерухомо 20 с — стає блоками
     public static final int PIECE_REST_TICKS = 30;     // шматок — 1,5 с, і стає купою (рубати далі; було 3 с)
+    // шматок, що спинився сторчма, сам перекидається й лягає (Fij, 23.12: «відрубки ложились горизонтально»)
+    public static final int TIP_AFTER = 5;             // постояв стільки тіків — хилиться
+    public static final int TIP_TRIES = 3;             // стільки спроб; не вийшло (тісно) — у купу однаково лягає пласко
+    public static final double TIP_POWER = 1.2;        // запас сили (1 — рівно щоб перевалитись через ребро)
+    public static final double TIP_FROM = 1 / 16.0;    // «сторчма» — вищий за свій найтонший бік більш ніж на піксель
     public static final int THUD_GAP = 6;              // гупає не частіше раз на 0,3 с
     public static final double HEAVY = 20;             // така вага — найсильніше тремтіння землі (Fij «важче, гупає»: було 40)
     public static final double PUNCH = 0.9;            // ЛКМ по шматку: поштовх (маса × бл./с; Fij «важче»: було 1,5)
@@ -79,7 +84,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     public byte kind = TREE;
     private long lastThud = -100;
     private boolean wasInWater;
-    private int thudSeq;
+    private int thudSeq, tips;
     private boolean thudded, shook;
     // гравцю: попередній і теперішній поворот (плавно між тіками)
     public final Quaternionf prevQ = new Quaternionf(), curQ = new Quaternionf();
@@ -214,6 +219,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                 b.still = 0;
             }
         }
+        if (kind == PIECE && b.still >= TIP_AFTER && tips < TIP_TRIES && !b.inWater && ropeHorse == null && !tethered) tipOver(level);
         if (b.inWater && !wasInWater && b.v.length() > SPLASH_SPEED) splash(level);
         wasInWater = b.inWater;
         setPos(b.pos.x, b.pos.y, b.pos.z);
@@ -232,6 +238,46 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             level.playSound(null, BlockPos.containing(c.x, c.y, c.z), SoundEvents.GRASS_BREAK, SoundSource.BLOCKS,
                     0.5F + (float) Math.min(1, b.w.length()), 0.6F);
         }
+    }
+
+    /** Який бік шматка (0 x, 1 y, 2 z його системи) дивиться вгору */
+    private int upAxis() {
+        double x = Math.abs(body.rot.m01()), y = Math.abs(body.rot.m11()), z = Math.abs(body.rot.m21());
+        return x >= y && x >= z ? 0 : y >= z ? 1 : 2;
+    }
+
+    /** Стоїть сторчма — легенько валиться на широкий бік: обертання довкола нижнього ребра, туди, де вільно */
+    private void tipOver(ServerLevel level) {
+        Part p = null;
+        for (Part o : body.parts) if (!o.gone) { if (p != null) return; p = o; }
+        if (p == null) return;
+        body.updateWorld();
+        int up = upAxis(), thin = p.hx <= p.hy && p.hx <= p.hz ? 0 : p.hy <= p.hz ? 1 : 2;
+        double hh = p.h(up), ht = p.h(thin);
+        if (hh - ht <= TIP_FROM / 2) return;                          // уже лежить пласко (або однаковий з усіх боків)
+        // найтонший бік у світі — у цей бік і падає
+        Vector3d d = new Vector3d(thin == 0 ? 1 : 0, thin == 1 ? 1 : 0, thin == 2 ? 1 : 0);
+        body.rot.transform(d);
+        d.y = 0;
+        if (d.lengthSquared() < 1e-6) return;
+        d.normalize();
+        Vector3d c = body.comWorld(new Vector3d());
+        if (level.random.nextBoolean()) d.negate();
+        if (!roomToFall(level, c, d, hh, ht)) d.negate();
+        double r2 = hh * hh + ht * ht;
+        double spin = Math.sqrt(1.5 * PhysicsWorld.GRAVITY * (Math.sqrt(r2) - hh) / r2 * TIP_POWER) + 0.3;
+        body.w.set(d.z, 0, -d.x).mul(spin);                           // верх іде туди, куди d
+        body.v.set(d).mul(hh * spin);
+        body.v.y = ht * spin;
+        body.asleep = false;
+        body.still = 0;
+        tips++;
+    }
+
+    private boolean roomToFall(ServerLevel level, Vector3d c, Vector3d d, double hh, double ht) {
+        double x = c.x + d.x * (hh + ht), y = c.y - hh + ht, z = c.z + d.z * (hh + ht), s = Math.min(hh, ht) * 0.8;
+        AABB box = new AABB(x - s, y - s, z - s, x + s, y + s, z + s);
+        return level.noCollision(null, box) && level.getEntitiesOfClass(WoodBodyEntity.class, box, e -> e != this).isEmpty();
     }
 
     /** Удар об землю (з `PhysicsWorld`): гупає, пил; важке — гуркіт на всю округу, корови чують, земля здригається */
@@ -323,7 +369,9 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     private void placePiece(ServerLevel level, Part p, Vector3d c) {
         WoodPiece w = p.piece.copy();
         Direction.Axis g = worldAxis(w.grain);
-        boolean lying = g != Direction.Axis.Y;
+        // окремий шматок — пласко (Fij, 23.12), найдовшим боком туди, куди ліг; обрубок поваленого дерева — як лежить
+        Direction.Axis longest = w.sx >= w.sy && w.sx >= w.sz ? Direction.Axis.X : w.sy >= w.sz ? Direction.Axis.Y : Direction.Axis.Z;
+        Direction.Axis along = worldAxis(longest) == Direction.Axis.Y ? Direction.Axis.X : worldAxis(longest);
         double halfY = Math.abs(body.rot.m01()) * p.hx + Math.abs(body.rot.m11()) * p.hy + Math.abs(body.rot.m21()) * p.hz;
         BlockPos cell = BlockPos.containing(c.x, c.y - halfY + 0.05, c.z);
         double tx = (c.x - cell.getX()) * 16, tz = (c.z - cell.getZ()) * 16;
@@ -333,14 +381,14 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                 base.north().above(), base.south().above(), base.east().above(), base.west().above() };
         for (BlockPos at : tries) {
             if (level.getBlockEntity(at) instanceof WoodPileBlockEntity pile) {
-                if (pile.add(w, lying, tx, tz, lying ? g : Direction.Axis.X)) { level.playSound(null, at, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.6F, 0.9F); return; }
+                if ((kind == PIECE ? pile.add(w, true, tx, tz, along) : pile.addGrain(w, g, tx, tz))) { level.playSound(null, at, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.6F, 0.9F); return; }
                 continue;
             }
             BlockState there = level.getBlockState(at);
             if (!there.canBeReplaced() || !there.getFluidState().isEmpty()) continue;
             if (!there.isAir()) level.destroyBlock(at, true);
             level.setBlock(at, Chopping.WOOD_PILE.get().defaultBlockState(), 3);
-            if (level.getBlockEntity(at) instanceof WoodPileBlockEntity pile && pile.add(w, lying, tx, tz, lying ? g : Direction.Axis.X)) return;
+            if (level.getBlockEntity(at) instanceof WoodPileBlockEntity pile && (kind == PIECE ? pile.add(w, true, tx, tz, along) : pile.addGrain(w, g, tx, tz))) return;
             level.removeBlock(at, false);
         }
         Block.popResource(level, BlockPos.containing(c.x, c.y, c.z), WoodPieceItem.of(w));
