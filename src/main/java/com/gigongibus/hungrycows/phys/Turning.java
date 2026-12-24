@@ -15,7 +15,7 @@ import org.joml.Vector3d;
 
 /**
  * ПОВЕРНУТИ ДЕРЕВО РУКАМИ (Fij, 24.12: «затиснути шифт, клацнути правою кнопкою миші і стрілочками чи WASD розвернути так, як
- * потрібно»). Присів + ПКМ порожньою рукою або сокирою по шматку (у купі чи фізичному) або по колоді поваленого дерева — гравець
+ * потрібно»). Присів + ПКМ порожньою рукою або сокирою по шматку (у купі чи фізичному) або по цілій колоді (і поставленій) — гравець
  * тримає її, поки присідає: A/D (←/→) — довкола вертикалі, W/S (↑/↓) — нахилити від себе / на себе. Відпустив Shift — лягає.
  * Гру гравця веде `client/TurnClient`; сам поворот — тут, на сервері, щотіку. Важке повертається повільніше.
  */
@@ -58,7 +58,12 @@ public final class Turning {
         return true;
     }
 
-    /** Взяти те, що стоїть блоком: шматок з купи або колоду поваленого дерева. null — нема чого */
+    /** Ціла колода, яку можна взяти: та, що рубається (`Chopping.loggable`), і на ній нічого не стоїть (щоб не витягти колоду з-під стіни) */
+    public static boolean freeLog(net.minecraft.world.level.BlockGetter level, BlockPos pos) {
+        return Chopping.loggable(level, pos) && level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty();
+    }
+
+    /** Взяти те, що стоїть блоком: шматок з купи, цілу колоду (`freeLog`) або колоду поваленого дерева (її — порожньою рукою). null — нема чого */
     public static WoodBodyEntity hold(ServerPlayer p, BlockPos pos) {
         ServerLevel level = p.serverLevel();
         if (!ready(p) || !level.hasChunkAt(pos) || p.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) > REACH + 1 || !level.mayInteract(p, pos)) return null;
@@ -72,7 +77,8 @@ public final class Turning {
             else pile.changed();
             e = WoodBodyEntity.spawnPiece(level, w, new Vector3d(pos.getX(), pos.getY(), pos.getZ()), new Vector3d(), new Vector3d());
         } else {
-            if (!p.getMainHandItem().isEmpty() || !FallenLogs.get(level).isFallen(level, pos)) return null;
+            boolean fallen = FallenLogs.get(level).isFallen(level, pos);
+            if (!freeLog(level, pos) && (!fallen || !p.getMainHandItem().isEmpty())) return null;
             RigidBody b = new RigidBody();
             b.parts.add(Part.block(level.getBlockState(pos), new Vector3d(), PhysicsWorld.LOG_MASS, false));
             b.pos.set(pos.getX(), pos.getY(), pos.getZ());
@@ -80,7 +86,8 @@ public final class Turning {
             FallenLogs.get(level).unmark(pos);
             level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
             e = new WoodBodyEntity(level, b, WoodBodyEntity.TREE);
-            e.chopped = true;
+            e.plain = !fallen;
+            e.turned = true;
             level.addFreshEntity(e);
         }
         PhysicsWorld.of(level).wakeNear(pos);

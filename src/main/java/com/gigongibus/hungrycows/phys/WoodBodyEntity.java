@@ -262,7 +262,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         world.entities(this);
         b.asleepTicks = b.asleep ? b.asleepTicks + 1 : 0;
         // на воді — завжди фізичне (Fij, 21.11): пливе, гойдається, тече за водою; блоками не стає
-        if (!b.inWater && ropeHorse == null && !tethered && (b.asleepTicks >= (kind == TREE ? TREE_REST_TICKS : PIECE_REST_TICKS) && !staysAsLies()
+        if (!b.inWater && ropeHorse == null && !tethered && (b.asleepTicks >= (kind == TREE && !turned ? TREE_REST_TICKS : PIECE_REST_TICKS) && !staysAsLies()
                 || !b.asleep && tickCount - freeSince > MAX_AGE)) {
             if (kind == PIECE || ++glide >= GLIDE_TICKS) { settleDown(); return; }
             if (glide == 0) entityData.set(DATA_GLIDE, glidePlan(level));
@@ -333,11 +333,11 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     }
 
     /**
-     * Розрублене (шматок або відрубана частина дерева без крони), що лежить косо, лишається лежати як є — фізичним (Fij, 24.12:
+     * Розрублене, ціла колода чи голий стовбур (без крони), що лежить косо, лишається лежати як є — фізичним (Fij, 24.12:
      * «чому розрублене дерево розвертається саме, хоча не повинно?»). Блоками стає лише те, що лежить майже рівно.
      */
     private boolean staysAsLies() {
-        return (kind == PIECE || chopped && body.leafMass <= 0) && turnToGrid() > SETTLE_TURN_DEG;
+        return (kind == PIECE || body.leafMass <= 0) && turnToGrid() > SETTLE_TURN_DEG;
     }
 
     // ---------- гравець повертає руками (Fij, 24.12) — `Turning` ----------
@@ -347,8 +347,10 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     byte holdKeys;
     double holdFloor;                                  // на чому лежало: низ тіла, коли взяли
     private static final EntityDataAccessor<Integer> DATA_HOLDER = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.INT);
-    /** Відрубане від дерева (`BodyChop`): косо — блоками не стає */
-    public boolean chopped;
+    /** Ціла колода, яку гравець узяв повернути (Fij, 24.12): рівно лягла — стає блоком швидко, як шматок */
+    public boolean turned;
+    /** ...і вона не з поваленого дерева: стане такою самою звичайною колодою, без позначки `FallenLogs` */
+    public boolean plain;
     private int freeSince;                             // тік, коли востаннє штовхнули чи відпустили
 
     void setHolder(net.minecraft.server.level.ServerPlayer p) {
@@ -447,7 +449,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                     if (!there.isAir()) level.destroyBlock(cell, true);
                     level.setBlock(cell, st, Block.UPDATE_ALL);
                     if (leafPass) level.scheduleTick(cell, st.getBlock(), 1);     // листя саме перерахує відстань до колод
-                    if (logPass) fallen.mark(cell);
+                    if (logPass && !plain) fallen.mark(cell);
                     placed = true;
                 }
                 if (!placed && logPass) Block.popResource(level, BlockPos.containing(c.x, c.y, c.z), new ItemStack(st.getBlock()));
@@ -665,7 +667,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         for (Part p : body.parts) l.add(p.save());
         tag.put("Parts", l);
         tag.putByte("Kind", kind);
-        if (chopped) tag.putBoolean("Chopped", true);
+        if (turned) tag.putBoolean("Turned", true);
+        if (plain) tag.putBoolean("Plain", true);
         RigidBody b = body;
         putD(tag, "State", new double[]{ b.pos.x, b.pos.y, b.pos.z, b.q.x, b.q.y, b.q.z, b.q.w, b.v.x, b.v.y, b.v.z, b.w.x, b.w.y, b.w.z });
         if (b.hinged) {
@@ -696,7 +699,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
 
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
-        chopped = tag.getBoolean("Chopped");
+        turned = tag.getBoolean("Turned");
+        plain = tag.getBoolean("Plain");
         RigidBody b = new RigidBody();
         for (Tag t : tag.getList("Parts", Tag.TAG_COMPOUND)) b.parts.add(Part.load((CompoundTag) t, level()));
         kind = tag.getByte("Kind");

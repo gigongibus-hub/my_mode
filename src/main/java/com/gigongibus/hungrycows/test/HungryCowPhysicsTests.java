@@ -262,6 +262,52 @@ public class HungryCowPhysicsTests {
         });
     }
 
+    // 4ґ. Fij (24.12): «я просив і цілі колоди» — поставлену колоду беруть сокирою, кладуть на бік → звичайна лежача колода; косо — лишається
+    // косою; колоду з-під блока й стовбур дерева (під ним колода вище) не взяти
+    @GameTest(template = "arena", batch = "phys_turn_log", timeoutTicks = 300)
+    public static void turnWholeLog(GameTestHelper h) {
+        TestWorld.calm(h);
+        BlockPos[] at = { new BlockPos(3, 2, 5), new BlockPos(11, 2, 5) };
+        BlockPos under = new BlockPos(7, 2, 11);
+        h.setBlock(under, Blocks.OAK_LOG);
+        h.setBlock(under.above(), Blocks.STONE);
+        var ps = new net.minecraft.server.level.ServerPlayer[2];
+        var es = new WoodBodyEntity[2];
+        for (int i = 0; i < 2; i++) {
+            BlockPos w = h.absolutePos(at[i]);
+            h.setBlock(at[i], Blocks.OAK_LOG);
+            var p = ps[i] = net.minecraftforge.common.util.FakePlayerFactory.get(h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes(("log" + i).getBytes()), "log_tester" + i));
+            p.moveTo(w.getX() + 0.5, w.getY(), w.getZ() - 2, 0, 25);
+            p.setItemInHand(InteractionHand.MAIN_HAND, i == 0 ? new ItemStack(Items.IRON_AXE) : ItemStack.EMPTY);
+            p.setShiftKeyDown(true);
+            es[i] = com.gigongibus.hungrycows.phys.Turning.hold(p, w);
+            h.assertTrue(es[i] != null && h.getBlockState(at[i]).isAir(), "колоду не взяв " + i);
+        }
+        ps[1].moveTo(h.absolutePos(under).getX() + 0.5, h.absolutePos(under).getY(), h.absolutePos(under).getZ() - 2, 0, 25);
+        h.assertTrue(com.gigongibus.hungrycows.phys.Turning.hold(ps[1], h.absolutePos(under)) == null, "витяг колоду з-під каменю");
+        ps[1].moveTo(h.absolutePos(at[1]).getX() + 0.5, h.absolutePos(at[1]).getY(), h.absolutePos(at[1]).getZ() - 2, 0, 25);
+        com.gigongibus.hungrycows.phys.Turning.keys(ps[0], com.gigongibus.hungrycows.phys.Turning.AWAY);     // на бік, 90°
+        com.gigongibus.hungrycows.phys.Turning.keys(ps[1], com.gigongibus.hungrycows.phys.Turning.LEFT);     // косо, ~35°
+        h.runAfterDelay(8, () -> ps[1].setShiftKeyDown(false));
+        h.runAfterDelay(20, () -> ps[0].setShiftKeyDown(false));
+        h.runAfterDelay(280, () -> {
+            var found = new java.util.ArrayList<String>();
+            boolean marked = false;
+            for (BlockPos q : BlockPos.betweenClosed(at[0].offset(-2, 0, -2), at[0].offset(2, 1, 2)))
+                if (h.getBlockState(q).is(Blocks.OAK_LOG)) {
+                    found.add(h.getBlockState(q).getValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS).getName());
+                    marked |= com.gigongibus.hungrycows.phys.FallenLogs.get(h.getLevel()).isFallen(h.getLevel(), h.absolutePos(q));
+                }
+            boolean stays = !es[1].isRemoved() && es[1].body.asleep;
+            double deg = es[1].turnToGrid();
+            LOG.info("[тест] turnWholeLog: лягла {} (позначка поваленої {}), коса лежить {} — {}°", found, marked, stays, String.format("%.1f", deg));
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(found.equals(java.util.List.of("z")) && !marked, "лягла " + found + " " + marked);
+            h.assertTrue(stays && deg > 15, "коса: " + stays + " " + deg);
+            h.succeed();
+        });
+    }
+
     // 5. ЛКМ штовхає шматок, ПКМ — забрати в руки
     @GameTest(template = "arena", batch = "phys", timeoutTicks = 100)
     public static void punchAndPickPiece(GameTestHelper h) {

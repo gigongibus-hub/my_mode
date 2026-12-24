@@ -80,8 +80,10 @@ public final class TurnClient {
         } else if (pos != null && mc.level.getBlockEntity(pos) instanceof WoodPileBlockEntity pile) {
             if (pile.strings() > 0) return;                           // перев'язану — розв'язують
             send(TurnPacket.BLOCK, -1, pos, (byte) 0);
+        } else if (pos != null && Turning.freeLog(mc.level, pos)) {
+            send(TurnPacket.BLOCK, -1, pos, (byte) 0);
         } else {
-            // колода: чи вона з поваленого дерева, знає лише сервер
+            // колода під листям чи іншою: чи вона з поваленого дерева, знає лише сервер
             if (pos != null && mc.player.getMainHandItem().isEmpty() && mc.level.getBlockState(pos).is(BlockTags.LOGS)
                     && Chopping.woodOf(mc.level.getBlockState(pos)) != null) send(TurnPacket.BLOCK, -1, pos, (byte) 0);
             return;
