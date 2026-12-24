@@ -356,14 +356,21 @@ public class HungryCowFellTests {
     @GameTest(template = "arena", batch = "fell_pair1", timeoutTicks = 500)
     public static void neighbourKeepsLeavesTouching(GameTestHelper h) { neighbour(h, 1, false, Direction.WEST); }
 
-    @GameTest(template = "arena", batch = "fell_pair_through", timeoutTicks = 500)
+    @GameTest(template = "arena", batch = "fell_pair_through", timeoutTicks = 700)
     public static void neighbourKeepsLeavesFallingThrough(GameTestHelper h) { neighbour(h, 3, false, Direction.EAST); }
 
     @GameTest(template = "arena", batch = "fell_pair_fancy", timeoutTicks = 500)
     public static void neighbourKeepsLeavesFancy(GameTestHelper h) { neighbour(h, 2, true, Direction.WEST); }
 
     /** Перше дерево валимо в бік side; друге за gap бл. на схід. Спершу друге росте саме — пам'ятаємо, які колоди й листя його */
-    private static void neighbour(GameTestHelper h, int gap, boolean fancy, Direction side) {
+    private static void neighbour(GameTestHelper h, int gap, boolean fancy, Direction side) { neighbour(h, gap, fancy, side, false); }
+
+    @GameTest(template = "arena", batch = "fell_pair_spruce", timeoutTicks = 500)
+    public static void neighbourKeepsLeavesSpruce(GameTestHelper h) { neighbour(h, 2, false, Direction.WEST, true); }
+
+    private static void neighbour(GameTestHelper h, int gap, boolean fancy, Direction side, boolean spruce) {
+        var logB = spruce ? Blocks.SPRUCE_LOG : Blocks.OAK_LOG;
+        var leafB = spruce ? Blocks.SPRUCE_LEAVES : Blocks.OAK_LEAVES;
         TestWorld.calm(h);
         Wind.set(h.getLevel(), 0, true);
         clear(h);
@@ -374,41 +381,42 @@ public class HungryCowFellTests {
         java.util.function.BiPredicate<BlockPos, Long> grow = (rel, seed) -> {
             BlockPos abs = h.absolutePos(rel);
             lvl.setBlock(abs.below(), Blocks.GRASS_BLOCK.defaultBlockState(), 3);
-            var feat = lvl.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).getHolderOrThrow(fancy ? TreeFeatures.FANCY_OAK : TreeFeatures.OAK).value();
+            var feat = lvl.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).getHolderOrThrow(spruce ? TreeFeatures.SPRUCE : fancy ? TreeFeatures.FANCY_OAK : TreeFeatures.OAK).value();
             for (long s = seed; s < seed + 30; s++) if (feat.place(lvl, lvl.getChunkSource().getGenerator(), RandomSource.create(s), abs)) return true;
             return false;
         };
         boolean gb = grow.test(b, 11L);
         java.util.Set<BlockPos> logsB = new java.util.HashSet<>(), leavesB = new java.util.HashSet<>();
         for (BlockPos p : BlockPos.betweenClosed(absB.offset(-9, 0, -9), absB.offset(9, 22, 9))) {
-            if (lvl.getBlockState(p).is(Blocks.OAK_LOG)) logsB.add(p.immutable());
-            if (lvl.getBlockState(p).is(Blocks.OAK_LEAVES)) leavesB.add(p.immutable());
+            if (lvl.getBlockState(p).is(logB)) logsB.add(p.immutable());
+            if (lvl.getBlockState(p).is(leafB)) leavesB.add(p.immutable());
         }
         boolean ga = grow.test(a, 40L);
         int both = 0;
-        for (BlockPos p : BlockPos.betweenClosed(absA.offset(-12, 0, -12), absA.offset(12, 22, 12))) if (lvl.getBlockState(p).is(Blocks.OAK_LEAVES)) both++;
-        leavesB.removeIf(p -> !lvl.getBlockState(p).is(Blocks.OAK_LEAVES));
+        for (BlockPos p : BlockPos.betweenClosed(absA.offset(-12, 0, -12), absA.offset(12, 22, 12))) if (lvl.getBlockState(p).is(leafB)) both++;
         int total = both;
         var body = Felling.fellAt(lvl, absA, side);
         long lA = body == null ? 0 : body.body.parts.stream().filter(p -> p.leaf).count(), gA = body == null ? 0 : body.body.parts.stream().filter(p -> !p.leaf).count();
-        int now = left(lvl, leavesB, true);
-        h.runAfterDelay(260, () -> {
+        int now = left(lvl, leavesB, leafB), rest = 0;
+        for (BlockPos p : BlockPos.betweenClosed(absA.offset(-12, 0, -12), absA.offset(12, 22, 12))) if (lvl.getBlockState(p).is(leafB)) rest++;
+        int extra = rest - now;
+        h.runAfterDelay(side == Direction.EAST ? 560 : 260, () -> {
             com.gigongibus.hungrycows.phys.PhysicsWorld.KNOCK_CHANCE = was;
-            int logs = left(lvl, logsB, false), later = left(lvl, leavesB, true);
+            int logs = left(lvl, logsB, logB), later = left(lvl, leavesB, leafB);
             var up = body == null ? null : body.body.q.transform(new org.joml.Vector3d(0, 1, 0));
-            LOG.info("[тест] neighbour {} бл., розлогі {}, бік {}: виросли {} {}, упало колод {} і листя {} (разом було {}); у другого колод {} з {}, листя одразу {}, через 13 с {} з {}; вісь дерева вгору {}",
-                    gap, fancy, side, ga, gb, gA, lA, total, logs, logsB.size(), now, later, leavesB.size(), up == null ? "-" : String.format("%.2f", up.y));
+            LOG.info("[тест] neighbour {} бл., розлогі {}, бік {}: виросли {} {}, упало колод {} і листя {} (разом було {}); у другого колод {} з {}, листя одразу {}, через 13 с {} з {}, зайвого {}; вісь дерева вгору {}{}",
+                    gap, fancy, side, ga, gb, gA, lA, total, logs, logsB.size(), now, later, leavesB.size(), extra, up == null ? "-" : String.format("%.2f", up.y), body == null ? "" : " зникло " + body.isRemoved() + " спить " + body.body.asleep + " v " + body.body.v.length());
             clear(h);
-            h.assertTrue(ga && gb && body != null && lA >= 6, "дерево не впало чи без листя: " + lA);
+            h.assertTrue(ga && gb && body != null && lA >= (fancy ? 250 : 45), "дерево не впало чи без листя: " + lA);
             h.assertTrue(logs == logsB.size(), "друге дерево втратило колоди: " + logs + " з " + logsB.size());
-            h.assertTrue(later >= leavesB.size() * 0.9 && later >= now, "друге втратило листя: " + now + " → " + later + " з " + leavesB.size());
+            h.assertTrue(later >= leavesB.size() * (fancy ? 0.98 : 1) && later >= now && extra <= (fancy ? 40 : 8), "друге втратило листя: " + now + " → " + later + " з " + leavesB.size());
             h.succeed();
         });
     }
 
-    private static int left(net.minecraft.server.level.ServerLevel lvl, java.util.Set<BlockPos> set, boolean leaf) {
+    private static int left(net.minecraft.server.level.ServerLevel lvl, java.util.Set<BlockPos> set, net.minecraft.world.level.block.Block block) {
         int n = 0;
-        for (BlockPos p : set) if (lvl.getBlockState(p).is(leaf ? Blocks.OAK_LEAVES : Blocks.OAK_LOG)) n++;
+        for (BlockPos p : set) if (lvl.getBlockState(p).is(block)) n++;
         return n;
     }
 

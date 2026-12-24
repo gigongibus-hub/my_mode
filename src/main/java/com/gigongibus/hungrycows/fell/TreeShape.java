@@ -46,6 +46,10 @@ public final class TreeShape {
     /** Зарубки під деревом (на рівні base): у великої ялини — до 4 */
     public final List<BlockPos> cuts = new ArrayList<>();
     public final List<BlockPos> leaves = new ArrayList<>();      // і ліани на ньому
+    /** Спільне листя: падає разом із деревом, але на місці одразу є й листок сусіднього (Fij, 24.12: «у кожного дерева свій патерн») */
+    public final Set<BlockPos> shared = new HashSet<>();
+    /** Місця, де сусідньому бракує його листка (там були колоди чи крона дерева, що падає) */
+    public final List<BlockPos> fill = new ArrayList<>();
 
     public static boolean isOakLog(BlockState s) {
         return s.is(Blocks.OAK_LOG) || s.is(Blocks.OAK_WOOD);
@@ -114,10 +118,22 @@ public final class TreeShape {
         if (reach.size() < MIN_LEAVES) return null;
         if (foreign.isEmpty()) t.leaves.addAll(reach);
         else {
-            Map<BlockPos, Integer> mine = leafCost(level, t.logs, wood), other = leafCost(level, foreign, wood);
+            CrownPattern myCrown = CrownPattern.of(level, t.logs, wood), crown = CrownPattern.of(level, foreign, wood);
+            List<BlockPos> odd = new ArrayList<>();                      // сусідні колоди без упізнаного малюнка (обстрижена крона, велика ялина)
+            for (BlockPos l : foreign) if (!crown.covers(l)) odd.add(l);
+            Map<BlockPos, Integer> mine = leafCost(level, t.logs, wood), other = leafCost(level, foreign, wood),
+                    oddCost = odd.isEmpty() ? Map.of() : leafCost(level, odd, wood);
             int bias = reach.size() >= BIG_CROWN ? KEEP_BIAS_BIG : KEEP_BIAS;
-            for (BlockPos l : reach)
-                if (mine.getOrDefault(l, 99) + bias < other.getOrDefault(l, 99)) t.leaves.add(l);
+            for (BlockPos l : reach) {
+                int m = mine.getOrDefault(l, 99);
+                boolean inMine = myCrown.has(l), nearer = m + bias < other.getOrDefault(l, 99);
+                boolean falls = inMine || nearer && !crown.has(l);
+                boolean stays = crown.has(l) || m + bias >= oddCost.getOrDefault(l, 99) || !falls;
+                if (falls) t.leaves.add(l);
+                if (falls && stays) t.shared.add(l);
+            }
+            for (BlockPos l : crown.sure)
+                if (own.contains(l) || myCrown.has(l) && level.getBlockState(l).isAir()) t.fill.add(l);
         }
         // ліани й какао — на своїх колодах і листі
         List<BlockPos> hosts = new ArrayList<>(t.logs);

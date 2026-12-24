@@ -212,8 +212,7 @@ public final class Felling {
         }
         for (BlockPos p : tree.leaves)
             body.parts.add(Part.block(level.getBlockState(p), new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o), PhysicsWorld.LEAF_MASS, true));
-        for (BlockPos p : tree.leaves) level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-        for (BlockPos p : tree.logs) level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        lift(level, tree);
         for (BlockPos c : tree.cuts) if (level.getBlockEntity(c) instanceof FellingCutBlockEntity cb) cb.fell();
         body.pos.set(o);
         body.hinged = true;
@@ -228,6 +227,19 @@ public final class Felling {
         level.playSound(null, pos, SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 1.2F, 0.5F);
         level.playSound(null, pos, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 1.5F, 0.4F);
         return e;
+    }
+
+    /** Дерево зникає зі світу (стало тілом); сусідньому лишається спільне листя, а чого бракує — з'являється тієї ж миті (Fij, 24.12) */
+    private static void lift(ServerLevel level, TreeShape tree) {
+        for (BlockPos p : tree.leaves)
+            if (!tree.shared.contains(p)) level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        for (BlockPos p : tree.logs) level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        BlockState leaf = ("spruce".equals(tree.wood) ? Blocks.SPRUCE_LEAVES : Blocks.OAK_LEAVES).defaultBlockState();
+        for (BlockPos p : tree.fill) {
+            if (!level.getBlockState(p).isAir()) continue;
+            level.setBlock(p, leaf, Block.UPDATE_ALL);
+            level.scheduleTick(p, leaf.getBlock(), 1);                   // відстань до колод листок порахує сам
+        }
     }
 
     public static final double COLLAPSE_SPIN = 0.35;    // дерево без опори (зламали колоду під ним) починає хилитися з 0,35 рад/с
@@ -247,8 +259,7 @@ public final class Felling {
             body.parts.add(Part.block(level.getBlockState(p), new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o), PhysicsWorld.LOG_MASS, false));
         for (BlockPos p : tree.leaves)
             body.parts.add(Part.block(level.getBlockState(p), new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o), PhysicsWorld.LEAF_MASS, true));
-        for (BlockPos p : tree.leaves) level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-        for (BlockPos p : tree.logs) level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+        lift(level, tree);
         body.pos.set(o);
         body.recompute();
         body.w.set(dir.z, 0, -dir.x).mul(COLLAPSE_SPIN);               // хилиться в бік dir
