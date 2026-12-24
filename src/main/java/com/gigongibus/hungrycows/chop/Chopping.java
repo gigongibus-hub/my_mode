@@ -268,16 +268,21 @@ public final class Chopping {
         if (r == Result.NONE) return r;
         // Fij (20.11): розрубані половинки розлітаються — фізичними тілами (`phys/WoodBodyEntity`), лягли — знову купа
         List<WoodPiece> halves = new ArrayList<>();
+        WoodPiece stays = null;
         if (r != Result.STUCK) {
             halves.add(work.remove(index));
             halves.add(work.remove(index));
+            // обрубав тонке — важча частина лишається в купі рівно там, де стояла (Fij, 24.12: «переходить сама в боки»)
+            int heavy = halves.get(0).volume() >= halves.get(1).volume() ? 0 : 1;
+            if (halves.get(heavy).volume() >= STAY_RATIO * halves.get(1 - heavy).volume()) stays = halves.get(heavy);
+            if (stays != null) work.add(index, stays);
         }
         if (wasLog) level.setBlock(pos, work.isEmpty() ? Blocks.AIR.defaultBlockState() : WOOD_PILE.get().defaultBlockState(), 3);
         if (level.getBlockEntity(pos) instanceof WoodPileBlockEntity pile) {
             if (work.isEmpty()) level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
             else pile.setPieces(work);
         }
-        if (!halves.isEmpty()) flyApart(level, pos, halves, axis, power, r == Result.HARD, player);
+        if (!halves.isEmpty()) flyApart(level, pos, halves, stays, axis, power, r == Result.HARD);
         // видно й чути
         effects(level, new Vec3(pos.getX() + (target.x + target.sx / 2.0) / 16, pos.getY() + (target.y + target.sy / 2.0) / 16,
                 pos.getZ() + (target.z + target.sz / 2.0) / 16), target.wood, r, player);
@@ -333,14 +338,17 @@ public final class Chopping {
     public static final int SLAB_FALLS = 2;                  // пластинка до 2 пікс. завтовшки не стоїть, а відпадає назовні
     public static final double SLAB_TIP = 2.0;               // …з таким обертанням (рад/с)
 
+    public static final double STAY_RATIO = 2.0;             // частина, важча за іншу хоч у стільки разів, не рухається зовсім — відлітає лише менша
+
     /** Дві половинки — у різні боки від площини розрубу (вниз, у землю, не летять), трохи вгору; не обертаються */
-    private static void flyApart(ServerLevel level, BlockPos pos, List<WoodPiece> halves, Direction.Axis axis, float power, boolean hard, Player player) {
+    private static void flyApart(ServerLevel level, BlockPos pos, List<WoodPiece> halves, WoodPiece stays, Direction.Axis axis, float power, boolean hard) {
         double speed = (SPLIT_SPEED + SPLIT_PER_POWER * power) * (hard ? SPLIT_HARD : 1);
         double all = 0;
         for (WoodPiece q : halves) all += q.volume();
         for (int i = 0; i < halves.size(); i++) {
             double sg = i == 0 ? -1 : 1;
             WoodPiece hp = halves.get(i);
+            if (hp == stays) continue;
             double share = 2 * (1 - hp.volume() / all);              // важча частина майже не рухається, легша відлітає (рівні — порівну)
             boolean slab = axis != Direction.Axis.Y && hp.size(axis) <= SLAB_FALLS && hp.sy > 2 * SLAB_FALLS;
             double hh = hp.sy / 32.0, ht = hp.size(axis) / 32.0;

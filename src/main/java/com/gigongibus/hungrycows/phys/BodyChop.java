@@ -158,7 +158,7 @@ public final class BodyChop {
             nb.recompute();
             Vector3d nc = nb.comWorld(new Vector3d());
             nb.v.set(old.v).add(new Vector3d(old.w).cross(new Vector3d(nc).sub(oldCom)));
-            if (apart) {                                                       // відходить від площини розрубу
+            if (apart && nb.mass < all.mass * Chopping.STAY_RATIO / (1 + Chopping.STAY_RATIO)) {                                                       // відходить від площини розрубу (значно важча частина — ні)
                 double side = Math.signum(new Vector3d(nc).sub(cutW).dot(axisW));
                 double speed = (APART_SPEED + APART_PER_POWER * power) * (hard ? Chopping.SPLIT_HARD : 1) / Math.sqrt(Math.max(1, nb.mass));
                 nb.v.fma(side * speed, axisW);

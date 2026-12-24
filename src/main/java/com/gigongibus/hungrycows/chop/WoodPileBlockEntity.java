@@ -160,7 +160,7 @@ public class WoodPileBlockEntity extends BlockEntity {
         return place(orients, false, tx, tz);
     }
 
-    /** exact — лягає сам: не ділить 16 — точно там, де лежав, а не до краю блока (Fij, 24.12) */
+    /** exact — лягає сам: точно на той піксель, де лежав, а не по сітці й не до краю блока (Fij, 24.12) */
     private boolean place(List<WoodPiece> orients, boolean exact, double tx, double tz) {
         if (strings > 0) return false;                    // перев'язану (чи з ниткою) не докладеш
         boolean[] occ = occupancy();
@@ -170,7 +170,7 @@ public class WoodPileBlockEntity extends BlockEntity {
             for (WoodPiece p : orients) {
                 int n = WoodPiece.FULL;
                 // сітка — розмір самого шматка (половинки — 0 або 8, четвертинки — 0/4/8/12), не ділить 16 — по 4; удруге — по пікселю
-                int stepX = pass == 1 ? 1 : n % p.sx == 0 ? p.sx : exact ? 1 : 4, stepZ = pass == 1 ? 1 : n % p.sz == 0 ? p.sz : exact ? 1 : 4;
+                int stepX = exact || pass == 1 ? 1 : n % p.sx == 0 ? p.sx : 4, stepZ = exact || pass == 1 ? 1 : n % p.sz == 0 ? p.sz : 4;
                 for (int y = 0; y + p.sy <= n; y++)
                     for (int z = 0; z + p.sz <= n; z += stepZ)
                         for (int x = 0; x + p.sx <= n; x += stepX) {

@@ -525,7 +525,10 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                     sides[2].above(), sides[3].above(), base.above(2) };
         }
         // нову купу — спершу лише туди, де під нею рівне й тверде (інакше висить над низькою купою й осипається)
-        for (int step = kind == PIECE ? 0 : 2; step < 4; step++)
+        // тонка пластинка, що сперлась на щось і не впала, сторчма не лишається — лягає (хіба що так поставив гравець)
+        int thin = Math.min(w.sx, Math.min(w.sy, w.sz));
+        boolean propped = !turned && thin <= Chopping.SLAB_FALLS && halfY * 32 > 4 * Chopping.SLAB_FALLS;
+        for (int step = kind == PIECE && !propped ? 0 : 2; step < 4; step++)
             for (BlockPos at : tries) {
                 int pass = step % 2;
                 boolean asLies = step < 2;

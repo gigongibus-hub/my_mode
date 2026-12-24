@@ -177,7 +177,7 @@ public class HungryCowPhysicsTests {
             long up = l.stream().filter(o -> o.sy == 16 && o.grain == Direction.Axis.Y).count();
             LOG.info("[тест] choppedKeepsTurn: шматків {}, у купах {}, стоять, як стояли {}, найбільший поворот {}°", all.size(), l.size(), up, String.format("%.1f", worst[0]));
             HungryCowFellTests.clear(h, 0);
-            h.assertTrue(all.size() == 12 && l.size() == 12 && up == 12, "у купах " + l.size() + ", стоять " + up);
+            h.assertTrue(all.size() == 8 && l.size() == 12 && up == 12, "у купах " + l.size() + ", стоять " + up);
             h.assertTrue(worst[0] < 5, "крутнулось на " + worst[0]);
             h.succeed();
         });
@@ -212,6 +212,48 @@ public class HungryCowPhysicsTests {
             HungryCowFellTests.clear(h, 0);
             h.assertTrue(slabs.size() == 6 && flat + crooked == 6, "лягли " + flat + " + " + crooked);
             h.assertTrue(up == 6 && moved[0] < 0.12, "колоди " + up + ", зсув " + moved[0]);
+            h.succeed();
+        });
+    }
+
+    // 4б2. Fij (24.12): обрубуєш по пікселю з чотирьох боків — залишок стоїть рівно посередині, хоч який тонкий
+    @GameTest(template = "arena", batch = "phys_turn_log", timeoutTicks = 420)
+    public static void trimmedStaysInMiddle(GameTestHelper h) {
+        TestWorld.calm(h);
+        var p = net.minecraftforge.common.util.FakePlayerFactory.get(h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("trim".getBytes()), "trim_tester"));
+        BlockPos log = new BlockPos(7, 2, 7), w = h.absolutePos(log);
+        h.setBlock(log, Blocks.OAK_LOG);
+        int cuts = 28;                                                         // 16×16 → 2×2
+        for (int i = 0; i < cuts; i++) {
+            int k = i;
+            h.runAfterDelay(1 + 12L * i, () -> {
+                p.moveTo(w.getX() + 0.5, w.getY(), w.getZ() - 1.5, 0, 30);
+                p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
+                var list = Chopping.targetPieces(h.getLevel(), w);
+                int at = -1;
+                for (int j = 0; list != null && j < list.size(); j++) if (list.get(j).sy == 16 && (at < 0 || list.get(j).volume() > list.get(at).volume())) at = j;
+                h.assertTrue(at >= 0, "удар " + k + ": колода зникла");
+                var c = list.get(at);
+                var axis = k % 2 == 0 ? Direction.Axis.X : Direction.Axis.Z;
+                var r = Chopping.chop(h.getLevel(), p, w, at, axis, k % 4 < 2 ? 1 : c.size(axis) - 1, 1F);
+                h.assertTrue(r == Chopping.Result.CLEAN || r == Chopping.Result.HARD, "удар " + k + ": " + r + " " + c.save() + " з " + list.stream().map(o -> o.x + "," + o.y + "," + o.z + " " + o.sx + "×" + o.sy + "×" + o.sz).toList());
+            });
+        }
+        h.runAfterDelay(12L * cuts + 60, () -> {
+            var c = Chopping.targetPieces(h.getLevel(), w).stream().filter(o -> o.sy == 16).findFirst().orElse(null);
+            double sum = piled(h).stream().mapToDouble(WoodPiece::fraction).sum();
+            var area = new AABB(w).inflate(8);
+            double lying = h.getLevel().getEntitiesOfClass(WoodBodyEntity.class, area).stream().filter(e -> !e.isRemoved() && !e.left())
+                    .flatMap(e -> e.body.parts.stream()).filter(q -> q.piece != null).mapToDouble(q -> q.piece.fraction()).sum();
+            double items = h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, area).stream()
+                    .filter(e -> e.getItem().getItem() instanceof com.gigongibus.hungrycows.chop.WoodPieceItem)
+                    .mapToDouble(e -> com.gigongibus.hungrycows.chop.WoodPieceItem.piece(e.getItem()).fraction() * e.getItem().getCount()).sum();
+            LOG.info("[тест] trimmedStaysInMiddle: залишок {}, дерева: купи {}, косі тіла {}, предмети {}", c == null ? "немає" : c.save(), sum, lying, items);
+            long standing = piled(h).stream().filter(o -> o.sy > 4).count();
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(Math.abs(sum + lying + items - 1) < 0.001, "дерева стало " + (sum + lying + items));
+            h.assertTrue(standing == 1, "пластинки стоять сторчма: " + (standing - 1));
+            h.assertTrue(c != null && c.sx == 2 && c.sz == 2 && c.x == 7 && c.z == 7 && c.y == 0, "не посередині: " + (c == null ? "немає" : c.save()));
             h.succeed();
         });
     }
