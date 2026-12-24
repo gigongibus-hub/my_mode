@@ -71,17 +71,22 @@ public class HungryCowPhysicsTests {
         });
     }
 
-    // 2. Шматок котиться зі сходинки: поштовх убік — перекидається через край і падає нижче
+    // 2. Шматок на сходинці: сильний поштовх убік — центр ваги за краєм — падає нижче; легкий (зсув ~0,1 бл.) — лишається на ній
+    //    (до 24.12 падав і від легкого: опора на краю блока губилась)
     @GameTest(template = "arena", batch = "phys", timeoutTicks = 200)
     public static void pieceTipsOffStep(GameTestHelper h) {
         TestWorld.calm(h);
         for (int x = 1; x <= 4; x++) for (int z = 1; z <= 4; z++) h.setBlock(new BlockPos(x, 2, z), Blocks.STONE);
         BlockPos at = h.absolutePos(new BlockPos(4, 3, 2));
-        var e = WoodBodyEntity.spawnPiece(h.getLevel(), half(), new Vector3d(at.getX(), at.getY() + 0.01, at.getZ()), new Vector3d(1.5, 0, 0), new Vector3d());
+        var e = WoodBodyEntity.spawnPiece(h.getLevel(), half(), new Vector3d(at.getX(), at.getY() + 0.01, at.getZ()), new Vector3d(4.5, 0, 0), new Vector3d());
+        BlockPos at2 = h.absolutePos(new BlockPos(4, 3, 4));
+        var weak = WoodBodyEntity.spawnPiece(h.getLevel(), half(), new Vector3d(at2.getX(), at2.getY() + 0.01, at2.getZ()), new Vector3d(1.5, 0, 0), new Vector3d());
         double top = at.getY();
+        double[] low = { 99 };
         double[] last = { 99 };
         StringBuilder tr = new StringBuilder();
         h.onEachTick(() -> {
+            if (!weak.isRemoved()) low[0] = Math.min(low[0], lowest(weak));
             if (e.isRemoved()) return;
             last[0] = lowest(e);
             if (e.tickCount % 5 == 0) tr.append(String.format(" [%d: %.2f %.2f %.2f]", e.tickCount, e.body.pos.x - at.getX(), last[0] - top, e.body.pos.z - at.getZ()));
@@ -91,6 +96,7 @@ public class HungryCowPhysicsTests {
             HungryCowFellTests.clear(h, 0);
             for (int x = 1; x <= 4; x++) for (int z = 1; z <= 4; z++) h.setBlock(new BlockPos(x, 2, z), Blocks.AIR);
             h.assertTrue(last[0] < top - 0.6, "не впала зі сходинки: " + last[0]);
+            h.assertTrue(low[0] > top - 0.1, "від легкого поштовху впала: " + low[0]);
             h.succeed();
         });
     }
@@ -258,6 +264,55 @@ public class HungryCowPhysicsTests {
         });
     }
 
+    // 4б3. Fij (24.12, відео): колода стоїть на колоді; обрубав з неї кору — вона не хилиться й не падає (звичайна й фізична)
+    @GameTest(template = "arena", batch = "phys_turn_log", timeoutTicks = 200)
+    public static void trimmedOnLogStands(GameTestHelper h) {
+        TestWorld.calm(h);
+        var p = net.minecraftforge.common.util.FakePlayerFactory.get(h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("stack".getBytes()), "stack_tester"));
+        int[] at = { 15, 1, 3, 15, 1, 3 };
+        double[] tilt = new double[6];
+        java.util.List<WoodBodyEntity> bodies = new java.util.ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            BlockPos low = new BlockPos(2 + 5 * (i % 3), 2, 3 + 7 * (i / 3)), w = h.absolutePos(low.above());
+            h.setBlock(low, Blocks.OAK_LOG);
+            boolean body = i >= 3;
+            if (body) bodies.add(WoodBodyEntity.spawnPiece(h.getLevel(), WoodPiece.whole(Direction.Axis.Y, true, false, WoodPiece.OAK),
+                    new Vector3d(w.getX(), w.getY(), w.getZ()), new Vector3d(), new Vector3d()));
+            else h.setBlock(low.above(), Blocks.OAK_LOG);
+        }
+        h.runAfterDelay(10, () -> {
+            for (int i = 0; i < 6; i++) {
+                BlockPos w = h.absolutePos(new BlockPos(2 + 5 * (i % 3), 3, 3 + 7 * (i / 3)));
+                p.moveTo(w.getX() + 0.5, w.getY() - 1, w.getZ() - 1.5, 0, 0);
+                p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
+                var r = i < 3 ? Chopping.chop(h.getLevel(), p, w, 0, Direction.Axis.X, at[i], 1F)
+                        : com.gigongibus.hungrycows.phys.BodyChop.chop(h.getLevel(), p, bodies.get(i - 3), 0, Direction.Axis.X, at[i], 1F);
+                h.assertTrue(r == Chopping.Result.HARD || r == Chopping.Result.CLEAN, i + ": " + r);
+            }
+        });
+        h.onEachTick(() -> {
+            for (int i = 0; i < 6; i++) {
+                BlockPos w = h.absolutePos(new BlockPos(2 + 5 * (i % 3), 3, 3 + 7 * (i / 3)));
+                for (var e : h.getLevel().getEntitiesOfClass(WoodBodyEntity.class, new AABB(w).inflate(1)))
+                    if (!e.isRemoved() && e.body.mass > 0.5) tilt[i] = Math.max(tilt[i], Math.toDegrees(Math.acos(Math.min(1, e.body.rot.m11()))));
+            }
+        });
+        h.runAfterDelay(150, () -> {
+            StringBuilder st = new StringBuilder();
+            boolean ok = true;
+            for (int i = 0; i < 6; i++) {
+                var list = Chopping.targetPieces(h.getLevel(), h.absolutePos(new BlockPos(2 + 5 * (i % 3), 3, 3 + 7 * (i / 3))));
+                boolean stands = list != null && list.stream().anyMatch(o -> o.sy == 16 && o.volume() > 2500);
+                st.append(String.format(" %s%d: нахил %.1f° %s;", i < 3 ? "блок " : "тіло ", at[i], tilt[i], stands ? "стоїть" : "НЕМАЄ"));
+                ok &= stands && tilt[i] < 3;
+            }
+            LOG.info("[тест] trimmedOnLogStands:{}", st);
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(ok, st.toString());
+            h.succeed();
+        });
+    }
+
     // 4в. Косий шматок лишається лежати косо (фізичним), майже рівний — стає купою
     @GameTest(template = "arena", batch = "phys_turn", timeoutTicks = 360)
     public static void crookedPieceStays(GameTestHelper h) {
@@ -420,7 +475,7 @@ public class HungryCowPhysicsTests {
         h.setBlock(log, Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X));
         FallenLogs.get(h.getLevel()).mark(h.absolutePos(log));
         Vec3 hit = Vec3.atCenterOf(h.absolutePos(log)).add(-0.5, 0.3, 0);
-        var body = Physics.wake(h.getLevel(), h.absolutePos(log), new Vec3(1.5, 0, 0), hit);
+        var body = Physics.wake(h.getLevel(), h.absolutePos(log), new Vec3(4.5, 0, 0), hit);
         boolean[] done = { false };
         h.onEachTick(() -> { if (body != null && !body.isRemoved() && body.body.asleep && !done[0]) { done[0] = true; body.toBlocks(); } });
         h.runAfterDelay(240, () -> {

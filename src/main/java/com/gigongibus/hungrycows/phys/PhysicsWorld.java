@@ -88,6 +88,8 @@ public final class PhysicsWorld {
     public static final double JOINT_STRENGTH = 6000; // міцність стику колод гранню (згин; Fij «баг»: стовбур розпадався на окремі колоди — було 2200) …
     public static final double JOINT_WEAK = 0.35;     // … навскіс (гілка) — частка від неї
     public static final double HINGE_FREE = 1.3;      // поки на шарнірі — частини ближче до пня не б'ються об землю
+    public static final double RIM_DEEP = 0.15;       // верхнє ребро блока тримає брусок, що влажений на нього не глибше (бл.)
+    public static final double RIM_TOUCH = 0.003;     // запас, щоб ребро рівно під гранню бруска теж рахувалось (бл.)
     public static final double THIN = 0.6;            // тонші блоки (паркан, шибка) ловляться ще й своїми кутами
     public static final double KICK_MAX = Math.toRadians(15);   // далі 15° зарубка вже не «штовхає»
     public static final int HINGE_STUCK_TICKS = 60;  // дерево сперлося на щось і не хилиться (3 с) — волокна рвуться під вагою
@@ -517,7 +519,67 @@ public final class PhysicsWorld {
                 if (r != null) add(out, b, null, i, p, r, false);
             }
             blockCorners(b, i, out);
+            blockRims(b, i, out);
         }
+    }
+
+    /**
+     * Верхні ребра блоків під бруском — опора вздовж усього краю. Точки бруска лише по кутах, серединах і ребрах: колода, що звисла
+     * за край хоч на міліметр, втрачала там опору й перекидалась довкола своєї середини (Fij, 24.12: обрубав кору — падає з колоди).
+     */
+    private void blockRims(RigidBody b, int i, List<Contact> out) {
+        Part part = b.parts.get(i);
+        // нижня грань бруска: вісь тіла, найближча до прямовисної
+        int up = 0;
+        for (int a = 1; a < 3; a++) if (Math.abs(b.rot.get(a, 1)) > Math.abs(b.rot.get(up, 1))) up = a;
+        double sg = b.rot.get(up, 1) > 0 ? 1 : -1;
+        if (Math.abs(b.rot.get(up, 1)) < 0.7) return;
+        Vector3d c = b.toWorld(part.c.x, part.c.y, part.c.z, new Vector3d());
+        double[] e = new double[3], h = { part.hx, part.hy, part.hz };
+        for (int a = 0; a < 3; a++) e[a] = Math.abs(b.rot.get(0, a)) * part.hx + Math.abs(b.rot.get(1, a)) * part.hy + Math.abs(b.rot.get(2, a)) * part.hz;
+        int y0 = (int) Math.floor(c.y - e[1] - 0.01), y1 = (int) Math.floor(c.y);
+        Vector3d p = new Vector3d(), q = new Vector3d(), lp = new Vector3d(), lq = new Vector3d();
+        for (int x = (int) Math.floor(c.x - e[0]); x <= (int) Math.floor(c.x + e[0]); x++)
+            for (int z = (int) Math.floor(c.z - e[2]); z <= (int) Math.floor(c.z + e[2]); z++)
+                for (int y = y0; y <= y1; y++)
+                    for (AABB box : shapes(x, y, z)) {
+                        if (Math.min(box.getXsize(), Math.min(box.getYsize(), box.getZsize())) <= THIN && box.getYsize() > THIN) continue;   // паркан — `blockCorners`
+                        for (int k = 0; k < 4; k++) {                                // чотири верхні ребра
+                            double ox = k == 0 ? -0.01 : k == 1 ? 0.01 : 0, oz = k == 2 ? -0.01 : k == 3 ? 0.01 : 0;
+                            p.set(k == 1 ? box.maxX : box.minX, box.maxY, k == 3 ? box.maxZ : box.minZ);
+                            q.set(k == 0 ? box.minX : box.maxX, box.maxY, k == 2 ? box.minZ : box.maxZ);
+                            double mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2;
+                            if (solidAt(mx + ox, box.maxY - 0.01, mz + oz)) continue;           // далі така сама поверхня — не край
+                            if (solidAt(mx - ox, box.maxY + 0.01, mz - oz)) continue;           // згори інший блок
+                            b.toLocal(p, lp);
+                            b.toLocal(q, lq);
+                            double t0 = 0, t1 = 1;                                    // частина ребра всередині бруска
+                            for (int a = 0; a < 3 && t0 < t1; a++) {
+                                double cc = a == 0 ? part.c.x : a == 1 ? part.c.y : part.c.z, hh = h[a] + (a == up ? 0 : RIM_TOUCH);
+                                double from = lp.get(a) - cc, d = lq.get(a) - lp.get(a);
+                                if (Math.abs(d) < 1e-9) { if (Math.abs(from) > hh) t1 = -1; continue; }
+                                double u = (-hh - from) / d, v = (hh - from) / d;
+                                t0 = Math.max(t0, Math.min(u, v));
+                                t1 = Math.min(t1, Math.max(u, v));
+                            }
+                            if (t0 >= t1) continue;
+                            for (int end = 0; end < 2; end++) {
+                                double t = end == 0 ? t0 : t1;
+                                Vector3d w = new Vector3d(p).lerp(q, t), l = b.toLocal(w, new Vector3d());
+                                double depth = h[up] + sg * (l.get(up) - (up == 0 ? part.c.x : up == 1 ? part.c.y : part.c.z));
+                                if (depth <= 0 || depth > RIM_DEEP) continue;
+                                Vector3d under = new Vector3d(l);
+                                under.setComponent(up, l.get(up) - sg * (depth + 0.01));
+                                boolean inner = false;                                // під цією гранню — інший брусок цього тіла
+                                for (Part o : b.parts) if (o != part && !o.gone && !o.leaf && o.contains(under.x, under.y, under.z, 0)) { inner = true; break; }
+                                if (inner) continue;
+                                Vector3d n = new Vector3d();
+                                n.setComponent(up, sg);
+                                b.rot.transform(n);
+                                add(out, b, null, i, w, new double[]{ n.x, n.y, n.z, depth, x, y, z }, false);
+                            }
+                        }
+                    }
     }
 
     /**
