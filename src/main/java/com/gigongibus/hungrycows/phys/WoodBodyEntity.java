@@ -261,6 +261,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         setPos(b.pos.x, b.pos.y, b.pos.z);
         world.entities(this);
         b.asleepTicks = b.asleep ? b.asleepTicks + 1 : 0;
+        if (laid && !b.asleep && !b.inWater && tickCount - freeSince > MAX_AGE) { b.asleep = true; b.v.zero(); b.w.zero(); free(); }
         // на воді — завжди фізичне (Fij, 21.11): пливе, гойдається, тече за водою; блоками не стає
         if (!b.inWater && ropeHorse == null && !tethered && (b.asleepTicks >= (kind == TREE && !turned ? TREE_REST_TICKS : PIECE_REST_TICKS) && !staysAsLies()
                 || !b.asleep && tickCount - freeSince > MAX_AGE)) {
@@ -337,7 +338,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
      * «чому розрублене дерево розвертається саме, хоча не повинно?»). Блоками стає лише те, що лежить майже рівно.
      */
     private boolean staysAsLies() {
-        return (kind == PIECE || body.leafMass <= 0) && turnToGrid() > SETTLE_TURN_DEG;
+        return laid || (kind == PIECE || body.leafMass <= 0) && turnToGrid() > SETTLE_TURN_DEG;
     }
 
     // ---------- гравець повертає руками (Fij, 24.12) — `Turning` ----------
@@ -351,6 +352,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     public boolean turned;
     /** ...і вона не з поваленого дерева: стане такою самою звичайною колодою, без позначки `FallenLogs` */
     public boolean plain;
+    /** Шматок, який гравець поклав з руки (Fij, 24.12): лежить, як поклали, — по сітці не вирівнюється */
+    public boolean laid;
     private int freeSince;                             // тік, коли востаннє штовхнули чи відпустили
 
     void setHolder(net.minecraft.server.level.ServerPlayer p) {
@@ -575,6 +578,9 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     public InteractionResult interact(Player player, InteractionHand hand) {
         if (!isPiece() || holderId() >= 0) return InteractionResult.PASS;
         if (level().isClientSide) return InteractionResult.SUCCESS;
+        // у руці шматок — покласти поруч чи зверху (Fij, 24.12), а не забрати цей
+        if (player.getItemInHand(hand).getItem() instanceof WoodPieceItem)
+            return WoodPlacing.place(player, player.getItemInHand(hand), WoodPlacing.blockUnderLook(player)) ? InteractionResult.CONSUME : InteractionResult.FAIL;
         // більше половини блока в інвентар не влазить (Fij, 24.12) — у руки: присів + R
         if (!player.getAbilities().instabuild) for (Part p : body.parts) if (!p.gone && p.kind == Part.PIECE && com.gigongibus.hungrycows.carry.Carrying.heavy(p.piece.fraction())) {
             com.gigongibus.hungrycows.carry.Carrying.creak((ServerLevel) level(), blockPosition());
@@ -682,6 +688,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         tag.putByte("Kind", kind);
         if (turned) tag.putBoolean("Turned", true);
         if (plain) tag.putBoolean("Plain", true);
+        if (laid) tag.putBoolean("Laid", true);
         RigidBody b = body;
         putD(tag, "State", new double[]{ b.pos.x, b.pos.y, b.pos.z, b.q.x, b.q.y, b.q.z, b.q.w, b.v.x, b.v.y, b.v.z, b.w.x, b.w.y, b.w.z });
         if (b.hinged) {
@@ -714,6 +721,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     protected void readAdditionalSaveData(CompoundTag tag) {
         turned = tag.getBoolean("Turned");
         plain = tag.getBoolean("Plain");
+        laid = tag.getBoolean("Laid");
         RigidBody b = new RigidBody();
         for (Tag t : tag.getList("Parts", Tag.TAG_COMPOUND)) b.parts.add(Part.load((CompoundTag) t, level()));
         kind = tag.getByte("Kind");

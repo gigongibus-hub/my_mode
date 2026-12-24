@@ -90,18 +90,47 @@ public class WoodPileBlockEntity extends BlockEntity {
      * ребрі). Стоячи — найдовшим боком угору (можна повернути на 90°, щоб влізло). Не влазить так — false (інакше не кладе).
      */
     public boolean add(WoodPiece fromItem, boolean lying, double tx, double tz, Direction.Axis along) {
+        return place(orientations(fromItem, lying, along), tx, tz);
+    }
+
+    /** Так само, як уже лежить like (Fij, 24.12: присівши, на інший шматок — рівно складається); інший розмір — стоячи чи лежачи, як він */
+    public boolean addLike(WoodPiece p, WoodPiece like, double tx, double tz, Direction.Axis along) {
+        WoodPiece same = sameWay(p, like);
+        if (same != null) return place(List.of(same), tx, tz);
+        boolean stands = like.sy >= like.sx && like.sy >= like.sz && (like.grain == Direction.Axis.Y || like.size(like.grain) < like.sy);
+        if (like.sx != like.sz) along = like.sx > like.sz ? Direction.Axis.X : Direction.Axis.Z;
+        else if (like.grain != Direction.Axis.Y) along = like.grain;
+        return add(p, !stands, tx, tz, along);
+    }
+
+    private static final int[][] PERMS = { { 0, 1, 2 }, { 2, 1, 0 }, { 1, 0, 2 }, { 0, 2, 1 }, { 1, 2, 0 }, { 2, 0, 1 } };
+
+    /** Шматок p, повернутий так, щоб розміри й волокна збіглися з like; null — розмір інший */
+    public static WoodPiece sameWay(WoodPiece p, WoodPiece like) {
+        for (int[] perm : PERMS) {
+            WoodPiece o = p.reoriented(perm);
+            if (o.sx == like.sx && o.sy == like.sy && o.sz == like.sz && o.grain == like.grain) return o;
+        }
+        return null;
+    }
+
+    public static List<WoodPiece> orientations(WoodPiece p, boolean lying, Direction.Axis along) {
+        return orientations(p, lying, Direction.Axis.Y, along);
+    }
+
+    /** Повороти: лежачи — найтонший бік угору (up), найдовший уздовж along; стоячи — найдовший угору */
+    public static List<WoodPiece> orientations(WoodPiece p, boolean lying, Direction.Axis up, Direction.Axis along) {
         List<WoodPiece> orients = new ArrayList<>();
-        int[][] perms = { { 0, 1, 2 }, { 2, 1, 0 }, { 1, 0, 2 }, { 0, 2, 1 }, { 1, 2, 0 }, { 2, 0, 1 } };
         int best = Integer.MIN_VALUE;
-        for (int[] perm : perms) {
-            WoodPiece o = fromItem.reoriented(perm);
+        for (int[] perm : PERMS) {
+            WoodPiece o = p.reoriented(perm);
             // головне — висота; потім (лежачи) довжина вздовж погляду; однаково — вирішують волокна
-            int rank = lying ? -o.sy * 1000 + o.size(along) * 10 + (o.grain == along ? 1 : 0)
-                    : o.sy * 1000 + (o.grain == Direction.Axis.Y ? 1 : 0);
+            int rank = lying ? -o.size(up) * 1000 + o.size(along) * 10 + (o.grain == along ? 1 : 0)
+                    : o.size(up) * 1000 + (o.grain == up ? 1 : 0);
             if (rank > best) { best = rank; orients.clear(); }
             if (rank == best) orients.add(o);
         }
-        return place(orients, tx, tz);
+        return orients;
     }
 
     /** Покласти так, щоб волокна йшли вздовж осі світу (обрубок поваленого дерева продовжує стовбур) */

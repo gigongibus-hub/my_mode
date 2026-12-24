@@ -110,6 +110,8 @@ public final class PhysicsWorld {
     public static boolean DEBUG_SKIP = false;   // налагодження: чому тіло не рахується (далеко від гравців), коли світ фізики забуто
     public static final double ACTIVE_RANGE = 96;     // далі від усіх гравців — не рахується (спить)
     public static final int MAX_BODIES = 300;         // більше — найстаріші сплячі стають блоками
+    public static final int MAX_LAID = 800;           // розкладених руками шматків — стільки (далі найстаріший стає купою)
+    public static final double FIRM_TOUCH = 0.03;     // щойно покладений: опора не далі стількох блоків під низом
 
     public static boolean DEBUG = false, DEBUG_BREAK = false, DEBUG_WAKE = false;
     private static final Map<ServerLevel, PhysicsWorld> ALL = new WeakHashMap<>();
@@ -185,6 +187,62 @@ public final class PhysicsWorld {
 
     /** Чи вільно тілу e стати так (початок pos, поворот q): точки всередині твердих частин не в блоках і не в інших тілах */
     public boolean fits(WoodBodyEntity e, Vector3d pos, org.joml.Quaterniondc q, double margin, double step) {
+        return fits(e, pos, q, margin, step, true);
+    }
+
+    /** Те саме, але лише проти інших тіл (блоки не рахуються) */
+    boolean freeOfBodies(WoodBodyEntity e, Vector3d pos, org.joml.Quaterniondc q, double margin, double step) {
+        return fits(e, pos, q, margin, step, false);
+    }
+
+    /** Форми блоків перечитати (блок щойно змінили між кроками фізики) */
+    void freshShapes() {
+        shapes.clear();
+    }
+
+    /** Чи лежить тіло з одного бруска надійно: опора під низом є з усіх боків від середини */
+    boolean standsFirm(WoodBodyEntity e) {
+        RigidBody b = e.body;
+        Part p = b.parts.get(0);
+        int up = 0;
+        for (int i = 1; i < 3; i++) if (Math.abs(b.rot.get(i, 1)) > Math.abs(b.rot.get(up, 1))) up = i;
+        if (Math.abs(b.rot.get(up, 1)) < 0.99) return false;
+        double down = b.rot.get(up, 1) > 0 ? -1 : 1;
+        int u = (up + 1) % 3, v = (up + 2) % 3;
+        boolean[] side = new boolean[8];
+        Vector3d t = new Vector3d(), l = new Vector3d();
+        for (int i = -3; i <= 3; i++) for (int j = -3; j <= 3; j++) {
+            l.set(p.c);
+            l.setComponent(up, p.c(up) + down * (p.h(up) + FIRM_TOUCH));
+            l.setComponent(u, p.c(u) + i / 3.0 * (p.h(u) - 0.01));
+            l.setComponent(v, p.c(v) + j / 3.0 * (p.h(v) - 0.01));
+            b.toWorld(l.x, l.y, l.z, t);
+            boolean hold = solidAt(t.x, t.y, t.z);
+            for (WoodBodyEntity o : bodies) {
+                if (hold) break;
+                if (o == e || o.left() || o.body.comWorld(new Vector3d()).distance(t) > o.body.radius + 0.1) continue;
+                o.body.toLocal(t, l);
+                for (Part op : o.body.parts) if (!op.gone && !op.leaf && op.contains(l.x, l.y, l.z, 0)) { hold = true; break; }
+            }
+            if (hold) for (int d = 0; d < 8; d++) if (Math.cos(d * Math.PI / 4) * i + Math.sin(d * Math.PI / 4) * j > 0.3) side[d] = true;
+        }
+        for (boolean s : side) if (!s) return false;
+        return true;
+    }
+
+    /** Поклали на траву, квіти чи тонкий сніг — примнув (`crushPlants` — лише для тіла, що летить) */
+    void clearPlants(WoodBodyEntity e) {
+        Part p = e.body.parts.get(0);
+        Vector3d t = new Vector3d();
+        for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) for (int k = -2; k <= 2; k++) {
+            e.body.toWorld(p.c.x + i / 2.0 * p.hx * 0.95, p.c.y + j / 2.0 * p.hy * 0.95, p.c.z + k / 2.0 * p.hz * 0.95, t);
+            BlockPos pos = BlockPos.containing(t.x, t.y, t.z);
+            BlockState s = level.getBlockState(pos);
+            if (!s.isAir() && s.getFluidState().isEmpty() && s.canBeReplaced()) level.destroyBlock(pos, true);
+        }
+    }
+
+    private boolean fits(WoodBodyEntity e, Vector3d pos, org.joml.Quaterniondc q, double margin, double step, boolean blocks) {
         List<WoodBodyEntity> near = new ArrayList<>();
         Vector3d cw = q.transform(new Vector3d(e.body.com)).add(pos), t = new Vector3d(), l = new Vector3d();
         for (WoodBodyEntity o : bodies) if (o != e && o.body.comWorld(new Vector3d()).distance(cw) < o.body.radius + e.body.radius) near.add(o);
@@ -194,7 +252,7 @@ public final class PhysicsWorld {
             double mx = p.hx - margin, my = p.hy - margin, mz = p.hz - margin;
             for (int i = 0; i <= nx; i++) for (int j = 0; j <= ny; j++) for (int k = 0; k <= nz; k++) {
                 q.transform(t.set(p.c.x + mx * (2.0 * i / nx - 1), p.c.y + my * (2.0 * j / ny - 1), p.c.z + mz * (2.0 * k / nz - 1))).add(pos);
-                if (solidAt(t.x, t.y, t.z)) return false;
+                if (blocks && solidAt(t.x, t.y, t.z)) return false;
                 for (WoodBodyEntity o : near) {
                     o.body.toLocal(t, l);
                     for (Part op : o.body.parts) if (!op.gone && !op.leaf && op.contains(l.x, l.y, l.z, -margin)) return false;
@@ -216,8 +274,17 @@ public final class PhysicsWorld {
         if (s.is(BlockTags.BASE_STONE_OVERWORLD) || s.is(BlockTags.BASE_STONE_NETHER) || s.is(net.minecraftforge.common.Tags.Blocks.ORES)
                 || s.is(Blocks.OBSIDIAN) || s.is(Blocks.CRYING_OBSIDIAN) || s.is(BlockTags.TERRACOTTA) || s.is(Blocks.SANDSTONE)
                 || s.is(Blocks.RED_SANDSTONE) || s.is(Blocks.CALCITE) || s.is(Blocks.DRIPSTONE_BLOCK)) return -1;
+        // Fij (24.12: «дивно, що ламаються мідні, цегляні й кам'яні блоки»): усе, що беруть кайлом (камінь, цегла, мідь, метал, бетон,
+        // теракота…), дерево не ламає; крихке й висяче (ліхтар, ланцюг, сталактит, кристал, зілля) — ламає
+        if (s.is(BlockTags.MINEABLE_WITH_PICKAXE) && !fragile(s.getBlock())) return -1;
         if (s.is(BlockTags.LOGS)) return -1;                  // інше дерево не ламає — зачіпається за нього
         return BREAK_BASE + BREAK_PER_HARDNESS * hard;
+    }
+
+    private static boolean fragile(net.minecraft.world.level.block.Block b) {
+        return b instanceof net.minecraft.world.level.block.LanternBlock || b instanceof net.minecraft.world.level.block.ChainBlock
+                || b instanceof net.minecraft.world.level.block.PointedDripstoneBlock || b instanceof net.minecraft.world.level.block.AmethystClusterBlock
+                || b instanceof net.minecraft.world.level.block.BrewingStandBlock;
     }
 
     /** Точка (світ) у блоці: куди виштовхувати (не крізь сусідній блок) і як глибоко; null — не в блоці */
@@ -344,9 +411,11 @@ public final class PhysicsWorld {
             }
             e.afterPhysics();
         }
-        if (bodies.size() > MAX_BODIES) {
+        // розкладене руками рахується окремо: дрова гравця не вирівнюються через повалений поруч ліс
+        for (boolean laid : new boolean[]{ false, true }) {
+            if (bodies.size() <= MAX_BODIES || bodies.stream().filter(e -> e.laid == laid).count() <= (laid ? MAX_LAID : MAX_BODIES)) continue;
             WoodBodyEntity oldest = null;
-            for (WoodBodyEntity e : bodies) if (e.body.asleep && e.holder == null && !e.body.inWater && !e.tethered && e.ropeHorse == null && (oldest == null || e.tickCount > oldest.tickCount)) oldest = e;
+            for (WoodBodyEntity e : bodies) if (e.laid == laid && e.body.asleep && e.holder == null && !e.body.inWater && !e.tethered && e.ropeHorse == null && (oldest == null || e.tickCount > oldest.tickCount)) oldest = e;
             if (oldest != null) oldest.toBlocks();
         }
     }
@@ -1077,7 +1146,8 @@ public final class PhysicsWorld {
             }
             // 2) застрягла в тілі (тіло наїхало) — виштовхує сам крок істоти (`BodyCollision`), тут нічого
             // 3) істота йде на легке тіло — штовхає його (лише вбік; хто стоїть зверху — не тисне)
-            if (!(en instanceof net.minecraft.world.entity.item.ItemEntity) && b.mass < PUSHABLE_MASS && BodyCollision.standsOn(en) != owner) {
+            // розкладене руками й спокійне — не розштовхується ногами (Fij, 24.12: лежить, як поклав)
+            if (!(en instanceof net.minecraft.world.entity.item.ItemEntity) && !(owner.laid && b.asleep) && b.mass < PUSHABLE_MASS && BodyCollision.standsOn(en) != owner) {
                 AABB reach = eb.inflate(0.06, -0.05, 0.06);
                 for (Part p : b.parts) {
                     if (p.gone || p.leaf || !BodyCollision.overlaps(reach, owner, p, -1)) continue;

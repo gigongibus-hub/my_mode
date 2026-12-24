@@ -284,6 +284,19 @@ public final class Carrying {
         return ok;
     }
 
+    /** ПКМ, дивлячись на фізичний шматок: шматок — на нього чи поруч; ціла колода — на блок за ним */
+    public static boolean placeOnBody(ServerPlayer p) {
+        ItemStack s = held(p);
+        if (s.isEmpty() || p.isSpectator() || !p.isAlive() || !p.mayBuild()) return false;
+        BlockHitResult hit = com.gigongibus.hungrycows.phys.WoodPlacing.blockUnderLook(p);
+        if (!(s.getItem() instanceof WoodPieceItem)) return hit != null && place(p, hit);
+        if (hit != null && !p.serverLevel().mayInteract(p, hit.getBlockPos())) return false;
+        if (!com.gigongibus.hungrycows.phys.WoodPlacing.place(p, s, hit)) return false;
+        set(p, ItemStack.EMPTY);
+        p.swing(InteractionHand.MAIN_HAND, true);
+        return true;
+    }
+
     /** Кинути вперед */
     public static void toss(ServerPlayer p) {
         ItemStack s = held(p);

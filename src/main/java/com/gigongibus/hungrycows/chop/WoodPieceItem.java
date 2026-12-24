@@ -1,11 +1,8 @@
 package com.gigongibus.hungrycows.chop;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -13,7 +10,7 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 
 /**
- * Шматок колоди в руці (Fij): ПКМ по землі — покласти лежачи вздовж погляду (присівши — стоячи), ПКМ по купі — докласти, якщо влазить.
+ * Шматок колоди в руці (Fij): ПКМ — покласти лежачи, куди дивиться, трохи криво (присівши — рівно: на землю стоячи, на шматок — як він).
  * Назва за розміром: колода, половинка, четвертинка, поліно, скіпка. Ціла колода темного дуба теж такий предмет, коли її забрати з купи.
  */
 public class WoodPieceItem extends Item {
@@ -152,37 +149,12 @@ public class WoodPieceItem extends Item {
         return Component.translatable(sizeClass(p.fraction()) == 0 && !WoodPiece.DARK_OAK.equals(p.wood) ? key + "." + p.wood : key);
     }
 
+    /** Fij (24.12): просто — лежачи, куди дивиться, трохи криво; присівши — рівно (`phys/WoodPlacing`) */
     @Override
     public InteractionResult useOn(UseOnContext ctx) {
-        Level level = ctx.getLevel();
-        BlockPos clicked = ctx.getClickedPos();
-        // Fij (23.12): кладеться лежачи — уздовж погляду; присівши — стоячи, волокна вгору
-        boolean lying = ctx.getPlayer() == null || !ctx.getPlayer().isShiftKeyDown();
-        WoodPiece p = piece(ctx.getItemInHand());
-        Direction.Axis along = ctx.getPlayer() == null ? Direction.Axis.X : ctx.getPlayer().getDirection().getAxis();
-        if (level.getBlockEntity(clicked) instanceof WoodPileBlockEntity pile) {
-            if (level.isClientSide) return InteractionResult.SUCCESS;
-            double tx = (ctx.getClickLocation().x - clicked.getX()) * 16, tz = (ctx.getClickLocation().z - clicked.getZ()) * 16;
-            if (!pile.add(p, lying, tx, tz, along)) return InteractionResult.FAIL;
-            done(ctx, clicked);
-            return InteractionResult.CONSUME;
-        }
-        BlockPos at = clicked.relative(ctx.getClickedFace());
-        if (!level.getBlockState(at).canBeReplaced() || !level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP))
-            return InteractionResult.FAIL;
-        if (level.isClientSide) return InteractionResult.SUCCESS;
-        level.setBlock(at, Chopping.WOOD_PILE.get().defaultBlockState(), 3);
-        double tx = (ctx.getClickLocation().x - at.getX()) * 16, tz = (ctx.getClickLocation().z - at.getZ()) * 16;
-        if (!(level.getBlockEntity(at) instanceof WoodPileBlockEntity pile) || !pile.add(p, lying, tx, tz, along)) {
-            level.removeBlock(at, false);
-            return InteractionResult.FAIL;
-        }
-        done(ctx, at);
-        return InteractionResult.CONSUME;
-    }
-
-    private static void done(UseOnContext ctx, BlockPos pos) {
-        ctx.getLevel().playSound(null, pos, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1F, 0.9F);
-        if (ctx.getPlayer() == null || !ctx.getPlayer().getAbilities().instabuild) ctx.getItemInHand().split(1);
+        if (ctx.getPlayer() == null) return InteractionResult.FAIL;
+        if (ctx.getLevel().isClientSide) return InteractionResult.SUCCESS;
+        var hit = new net.minecraft.world.phys.BlockHitResult(ctx.getClickLocation(), ctx.getClickedFace(), ctx.getClickedPos(), ctx.isInside());
+        return com.gigongibus.hungrycows.phys.WoodPlacing.place(ctx.getPlayer(), ctx.getItemInHand(), hit) ? InteractionResult.CONSUME : InteractionResult.FAIL;
     }
 }

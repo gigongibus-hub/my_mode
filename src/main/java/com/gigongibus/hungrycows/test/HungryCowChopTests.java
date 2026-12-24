@@ -254,23 +254,21 @@ public class HungryCowChopTests {
         h.succeed();
     }
 
-    // 7. Покласти з руки (Fij, 23.12): половинка — лежачи, пласко (8 заввишки), волокна за поглядом; друга лягає зверху; третя не влазить;
-    //    присівши — стоячи (16 заввишки, волокна вгору)
+    // 7. Покласти з руки (Fij, 23.12): присівши на землю — стоячи (16 заввишки, волокна вгору); повороти купи для всіх розмірів.
+    //    Лежачи й криво, не присівши (Fij, 24.12), — `HungryCowPlaceTests`
     @GameTest(template = "arena", batch = "chop", timeoutTicks = 20)
     public static void layFlatSneakUpright(GameTestHelper h) {
         var lvl = h.getLevel();
-        BlockPos a = new BlockPos(4, 2, 4), b = new BlockPos(8, 2, 4);
+        BlockPos b = new BlockPos(8, 2, 4);
         var p = new net.minecraftforge.common.util.FakePlayer(lvl, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "pile"));
         p.setYRot(0);                                      // дивиться на південь — вісь z
         p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
                 WoodPieceItem.of(new WoodPiece(0, 0, 0, 8, 16, 16, Direction.Axis.Y)).copyWithCount(8));
-        boolean first = place(h, p, a, false), second = place(h, p, a, false), third = place(h, p, a, false), up = place(h, p, b, true);
-        String flat = boxes((WoodPileBlockEntity) h.getBlockEntity(a)), upright = boxes((WoodPileBlockEntity) h.getBlockEntity(b));
+        boolean up = place(h, p, b, true);
+        String upright = boxes((WoodPileBlockEntity) h.getBlockEntity(b));
         int left = p.getMainHandItem().getCount();
-        h.setBlock(a, Blocks.AIR);
         h.setBlock(b, Blocks.AIR);
-        LOG.info("[тест] layFlatSneakUpright: лежачи {}, присівши {}, лишилось {}", flat, upright, left);
-        h.assertTrue(first && second && !third && flat.equals("z 16x8x16@0 z 16x8x16@8 "), "лежачи не пласко: " + flat);
+        LOG.info("[тест] layFlatSneakUpright: присівши {}, лишилось {}", upright, left);
         h.assertTrue(up && upright.startsWith("y ") && upright.contains("x16x"), "присівши не стоїть: " + upright);
         // усі розміри, які виходять із розрубки (і короткі, відрубані впоперек): лежачи — найтонший бік угору, стоячи — найдовший
         int[] sz = { 2, 4, 6, 8, 12, 16 };
@@ -291,7 +289,7 @@ public class HungryCowChopTests {
         }
         LOG.info("[тест] layFlatSneakUpright: перевірено {} способів, не так: {}", checked, bad);
         h.assertTrue(bad.isEmpty(), "лягло не так: " + bad);
-        h.assertTrue(left == 5, "забрало не 3 шматки: " + left);
+        h.assertTrue(left == 7, "забрало не 1 шматок: " + left);
         h.succeed();
     }
 

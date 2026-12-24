@@ -59,7 +59,27 @@ public final class CarryClient {
     public static final KeyMapping KEY = new KeyMapping("key.hungrycows.carry", KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM,
             org.lwjgl.glfw.GLFW.GLFW_KEY_R, "key.categories.gameplay");
 
-    private static int waiting;
+    // швидко складати (Fij, 24.12): присів, тримає ПКМ зі шматком, дивиться на шматок
+    public static final int FAST_AFTER = 6;                          // стільки тіків тримає — тоді швидко (одне клацання — один шматок)
+    public static final int FAST_DELAY = 1;                          // пауза гри між кладками, тіків (звичайна — 4)
+
+    private static int waiting, useHeld;
+    private static java.lang.reflect.Field delay;
+
+    private static void fastStack(Minecraft mc) {
+        useHeld = mc.options.keyUse.isDown() && mc.screen == null ? useHeld + 1 : 0;
+        if (useHeld < FAST_AFTER || !mc.player.isShiftKeyDown() || !(mc.player.getMainHandItem().getItem() instanceof com.gigongibus.hungrycows.chop.WoodPieceItem)) return;
+        boolean onPiece = mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult eh && eh.getEntity() instanceof WoodBodyEntity
+                || mc.hitResult instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK
+                && mc.level.getBlockState(bh.getBlockPos()).is(com.gigongibus.hungrycows.chop.Chopping.WOOD_PILE.get());
+        if (!onPiece) return;
+        try {
+            if (delay == null) delay = net.minecraftforge.fml.util.ObfuscationReflectionHelper.findField(Minecraft.class, "f_91011_");
+            if (delay.getInt(mc) > FAST_DELAY) delay.setInt(mc, FAST_DELAY);
+        } catch (ReflectiveOperationException ex) {
+            useHeld = Integer.MIN_VALUE / 2;                         // не вийшло — складає зі звичайною швидкістю
+        }
+    }
 
     @Mod.EventBusSubscriber(modid = HungryCowsMod.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
     public static final class ModBus {
@@ -86,6 +106,7 @@ public final class CarryClient {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) { Carrying.clientClear(); waiting = 0; return; }
         if (waiting > 0) waiting--;
+        fastStack(mc);
         boolean click = false;
         while (KEY.consumeClick()) click = true;
         if (!click || waiting > 0 || mc.player.isSpectator()) return;
@@ -120,6 +141,9 @@ public final class CarryClient {
             if (e.getHand() == InteractionHand.MAIN_HAND) return;
         } else if (e.isUseItem() && onBlock && e.getHand() == InteractionHand.MAIN_HAND && waiting == 0)
             send(new CarryPacket.Do(CarryPacket.PLACE, -1, (BlockHitResult) mc.hitResult));
+        else if (e.isUseItem() && e.getHand() == InteractionHand.MAIN_HAND && waiting == 0
+                && mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult eh && eh.getEntity() instanceof WoodBodyEntity b)
+            send(new CarryPacket.Do(CarryPacket.PLACE, b.getId(), new BlockHitResult(Vec3.ZERO, net.minecraft.core.Direction.UP, b.blockPosition(), false)));
         e.setCanceled(true);
         e.setSwingHand(false);
     }

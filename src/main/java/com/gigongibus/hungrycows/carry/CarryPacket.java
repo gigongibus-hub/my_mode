@@ -41,7 +41,7 @@ public final class CarryPacket {
                 switch (m.what) {
                     case TAKE_BODY -> { if (p.level().getEntity(m.entity) instanceof WoodBodyEntity e) Carrying.take(p, e); }
                     case TAKE_BLOCK -> Carrying.take(p, m.hit.getBlockPos());
-                    case PLACE -> Carrying.place(p, m.hit);
+                    case PLACE -> { if (m.entity >= 0) Carrying.placeOnBody(p); else Carrying.place(p, m.hit); }
                     case TOSS -> Carrying.toss(p);
                     default -> { }
                 }
