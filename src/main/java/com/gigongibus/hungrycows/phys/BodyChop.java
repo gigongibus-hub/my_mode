@@ -165,6 +165,7 @@ public final class BodyChop {
                 nb.v.y += Chopping.SPLIT_UP * 0.5;
             }
             WoodBodyEntity ne = new WoodBodyEntity(level, nb, logs ? WoodBodyEntity.TREE : WoodBodyEntity.PIECE);
+            ne.chopped = true;
             level.addFreshEntity(ne);
             fresh.add(ne);
         }

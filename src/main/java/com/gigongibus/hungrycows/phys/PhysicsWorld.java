@@ -181,6 +181,27 @@ public final class PhysicsWorld {
         return false;
     }
 
+    /** Чи вільно тілу e стати так (початок pos, поворот q): точки всередині твердих частин не в блоках і не в інших тілах */
+    boolean fits(WoodBodyEntity e, Vector3d pos, org.joml.Quaterniondc q, double margin, double step) {
+        List<WoodBodyEntity> near = new ArrayList<>();
+        Vector3d cw = q.transform(new Vector3d(e.body.com)).add(pos), t = new Vector3d(), l = new Vector3d();
+        for (WoodBodyEntity o : bodies) if (o != e && o.body.comWorld(new Vector3d()).distance(cw) < o.body.radius + e.body.radius) near.add(o);
+        for (Part p : e.body.parts) {
+            if (p.gone || p.leaf) continue;
+            int nx = (int) Math.ceil(2 * p.hx / step), ny = (int) Math.ceil(2 * p.hy / step), nz = (int) Math.ceil(2 * p.hz / step);
+            double mx = p.hx - margin, my = p.hy - margin, mz = p.hz - margin;
+            for (int i = 0; i <= nx; i++) for (int j = 0; j <= ny; j++) for (int k = 0; k <= nz; k++) {
+                q.transform(t.set(p.c.x + mx * (2.0 * i / nx - 1), p.c.y + my * (2.0 * j / ny - 1), p.c.z + mz * (2.0 * k / nz - 1))).add(pos);
+                if (solidAt(t.x, t.y, t.z)) return false;
+                for (WoodBodyEntity o : near) {
+                    o.body.toLocal(t, l);
+                    for (Part op : o.body.parts) if (!op.gone && !op.leaf && op.contains(l.x, l.y, l.z, -margin)) return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /** Чим тіло вважає блок: −1 — не зламати (земля, камінь, руда, скрині, пень), інакше скільки енергії коштує зламати */
     double cost(BlockPos pos) {
         BlockState s = level.getBlockState(pos);
@@ -256,6 +277,13 @@ public final class PhysicsWorld {
                         real.stream().map(p -> p.getClass().getSimpleName() + " " + p.getName().getString()).toList());
                 continue;
             }
+            if (e.holder != null) {                                  // гравець повертає руками — фізика не рухає (`Turning`)
+                b.asleep = true;
+                b.v.zero();
+                b.w.zero();
+                active.add(e);
+                continue;
+            }
             if (water(b) && (b.asleep && flowing(b))) b.asleep = false;          // течія несе — не спить
             if (b.asleep && (time + e.getId()) % SUPPORT_CHECK == 0 && !supported(b)) {
                 b.asleep = false;
@@ -316,7 +344,7 @@ public final class PhysicsWorld {
         }
         if (bodies.size() > MAX_BODIES) {
             WoodBodyEntity oldest = null;
-            for (WoodBodyEntity e : bodies) if (e.body.asleep && !e.body.inWater && !e.tethered && e.ropeHorse == null && (oldest == null || e.tickCount > oldest.tickCount)) oldest = e;
+            for (WoodBodyEntity e : bodies) if (e.body.asleep && e.holder == null && !e.body.inWater && !e.tethered && e.ropeHorse == null && (oldest == null || e.tickCount > oldest.tickCount)) oldest = e;
             if (oldest != null) oldest.toBlocks();
         }
     }

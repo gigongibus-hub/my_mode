@@ -136,6 +136,18 @@ public class WoodPileBlockEntity extends BlockEntity {
             o.fromTurn = new org.joml.Quaternionf(new org.joml.Quaterniond(q).mul(t.conjugate(new org.joml.Quaterniond())));
             orients.add(o);
         }
+        return arrive(orients, c);
+    }
+
+    /** Шматок, що лежав тілом, — рівно так, як лежить: найближчий поворот по сітці, і жодного іншого (Fij, 24.12: сам не розвертається) */
+    public boolean addAsLies(WoodPiece w, org.joml.Quaterniondc q, org.joml.Vector3dc c) {
+        org.joml.Quaterniond t = WoodPiece.turnsNear(q).get(0);
+        WoodPiece o = w.rotated(new org.joml.Matrix3d().rotation(t));
+        o.fromTurn = new org.joml.Quaternionf(new org.joml.Quaterniond(q).mul(t.conjugate(new org.joml.Quaterniond())));
+        return arrive(List.of(o), c);
+    }
+
+    private boolean arrive(List<WoodPiece> orients, org.joml.Vector3dc c) {
         if (!place(orients, (c.x() - worldPosition.getX()) * 16, (c.z() - worldPosition.getZ()) * 16)) return false;
         WoodPiece p = pieces.get(pieces.size() - 1);
         p.fromMove = new org.joml.Vector3f((float) (c.x() - worldPosition.getX() - (p.x + p.sx / 2.0) / 16),

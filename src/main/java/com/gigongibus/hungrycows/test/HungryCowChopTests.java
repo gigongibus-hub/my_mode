@@ -459,7 +459,7 @@ public class HungryCowChopTests {
                 StringBuilder where = new StringBuilder();
                 double now = woodOn(h, where);
                 if (where.indexOf("предмет") >= 0) items[0]++;
-                if (where.indexOf("тіло") >= 0) stuck[0]++;
+                if (where.indexOf("спить false") >= 0) stuck[0]++;       // косий може лишитись лежати фізичним (24.12) — головне, не тремтить
                 if (Math.abs(now - before[0]) > 1e-3 || where.length() > 0) {
                     if (Math.abs(now - before[0]) > 1e-3) lost[0]++;
                     LOG.info("[тест] nothingLostBetweenTwo: {} майданчик {} було {} стало {}:{} //{}", h.getLevel().getGameTime(), h.absolutePos(BlockPos.ZERO), before[0], now, where, log[0]);

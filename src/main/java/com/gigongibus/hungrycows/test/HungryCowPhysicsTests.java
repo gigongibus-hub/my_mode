@@ -60,12 +60,13 @@ public class HungryCowPhysicsTests {
             BlockPos pile = null;
             for (int x = 0; x < 15; x++) for (int z = 0; z < 15; z++) for (int y = 2; y < 4; y++)
                 if (h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(x, y, z))) instanceof WoodPileBlockEntity be) { pieces += be.pieces().size(); pile = new BlockPos(x, y, z); }
+            boolean lies = e.isRemoved() ? pieces == 1 && pile.getY() == 2 : e.body.asleep && e.turnToGrid() > WoodBodyEntity.SETTLE_TURN_DEG;   // рівно — купа; косо (24.12) — лежить фізичною
             LOG.info("[тест] pieceFallsAndRests: найнижче {} (підлога {}), заснула за {} тіків, сутність {}, купа {} з {} шматків",
                     minY[0], floor, sleptAt[0], e.isRemoved() ? "зникла" : "є", pile, pieces);
             HungryCowFellTests.clear(h, 0);
             h.assertTrue(minY[0] > floor - 0.12, "провалилась у підлогу: " + minY[0]);
             h.assertTrue(sleptAt[0] > 5 && sleptAt[0] < 120, "не лягла: " + sleptAt[0]);
-            h.assertTrue(e.isRemoved() && pieces == 1 && pile.getY() == 2, "не стала купою на підлозі");
+            h.assertTrue(lies, "не лягла на підлогу");
             h.succeed();
         });
     }
@@ -144,41 +145,119 @@ public class HungryCowPhysicsTests {
         });
     }
 
-    // 4б. Шматки, що спинились сторчма (Fij, 23.12), самі перекидаються й лягають купою пласко: половинка, четвертинка, скіпка, «монета»
-    @GameTest(template = "arena", batch = "phys_tip", timeoutTicks = 260)
-    public static void standingPiecesTipOver(GameTestHelper h) {
+    /** Скільки шматків у купах майданчика і як вони стоять */
+    private static java.util.List<WoodPiece> piled(GameTestHelper h) {
+        java.util.List<WoodPiece> l = new java.util.ArrayList<>();
+        for (int x = 0; x < 15; x++) for (int z = 0; z < 15; z++) for (int y = 2; y < 5; y++)
+            if (h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(x, y, z))) instanceof WoodPileBlockEntity be) l.addAll(be.pieces());
+        return l;
+    }
+
+    // 4б. Fij (24.12: «чому розрублене дерево розвертається саме, хоча не повинно?»): стоячу колоду розрубали — половинки, четвертинки
+    // й вузькі скибки лишаються стояти, як стояли, і поки летять, і в купі
+    @GameTest(template = "arena", batch = "phys_turn", timeoutTicks = 260)
+    public static void choppedKeepsTurn(GameTestHelper h) {
         TestWorld.calm(h);
-        int[][] dims = { { 8, 16, 16 }, { 8, 16, 8 }, { 4, 16, 8 }, { 4, 16, 4 }, { 16, 16, 4 }, { 16, 16, 16 } };
+        var p = net.minecraftforge.common.util.FakePlayerFactory.get(h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("keep".getBytes()), "keep_tester"));
+        int[] at = { 8, 4, 2, 13, 8, 5 };
         java.util.List<WoodBodyEntity> all = new java.util.ArrayList<>();
-        for (int i = 0; i < dims.length; i++) {
-            BlockPos at = h.absolutePos(new BlockPos(2 + 5 * (i % 3), 2, 3 + 7 * (i / 3)));
-            all.add(WoodBodyEntity.spawnPiece(h.getLevel(), new com.gigongibus.hungrycows.chop.WoodPiece(0, 0, 0, dims[i][0], dims[i][1], dims[i][2],
-                    Direction.Axis.Y), new Vector3d(at.getX(), at.getY() + 0.01, at.getZ()), new Vector3d(), new Vector3d()));
+        for (int i = 0; i < at.length; i++) {
+            BlockPos log = new BlockPos(2 + 5 * (i % 3), 2, 3 + 7 * (i / 3)), w = h.absolutePos(log);
+            h.setBlock(log, Blocks.OAK_LOG);
+            p.moveTo(w.getX() + 0.5, w.getY(), w.getZ() - 1.5, 0, 30);
+            p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
+            var r = Chopping.chop(h.getLevel(), p, w, 0, i % 2 == 0 ? Direction.Axis.X : Direction.Axis.Z, at[i], 1F);
+            h.assertTrue(r == Chopping.Result.HARD || r == Chopping.Result.CLEAN, "не розрубалось " + r);
+            all.addAll(h.getLevel().getEntitiesOfClass(WoodBodyEntity.class, new AABB(w).inflate(0.5)));
         }
-        int[] flatByFall = { 0 };
-        boolean[] seen = new boolean[dims.length];
-        h.onEachTick(() -> {
-            for (int i = 0; i < all.size(); i++) {
-                var e = all.get(i);
-                if (seen[i] || e.isRemoved() || !e.body.asleep) continue;
-                double tall = e.body.aabb()[4] - e.body.aabb()[1];
-                if (tall < Math.min(dims[i][0], dims[i][2]) / 16.0 + 0.08) { seen[i] = true; flatByFall[0]++; }
-            }
-        });
+        double[] worst = { 0 };
+        h.onEachTick(() -> { for (var e : all) if (!e.isRemoved() && !e.left()) worst[0] = Math.max(worst[0], Math.toDegrees(2 * Math.acos(Math.min(1, Math.abs(e.body.q.w))))); });
         h.runAfterDelay(200, () -> {
-            StringBuilder sb = new StringBuilder();
-            int pieces = 0, flat = 0;
-            for (int x = 0; x < 15; x++) for (int z = 0; z < 15; z++) for (int y = 2; y < 4; y++)
-                if (h.getLevel().getBlockEntity(h.absolutePos(new BlockPos(x, y, z))) instanceof WoodPileBlockEntity be)
-                    for (var w : be.pieces()) {
-                        pieces++;
-                        if (w.sy <= Math.min(w.sx, w.sz)) flat++;
-                        sb.append(w.sx).append('x').append(w.sy).append('x').append(w.sz).append(' ');
-                    }
-            LOG.info("[тест] standingPiecesTipOver: лягли самі {} з {}, у купах {} (пласко {}): {}", flatByFall[0], dims.length, pieces, flat, sb);
+            var l = piled(h);
+            long up = l.stream().filter(o -> o.sy == 16 && o.grain == Direction.Axis.Y).count();
+            LOG.info("[тест] choppedKeepsTurn: шматків {}, у купах {}, стоять, як стояли {}, найбільший поворот {}°", all.size(), l.size(), up, String.format("%.1f", worst[0]));
             HungryCowFellTests.clear(h, 0);
-            h.assertTrue(pieces == dims.length && flat == pieces, "не всі лежать пласко: " + sb);
-            h.assertTrue(flatByFall[0] == dims.length, "не перекинулись самі: " + flatByFall[0]);
+            h.assertTrue(all.size() == 12 && l.size() == 12 && up == 12, "у купах " + l.size() + ", стоять " + up);
+            h.assertTrue(worst[0] < 5, "крутнулось на " + worst[0]);
+            h.succeed();
+        });
+    }
+
+    // 4в. Косий шматок лишається лежати косо (фізичним), майже рівний — стає купою
+    @GameTest(template = "arena", batch = "phys_turn", timeoutTicks = 360)
+    public static void crookedPieceStays(GameTestHelper h) {
+        TestWorld.calm(h);
+        int[] deg = { 5, 20, 45 };
+        java.util.List<WoodBodyEntity> all = new java.util.ArrayList<>();
+        for (int i = 0; i < deg.length; i++) {
+            BlockPos w = h.absolutePos(new BlockPos(2 + 5 * i, 2, 7));
+            WoodPiece flat = WoodPiece.whole(Direction.Axis.X, true, false, WoodPiece.OAK);
+            flat.sy = 8;
+            var e = WoodBodyEntity.spawnPiece(h.getLevel(), flat, new Vector3d(w.getX(), w.getY() + 0.02, w.getZ()), new Vector3d(), new Vector3d());
+            var com = e.body.comWorld(new Vector3d());
+            e.body.q.rotateY(Math.toRadians(deg[i]));
+            e.body.pos.set(com).sub(e.body.q.transform(new Vector3d(e.body.com)));
+            e.body.updateWorld();
+            all.add(e);
+        }
+        h.runAfterDelay(300, () -> {
+            String st = "";
+            for (var e : all) st += e.isRemoved() ? " купа" : String.format(" %.1f° (спить %s)", e.turnToGrid(), e.body.asleep);
+            LOG.info("[тест] crookedPieceStays: 5°/20°/45° →{}", st);
+            boolean ok = all.get(0).isRemoved() && !all.get(1).isRemoved() && !all.get(2).isRemoved() && Math.abs(all.get(1).turnToGrid() - 20) < 2
+                    && Math.abs(all.get(2).turnToGrid() - 45) < 2 && all.get(1).body.asleep && all.get(2).body.asleep;
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(ok, "було 5/20/45, стало" + st);
+            h.succeed();
+        });
+    }
+
+    // 4г. Fij (24.12): присів + ПКМ, далі клавіші — шматок із купи повертається на 90° довкола вертикалі й перекидається; сусід цілий
+    @GameTest(template = "arena", batch = "phys_turn", timeoutTicks = 300)
+    public static void turnByHand(GameTestHelper h) {
+        TestWorld.calm(h);
+        BlockPos at = new BlockPos(7, 2, 7), w = h.absolutePos(at);
+        h.setBlock(at, Chopping.WOOD_PILE.get());
+        var two = WoodPiece.whole(Direction.Axis.Y, true, false, WoodPiece.OAK).split(Direction.Axis.Z, 8, 0);
+        ((WoodPileBlockEntity) h.getBlockEntity(at)).setPieces(new java.util.ArrayList<>(java.util.List.of(two)));
+        var p = net.minecraftforge.common.util.FakePlayerFactory.get(h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("turn".getBytes()), "turn_tester"));
+        p.moveTo(w.getX() + 0.5, w.getY(), w.getZ() - 2, 0, 25);          // дивиться на південь (+z)
+        p.getInventory().clearContent();
+        h.assertTrue(com.gigongibus.hungrycows.phys.Turning.hold(p, w) == null, "узяв, не присівши");
+        p.setShiftKeyDown(true);
+        var e = com.gigongibus.hungrycows.phys.Turning.hold(p, w);
+        h.assertTrue(e != null && e.holderId() == p.getId(), "не взяв");
+        h.assertTrue(((WoodPileBlockEntity) h.getBlockEntity(at)).pieces().size() == 1, "у купі мав лишитись один");
+        double[] yaw = { 0 }, tilt = { 0 }, inside = { 0 };
+        com.gigongibus.hungrycows.phys.Turning.keys(p, com.gigongibus.hungrycows.phys.Turning.LEFT);
+        h.runAfterDelay(40, () -> {
+            com.gigongibus.hungrycows.phys.Turning.keys(p, (byte) 0);
+            var x = e.body.rot.transform(new Vector3d(1, 0, 0));
+            yaw[0] = Math.toDegrees(Math.atan2(-x.z, x.x));
+            LOG.info("[тест] turnByHand: за 2 с ліворуч {}°, низ над підлогою {}", yaw[0], lowest(e) - w.getY());
+        });
+        h.runAfterDelay(45, () -> com.gigongibus.hungrycows.phys.Turning.keys(p, com.gigongibus.hungrycows.phys.Turning.AWAY));
+        h.runAfterDelay(66, () -> {
+            com.gigongibus.hungrycows.phys.Turning.keys(p, (byte) 0);
+            var y = e.body.rot.transform(new Vector3d(0, 1, 0));
+            tilt[0] = Math.toDegrees(Math.atan2(y.z, y.y));
+            inside[0] = lowest(e) - w.getY();
+            LOG.info("[тест] turnByHand: від себе {}° (верх {}), низ над підлогою {}", tilt[0], y, inside[0]);
+        });
+        h.runAfterDelay(100, () -> {
+            h.assertTrue(e.holderId() == p.getId() && !e.isRemoved(), "випав з рук сам");
+            p.setShiftKeyDown(false);
+        });
+        h.runAfterDelay(280, () -> {
+            var l = piled(h);
+            double sum = l.stream().mapToDouble(WoodPiece::fraction).sum() + (e.isRemoved() ? 0 : 0.5);
+            LOG.info("[тест] turnByHand: відпустив — тримає {}, у купах {}, дерева {}, тіло {}", e.holderId(), l.size(), sum, e.isRemoved() ? "лягло купою" : "лежить " + e.turnToGrid() + "° " + e.body.asleep);
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(yaw[0] > 120, "не повернулось: " + yaw[0]);
+            h.assertTrue(tilt[0] > 60, "не нахилилось від гравця: " + tilt[0]);
+            h.assertTrue(inside[0] < 0.2, "вилізло на сусіда " + inside[0]);
+            h.assertTrue(inside[0] > -0.02, "зайшло в підлогу " + inside[0]);
+            h.assertTrue(e.holderId() < 0 && Math.abs(sum - 1) < 1e-6, "дерева " + sum);
             h.succeed();
         });
     }

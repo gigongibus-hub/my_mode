@@ -52,17 +52,13 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final int TREE_REST_TICKS = 400;     // дерево лежить нерухомо 20 с — стає блоками
     public static final int PIECE_REST_TICKS = 30;     // шматок — 1,5 с, і стає купою (рубати далі; було 3 с)
-    // шматок, що спинився сторчма, сам перекидається й лягає (Fij, 23.12: «відрубки ложились горизонтально»)
-    public static final int TIP_AFTER = 5;             // постояв стільки тіків — хилиться
-    public static final int TIP_TRIES = 3;             // стільки спроб; не вийшло (тісно) — у купу однаково лягає пласко
-    public static final double TIP_POWER = 1.2;        // запас сили (1 — рівно щоб перевалитись через ребро)
+    public static final double SETTLE_TURN_DEG = 10;    // розрублене, що лежить косіше, саме не довертається — лишається фізичним (Fij, 24.12)
     public static final int JAM_TICKS = 60;             // шматок стільки тіків тупцює на місці й не засинає — лягає купою
     public static final double JAM_MOVE = 0.3;          // «на місці» — зсунувся не більше (бл.)
     public static final int INSIDE_TICKS = 4;           // стільки тіків середина шматка всередині блока — лягає купою поруч
     public static final int SLOW_AFTER = 120;           // стільки тіків після розрубу ледь повзе — теж досить, лягає купою
     public static final double SLOW_V = 0.5;            // «ледь повзе» (бл./с)
     public static final double JAM_CORE = 0.02;         // «середина» — кубик такої половини (бл.)
-    public static final double TIP_FROM = 1 / 16.0;    // «сторчма» — вищий за свій найтонший бік більш ніж на піксель
     public static final int GLIDE_TICKS = 14;           // повалене дерево: стільки тіків плавно довертається по сітці, потім стає блоками
     public static final int LEAVE_TICKS = 4;            // блоки вже стоять, а тіло ще стільки тіків видно: гра малює нові блоки не одразу, дерево блимало
     public static final int THUD_GAP = 6;              // гупає не частіше раз на 0,3 с
@@ -97,7 +93,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     public byte kind = TREE;
     private long lastThud = -100;
     private boolean wasInWater;
-    private int thudSeq, tips;
+    private int thudSeq;
     private boolean thudded, shook;
     // гравцю: попередній і теперішній поворот (плавно між тіками)
     public final Quaternionf prevQ = new Quaternionf(), curQ = new Quaternionf();
@@ -129,6 +125,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         entityData.define(DATA_ROPE, new CompoundTag());
         entityData.define(DATA_TIES, new CompoundTag());
         entityData.define(DATA_GLIDE, new CompoundTag());
+        entityData.define(DATA_HOLDER, -1);
     }
 
     private void syncQ() {
@@ -234,6 +231,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         ServerLevel level = (ServerLevel) level();
         PhysicsWorld world = PhysicsWorld.of(level);
         RigidBody b = body;
+        if (holder != null) { Turning.step(this, world); syncQ(); return; }
         if (!keepFinite()) { lostPlace++;                                        // запасний захист: місце стало «не-числом» — назад, де було
             com.mojang.logging.LogUtils.getLogger().warn("[фізика] тіло {} втратило місце (NaN) — повернуто на {}", getId(), position());
             if (kind == PIECE) { toBlocks(); return; }
@@ -258,21 +256,24 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                 b.still = 0;
             }
         }
-        if (kind == PIECE && b.still >= TIP_AFTER && tips < TIP_TRIES && !b.inWater && ropeHorse == null && !tethered) tipOver(level);
         if (b.inWater && !wasInWater && b.v.length() > SPLASH_SPEED) splash(level);
         wasInWater = b.inWater;
         setPos(b.pos.x, b.pos.y, b.pos.z);
         world.entities(this);
         b.asleepTicks = b.asleep ? b.asleepTicks + 1 : 0;
         // на воді — завжди фізичне (Fij, 21.11): пливе, гойдається, тече за водою; блоками не стає
-        if (!b.inWater && ropeHorse == null && !tethered && (b.asleepTicks >= (kind == TREE ? TREE_REST_TICKS : PIECE_REST_TICKS) || tickCount > MAX_AGE)) {
+        if (!b.inWater && ropeHorse == null && !tethered && (b.asleepTicks >= (kind == TREE ? TREE_REST_TICKS : PIECE_REST_TICKS) && !staysAsLies()
+                || !b.asleep && tickCount - freeSince > MAX_AGE)) {
             if (kind == PIECE || ++glide >= GLIDE_TICKS) { settleDown(); return; }
             if (glide == 0) entityData.set(DATA_GLIDE, glidePlan(level));
         } else if (glide >= 0) {                                       // штовхнули, прив'язали — знову просто тіло
             glide = -1;
             entityData.set(DATA_GLIDE, new CompoundTag());
         }
-        if (kind == PIECE && !b.inWater && ropeHorse == null && !tethered && jammed(level)) { settleDown(); return; }
+        if (kind == PIECE && !b.inWater && ropeHorse == null && !tethered && jammed(level)) {
+            if (insideTicks < INSIDE_TICKS && staysAsLies()) { b.asleep = true; b.v.zero(); b.w.zero(); jamTicks = 0; }   // тремтить косо — хай уже лежить
+            else { settleDown(); return; }
+        }
         if (b.pos.y < level.getMinBuildHeight() - 32) { discard(); return; }
         setPos(b.pos.x, b.pos.y, b.pos.z);
         syncQ();
@@ -321,51 +322,56 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         insideTicks = level.getBlockCollisions(null, core).iterator().hasNext() ? insideTicks + 1 : 0;
         if (insideTicks >= INSIDE_TICKS) return true;
         if (body.asleep) { jamTicks = 0; return false; }              // заснув — ляже купою як завжди
-        return jamTicks >= JAM_TICKS || tickCount > SLOW_AFTER && body.v.length() < SLOW_V;
+        return jamTicks >= JAM_TICKS || tickCount - freeSince > SLOW_AFTER && body.v.length() < SLOW_V;
     }
 
-    /** Який бік шматка (0 x, 1 y, 2 z його системи) дивиться вгору */
-    private int upAxis() {
-        double x = Math.abs(body.rot.m01()), y = Math.abs(body.rot.m11()), z = Math.abs(body.rot.m21());
-        return x >= y && x >= z ? 0 : y >= z ? 1 : 2;
+    /** На скільки (градуси) довелось би довернути тіло, щоб стало рівно по сітці блоків */
+    public double turnToGrid() {
+        var t = WoodPiece.turnsNear(body.q).get(0);
+        double dot = Math.abs(t.x * body.q.x + t.y * body.q.y + t.z * body.q.z + t.w * body.q.w);
+        return Math.toDegrees(2 * Math.acos(Math.min(1, dot)));
     }
 
-    /** Стоїть сторчма — легенько валиться на широкий бік: обертання довкола нижнього ребра, туди, де вільно */
-    private void tipOver(ServerLevel level) {
-        Part p = null;
-        for (Part o : body.parts) if (!o.gone) { if (p != null) return; p = o; }
-        if (p == null) return;
-        body.updateWorld();
-        int up = upAxis(), thin = p.hx <= p.hy && p.hx <= p.hz ? 0 : p.hy <= p.hz ? 1 : 2;
-        double hh = p.h(up), ht = p.h(thin);
-        if (hh - ht <= TIP_FROM / 2) return;                          // уже лежить пласко (або однаковий з усіх боків)
-        // найтонший бік у світі — у цей бік і падає
-        Vector3d d = new Vector3d(thin == 0 ? 1 : 0, thin == 1 ? 1 : 0, thin == 2 ? 1 : 0);
-        body.rot.transform(d);
-        d.y = 0;
-        if (d.lengthSquared() < 1e-6) return;
-        d.normalize();
-        Vector3d c = body.comWorld(new Vector3d());
-        if (level.random.nextBoolean()) d.negate();
-        if (!roomToFall(level, c, d, hh, ht)) {
-            d.negate();
-            // затиснута між сусідами (Fij, 23.12) — падати нікуди: стоїть, засинає й пласко лягає купою на своєму місці
-            if (!roomToFall(level, c, d, hh, ht)) { tips = TIP_TRIES; return; }
-        }
-        double r2 = hh * hh + ht * ht;
-        double spin = Math.sqrt(1.5 * PhysicsWorld.GRAVITY * (Math.sqrt(r2) - hh) / r2 * TIP_POWER) + 0.3;
-        body.w.set(d.z, 0, -d.x).mul(spin);                           // верх іде туди, куди d
-        body.v.set(d).mul(hh * spin);
-        body.v.y = ht * spin;
-        body.asleep = false;
-        body.still = 0;
-        tips++;
+    /**
+     * Розрублене (шматок або відрубана частина дерева без крони), що лежить косо, лишається лежати як є — фізичним (Fij, 24.12:
+     * «чому розрублене дерево розвертається саме, хоча не повинно?»). Блоками стає лише те, що лежить майже рівно.
+     */
+    private boolean staysAsLies() {
+        return (kind == PIECE || chopped && body.leafMass <= 0) && turnToGrid() > SETTLE_TURN_DEG;
     }
 
-    private boolean roomToFall(ServerLevel level, Vector3d c, Vector3d d, double hh, double ht) {
-        double x = c.x + d.x * (hh + ht), y = c.y - hh + ht, z = c.z + d.z * (hh + ht), s = Math.min(hh, ht) * 0.8;
-        AABB box = new AABB(x - s, y - s, z - s, x + s, y + s, z + s);
-        return level.noCollision(null, box) && level.getEntitiesOfClass(WoodBodyEntity.class, box, e -> e != this).isEmpty();
+    // ---------- гравець повертає руками (Fij, 24.12) — `Turning` ----------
+
+    /** Сервер: хто повертає; null — ніхто */
+    net.minecraft.server.level.ServerPlayer holder;
+    byte holdKeys;
+    double holdFloor;                                  // на чому лежало: низ тіла, коли взяли
+    private static final EntityDataAccessor<Integer> DATA_HOLDER = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.INT);
+    /** Відрубане від дерева (`BodyChop`): косо — блоками не стає */
+    public boolean chopped;
+    private int freeSince;                             // тік, коли востаннє штовхнули чи відпустили
+
+    void setHolder(net.minecraft.server.level.ServerPlayer p) {
+        holder = p;
+        holdKeys = 0;
+        entityData.set(DATA_HOLDER, p == null ? -1 : p.getId());
+        body.v.zero();
+        body.w.zero();
+        body.still = body.asleepTicks = 0;
+        body.asleep = p != null;
+        body.landed = true;
+        free();
+    }
+
+    private void free() {
+        freeSince = tickCount;
+        jamAt = null;
+        jamTicks = insideTicks = 0;
+    }
+
+    /** Id гравця, що повертає (−1 — ніхто); і в гравця */
+    public int holderId() {
+        return entityData.get(DATA_HOLDER);
     }
 
     /** Удар об землю (з `PhysicsWorld`): гупає, пил; важке — гуркіт на всю округу, корови чують, земля здригається */
@@ -501,7 +507,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     private void placePiece(ServerLevel level, Part p, Vector3d c) {
         WoodPiece w = p.piece.copy();
         Direction.Axis g = worldAxis(w.grain);
-        // окремий шматок — пласко (Fij, 23.12), найдовшим боком туди, куди ліг; обрубок поваленого дерева — як лежить
+        // окремий шматок — так, як лежить (Fij, 24.12: сам не розвертається); ніде не влазить — пласко, найдовшим боком туди, куди ліг
         Direction.Axis longest = w.sx >= w.sy && w.sx >= w.sz ? Direction.Axis.X : w.sy >= w.sz ? Direction.Axis.Y : Direction.Axis.Z;
         Direction.Axis along = worldAxis(longest) == Direction.Axis.Y ? Direction.Axis.X : worldAxis(longest);
         double halfY = Math.abs(body.rot.m01()) * p.hx + Math.abs(body.rot.m11()) * p.hy + Math.abs(body.rot.m21()) * p.hz;
@@ -517,10 +523,12 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                     sides[2].above(), sides[3].above(), base.above(2) };
         }
         // нову купу — спершу лише туди, де під нею рівне й тверде (інакше висить над низькою купою й осипається)
-        for (int pass = 0; pass < 2; pass++)
+        for (int step = kind == PIECE ? 0 : 2; step < 4; step++)
             for (BlockPos at : tries) {
+                int pass = step % 2;
+                boolean asLies = step < 2;
                 if (level.getBlockEntity(at) instanceof WoodPileBlockEntity pile) {
-                    if (pass == 0 && (kind == PIECE ? pile.addBody(w, body.q, c, true, along) : pile.addBody(w, body.q, c, false, g))) {
+                    if (pass == 0 && (asLies ? pile.addAsLies(w, body.q, c) : kind == PIECE ? pile.addBody(w, body.q, c, true, along) : pile.addBody(w, body.q, c, false, g))) {
                         level.playSound(null, at, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.6F, 0.9F);
                         return;
                     }
@@ -531,7 +539,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                 if (kind == PIECE && pass == 0 && !level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP)) continue;
                 if (!there.isAir()) level.destroyBlock(at, true);
                 level.setBlock(at, Chopping.WOOD_PILE.get().defaultBlockState(), 3);
-                if (level.getBlockEntity(at) instanceof WoodPileBlockEntity pile && (kind == PIECE ? pile.addBody(w, body.q, c, true, along) : pile.addBody(w, body.q, c, false, g))) return;
+                if (level.getBlockEntity(at) instanceof WoodPileBlockEntity pile && (asLies ? pile.addAsLies(w, body.q, c) : kind == PIECE ? pile.addBody(w, body.q, c, true, along) : pile.addBody(w, body.q, c, false, g))) return;
                 level.removeBlock(at, false);
             }
         // ніде не вмістився — предметом, і не всередині блока
@@ -555,7 +563,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     /** ПКМ по шматку — забрати */
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
-        if (!isPiece()) return InteractionResult.PASS;
+        if (!isPiece() || holderId() >= 0) return InteractionResult.PASS;
         if (level().isClientSide) return InteractionResult.SUCCESS;
         for (Part p : body.parts) {
             if (p.gone || p.kind != Part.PIECE) continue;
@@ -570,7 +578,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     /** ЛКМ по шматку — штовхнути туди, куди дивишся */
     @Override
     public boolean hurt(DamageSource src, float amount) {
-        if (level().isClientSide || !isPiece()) return false;
+        if (level().isClientSide || !isPiece() || holder != null) return false;
         if (src.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION)) return false;   // вибух штовхає сам (`Blast`), не як удар гравця
         if (src.getEntity() instanceof Player pl && Chopping.holdsAxe(pl) && !pl.isShiftKeyDown()) {
             // Fij (20.11: «фізичні частинки не можна розрубити»): сокирою — шматок одразу лягає купою, і його рубаєш як завжди
@@ -586,6 +594,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             body.asleep = false;
             body.still = 0;
             body.asleepTicks = 0;
+            free();
             level().playSound(null, blockPosition(), SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 0.8F, 1F);
             return true;
         }
@@ -656,6 +665,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         for (Part p : body.parts) l.add(p.save());
         tag.put("Parts", l);
         tag.putByte("Kind", kind);
+        if (chopped) tag.putBoolean("Chopped", true);
         RigidBody b = body;
         putD(tag, "State", new double[]{ b.pos.x, b.pos.y, b.pos.z, b.q.x, b.q.y, b.q.z, b.q.w, b.v.x, b.v.y, b.v.z, b.w.x, b.w.y, b.w.z });
         if (b.hinged) {
@@ -686,6 +696,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
 
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
+        chopped = tag.getBoolean("Chopped");
         RigidBody b = new RigidBody();
         for (Tag t : tag.getList("Parts", Tag.TAG_COMPOUND)) b.parts.add(Part.load((CompoundTag) t, level()));
         kind = tag.getByte("Kind");
