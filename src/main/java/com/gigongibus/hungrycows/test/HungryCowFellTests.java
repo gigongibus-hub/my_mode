@@ -349,6 +349,69 @@ public class HungryCowFellTests {
         });
     }
 
+    // Fij (24.12): «дерево падає й бере листя сусіднього — друге має лишитися зі своїм листям, навіть якщо впритик»
+    @GameTest(template = "arena", batch = "fell_pair3", timeoutTicks = 500)
+    public static void neighbourKeepsLeaves3(GameTestHelper h) { neighbour(h, 3, false, Direction.WEST); }
+
+    @GameTest(template = "arena", batch = "fell_pair1", timeoutTicks = 500)
+    public static void neighbourKeepsLeavesTouching(GameTestHelper h) { neighbour(h, 1, false, Direction.WEST); }
+
+    @GameTest(template = "arena", batch = "fell_pair_through", timeoutTicks = 500)
+    public static void neighbourKeepsLeavesFallingThrough(GameTestHelper h) { neighbour(h, 3, false, Direction.EAST); }
+
+    @GameTest(template = "arena", batch = "fell_pair_fancy", timeoutTicks = 500)
+    public static void neighbourKeepsLeavesFancy(GameTestHelper h) { neighbour(h, 2, true, Direction.WEST); }
+
+    /** Перше дерево валимо в бік side; друге за gap бл. на схід. Спершу друге росте саме — пам'ятаємо, які колоди й листя його */
+    private static void neighbour(GameTestHelper h, int gap, boolean fancy, Direction side) {
+        TestWorld.calm(h);
+        Wind.set(h.getLevel(), 0, true);
+        clear(h);
+        var lvl = h.getLevel();
+        double was = com.gigongibus.hungrycows.phys.PhysicsWorld.KNOCK_CHANCE;
+        com.gigongibus.hungrycows.phys.PhysicsWorld.KNOCK_CHANCE = 0;
+        BlockPos a = new BlockPos(6, 2, 7), b = a.east(gap), absA = h.absolutePos(a), absB = h.absolutePos(b);
+        java.util.function.BiPredicate<BlockPos, Long> grow = (rel, seed) -> {
+            BlockPos abs = h.absolutePos(rel);
+            lvl.setBlock(abs.below(), Blocks.GRASS_BLOCK.defaultBlockState(), 3);
+            var feat = lvl.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).getHolderOrThrow(fancy ? TreeFeatures.FANCY_OAK : TreeFeatures.OAK).value();
+            for (long s = seed; s < seed + 30; s++) if (feat.place(lvl, lvl.getChunkSource().getGenerator(), RandomSource.create(s), abs)) return true;
+            return false;
+        };
+        boolean gb = grow.test(b, 11L);
+        java.util.Set<BlockPos> logsB = new java.util.HashSet<>(), leavesB = new java.util.HashSet<>();
+        for (BlockPos p : BlockPos.betweenClosed(absB.offset(-9, 0, -9), absB.offset(9, 22, 9))) {
+            if (lvl.getBlockState(p).is(Blocks.OAK_LOG)) logsB.add(p.immutable());
+            if (lvl.getBlockState(p).is(Blocks.OAK_LEAVES)) leavesB.add(p.immutable());
+        }
+        boolean ga = grow.test(a, 40L);
+        int both = 0;
+        for (BlockPos p : BlockPos.betweenClosed(absA.offset(-12, 0, -12), absA.offset(12, 22, 12))) if (lvl.getBlockState(p).is(Blocks.OAK_LEAVES)) both++;
+        leavesB.removeIf(p -> !lvl.getBlockState(p).is(Blocks.OAK_LEAVES));
+        int total = both;
+        var body = Felling.fellAt(lvl, absA, side);
+        long lA = body == null ? 0 : body.body.parts.stream().filter(p -> p.leaf).count(), gA = body == null ? 0 : body.body.parts.stream().filter(p -> !p.leaf).count();
+        int now = left(lvl, leavesB, true);
+        h.runAfterDelay(260, () -> {
+            com.gigongibus.hungrycows.phys.PhysicsWorld.KNOCK_CHANCE = was;
+            int logs = left(lvl, logsB, false), later = left(lvl, leavesB, true);
+            var up = body == null ? null : body.body.q.transform(new org.joml.Vector3d(0, 1, 0));
+            LOG.info("[тест] neighbour {} бл., розлогі {}, бік {}: виросли {} {}, упало колод {} і листя {} (разом було {}); у другого колод {} з {}, листя одразу {}, через 13 с {} з {}; вісь дерева вгору {}",
+                    gap, fancy, side, ga, gb, gA, lA, total, logs, logsB.size(), now, later, leavesB.size(), up == null ? "-" : String.format("%.2f", up.y));
+            clear(h);
+            h.assertTrue(ga && gb && body != null && lA >= 6, "дерево не впало чи без листя: " + lA);
+            h.assertTrue(logs == logsB.size(), "друге дерево втратило колоди: " + logs + " з " + logsB.size());
+            h.assertTrue(later >= leavesB.size() * 0.9 && later >= now, "друге втратило листя: " + now + " → " + later + " з " + leavesB.size());
+            h.succeed();
+        });
+    }
+
+    private static int left(net.minecraft.server.level.ServerLevel lvl, java.util.Set<BlockPos> set, boolean leaf) {
+        int n = 0;
+        for (BlockPos p : set) if (lvl.getBlockState(p).is(leaf ? Blocks.OAK_LEAVES : Blocks.OAK_LOG)) n++;
+        return n;
+    }
+
     static net.minecraftforge.common.util.FakePlayer axePlayer(GameTestHelper h) {
         var p = net.minecraftforge.common.util.FakePlayerFactory.get(h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("breaker".getBytes()), "break_tester"));
         p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_AXE));

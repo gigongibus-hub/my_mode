@@ -60,10 +60,10 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
                     pose.mulPose(new Quaternionf(q).slerp(new Quaternionf(turnTo(q, p.state, axes[i])), gl));
                 }
                 pose.translate(-0.5, -0.5, -0.5);
-                dispatcher.renderSingleBlock(p.state, pose, buf, l, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, null);
+                block(dispatcher, e, p.state, pose, buf, l);
             } else if (p.state != null) {
                 pose.translate(p.c.x - 0.5, p.c.y - 0.5, p.c.z - 0.5);
-                dispatcher.renderSingleBlock(p.state, pose, buf, l, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, null);
+                block(dispatcher, e, p.state, pose, buf, l);
             }
             pose.popPose();
         }
@@ -172,5 +172,16 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
     @Override
     public ResourceLocation getTextureLocation(WoodBodyEntity e) {
         return InventoryMenu.BLOCK_ATLAS;
+    }
+
+    /** Блок тіла: листя — відтінку тієї місцевості, як справжнє (`renderSingleBlock` малює його стандартним яскравим зеленим) */
+    private static void block(net.minecraft.client.renderer.block.BlockRenderDispatcher d, WoodBodyEntity e, net.minecraft.world.level.block.state.BlockState st,
+                              PoseStack pose, MultiBufferSource buf, int light) {
+        int c = net.minecraft.client.Minecraft.getInstance().getBlockColors().getColor(st, e.level(), e.blockPosition(), 0);
+        if (c == -1) { d.renderSingleBlock(st, pose, buf, light, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, null); return; }
+        var model = d.getBlockModel(st);
+        for (var rt : model.getRenderTypes(st, net.minecraft.util.RandomSource.create(42), ModelData.EMPTY))
+            d.getModelRenderer().renderModel(pose.last(), buf.getBuffer(net.minecraftforge.client.RenderTypeHelper.getEntityRenderType(rt, false)), st, model,
+                    (c >> 16 & 255) / 255F, (c >> 8 & 255) / 255F, (c & 255) / 255F, light, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, rt);
     }
 }

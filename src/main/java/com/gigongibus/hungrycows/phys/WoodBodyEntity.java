@@ -286,6 +286,9 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         }
     }
 
+    /** Листя, крізь яке тіло вже пройшло (`PhysicsWorld.crushPlants`) */
+    final it.unimi.dsi.fastutil.longs.LongOpenHashSet brushed = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+
     /** Скільки разів фізика видала NaN (має бути 0 — перевіряють тести) */
     public static int lostPlace;
     private final Vector3d goodPos = new Vector3d();

@@ -78,7 +78,8 @@ public final class PhysicsWorld {
     public static final double LEAF_R = 0.3;          // листок торкається землі нижче свого центру
     public static final double LEAF_HOLD = 1.5;       // листок тримає не більше такої сили (сам важить ~0,7; крона не тримає стовбур) …
     public static final double LEAF_CRUSH = 0.35;     // … втиснутий глибше — розчавлено
-    public static final double LEAF_BRAKE = 0.985;    // кожен зламаний листок чужої крони гальмує колоду на 1,5%
+    public static final double LEAF_BRAKE = 0.985;    // кожен листок чужої крони, крізь який пройшла, гальмує колоду на 1,5%
+    public static final int LEAF_CHECKS = 24;         // нових листків за тік на тіло
     public static final float LEAF_DROP = 0.5F;       // з нього падає (саджанець, палиця, яблуко) — через раз
     public static final double LEAF_SNAP = 6.0;       // удар листком швидше 6 бл./с — ламається
     public static final double BREAK_BASE = 1.5;     // Fij «сильніше б'є» (було 2);        // зламати блок коштує енергії удару: 2 + 6 × міцність (паркан 14, скло 4) …
@@ -1017,13 +1018,20 @@ public final class PhysicsWorld {
         int n = 0;
         for (Part part : b.parts) {
             if (part.gone || part.leaf || part.samples == null) continue;
-            for (int k = 0; k < part.samples.length && n < 24; k += 3) {
+            for (int k = 0; k < part.samples.length && n < LEAF_CHECKS; k += 3) {
                 b.toWorld(part.samples[k], part.samples[k + 1], part.samples[k + 2], p);
                 BlockPos pos = BlockPos.containing(p.x, p.y, p.z);
                 BlockState s = level.getBlockState(pos);
                 if (s.isAir() || !s.getFluidState().isEmpty()) continue;
-                if (s.is(BlockTags.LEAVES)) {                         // крону іншого дерева ламає й трохи гальмує
-                    level.destroyBlock(pos, level.random.nextFloat() < LEAF_DROP);
+                if (s.is(BlockTags.LEAVES)) {
+                    // Fij (24.12): крона дерева, що стоїть, лишається цілою — колода продирається крізь неї, листя лише шелестить і
+                    // гальмує (кожен листок раз); решту листя (повалених дерев, поставлене) ламає, як було
+                    if (!owner.brushed.add(pos.asLong())) continue;
+                    if (com.gigongibus.hungrycows.fell.TreeShape.standingLeaf(level, pos, q -> FallenLogs.get(level).isFallen(level, q))) {
+                        level.sendParticles(new net.minecraft.core.particles.BlockParticleOption(net.minecraft.core.particles.ParticleTypes.BLOCK, s),
+                                p.x, p.y, p.z, 3, 0.3, 0.3, 0.3, 0.02);
+                        if (n % 6 == 0) level.playSound(null, pos, net.minecraft.sounds.SoundEvents.GRASS_BREAK, net.minecraft.sounds.SoundSource.BLOCKS, 0.7F, 0.7F);
+                    } else level.destroyBlock(pos, level.random.nextFloat() < LEAF_DROP);
                     b.v.mul(LEAF_BRAKE);
                     b.w.mul(LEAF_BRAKE);
                     n++;

@@ -131,6 +131,8 @@ public final class Physics {
                 if (seen.contains(n)) continue;
                 BlockState s = level.getBlockState(n);
                 if (!s.is(BlockTags.LEAVES) || s.getValue(LeavesBlock.PERSISTENT)) continue;
+                // листя дерева, що стоїть поруч, — не наше (Fij, 24.12)
+                if (com.gigongibus.hungrycows.fell.TreeShape.standingLeaf(level, n, c -> fallen.isFallen(level, c))) continue;
                 seen.add(n);
                 leaves.add(n);
                 lq.add(new long[]{ n.asLong(), e[1] + 1 });
