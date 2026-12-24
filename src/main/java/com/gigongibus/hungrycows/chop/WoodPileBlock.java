@@ -51,7 +51,7 @@ public class WoodPileBlock extends BaseEntityBlock {
     @SuppressWarnings("deprecation")
     public BlockState updateShape(BlockState state, Direction dir, BlockState other, LevelAccessor level, BlockPos pos, BlockPos otherPos) {
         if (dir == Direction.DOWN && !level.getBlockState(otherPos).isFaceSturdy(level, otherPos, Direction.UP)
-                && level instanceof Level l && !l.isClientSide) l.destroyBlock(pos, true);
+                && !(level.getBlockEntity(pos) instanceof WoodPileBlockEntity be && be.stands()) && level instanceof Level l && !l.isClientSide) l.destroyBlock(pos, true);
         return state;
     }
 

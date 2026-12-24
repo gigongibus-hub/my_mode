@@ -95,8 +95,9 @@ public class HungryCowPlaceTests {
             BlockPos cell = new BlockPos(3 + i * 2, 2, 7);
             boolean ew = i % 2 == 1;                                         // дивиться то на південь, то на схід
             for (int k = 0; k < 4; k++) {
-                Vec3 at = Vec3.atBottomCenterOf(cell).add(0.1, pile(h, cell) == null ? 0 : 0.3, 0.1);
-                look(h, p, ew ? at.add(-1.6, 0, 0.3) : at.add(0.3, 0, -1.6), at);
+                double side = k % 2 == 0 ? -0.25 : 0.25;                 // два на землю, два зверху на них
+                Vec3 at = Vec3.atBottomCenterOf(cell).add(ew ? 0 : side, k < 2 ? 0 : 0.5, ew ? side : 0);
+                look(h, p, ew ? at.add(-1.2, 0.6, 0) : at.add(0, 0.6, -1.2), at);
                 if (put(p, false)) ok++;
             }
             var be = pile(h, cell);
@@ -114,6 +115,42 @@ public class HungryCowPlaceTests {
         h.setBlock(new BlockPos(11, 1, 7), Blocks.STONE);
         h.assertTrue(ok == 20 && n == 20 && left == 44 && bad == 0 && phys == 0 && grass, "не так лягли: " + ok + "/" + n + ", криво " + bad + ", фізичних " + phys);
         h.assertTrue(sides.size() >= 3, "усі одним боком: " + sides);
+        h.succeed();
+    }
+
+    // 1а. Fij: «туди, куди гравець дивиться»: навівся на верх — на нього; на бік — поруч із ним; на землю — там, де приціл; малюнок різний і без кори
+    @GameTest(template = "arena", batch = "chop_place", timeoutTicks = 60)
+    public static void goesWhereAimed(GameTestHelper h) {
+        TestWorld.calm(h);
+        WoodPiece plain = QUARTER.copy();
+        for (int f = 0; f < 6; f++) if (plain.faces[f] == WoodPiece.BARK) plain.faces[f] = WoodPiece.SPLIT;
+        var p = player(h, plain, 64);
+        BlockPos c = new BlockPos(5, 2, 5);
+        StringBuilder log = new StringBuilder();
+        int bad = 0;
+        // приціл → де має бути (клітинка, x, y)
+        Object[][] steps = {
+                { new Vec3(5.75, 2, 5.5), c, 8, 0 },                         // земля праворуч
+                { new Vec3(5.75, 2.5, 5.5), c, 8, 8 },                       // верх покладеного — на нього, не на землю поруч
+                { new Vec3(5.5, 2.25, 5.5), c, 0, 0 },                       // бік — поруч
+                { new Vec3(6, 2.25, 5.5), c.east(), 0, 0 },                  // бік на краю блока — у сусідній
+                { new Vec3(5.75, 3, 5.5), c.above(), 8, 0 } };               // верх стопки на пів блока завширшки — вище на неї
+        for (int i = 0; i < steps.length; i++) {
+            Vec3 at = (Vec3) steps[i][0];
+            look(h, p, i == 2 ? new Vec3(4.4, 2, 3.8) : i == 3 ? new Vec3(7.6, 2, 5.4) : new Vec3(at.x, 2.6, 3.8), at);
+            boolean ok = put(p, false);
+            var be = pile(h, (BlockPos) steps[i][1]);
+            WoodPiece w = be == null || be.pieces().isEmpty() ? null : be.pieces().get(be.pieces().size() - 1);
+            log.append(i).append(ok ? ":" : ":ні ").append(w == null ? "-" : w.x + "," + w.y + "," + w.z + " " + w.grain).append("  ");
+            if (!ok || w == null || w.y != (Integer) steps[i][3] || w.x != (Integer) steps[i][2]) bad++;
+        }
+        java.util.Set<String> looks = new java.util.TreeSet<>();
+        var r = h.getLevel().random;
+        for (int i = 0; i < 20; i++) { WoodPiece w = WoodPlacing.anySide(plain, r); looks.add(java.util.Arrays.toString(w.from) + w.flip); }
+        LOG.info("[тест] goesWhereAimed: {} не так {}; різних малюнків без кори {}", log, bad, looks.size());
+        clear(h);
+        h.assertTrue(bad == 0, "лягли не туди: " + log);
+        h.assertTrue(looks.size() >= 8, "без кори всі однакові: " + looks.size());
         h.succeed();
     }
 

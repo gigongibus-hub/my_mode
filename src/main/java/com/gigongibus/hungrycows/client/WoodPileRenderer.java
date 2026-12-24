@@ -247,6 +247,10 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         int[] at = { w.x - w.origin(Direction.Axis.X), w.y - w.origin(Direction.Axis.Y), w.z - w.origin(Direction.Axis.Z) };
         for (float[] v : q) {
             float uu = v[ua] - at[ua], vv = 16 - (v[va] - at[va]);
+            if (ga != na) {                                          // торець не віддзеркалюється: на ньому кільце кори — з боку кори
+                if ((w.flip & 1) != 0) uu = 16 - uu;
+                if ((w.flip & 2) != 0) vv = 16 - vv;
+            }
             vc.vertex(p.pose(), v[0] / 16F, v[1] / 16F, v[2] / 16F).color(c, c, c, 1F)
                     .uv(tex.getU(Math.max(0, Math.min(16, uu))), tex.getV(Math.max(0, Math.min(16, vv))))
                     .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)

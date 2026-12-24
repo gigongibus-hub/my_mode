@@ -185,6 +185,47 @@ public class WoodPileBlockEntity extends BlockEntity {
         return true;
     }
 
+    public static final double AIM_TOUCH = 1;            // «туди, куди дивиться»: точка прицілу не далі стількох пікселів від шматка
+
+    /**
+     * Туди, куди дивиться гравець (Fij, 24.12: «ставились туди, куди дивиться»): впритул до точки прицілу hx, hy, hz (пікселі в цьому
+     * блоці, може бути й на його краю) з боку грані face. Навівся на верх шматка — на нього, на бік — поруч. Спершу по сітці, не виходить — по
+     * пікселю. Раніше завжди бралось найнижче місце блока — шматок падав на землю поруч. false — там не влазить.
+     */
+    public boolean addAimed(WoodPiece fromItem, boolean lying, Direction.Axis along, double hx, double hy, double hz, Direction face) {
+        if (strings > 0) return false;
+        boolean[] occ = occupancy(), floor = floor();
+        int n = WoodPiece.FULL;
+        WoodPiece best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (int pass = 0; pass < 2 && best == null; pass++)
+            for (WoodPiece p : orientations(fromItem, lying, along)) {
+                int stepX = pass == 1 ? 1 : n % p.sx == 0 ? p.sx : 4, stepZ = pass == 1 ? 1 : n % p.sz == 0 ? p.sz : 4;
+                double cx = hx + face.getStepX() * p.sx / 2.0, cz = hz + face.getStepZ() * p.sz / 2.0;
+                for (int y = 0; y + p.sy <= n; y++) {
+                    if (face == Direction.UP && Math.abs(y - hy) > AIM_TOUCH) continue;
+                    for (int z = 0; z + p.sz <= n; z += stepZ)
+                        for (int x = 0; x + p.sx <= n; x += stepX) {
+                            if (hx < x - AIM_TOUCH || hx > x + p.sx + AIM_TOUCH || hz < z - AIM_TOUCH || hz > z + p.sz + AIM_TOUCH) continue;
+                            if (!free(occ, x, y, z, p.sx, p.sy, p.sz) 
+                                    || !(y > 0 ? supported(occ, x, y, z, p.sx, p.sz) : floor == null || supported(floor, x, 1, z, p.sx, p.sz))) continue;
+                            double dx = x + p.sx / 2.0 - cx, dz = z + p.sz / 2.0 - cz, dy = face == Direction.UP ? y - hy : y + p.sy / 2.0 - hy;
+                            double score = dx * dx + dy * dy + dz * dz;
+                            if (score < bestScore) {
+                                bestScore = score;
+                                best = p.copy();
+                                best.x = x; best.y = y; best.z = z;
+                            }
+                        }
+                }
+            }
+        if (best == null) return false;
+        best.notch = 0; best.notchAxis = best.notchAt = -1;
+        pieces.add(best);
+        changed();
+        return true;
+    }
+
     private boolean place(List<WoodPiece> orients, double tx, double tz) {
         return place(orients, false, tx, tz);
     }
@@ -192,7 +233,7 @@ public class WoodPileBlockEntity extends BlockEntity {
     /** exact — лягає сам: точно на той піксель, де лежав, а не по сітці й не до краю блока (Fij, 24.12) */
     private boolean place(List<WoodPiece> orients, boolean exact, double tx, double tz) {
         if (strings > 0) return false;                    // перев'язану (чи з ниткою) не докладеш
-        boolean[] occ = occupancy();
+        boolean[] occ = occupancy(), floor = floor();
         WoodPiece best = null;
         double bestScore = Double.MAX_VALUE;
         for (int pass = 0; pass < 2; pass++) {
@@ -204,7 +245,7 @@ public class WoodPileBlockEntity extends BlockEntity {
                     for (int z = 0; z + p.sz <= n; z += stepZ)
                         for (int x = 0; x + p.sx <= n; x += stepX) {
                             if (!free(occ, x, y, z, p.sx, p.sy, p.sz)) continue;
-                            if (y > 0 && !supported(occ, x, y, z, p.sx, p.sz)) continue;
+                            if (!(y > 0 ? supported(occ, x, y, z, p.sx, p.sz) : floor == null || supported(floor, x, 1, z, p.sx, p.sz))) continue;
                             double dx = x + p.sx / 2.0 - tx, dz = z + p.sz / 2.0 - tz;
                             double score = y * 1000 + dx * dx + dz * dz;      // спершу нижче, потім ближче до клацання
                             if (score < bestScore) {
@@ -220,6 +261,25 @@ public class WoodPileBlockEntity extends BlockEntity {
         best.notch = 0; best.notchAxis = best.notchAt = -1;
         pieces.add(best);
         changed();
+        return true;
+    }
+
+    /** Під цією купою інша, не на весь блок: де її верх (16 × 16); null — під нею звичайна підлога */
+    private boolean[] floor() {
+        if (level == null || level.getBlockState(worldPosition.below()).isFaceSturdy(level, worldPosition.below(), net.minecraft.core.Direction.UP)
+                || !(level.getBlockEntity(worldPosition.below()) instanceof WoodPileBlockEntity below)) return null;
+        int n = WoodPiece.FULL;
+        boolean[] f = new boolean[n * n];
+        for (WoodPiece p : below.pieces) if (p.y + p.sy == n)
+            for (int z = p.z; z < p.z + p.sz; z++) for (int x = p.x; x < p.x + p.sx; x++) f[z * n + x] = true;
+        return f;
+    }
+
+    /** Чи тримається купа на тому, що під нею (інша купа — кожен нижній шматок хоч половиною на її верху) */
+    public boolean stands() {
+        boolean[] f = floor();
+        if (f == null) return level == null || level.getBlockState(worldPosition.below()).isFaceSturdy(level, worldPosition.below(), net.minecraft.core.Direction.UP);
+        for (WoodPiece p : pieces) if (p.y == 0 && !supported(f, p.x, 1, p.z, p.sx, p.sz)) return false;
         return true;
     }
 

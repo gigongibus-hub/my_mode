@@ -73,6 +73,7 @@ public final class WoodPlacing {
     }
 
     private static final Direction.Axis[] AX = Direction.Axis.values();
+    private static final int[] AXIS_FACE = { 2, 0, 1 };      // пара граней осі x, y, z у `faces` (низ/верх, північ/південь, захід/схід)
 
     /** Чи дивиться гравець на шматок (для швидкого складання в грі гравця) — точно за бруском */
     public static BlockHitResult blockUnderLook(Player p) {
@@ -125,8 +126,16 @@ public final class WoodPlacing {
     /** Просто ПКМ по купі: лежачи вздовж погляду (на той, що стоїть, — стоячи) — у цю клітинку, інакше туди, куди дивиться грань, чи зверху */
     private static Vector3d ontoPile(ServerLevel level, Player player, WoodPiece p, Target t) {
         BlockPos b = t.pile.getBlockPos();
+        Direction.Axis along = player.getDirection().getAxis();
+        if (t.face != Direction.DOWN) {
+            // клітинка, де опиниться шматок упритул до точки прицілу
+            BlockPos aim = BlockPos.containing(t.hit.x + t.face.getStepX() * 0.01, t.hit.y + t.face.getStepY() * 0.01, t.hit.z + t.face.getStepZ() * 0.01);
+            Vector3d done = inPile(level, p, null, !t.upright(), aim, t.hit, along, t.face);
+            if (done != null) return done;
+        }
+        // точно там не влазить — найближче вільне
         for (BlockPos cell : t.face == Direction.DOWN ? List.of(b) : List.of(b, b.relative(t.face), b.above())) {
-            Vector3d done = inPile(level, p, null, !t.upright(), cell, t.hit, player.getDirection().getAxis());
+            Vector3d done = inPile(level, p, null, !t.upright(), cell, t.hit, along, null);
             if (done != null) return done;
         }
         return null;
@@ -138,7 +147,7 @@ public final class WoodPlacing {
         boolean plant = level.getBlockState(b).canBeReplaced();
         BlockPos cell = plant ? b : b.relative(hit.getDirection());
         Direction.Axis along = player.getDirection().getAxis();
-        Vector3d done = inPile(level, p, null, lying, cell, new Vector3d(hit.getLocation().x, hit.getLocation().y, hit.getLocation().z), along);
+        Vector3d done = inPile(level, p, null, lying, cell, new Vector3d(hit.getLocation().x, hit.getLocation().y, hit.getLocation().z), along, null);
         if (done != null) return done;
         WoodPiece o = anySide(WoodPileBlockEntity.orientations(p, lying, along).get(0), level.random);
         double[] h = { o.sx / 32.0, o.sy / 32.0, o.sz / 32.0 };
@@ -161,6 +170,14 @@ public final class WoodPlacing {
         }
         WoodPiece w = l.get(r.nextInt(l.size()));
         w.x = o.x; w.y = o.y; w.z = o.z;
+        // і малюнок різний: місце на текстурі (лише де кори немає — інакше кільце кори на зрізі опинилось би не там) та віддзеркалення
+        for (Direction.Axis a : AX) {
+            int i = a.ordinal(), room = WoodPiece.FULL - w.size(a);
+            boolean bark = w.faces[2 * AXIS_FACE[i]] == WoodPiece.BARK || w.faces[2 * AXIS_FACE[i] + 1] == WoodPiece.BARK;
+            if (bark || room < 2) continue;
+            w.from[i] = a == w.grain ? r.nextInt(room + 1) : 1 + r.nextInt(room - 1);
+        }
+        w.flip = (byte) r.nextInt(4);
         return w;
     }
 
@@ -170,7 +187,7 @@ public final class WoodPlacing {
             BlockPos b = t.pile.getBlockPos();
             Direction.Axis along = player.getDirection().getAxis();
             for (BlockPos cell : cells(t, b)) {
-                Vector3d done = inPile(level, p, t.piece, false, cell, t.hit, along);
+                Vector3d done = inPile(level, p, t.piece, false, cell, t.hit, along, null);
                 if (done != null) return done;
             }
             return null;
@@ -235,19 +252,23 @@ public final class WoodPlacing {
         return l;
     }
 
-    /** Докласти в купу в клітинці (немає — почати нову); like — як цей шматок; немає — лежачи чи стоячи. null — не влазить */
-    private static Vector3d inPile(ServerLevel level, WoodPiece p, WoodPiece like, boolean lying, BlockPos cell, Vector3d hit, Direction.Axis along) {
+    /**
+     * aim — грань, на яку навівся: лягає рівно туди, куди дивиться; null — у найнижче вільне місце клітинки.
+     * Докласти в купу в клітинці (немає — почати нову); like — як цей шматок; немає — лежачи чи стоячи. null — не влазить */
+    private static Vector3d inPile(ServerLevel level, WoodPiece p, WoodPiece like, boolean lying, BlockPos cell, Vector3d hit, Direction.Axis along, Direction aim) {
         boolean fresh = !(level.getBlockEntity(cell) instanceof WoodPileBlockEntity);
         BlockState was = level.getBlockState(cell);
         if (fresh) {
-            if (!was.canBeReplaced() || !level.getBlockState(cell.below()).isFaceSturdy(level, cell.below(), Direction.UP)) return null;
+            if (!was.canBeReplaced() || !(level.getBlockEntity(cell.below()) instanceof WoodPileBlockEntity)
+                    && !level.getBlockState(cell.below()).isFaceSturdy(level, cell.below(), Direction.UP)) return null;
             level.setBlock(cell, Chopping.WOOD_PILE.get().defaultBlockState(), 3);
         }
         double tx = Math.max(0, Math.min(16, (hit.x - cell.getX()) * 16)), tz = Math.max(0, Math.min(16, (hit.z - cell.getZ()) * 16));
         boolean ok = false;
         WoodPiece w = null;
         if (level.getBlockEntity(cell) instanceof WoodPileBlockEntity pile) {
-            ok = like == null ? pile.add(p, lying, tx, tz, along) : pile.addLike(p, like, tx, tz, along);
+            ok = aim != null ? pile.addAimed(p, lying, along, (hit.x - cell.getX()) * 16, (hit.y - cell.getY()) * 16, (hit.z - cell.getZ()) * 16, aim)
+                    : like == null ? pile.add(p, lying, tx, tz, along) : pile.addLike(p, like, tx, tz, along);
             if (ok) {
                 w = pile.pieces().get(pile.pieces().size() - 1);
                 Vector3d c = new Vector3d(cell.getX() + (w.x + w.sx / 2.0) / 16, cell.getY() + (w.y + w.sy / 2.0) / 16, cell.getZ() + (w.z + w.sz / 2.0) / 16);

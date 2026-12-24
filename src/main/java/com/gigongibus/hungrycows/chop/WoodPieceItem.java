@@ -10,7 +10,7 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 
 /**
- * Шматок колоди в руці (Fij): ПКМ — покласти лежачи, куди дивиться, трохи криво (присівши — рівно: на землю стоячи, на шматок — як він).
+ * Шматок колоди в руці (Fij): ПКМ — покласти лежачи рівно туди, куди дивиться (присівши — рівно: на землю стоячи, на шматок — як він).
  * Назва за розміром: колода, половинка, четвертинка, поліно, скіпка. Ціла колода темного дуба теж такий предмет, коли її забрати з купи.
  */
 public class WoodPieceItem extends Item {
@@ -149,7 +149,7 @@ public class WoodPieceItem extends Item {
         return Component.translatable(sizeClass(p.fraction()) == 0 && !WoodPiece.DARK_OAK.equals(p.wood) ? key + "." + p.wood : key);
     }
 
-    /** Fij (24.12): просто — лежачи, куди дивиться, трохи криво; присівши — рівно (`phys/WoodPlacing`) */
+    /** Fij (24.12): просто — лежачи, рівно туди, куди дивиться; присівши — рівно (`phys/WoodPlacing`) */
     @Override
     public InteractionResult useOn(UseOnContext ctx) {
         if (ctx.getPlayer() == null) return InteractionResult.FAIL;

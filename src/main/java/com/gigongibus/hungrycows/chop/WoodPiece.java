@@ -32,6 +32,9 @@ public final class WoodPiece {
      */
     public final int[] from = { -1, -1, -1 };
 
+    /** Малюнок боків віддзеркалений: 1 — упоперек волокон, 2 — уздовж (щоб покладені з рук були різні, навіть коли кора однакова) */
+    public byte flip;
+
     /** Місце шматка в колоді вздовж осі: є кора з одного боку — він скраю, немає ніде — посередині */
     public int origin(Direction.Axis a) {
         int i = a.ordinal(), n = size(a);
@@ -114,6 +117,7 @@ public final class WoodPiece {
         p.cut = cut;
         p.notch = notch; p.notchAxis = notchAxis; p.notchAt = notchAt;
         p.wood = wood;
+        p.flip = flip;
         p.fromMove = fromMove; p.fromTurn = fromTurn; p.fromTick = fromTick; p.fromNanos = fromNanos;
         return p;
     }
@@ -160,6 +164,7 @@ public final class WoodPiece {
         int[] s = { sx, sy, sz };
         WoodPiece p = new WoodPiece(0, 0, 0, s[perm[0]], s[perm[1]], s[perm[2]], ax[indexOf(perm, grain.ordinal())]);
         p.wood = wood;
+        p.flip = flip;
         for (int newAxis = 0; newAxis < 3; newAxis++) {
             Direction.Axis from = ax[perm[newAxis]], to = ax[newAxis];
             p.from[newAxis] = this.from[perm[newAxis]];
@@ -190,6 +195,7 @@ public final class WoodPiece {
         }
         best.x = best.y = best.z = 0;
         java.util.Arrays.fill(best.from, -1);                    // у стосі — лише за корою
+        best.flip = 0;
         best.notch = 0;
         best.notchAxis = best.notchAt = -1;
         best.markCuts();
@@ -251,6 +257,7 @@ public final class WoodPiece {
         for (int i = 0; i < 3; i++) p.set(ax[i], 0, n[i]);
         p.grain = g;
         p.wood = wood;
+        p.flip = flip;
         return p;
     }
 
@@ -307,6 +314,7 @@ public final class WoodPiece {
         t.putString("Grain", grain.getName());
         t.putByteArray("Faces", faces.clone());
         if (cut != 0) t.putByte("Cut", cut);
+        if (flip != 0) t.putByte("Flip", flip);
         if (from[0] >= 0 || from[1] >= 0 || from[2] >= 0) t.putIntArray("Origin", from.clone());
         if (notch > 0) { t.putFloat("Notch", notch); t.putInt("NotchAxis", notchAxis); t.putInt("NotchAt", notchAt); }
         if (!DARK_OAK.equals(wood)) t.putString("Wood", wood);     // старі шматки — темний дуб
@@ -321,6 +329,7 @@ public final class WoodPiece {
         byte[] f = t.getByteArray("Faces");
         if (f.length == 6) System.arraycopy(f, 0, p.faces, 0, 6);
         p.cut = t.getByte("Cut");
+        p.flip = t.getByte("Flip");
         int[] o = t.getIntArray("Origin");
         if (o.length == 3) System.arraycopy(o, 0, p.from, 0, 3);
         p.notch = t.getFloat("Notch");
