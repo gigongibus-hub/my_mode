@@ -99,7 +99,7 @@ public class WorkpieceBlock extends BaseEntityBlock {
                     got = be.blueprint() == null ? ItemStack.EMPTY : new ItemStack(be.blueprint());
                     level.removeBlock(pos, false);
                 }
-                if (!got.isEmpty() && !player.getInventory().add(got)) player.drop(got, false);
+                if (!got.isEmpty()) com.gigongibus.hungrycows.carry.Carrying.give(player, got);   // цілу колоду — в руки
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }

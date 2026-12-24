@@ -97,5 +97,6 @@
   "item.hungrycows.wood_piece.log.spruce": "Ялинова колода",
   "entity.hungrycows.wood_body": "Деревина",
   "block.hungrycows.blood_stain": "Пляма крові",
-  "entity.hungrycows.severed_part": "Відірвана частина"
+  "entity.hungrycows.severed_part": "Відірвана частина",
+  "key.hungrycows.carry": "Взяти / кинути дерево"
 }

@@ -86,6 +86,11 @@ public class WoodPileBlock extends BaseEntityBlock {
         if (!level.isClientSide) {
             int i = Chopping.pieceAt(be.pieces(), pos, hit.getLocation(), hit.getDirection());
             if (i < 0) return InteractionResult.PASS;
+            // більше половини блока в інвентар не влазить (Fij, 24.12) — у руки: присів + R
+            if (com.gigongibus.hungrycows.carry.Carrying.heavy(be.pieces().get(i).fraction()) && !player.getAbilities().instabuild) {
+                com.gigongibus.hungrycows.carry.Carrying.creak((net.minecraft.server.level.ServerLevel) level, pos);
+                return InteractionResult.CONSUME;
+            }
             WoodPiece p = be.pieces().remove(i);
             ItemStack got = WoodPieceItem.of(p);
             if (!player.getInventory().add(got)) player.drop(got, false);

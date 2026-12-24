@@ -312,7 +312,8 @@ public class HungryCowFellTests {
         boolean secondAllowed = Felling.isTrunk(lvl, abs.above());
         var p = axePlayer(h);
         p.moveTo(abs.getX() - 2, abs.getY(), abs.getZ() + 0.5);
-        boolean broke = p.gameMode.destroyBlock(abs);
+        p.gameMode.destroyBlock(abs);
+        boolean broke = lvl.getBlockState(abs).isAir();                     // ламає наш код (`Carrying.onBreak`), тож сам виклик каже «ні»
         h.runAfterDelay(5, () -> {
             var bodies = lvl.getEntitiesOfClass(com.gigongibus.hungrycows.phys.WoodBodyEntity.class, new net.minecraft.world.phys.AABB(abs).inflate(8));
             boolean logsLeft = lvl.getBlockState(abs.above()).is(Blocks.OAK_LOG);
@@ -321,6 +322,7 @@ public class HungryCowFellTests {
             bodies.forEach(e -> e.discard());
             clear(h, 0);
             h.assertTrue(grown && !secondAllowed, "другу зарубку над першою можна почати");
+            bodies.removeIf(b -> b.body.parts.size() == 1);            // сама зламана колода (24.12) — теж тілом, поруч
             h.assertTrue(broke && bodies.size() == 1 && !logsLeft, "дерево не впало, коли зламали колоду під ним");
             h.succeed();
         });

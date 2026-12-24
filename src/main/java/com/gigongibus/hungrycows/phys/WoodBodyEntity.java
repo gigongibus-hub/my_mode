@@ -371,6 +371,11 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         jamTicks = insideTicks = 0;
     }
 
+    /** На мотузці чи нитці */
+    public boolean tied() {
+        return ropeHorse != null || tethered || !ties.isEmpty();
+    }
+
     /** Id гравця, що повертає (−1 — ніхто); і в гравця */
     public int holderId() {
         return entityData.get(DATA_HOLDER);
@@ -570,6 +575,11 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     public InteractionResult interact(Player player, InteractionHand hand) {
         if (!isPiece() || holderId() >= 0) return InteractionResult.PASS;
         if (level().isClientSide) return InteractionResult.SUCCESS;
+        // більше половини блока в інвентар не влазить (Fij, 24.12) — у руки: присів + R
+        if (!player.getAbilities().instabuild) for (Part p : body.parts) if (!p.gone && p.kind == Part.PIECE && com.gigongibus.hungrycows.carry.Carrying.heavy(p.piece.fraction())) {
+            com.gigongibus.hungrycows.carry.Carrying.creak((ServerLevel) level(), blockPosition());
+            return InteractionResult.CONSUME;
+        }
         for (Part p : body.parts) {
             if (p.gone || p.kind != Part.PIECE) continue;
             ItemStack s = WoodPieceItem.of(p.piece);

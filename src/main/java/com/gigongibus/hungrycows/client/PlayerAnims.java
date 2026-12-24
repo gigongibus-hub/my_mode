@@ -481,6 +481,7 @@ public final class PlayerAnims {
 
     /** Руки без предметів — доїть (з mixin-у шару предметів у руках) */
     public static boolean hideHeldItems(LivingEntity e) {
+        if (e instanceof Player p && com.gigongibus.hungrycows.carry.Carrying.busy(p)) return true;   // несе колоду
         Track tr = TRACKS.get(e.getId());
         return tr != null && tr.kind.milking();
     }
@@ -625,13 +626,19 @@ public final class PlayerAnims {
     /** Рука від плеча до руків'я: кулак — точно на ньому, руків'я проходить крізь кулак */
     private static void drawArm(com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buf, int light,
                                 boolean right, Fp p) {
-        Minecraft mc = Minecraft.getInstance();
-        if (!(mc.getEntityRenderDispatcher().getRenderer(mc.player) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer r)) return;
         Vector3f fist = p.point(right ? FP_HAND_R : FP_HAND_L), shoulder = fpv("shoulder");
         if (!right) shoulder.x = Mth.clampedLerp(-shoulder.x, FP_LEFT_IN, (fist.x - FP_LEFT_FROM) / (FP_LEFT_AT - FP_LEFT_FROM));   // замах праворуч — тулуб повертається, ліве плече за руками
         float in = Math.min(1, p.arms * FP_ARMS_IN);
         fist.lerp(new Vector3f(shoulder.x, -1.1F, -0.4F), 1 - in);
-        Vector3f y = new Vector3f(fist).sub(shoulder).normalize(), h = p.handle();
+        arm(pose, buf, light, right, fist, shoulder, p.handle());
+    }
+
+    /** Рука від першої особи: від плеча до кулака; h — напрям того, що кулак тримає (руків'я, колода) */
+    static void arm(com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buf, int light,
+                    boolean right, Vector3f fist, Vector3f shoulder, Vector3f h) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!(mc.getEntityRenderDispatcher().getRenderer(mc.player) instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer r)) return;
+        Vector3f y = new Vector3f(fist).sub(shoulder).normalize();
         Vector3f z = new Vector3f(h).sub(new Vector3f(y).mul(h.dot(y)));
         if (z.lengthSquared() < 1.0E-4F) z.set(0, 1, 0).sub(new Vector3f(y).mul(y.y));
         z.normalize();

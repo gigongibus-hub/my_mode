@@ -184,7 +184,7 @@ public final class PhysicsWorld {
     }
 
     /** Чи вільно тілу e стати так (початок pos, поворот q): точки всередині твердих частин не в блоках і не в інших тілах */
-    boolean fits(WoodBodyEntity e, Vector3d pos, org.joml.Quaterniondc q, double margin, double step) {
+    public boolean fits(WoodBodyEntity e, Vector3d pos, org.joml.Quaterniondc q, double margin, double step) {
         List<WoodBodyEntity> near = new ArrayList<>();
         Vector3d cw = q.transform(new Vector3d(e.body.com)).add(pos), t = new Vector3d(), l = new Vector3d();
         for (WoodBodyEntity o : bodies) if (o != e && o.body.comWorld(new Vector3d()).distance(cw) < o.body.radius + e.body.radius) near.add(o);

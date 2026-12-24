@@ -1,0 +1,518 @@
+package com.gigongibus.hungrycows.carry;
+
+import com.gigongibus.hungrycows.HungryCowsMod;
+import com.gigongibus.hungrycows.ModNetwork;
+import com.gigongibus.hungrycows.carve.Carving;
+import com.gigongibus.hungrycows.carve.WorkpieceBlockEntity;
+import com.gigongibus.hungrycows.chop.Chopping;
+import com.gigongibus.hungrycows.chop.WoodBundleItem;
+import com.gigongibus.hungrycows.chop.WoodPiece;
+import com.gigongibus.hungrycows.chop.WoodPieceItem;
+import com.gigongibus.hungrycows.chop.WoodPileBlockEntity;
+import com.gigongibus.hungrycows.fell.Felling;
+import com.gigongibus.hungrycows.fell.FellingCutBlockEntity;
+import com.gigongibus.hungrycows.phys.BodyChop;
+import com.gigongibus.hungrycows.phys.FallenLogs;
+import com.gigongibus.hungrycows.phys.Part;
+import com.gigongibus.hungrycows.phys.PhysicsWorld;
+import com.gigongibus.hungrycows.phys.RigidBody;
+import com.gigongibus.hungrycows.phys.WoodBodyEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.RotatedPillarBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.network.PacketDistributor;
+import org.joml.Quaterniond;
+import org.joml.Vector3d;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * ДЕРЕВО В РУКАХ (Fij, 24.12, як у моді Carry On): в інвентар — лише шматки до половини блока; цілу колоду, більший шматок чи важку
+ * в'язанку несеш у руках: присів, навівся, R. ПКМ — поставити, як простий блок; ще раз R — кинути; ударили — випадає. Важче —
+ * повільніше. Дерево ламається лише сокирою (у творчому режимі — як завжди). Поки: дуб, темний дуб, ялина.
+ */
+@Mod.EventBusSubscriber(modid = HungryCowsMod.MODID)
+public final class Carrying {
+    private Carrying() {}
+
+    // ================= ТАБЛИЦЯ ЧИСЕЛ (ПРОПОЗИЦІЯ) =================
+    public static final float POCKET_MAX = 0.5F;          // частка блока, яка ще влазить в інвентар (Fij: 50% і менше)
+    public static final double SLOW_HALF = 0.10;          // несе трохи більше половини блока — на стільки повільніший…
+    public static final double SLOW_FULL = 0.30;          // …цілий блок — на стільки
+    public static final double REACH = 6;                 // звідки можна взяти / куди поставити (бл. від очей)
+    public static final double THROW_SPEED = 5;           // кинув — швидкість цілої колоди, бл./с (легший шматок — трохи швидше)
+    public static final double THROW_UP = 1.5;            // і трохи вгору
+    public static final double DROP_SPEED = 0.6;          // випала від удару — ледь уперед
+    public static final double[][] HOLD_AT = { { 1.15, 1.0 }, { 0.9, 1.4 }, { 0, 2.4 }, { 0, 0.6 } };   // звідки вилітає: уперед, угору від ніг (перше вільне)
+    private static final double MARGIN = 0.03, SAMPLE = 0.2;
+
+    private static final String KEY = "HcCarry";
+    private static final UUID SLOW_ID = UUID.fromString("6f0b7a52-2f0c-4d0e-9a52-0c1f5d1f7a11");
+
+    // гра гравця: хто що несе (надсилає сервер)
+    private static final Map<Integer, ItemStack> CLIENT = new ConcurrentHashMap<>();
+
+    // ---------- що важке ----------
+
+    /** Ціла колода дерева, яке ми рубаємо */
+    public static boolean isLog(ItemStack s) {
+        return s.getItem() instanceof BlockItem b && Chopping.woodOf(b.getBlock().defaultBlockState()) != null;
+    }
+
+    /** Скільки блока в предметі (0 — не деревина) */
+    public static float fraction(ItemStack s) {
+        if (s.isEmpty()) return 0;
+        if (isLog(s)) return 1;
+        if (s.getItem() instanceof WoodPieceItem) return WoodPieceItem.piece(s).fraction();
+        if (s.getItem() instanceof WoodBundleItem) return total(WoodBundleItem.pieces(s));
+        return 0;
+    }
+
+    private static float total(List<WoodPiece> l) {
+        float f = 0;
+        for (WoodPiece w : l) f += w.fraction();
+        return f;
+    }
+
+    public static boolean heavy(float fraction) {
+        return fraction > POCKET_MAX;
+    }
+
+    /** Предмет зі шматка; цілий і недоторканий — сама колода */
+    public static ItemStack stackOf(WoodPiece w) {
+        if (w.volume() == WoodPiece.FULL * WoodPiece.FULL * WoodPiece.FULL && w.notch <= 0)
+            for (String id : new String[] { "%s_log", "stripped_%s_log", "%s_wood", "stripped_%s_wood" }) {
+                Block b = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation("minecraft", id.formatted(w.wood)));
+                WoodPiece whole = b == null ? null : Chopping.pieceOfLog(b.defaultBlockState());
+                if (whole != null && whole.canonical().look() == w.canonical().look()) return new ItemStack(b);
+            }
+        return WoodPieceItem.of(w);
+    }
+
+    // ---------- що несе ----------
+
+    public static ItemStack held(Player p) {
+        if (p.level().isClientSide) return CLIENT.getOrDefault(p.getId(), ItemStack.EMPTY);
+        CompoundTag t = p.getPersistentData();
+        return t.contains(KEY) ? ItemStack.of(t.getCompound(KEY)) : ItemStack.EMPTY;
+    }
+
+    public static boolean busy(Player p) {
+        return p.level().isClientSide ? CLIENT.containsKey(p.getId()) : p.getPersistentData().contains(KEY);
+    }
+
+    private static void set(ServerPlayer p, ItemStack s) {
+        if (s.isEmpty()) p.getPersistentData().remove(KEY);
+        else p.getPersistentData().put(KEY, s.copyWithCount(1).save(new CompoundTag()));
+        refresh(p);
+    }
+
+    /** Швидкість і вигляд у всіх, хто бачить */
+    private static void refresh(ServerPlayer p) {
+        ItemStack s = held(p);
+        var speed = p.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed != null) {
+            speed.removeModifier(SLOW_ID);
+            if (!s.isEmpty()) speed.addTransientModifier(new AttributeModifier(SLOW_ID, "hungrycows carry", -slow(fraction(s)), AttributeModifier.Operation.MULTIPLY_TOTAL));
+        }
+        if (p instanceof FakePlayer || p.connection == null) return;
+        ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> p), new CarryPacket.State(p.getId(), s));
+    }
+
+    public static double slow(float fraction) {
+        double k = Math.max(0, Math.min(1, (fraction - POCKET_MAX) / (1 - POCKET_MAX)));
+        return SLOW_HALF + (SLOW_FULL - SLOW_HALF) * k;
+    }
+
+    /** Гра гравця: сервер сказав, що несе гравець id */
+    static void clientState(int id, ItemStack s) {
+        if (s.isEmpty()) CLIENT.remove(id);
+        else CLIENT.put(id, s);
+    }
+
+    public static void clientClear() {
+        CLIENT.clear();
+    }
+
+    /** Дати гравцю деревину: легку — в інвентар, важку — в руки (руки зайняті — на землю тілом); у творчому — завжди в інвентар */
+    public static void give(Player p, ItemStack s) {
+        if (heavy(fraction(s)) && !p.getAbilities().instabuild && p instanceof ServerPlayer sp) {
+            if (busy(sp)) release(sp, s, DROP_SPEED, 0);
+            else set(sp, s);
+        } else if (!p.getInventory().add(s)) p.drop(s, false);
+    }
+
+    // ---------- взяти ----------
+
+    private static boolean ready(ServerPlayer p) {
+        return p.isShiftKeyDown() && !p.isSpectator() && p.isAlive() && p.mayBuild() && !busy(p);
+    }
+
+    /** Фізичне тіло: одна колода або один шматок, більший за половину блока (ціле дерево не підняти — лише рипне) */
+    public static boolean take(ServerPlayer p, WoodBodyEntity e) {
+        if (!ready(p) || e.isRemoved() || e.left() || e.holderId() >= 0 || e.body.hinged || e.tied()) return false;
+        if (BodyChop.pick(e.body, p.getEyePosition(), p.getLookAngle(), REACH + 1) == null) return false;
+        Part only = null;
+        int solid = 0;
+        for (Part a : e.body.parts) if (!a.gone && !a.leaf) { only = a; solid++; }
+        if (solid == 0) return false;
+        if (solid > 1) { creak(p.serverLevel(), e.blockPosition()); return false; }
+        ItemStack s = only.kind == Part.PIECE ? stackOf(only.piece) : new ItemStack(only.state.getBlock());
+        if (!heavy(fraction(s))) return false;
+        for (Part a : e.body.parts) {                                  // листя, що ще трималось, осипається
+            if (a.gone || !a.leaf) continue;
+            Vector3d c = e.body.toWorld(a.c.x, a.c.y, a.c.z, new Vector3d());
+            p.serverLevel().levelEvent(2001, BlockPos.containing(c.x, c.y, c.z), Block.getId(a.state));
+        }
+        e.discard();
+        took(p, s, e.blockPosition());
+        return true;
+    }
+
+    /** Блок: поставлена чи повалена колода (не з дерева, що росте), шматок з купи, перев'язана купа цілою */
+    public static boolean take(ServerPlayer p, BlockPos pos) {
+        ServerLevel level = p.serverLevel();
+        if (!ready(p) || !level.hasChunkAt(pos) || p.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) > REACH + 1 || !level.mayInteract(p, pos)) return false;
+        ItemStack s;
+        if (level.getBlockEntity(pos) instanceof WoodPileBlockEntity pile) {
+            if (pile.tied()) {
+                s = WoodBundleItem.of(pile);
+                if (!heavy(fraction(s))) return false;
+                level.removeBlock(pos, false);
+            } else {
+                if (pile.strings() > 0) return false;
+                int[] hit = Chopping.pick(pile.pieces(), pos, p.getEyePosition(), p.getLookAngle());
+                if (hit == null || !heavy(pile.pieces().get(hit[0]).fraction())) return false;
+                s = stackOf(pile.pieces().remove(hit[0]));
+                if (pile.pieces().isEmpty()) level.removeBlock(pos, false);
+                else pile.changed();
+            }
+        } else {
+            BlockState st = level.getBlockState(pos);
+            if (Chopping.woodOf(st) == null) return false;
+            if (growing(level, pos)) { creak(level, pos); return false; }
+            s = new ItemStack(st.getBlock());
+            FallenLogs.get(level).unmark(pos);
+            level.removeBlock(pos, false);
+        }
+        PhysicsWorld.of(level).wakeNear(pos);
+        took(p, s, pos);
+        return true;
+    }
+
+    private static void took(ServerPlayer p, ItemStack s, BlockPos pos) {
+        set(p, s);
+        p.level().playSound(null, pos, SoundEvents.WOOD_HIT, SoundSource.PLAYERS, 0.8F, 0.7F);
+        p.level().playSound(null, pos, SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS, 0.7F, 0.7F);
+    }
+
+    /** Важко — лише рипнуло */
+    public static void creak(ServerLevel level, BlockPos pos) {
+        level.playSound(null, pos, SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 0.8F, 0.5F);
+    }
+
+    /** Колода — частина дерева, що росте: біля неї природне листя або стовбур під нею стоїть на землі як дерево */
+    public static boolean growing(ServerLevel level, BlockPos pos) {
+        if (FallenLogs.get(level).isFallen(level, pos)) return false;
+        for (Direction d : Direction.values()) {
+            BlockState n = level.getBlockState(pos.relative(d));
+            if (n.is(BlockTags.LEAVES) && n.hasProperty(LeavesBlock.PERSISTENT) && !n.getValue(LeavesBlock.PERSISTENT)) return true;
+        }
+        String wood = Chopping.woodOf(level.getBlockState(pos));
+        BlockPos b = pos;
+        while (wood != null && wood.equals(Chopping.woodOf(level.getBlockState(b.below()))) && !FallenLogs.get(level).isFallen(level, b.below())) b = b.below();
+        return level.getBlockState(b.below()).is(Felling.FELLING_CUT.get()) && level.getBlockEntity(b.below()) instanceof FellingCutBlockEntity f && !f.felled()
+                || Felling.isTrunk(level, b);
+    }
+
+    // ---------- поставити, кинути ----------
+
+    /** ПКМ: колода — як простий блок (вісь — від грані), шматок — як з руки (лежачи; присівши — стоячи), на креслення — заготовкою */
+    public static boolean place(ServerPlayer p, BlockHitResult hit) {
+        ItemStack s = held(p);
+        ServerLevel level = p.serverLevel();
+        BlockPos pos = hit.getBlockPos();
+        if (s.isEmpty() || p.isSpectator() || !p.isAlive() || !p.mayBuild() || !level.hasChunkAt(pos)
+                || p.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) > REACH + 1 || !level.mayInteract(p, pos)) return false;
+        boolean ok;
+        if (level.getBlockEntity(pos) instanceof WorkpieceBlockEntity) ok = Carving.tryPlace(level, p, pos, s);
+        else ok = s.getItem().useOn(new UseOnContext(level, p, InteractionHand.MAIN_HAND, s, hit)).consumesAction();
+        if (ok) {
+            set(p, ItemStack.EMPTY);
+            p.swing(InteractionHand.MAIN_HAND, true);
+        }
+        return ok;
+    }
+
+    /** Кинути вперед */
+    public static void toss(ServerPlayer p) {
+        ItemStack s = held(p);
+        if (s.isEmpty() || p.isSpectator()) return;
+        set(p, ItemStack.EMPTY);
+        release(p, s, THROW_SPEED, THROW_UP);
+        p.swing(InteractionHand.MAIN_HAND, true);
+        p.level().playSound(null, p.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.6F, 0.6F);
+    }
+
+    /** Випало з рук */
+    public static void drop(ServerPlayer p) {
+        ItemStack s = held(p);
+        if (s.isEmpty()) return;
+        set(p, ItemStack.EMPTY);
+        release(p, s, DROP_SPEED, 0);
+    }
+
+    /** З рук — фізичним тілом: лежить упоперек, перед гравцем; в'язанка розсипається, нитки — поруч */
+    private static void release(ServerPlayer p, ItemStack s, double speed, double up) {
+        ServerLevel level = p.serverLevel();
+        List<ItemStack> parts = new ArrayList<>();
+        if (s.getItem() instanceof WoodBundleItem) {
+            for (WoodPiece w : WoodBundleItem.pieces(s)) parts.add(stackOf(w));
+            Block.popResource(level, p.blockPosition(), new ItemStack(Items.STRING, WoodPileBlockEntity.STRINGS_TO_TIE));
+        } else parts.add(s);
+        int quarter = Math.round(p.getYRot() / 90);
+        Quaterniond q = new Quaterniond().rotateY(-Math.PI / 2 * quarter).rotateZ(Math.PI / 2);
+        Vec3 look = p.getLookAngle();
+        Vec3 fwd = Vec3.directionFromRotation(0, p.getYRot());
+        for (ItemStack one : parts) {
+            WoodBodyEntity e = body(level, one);
+            List<Vector3d> at = new ArrayList<>();
+            for (double[] h : HOLD_AT) at.add(new Vector3d(p.getX() + fwd.x * h[0], p.getY() + h[1], p.getZ() + fwd.z * h[0]));
+            double k = speed / Math.sqrt(Math.max(0.5, e.body.mass));
+            spawn(level, e, q, at, new Vector3d(look.x * k, look.y * k + up, look.z * k));
+        }
+    }
+
+    private static WoodBodyEntity body(ServerLevel level, ItemStack s) {
+        RigidBody b = new RigidBody();
+        boolean log = isLog(s);
+        b.parts.add(log ? Part.block(((BlockItem) s.getItem()).getBlock().defaultBlockState(), new Vector3d(), PhysicsWorld.LOG_MASS, false)
+                : Part.piece(WoodPieceItem.piece(s), new Vector3d(), PhysicsWorld.LOG_MASS));
+        b.recompute();
+        WoodBodyEntity e = new WoodBodyEntity(level, b, log ? WoodBodyEntity.TREE : WoodBodyEntity.PIECE);
+        e.plain = log;
+        e.turned = true;
+        return e;
+    }
+
+    /** Тіло — серединою в перше вільне місце (ніде — в останнє, фізика виштовхне) */
+    private static void spawn(ServerLevel level, WoodBodyEntity e, Quaterniond q, List<Vector3d> at, Vector3d v) {
+        RigidBody b = e.body;
+        Vector3d com = q.transform(new Vector3d(b.com)), pos = null;
+        for (Vector3d c : at) {
+            pos = new Vector3d(c).sub(com);
+            if (PhysicsWorld.of(level).fits(e, pos, q, MARGIN, SAMPLE)) break;
+        }
+        b.q.set(q);
+        b.pos.set(pos);
+        b.v.set(v);
+        b.updateWorld();
+        e.setPos(pos.x, pos.y, pos.z);
+        level.addFreshEntity(e);
+    }
+
+    // ---------- ламати дерево — лише сокирою ----------
+
+    /** Блок деревини, для якого діє правило: колода (3 види), зарубка чи пень, купа шматків */
+    public static boolean isWood(BlockState s) {
+        return Chopping.woodOf(s) != null || s.is(Felling.FELLING_CUT.get()) || s.is(Chopping.WOOD_PILE.get());
+    }
+
+    @SubscribeEvent
+    public static void onBreakSpeed(PlayerEvent.BreakSpeed e) {
+        if (isWood(e.getState()) && !Chopping.holdsAxe(e.getEntity())) e.setCanceled(true);
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onBreakEarly(BlockEvent.BreakEvent e) {
+        Player p = e.getPlayer();
+        if (p == null || p.getAbilities().instabuild && !busy(p)) return;
+        if (busy(p) || isWood(e.getState()) && !Chopping.holdsAxe(p)) e.setCanceled(true);
+    }
+
+    /** Зламав сокирою: легкі шматки — предметами, цілу колоду й великі — фізично поруч (в інвентар їм не можна). Останнім — після смоли, падіння дерева тощо */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onBreak(BlockEvent.BreakEvent e) {
+        Player p = e.getPlayer();
+        if (!(e.getLevel() instanceof ServerLevel level) || p == null || p.getAbilities().instabuild) return;
+        BlockPos pos = e.getPos();
+        BlockState st = e.getState();
+        if (level.getBlockEntity(pos) instanceof WorkpieceBlockEntity be) {       // заготовка з цілою колодою: колода — тілом, решта — як завжди
+            ItemStack log = be.wholeLog();
+            if (!heavy(fraction(log))) return;
+            be.clearLog();
+            spill(level, p, pos, log, new Quaterniond());
+            return;
+        }
+        if (!isWood(st)) return;
+        List<ItemStack> out = new ArrayList<>();
+        Quaterniond q = new Quaterniond();
+        if (level.getBlockEntity(pos) instanceof WoodPileBlockEntity pile) {
+            float all = total(pile.pieces());
+            if (pile.tied() && !heavy(all)) out.add(WoodBundleItem.of(pile));
+            else {
+                for (WoodPiece w : pile.pieces()) out.add(stackOf(w));
+                if (pile.strings() > 0) out.add(new ItemStack(Items.STRING, pile.strings()));
+            }
+        } else if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut) {
+            WoodPiece w = Chopping.pieceOfLog(WoodPiece.block(cut.wood(), false).defaultBlockState());
+            if (cut.felled() && w != null) { w.sy = Math.max(1, cut.at()); w.faces[Direction.UP.get3DDataValue()] = WoodPiece.END; }
+            if (w != null) out.add(stackOf(w));
+        } else {
+            out.add(new ItemStack(st.getBlock()));
+            if (st.hasProperty(RotatedPillarBlock.AXIS)) q = grain(st.getValue(RotatedPillarBlock.AXIS));
+        }
+        e.setCanceled(true);
+        level.levelEvent(p, 2001, pos, Block.getId(st));
+        level.removeBlock(pos, false);
+        p.getMainHandItem().mineBlock(level, st, pos, p);
+        p.causeFoodExhaustion(0.005F);
+        for (ItemStack s : out) {
+            if (heavy(fraction(s))) spill(level, p, pos, s, q);
+            else Block.popResource(level, pos, s);
+        }
+    }
+
+    /** Поворот колоди, що стоїть, до волокон уздовж осі */
+    private static Quaterniond grain(Direction.Axis a) {
+        return a == Direction.Axis.X ? new Quaterniond().rotateZ(-Math.PI / 2) : a == Direction.Axis.Z ? new Quaterniond().rotateX(Math.PI / 2) : new Quaterniond();
+    }
+
+    /** Важке зі зламаного блока — тілом у вільне сусіднє місце, найближче до гравця (не в самого гравця); немає — на місці */
+    private static void spill(ServerLevel level, Player p, BlockPos pos, ItemStack s, Quaterniond q) {
+        List<Vector3d> at = new ArrayList<>();
+        AABB me = p.getBoundingBox();
+        for (Direction d : Direction.values()) {
+            BlockPos n = pos.relative(d);
+            if (level.getBlockState(n).getCollisionShape(level, n).isEmpty() && !new AABB(n).intersects(me)) at.add(new Vector3d(n.getX() + 0.5, n.getY() + 0.5, n.getZ() + 0.5));
+        }
+        at.sort(Comparator.comparingDouble(c -> p.getEyePosition().distanceToSqr(c.x, c.y, c.z)));
+        at.add(new Vector3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5));
+        spawn(level, body(level, s), q, at, new Vector3d());
+    }
+
+    // ---------- поки несе — руки зайняті ----------
+
+    /** Двері й хвіртки відчиняє й з дровами (плечем) */
+    public static boolean opens(BlockState s) {
+        return s.getBlock() instanceof DoorBlock || s.getBlock() instanceof FenceGateBlock;
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onUseBlock(PlayerInteractEvent.RightClickBlock e) {
+        if (!busy(e.getEntity())) return;
+        if (opens(e.getLevel().getBlockState(e.getPos())) && !e.getEntity().isShiftKeyDown()) {
+            e.setUseItem(net.minecraftforge.eventbus.api.Event.Result.DENY);
+            return;
+        }
+        e.setCanceled(true);
+        e.setCancellationResult(InteractionResult.FAIL);
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onUseItem(PlayerInteractEvent.RightClickItem e) {
+        if (busy(e.getEntity())) { e.setCanceled(true); e.setCancellationResult(InteractionResult.FAIL); }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onUseEntity(PlayerInteractEvent.EntityInteract e) {
+        if (busy(e.getEntity())) { e.setCanceled(true); e.setCancellationResult(InteractionResult.FAIL); }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onUseEntityAt(PlayerInteractEvent.EntityInteractSpecific e) {
+        if (busy(e.getEntity())) { e.setCanceled(true); e.setCancellationResult(InteractionResult.FAIL); }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onHitBlock(PlayerInteractEvent.LeftClickBlock e) {
+        if (busy(e.getEntity())) e.setCanceled(true);
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onHitEntity(AttackEntityEvent e) {
+        if (busy(e.getEntity())) e.setCanceled(true);
+    }
+
+    // ---------- ударили, загинув, зайшов ----------
+
+    /** Удар, стріла, вибух, падіння — випускає (не від голоду чи отрути) */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onHurt(LivingDamageEvent e) {
+        if (!(e.getEntity() instanceof ServerPlayer p) || e.getAmount() <= 0 || !busy(p)) return;
+        var src = e.getSource();
+        if (src.getEntity() != null || src.getDirectEntity() != null || src.is(DamageTypeTags.IS_FALL) || src.is(DamageTypeTags.IS_EXPLOSION)) drop(p);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onDeath(LivingDeathEvent e) {
+        if (e.getEntity() instanceof ServerPlayer p) drop(p);
+    }
+
+    @SubscribeEvent
+    public static void onLogin(PlayerEvent.PlayerLoggedInEvent e) {
+        if (e.getEntity() instanceof ServerPlayer p) refresh(p);
+    }
+
+    @SubscribeEvent
+    public static void onDimension(PlayerEvent.PlayerChangedDimensionEvent e) {
+        if (e.getEntity() instanceof ServerPlayer p) refresh(p);
+    }
+
+    @SubscribeEvent
+    public static void onClone(PlayerEvent.Clone e) {                  // повернувся з Краю — новий гравець, колода та сама
+        if (!e.isWasDeath() && e.getOriginal().getPersistentData().contains(KEY))
+            e.getEntity().getPersistentData().put(KEY, e.getOriginal().getPersistentData().getCompound(KEY).copy());
+    }
+
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent e) {
+        if (e.getEntity() instanceof ServerPlayer p) refresh(p);
+    }
+
+    @SubscribeEvent
+    public static void onTrack(PlayerEvent.StartTracking e) {
+        if (e.getTarget() instanceof ServerPlayer t && e.getEntity() instanceof ServerPlayer to && busy(t))
+            ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> to), new CarryPacket.State(t.getId(), held(t)));
+    }
+}

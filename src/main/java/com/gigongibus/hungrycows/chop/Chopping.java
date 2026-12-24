@@ -141,7 +141,7 @@ public final class Chopping {
     }
 
     public static boolean holdsAxe(Player p) {
-        return p.getMainHandItem().getItem() instanceof AxeItem;
+        return p.getMainHandItem().getItem() instanceof AxeItem && !com.gigongibus.hungrycows.carry.Carrying.busy(p);   // несе колоду — руки зайняті
     }
 
     /** Шматок, у який влучила точка (світові координати) на грані face; −1 — жоден */

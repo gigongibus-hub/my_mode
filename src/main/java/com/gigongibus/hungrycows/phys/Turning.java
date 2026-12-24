@@ -39,7 +39,7 @@ public final class Turning {
 
     /** Гравець може тримати: присів, руки порожні або з сокирою */
     public static boolean ready(net.minecraft.world.entity.player.Player p) {
-        return p.isShiftKeyDown() && !p.isSpectator() && (p.getMainHandItem().isEmpty() || Chopping.holdsAxe(p));
+        return p.isShiftKeyDown() && !p.isSpectator() && !com.gigongibus.hungrycows.carry.Carrying.busy(p) && (p.getMainHandItem().isEmpty() || Chopping.holdsAxe(p));
     }
 
     /** Взяти фізичне тіло */

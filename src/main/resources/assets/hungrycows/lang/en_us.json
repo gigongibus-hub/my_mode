@@ -97,5 +97,6 @@
   "item.hungrycows.wood_piece.log.spruce": "Spruce Log",
   "entity.hungrycows.wood_body": "Wood",
   "block.hungrycows.blood_stain": "Blood Stain",
-  "entity.hungrycows.severed_part": "Severed part"
+  "entity.hungrycows.severed_part": "Severed part",
+  "key.hungrycows.carry": "Pick up / throw wood"
 }

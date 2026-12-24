@@ -119,6 +119,13 @@ public class WorkpieceBlockEntity extends BlockEntity {
         return com.gigongibus.hungrycows.chop.WoodPieceItem.of(com.gigongibus.hungrycows.chop.WoodPiece.load(piece));
     }
 
+    /** Ще не чіпана колода чи шматок (предметом); порожньо — почата або немає */
+    public net.minecraft.world.item.ItemStack wholeLog() {
+        if (!hasLog()) return net.minecraft.world.item.ItemStack.EMPTY;
+        if (isPiece()) return untouchedPiece() == null ? net.minecraft.world.item.ItemStack.EMPTY : untouchedPiece();
+        return (voxels != null ? voxels.untouched() : mask.untouched()) ? new net.minecraft.world.item.ItemStack(log) : net.minecraft.world.item.ItemStack.EMPTY;
+    }
+
     public boolean isPiece() {
         return piece != null;
     }

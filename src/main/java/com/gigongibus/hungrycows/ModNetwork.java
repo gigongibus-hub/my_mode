@@ -33,6 +33,11 @@ public final class ModNetwork {
         // повернути шматок руками (Fij, 24.12)
         CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.phys.TurnPacket.class, com.gigongibus.hungrycows.phys.TurnPacket::encode,
                 com.gigongibus.hungrycows.phys.TurnPacket::decode, com.gigongibus.hungrycows.phys.TurnPacket::handle);
+        // дерево в руках (Fij, 24.12)
+        CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.carry.CarryPacket.Do.class, com.gigongibus.hungrycows.carry.CarryPacket.Do::encode,
+                com.gigongibus.hungrycows.carry.CarryPacket.Do::decode, com.gigongibus.hungrycows.carry.CarryPacket.Do::handle);
+        CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.carry.CarryPacket.State.class, com.gigongibus.hungrycows.carry.CarryPacket.State::encode,
+                com.gigongibus.hungrycows.carry.CarryPacket.State::decode, com.gigongibus.hungrycows.carry.CarryPacket.State::handle);
         // колесо дій (Fij, 09.12)
         CHANNEL.registerMessage(id++, CowWheelPacket.Open.class, CowWheelPacket.Open::encode, CowWheelPacket.Open::decode, CowWheelPacket.Open::handle);
         CHANNEL.registerMessage(id++, CowWheelPacket.Choose.class, CowWheelPacket.Choose::encode, CowWheelPacket.Choose::decode, CowWheelPacket.Choose::handle);
