@@ -329,20 +329,29 @@ public final class Chopping {
     // Fij (24.12): «чому розрублене дерево розвертається саме» — обертання половинкам більше не додаємо (було до 1 рад/с)
     public static final double SPLIT_KEEP_UP = 0.6;          // високий тонкий шматок розходиться не швидше цієї частки від тієї швидкості, з якої впав би
 
+    // Fij (24.12): обрубана кора лишалась стояти впритул до колоди — здавалось, що кора знову з'явилась
+    public static final int SLAB_FALLS = 2;                  // пластинка до 2 пікс. завтовшки не стоїть, а відпадає назовні
+    public static final double SLAB_TIP = 2.0;               // …з таким обертанням (рад/с)
+
     /** Дві половинки — у різні боки від площини розрубу (вниз, у землю, не летять), трохи вгору; не обертаються */
     private static void flyApart(ServerLevel level, BlockPos pos, List<WoodPiece> halves, Direction.Axis axis, float power, boolean hard, Player player) {
         double speed = (SPLIT_SPEED + SPLIT_PER_POWER * power) * (hard ? SPLIT_HARD : 1);
+        double all = 0;
+        for (WoodPiece q : halves) all += q.volume();
         for (int i = 0; i < halves.size(); i++) {
             double sg = i == 0 ? -1 : 1;
             WoodPiece hp = halves.get(i);
+            double share = 2 * (1 - hp.volume() / all);              // важча частина майже не рухається, легша відлітає (рівні — порівну)
+            boolean slab = axis != Direction.Axis.Y && hp.size(axis) <= SLAB_FALLS && hp.sy > 2 * SLAB_FALLS;
             double hh = hp.sy / 32.0, ht = hp.size(axis) / 32.0;
             double limit = SPLIT_KEEP_UP * Math.sqrt(2 * com.gigongibus.hungrycows.phys.PhysicsWorld.GRAVITY * (Math.sqrt(hh * hh + ht * ht) - hh));
             org.joml.Vector3d v = new org.joml.Vector3d(axis == Direction.Axis.X ? sg : 0, axis == Direction.Axis.Y ? sg : 0, axis == Direction.Axis.Z ? sg : 0)
-                    .mul(Math.min(speed, limit));
+                    .mul(slab ? speed * share : Math.min(speed * share, limit));
+            org.joml.Vector3d tip = slab ? new org.joml.Vector3d(0, 1, 0).cross(new org.joml.Vector3d(v).normalize()).mul(SLAB_TIP) : new org.joml.Vector3d();
             if (v.y < 0) v.y = 0;
-            v.y += SPLIT_UP * (0.5 + power);
+            v.y += SPLIT_UP * (0.5 + power) * Math.min(1, share);
             com.gigongibus.hungrycows.phys.WoodBodyEntity.spawnPiece(level, hp,
-                    new org.joml.Vector3d(pos.getX(), pos.getY(), pos.getZ()), v, new org.joml.Vector3d());
+                    new org.joml.Vector3d(pos.getX(), pos.getY(), pos.getZ()), v, tip);
         }
     }
 

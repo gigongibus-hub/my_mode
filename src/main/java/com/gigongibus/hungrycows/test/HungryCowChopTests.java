@@ -80,6 +80,45 @@ public class HungryCowChopTests {
         h.succeed();
     }
 
+    // 1в. Fij (24.12): «обрубити всі сторони з корою — вона все одно проявляється, і так без кінця» — кільце кори на зрізі лише там, де на
+    // боці справді кора: після кожного розрубу, повороту, збереження й у предметі
+    @GameTest(template = "arena", batch = "chop", timeoutTicks = 20)
+    public static void barkNeverReturns(GameTestHelper h) {
+        var rnd = net.minecraft.util.RandomSource.create(7);
+        int checked = 0;
+        WoodPiece w = WoodPiece.whole(Direction.Axis.Y, true, false, WoodPiece.OAK);
+        for (var axis : new Direction.Axis[]{ Direction.Axis.X, Direction.Axis.Z })
+            for (int side = 0; side < 2; side++) {
+                w = w.split(axis, side == 0 ? 1 : w.size(axis) - 1, 0)[1 - side];
+                w.x = w.z = 0;                                        // ліг до краю блока
+                checked += ringsOk(h, w);
+            }
+        h.assertTrue(!w.anyBark() && w.sx == 14 && w.sz == 14, "чотири розруби — а кора лишилась: " + w.save());
+        for (int run = 0; run < 400; run++) {
+            WoodPiece p = WoodPiece.whole(Direction.Axis.values()[rnd.nextInt(3)], run % 5 != 0, false, WoodPiece.OAK);
+            for (int k = 0; k < 7; k++) {
+                var a = Direction.Axis.values()[rnd.nextInt(3)];
+                if (p.size(a) > 1) p = p.split(a, 1 + rnd.nextInt(p.size(a) - 1), 0)[rnd.nextInt(2)];
+                p = p.rotated(new org.joml.Matrix3d().rotation(WoodPiece.turnsNear(new org.joml.Quaterniond()).get(rnd.nextInt(24))));
+                p = WoodPiece.load(p.save());
+                checked += ringsOk(h, p) + ringsOk(h, WoodPieceItem.piece(WoodPieceItem.of(p)));
+            }
+        }
+        LOG.info("[тест] barkNeverReturns: перевірено боків {}", checked);
+        h.succeed();
+    }
+
+    private static int ringsOk(GameTestHelper h, WoodPiece p) {
+        int n = 0;
+        for (Direction d : Direction.values()) {
+            if (d.getAxis() == p.grain) continue;
+            boolean bark = p.faces[d.get3DDataValue()] == WoodPiece.BARK;
+            h.assertTrue(p.ringAt(d) == bark, "бік " + d + ": кора " + bark + ", кільце " + p.ringAt(d) + " " + p.save());
+            n++;
+        }
+        return n;
+    }
+
     // 1б. Лінія за поглядом і без пласких розрубів (Fij, 23.12)
     @GameTest(template = "arena", batch = "chop", timeoutTicks = 20)
     public static void lineFollowsGaze(GameTestHelper h) {

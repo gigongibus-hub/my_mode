@@ -148,7 +148,7 @@ public class WoodPileBlockEntity extends BlockEntity {
     }
 
     private boolean arrive(List<WoodPiece> orients, org.joml.Vector3dc c) {
-        if (!place(orients, (c.x() - worldPosition.getX()) * 16, (c.z() - worldPosition.getZ()) * 16)) return false;
+        if (!place(orients, true, (c.x() - worldPosition.getX()) * 16, (c.z() - worldPosition.getZ()) * 16)) return false;
         WoodPiece p = pieces.get(pieces.size() - 1);
         p.fromMove = new org.joml.Vector3f((float) (c.x() - worldPosition.getX() - (p.x + p.sx / 2.0) / 16),
                 (float) (c.y() - worldPosition.getY() - (p.y + p.sy / 2.0) / 16), (float) (c.z() - worldPosition.getZ() - (p.z + p.sz / 2.0) / 16));
@@ -157,6 +157,11 @@ public class WoodPileBlockEntity extends BlockEntity {
     }
 
     private boolean place(List<WoodPiece> orients, double tx, double tz) {
+        return place(orients, false, tx, tz);
+    }
+
+    /** exact — лягає сам: не ділить 16 — точно там, де лежав, а не до краю блока (Fij, 24.12) */
+    private boolean place(List<WoodPiece> orients, boolean exact, double tx, double tz) {
         if (strings > 0) return false;                    // перев'язану (чи з ниткою) не докладеш
         boolean[] occ = occupancy();
         WoodPiece best = null;
@@ -165,7 +170,7 @@ public class WoodPileBlockEntity extends BlockEntity {
             for (WoodPiece p : orients) {
                 int n = WoodPiece.FULL;
                 // сітка — розмір самого шматка (половинки — 0 або 8, четвертинки — 0/4/8/12), не ділить 16 — по 4; удруге — по пікселю
-                int stepX = pass == 1 ? 1 : n % p.sx == 0 ? p.sx : 4, stepZ = pass == 1 ? 1 : n % p.sz == 0 ? p.sz : 4;
+                int stepX = pass == 1 ? 1 : n % p.sx == 0 ? p.sx : exact ? 1 : 4, stepZ = pass == 1 ? 1 : n % p.sz == 0 ? p.sz : exact ? 1 : 4;
                 for (int y = 0; y + p.sy <= n; y++)
                     for (int z = 0; z + p.sz <= n; z += stepZ)
                         for (int x = 0; x + p.sx <= n; x += stepX) {

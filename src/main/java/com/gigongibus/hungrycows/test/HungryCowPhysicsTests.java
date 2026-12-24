@@ -159,7 +159,7 @@ public class HungryCowPhysicsTests {
     public static void choppedKeepsTurn(GameTestHelper h) {
         TestWorld.calm(h);
         var p = net.minecraftforge.common.util.FakePlayerFactory.get(h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("keep".getBytes()), "keep_tester"));
-        int[] at = { 8, 4, 2, 13, 8, 5 };
+        int[] at = { 8, 4, 3, 13, 8, 5 };
         java.util.List<WoodBodyEntity> all = new java.util.ArrayList<>();
         for (int i = 0; i < at.length; i++) {
             BlockPos log = new BlockPos(2 + 5 * (i % 3), 2, 3 + 7 * (i / 3)), w = h.absolutePos(log);
@@ -179,6 +179,39 @@ public class HungryCowPhysicsTests {
             HungryCowFellTests.clear(h, 0);
             h.assertTrue(all.size() == 12 && l.size() == 12 && up == 12, "у купах " + l.size() + ", стоять " + up);
             h.assertTrue(worst[0] < 5, "крутнулось на " + worst[0]);
+            h.succeed();
+        });
+    }
+
+    // 4б'. Fij (24.12): обрубана кора (1–2 пікс.) відпадає назовні й лягає, а колода лишається на місці й стоїть
+    @GameTest(template = "arena", batch = "phys_turn_log", timeoutTicks = 200)
+    public static void barkSlabFallsOff(GameTestHelper h) {
+        TestWorld.calm(h);
+        var p = net.minecraftforge.common.util.FakePlayerFactory.get(h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("bark".getBytes()), "bark_tester"));
+        int[] at = { 1, 15, 1, 15, 2, 14 };
+        java.util.List<WoodBodyEntity> slabs = new java.util.ArrayList<>(), cores = new java.util.ArrayList<>();
+        java.util.Map<WoodBodyEntity, Vector3d> start = new java.util.HashMap<>();
+        for (int i = 0; i < at.length; i++) {
+            BlockPos log = new BlockPos(2 + 5 * (i % 3), 2, 3 + 7 * (i / 3)), w = h.absolutePos(log);
+            h.setBlock(log, Blocks.OAK_LOG);
+            p.moveTo(w.getX() + 0.5, w.getY(), w.getZ() - 1.5, 0, 30);
+            p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
+            Chopping.chop(h.getLevel(), p, w, 0, i % 3 == 0 ? Direction.Axis.X : Direction.Axis.Z, at[i], 1F);
+            for (var e : h.getLevel().getEntitiesOfClass(WoodBodyEntity.class, new AABB(w).inflate(0.5))) {
+                (e.body.mass < 0.3 ? slabs : cores).add(e);
+                start.put(e, e.body.comWorld(new Vector3d()));
+            }
+        }
+        double[] moved = { 0 };
+        h.onEachTick(() -> { for (var e : cores) if (!e.isRemoved()) moved[0] = Math.max(moved[0], e.body.comWorld(new Vector3d()).distance(start.get(e))); });
+        h.runAfterDelay(160, () -> {
+            var l = piled(h);
+            long flat = l.stream().filter(o -> o.sy <= 2).count(), up = l.stream().filter(o -> o.sy == 16 && o.volume() > 3000).count();
+            long crooked = slabs.stream().filter(e -> !e.isRemoved() && e.body.asleep && e.body.aabb()[4] - e.body.aabb()[1] < 0.4).count();
+            LOG.info("[тест] barkSlabFallsOff: пластинок {} (лягли {} + косо {}), колоди стоять {}, зсунулись до {}", slabs.size(), flat, crooked, up, String.format("%.2f", moved[0]));
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(slabs.size() == 6 && flat + crooked == 6, "лягли " + flat + " + " + crooked);
+            h.assertTrue(up == 6 && moved[0] < 0.12, "колоди " + up + ", зсув " + moved[0]);
             h.succeed();
         });
     }
