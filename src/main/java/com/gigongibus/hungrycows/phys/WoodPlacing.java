@@ -25,21 +25,19 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Покласти шматок дерева з руки (Fij, 24.12: «не подобається, що шматки додаються ідеально рівно; щоб ставились тою стороною, якою
- * ставить гравець і куди дивиться, навіть якщо криво; а щоб рівно — присісти й затиснути праву кнопку, щоб швидко складались»):
- * — просто ПКМ: лежачи, куди дивиться гравець, трохи криво; навівся на шматок, що СТОЇТЬ, — новий теж стоїть;
- * — присів, на землю чи блок: стоячи, рівно по сітці (як було);
- * — присів, на інший шматок: рівно впритул до нього, так само повернутий (купа — по сітці, косий шматок — за його поворотом).
- * Кривий шматок — фізичне тіло, що лежить, як поклали (`WoodBodyEntity.laid`).
+ * Покласти шматок дерева з руки (Fij, 24.12: «ідеально рівно додається — додай рандомності»; потім: «не фізичне, просто щоб різними
+ * сторонами лежали»): завжди звичайною купою по сітці, а котрим боком (кора, розкол) і кінцем — як трапиться (`anySide`).
+ * — просто ПКМ: лежачи вздовж погляду; навівся на шматок, що СТОЇТЬ, — новий теж стоїть;
+ * — присів, на землю чи блок: стоячи;
+ * — присів, на інший шматок: складає впритул до нього, так само повернутий.
+ * Фізичним тілом (`WoodBodyEntity.laid`) кладе лише до ФІЗИЧНОГО шматка (косий після розрубу) і там, де купа не стане (півблок).
  */
 public final class WoodPlacing {
     private WoodPlacing() {}
 
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final double REACH = Chopping.REACH;       // далі шматка не бачить
-    public static final double YAW_JITTER = 8;               // крива рука: поворот до ± стількох градусів від погляду
-    public static final double MOVE_JITTER = 0.05;           // …і зсув до ± стількох блоків
-    public static final double GAP = 0.01, NEAT_GAP = 0.003; // щілина до того, на що клацнув: криво / рівно
+    public static final double GAP = 0.01, NEAT_GAP = 0.003; // щілина до того, на що клацнув: блок / шматок
     public static final double SHIFT_STEP = 0.06, SHIFT_MAX = 0.3;    // заважає сусід — спершу трохи вбік…
     public static final double RAISE_STEP = 0.0625, RAISE_MAX = 1.25; // …потім зверху на нього
     public static final double DROP_MAX = 1;                 // під шматком порожньо — опускає до стількох блоків (далі падає сам)
@@ -91,9 +89,9 @@ public final class WoodPlacing {
         boolean neat = player.isShiftKeyDown();
         Target t = target(level, player, hit);
         Vector3d at;
-        if (t != null) at = neat ? beside(level, player, p, t) : loose(level, player, p, t, null);
+        if (t != null) at = neat || t.pile == null ? beside(level, player, p, t) : ontoPile(level, player, p, t);
         else if (hit == null) return false;
-        else at = neat ? standOnGrid(level, player, p, hit) : loose(level, player, p, null, hit);
+        else at = onGrid(level, player, p, hit, !neat);
         if (at == null) return false;
         level.playSound(null, at.x, at.y, at.z, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1F, neat ? 0.9F : 0.8F + level.random.nextFloat() * 0.2F);
         if (!player.getAbilities().instabuild) stack.split(1);
@@ -124,58 +122,29 @@ public final class WoodPlacing {
                 new Vector3d(hit.getLocation().x, hit.getLocation().y, hit.getLocation().z));
     }
 
-    // ---------- криво: куди дивиться гравець ----------
-
-    private static Vector3d loose(ServerLevel level, Player player, WoodPiece p, Target t, BlockHitResult block) {
-        RandomSource r = level.random;
-        boolean up = t != null && t.upright();
-        WoodPiece o = WoodPileBlockEntity.orientations(p, !up, Direction.Axis.Z).get(0);
-        Quaterniond q = new Quaterniond().rotateY(Math.toRadians(-player.getYRot() + (r.nextDouble() * 2 - 1) * YAW_JITTER));
-        // котрим кінцем і котрим боком — як трапилось: дрова не бувають однакові
-        if (r.nextBoolean()) q.rotateY(Math.PI);
-        if (r.nextBoolean()) q.rotateZ(Math.PI);
-        if (!up && o.sx == o.sy && r.nextBoolean()) q.rotateZ(Math.PI / 2);
-        double[] h = { o.sx / 32.0, o.sy / 32.0, o.sz / 32.0 };
-        Vector3d n, hit;
-        double floor;
-        if (t != null) {
-            n = t.normal();
-            hit = t.hit;
-            floor = t.bottom();
-        } else {
-            Direction f = block.getDirection();
-            BlockState s = level.getBlockState(block.getBlockPos());
-            if (s.canBeReplaced()) f = Direction.UP;                       // клацнув по траві — лягає на місце трави
-            n = new Vector3d(f.getStepX(), f.getStepY(), f.getStepZ());
-            hit = new Vector3d(block.getLocation().x, block.getLocation().y, block.getLocation().z);
-            floor = Math.floor(hit.y);
+    /** Просто ПКМ по купі: лежачи вздовж погляду (на той, що стоїть, — стоячи) — у цю клітинку, інакше туди, куди дивиться грань, чи зверху */
+    private static Vector3d ontoPile(ServerLevel level, Player player, WoodPiece p, Target t) {
+        BlockPos b = t.pile.getBlockPos();
+        for (BlockPos cell : t.face == Direction.DOWN ? List.of(b) : List.of(b, b.relative(t.face), b.above())) {
+            Vector3d done = inPile(level, p, null, !t.upright(), cell, t.hit, player.getDirection().getAxis());
+            if (done != null) return done;
         }
-        Vector3d c = new Vector3d(n).mul(reach(q, h, n) + GAP).add(hit);
-        if (Math.abs(n.y) < 0.5) c.y = floor + reach(q, h, new Vector3d(0, 1, 0)) + GAP;     // збоку — стоїть там, де й те, на що клацнув
-        double a = r.nextDouble() * Math.PI * 2, m = r.nextDouble() * MOVE_JITTER;
-        Vector3d side = new Vector3d(Math.cos(a) * m, 0, Math.sin(a) * m);
-        if (Math.abs(n.y) < 0.5) side.fma(-side.dot(n), n);
-        side.y = 0;
-        c.add(side);
-        WoodBodyEntity e = body(level, o, c, q);
-        PhysicsWorld world = PhysicsWorld.of(level);
-        Vector3d free = room(world, e, c, q);
-        return free == null ? null : settle(level, world, e, free, q);
+        return null;
     }
 
-    // ---------- рівно ----------
-
-    /** Присів, на землю чи блок: стоячи, по сітці купи; там заважає кривий шматок чи опора не ціла — стоячи, рівно, фізичним */
-    private static Vector3d standOnGrid(ServerLevel level, Player player, WoodPiece p, BlockHitResult hit) {
+    /** На землю чи блок, по сітці купи; купа там не стане (фізичний шматок, півблок) — так само рівно, але фізичним */
+    private static Vector3d onGrid(ServerLevel level, Player player, WoodPiece p, BlockHitResult hit, boolean lying) {
         BlockPos b = hit.getBlockPos();
-        BlockPos cell = level.getBlockState(b).canBeReplaced() ? b : b.relative(hit.getDirection());
-        Vector3d done = inPile(level, p, null, cell, new Vector3d(hit.getLocation().x, hit.getLocation().y, hit.getLocation().z), player.getDirection().getAxis());
+        boolean plant = level.getBlockState(b).canBeReplaced();
+        BlockPos cell = plant ? b : b.relative(hit.getDirection());
+        Direction.Axis along = player.getDirection().getAxis();
+        Vector3d done = inPile(level, p, null, lying, cell, new Vector3d(hit.getLocation().x, hit.getLocation().y, hit.getLocation().z), along);
         if (done != null) return done;
-        WoodPiece o = WoodPileBlockEntity.orientations(p, false, player.getDirection().getAxis()).get(0);
+        WoodPiece o = anySide(WoodPileBlockEntity.orientations(p, lying, along).get(0), level.random);
         double[] h = { o.sx / 32.0, o.sy / 32.0, o.sz / 32.0 };
         Quaterniond q = new Quaterniond();
-        Direction f = hit.getDirection();
-        Vector3d c = new Vector3d(hit.getLocation().x + f.getStepX() * (h[0] + GAP), f == Direction.UP ? hit.getLocation().y + h[1] + GAP : cell.getY() + h[1] + GAP,
+        Direction f = plant ? Direction.UP : hit.getDirection();
+        Vector3d c = new Vector3d(hit.getLocation().x + f.getStepX() * (h[0] + GAP), f == Direction.UP && !plant ? hit.getLocation().y + h[1] + GAP : cell.getY() + h[1] + GAP,
                 hit.getLocation().z + f.getStepZ() * (h[2] + GAP));
         WoodBodyEntity e = body(level, o, c, q);
         PhysicsWorld world = PhysicsWorld.of(level);
@@ -183,17 +152,30 @@ public final class WoodPlacing {
         return free == null ? null : settle(level, world, e, free, q);
     }
 
-    /** Присів, на шматок: рівно впритул, так само повернутий */
+    /** Той самий шматок на тому самому місці, але випадковим боком і кінцем: розміри й напрям волокон ті самі, кора й розкол — де трапиться */
+    public static WoodPiece anySide(WoodPiece o, RandomSource r) {
+        List<WoodPiece> l = new ArrayList<>();
+        for (Quaterniond t : WoodPiece.turnsNear(new Quaterniond())) {
+            WoodPiece w = o.rotated(new org.joml.Matrix3d().rotation(t));
+            if (w.sx == o.sx && w.sy == o.sy && w.sz == o.sz && w.grain == o.grain) l.add(w);
+        }
+        WoodPiece w = l.get(r.nextInt(l.size()));
+        w.x = o.x; w.y = o.y; w.z = o.z;
+        return w;
+    }
+
+    /** Присів, на шматок (або просто на фізичний): впритул, так само повернутий; до купи — лише купою */
     private static Vector3d beside(ServerLevel level, Player player, WoodPiece p, Target t) {
         if (t.pile != null) {
             BlockPos b = t.pile.getBlockPos();
             Direction.Axis along = player.getDirection().getAxis();
             for (BlockPos cell : cells(t, b)) {
-                Vector3d done = inPile(level, p, t.piece, cell, t.hit, along);
+                Vector3d done = inPile(level, p, t.piece, false, cell, t.hit, along);
                 if (done != null) return done;
             }
+            return null;
         }
-        WoodPiece o = like(p, t);
+        WoodPiece o = anySide(like(p, t), level.random);
         double[] h = { o.sx / 32.0, o.sy / 32.0, o.sz / 32.0 };
         int up = t.up(), len = t.upright() ? -1 : longest(t);                // лежачі складаються збоку й зверху, а не торець до торця
         double down = axis(t.q, up).y > 0 ? -1 : 1;                         // у системі бруска: у який бік уздовж up — низ
@@ -225,7 +207,6 @@ public final class WoodPlacing {
         WoodBodyEntity e = body(level, o, t.c, t.q);
         for (Vector3d s : spots) {
             Vector3d c = t.q.transform(new Vector3d(s)).add(t.c);
-            if (t.pile != null) c.y -= SINK;
             if (fits(world, e, c, t.q) && world.standsFirm(e)) return lay(level, world, e, c, t.q);      // точно за сусідом, без «опускання»: ряди не розходяться
         }
         return null;
@@ -254,8 +235,8 @@ public final class WoodPlacing {
         return l;
     }
 
-    /** Докласти в купу в клітинці (немає — почати нову); like — як цей шматок, null — стоячи. null — не влазить */
-    private static Vector3d inPile(ServerLevel level, WoodPiece p, WoodPiece like, BlockPos cell, Vector3d hit, Direction.Axis along) {
+    /** Докласти в купу в клітинці (немає — почати нову); like — як цей шматок; немає — лежачи чи стоячи. null — не влазить */
+    private static Vector3d inPile(ServerLevel level, WoodPiece p, WoodPiece like, boolean lying, BlockPos cell, Vector3d hit, Direction.Axis along) {
         boolean fresh = !(level.getBlockEntity(cell) instanceof WoodPileBlockEntity);
         BlockState was = level.getBlockState(cell);
         if (fresh) {
@@ -266,7 +247,7 @@ public final class WoodPlacing {
         boolean ok = false;
         WoodPiece w = null;
         if (level.getBlockEntity(cell) instanceof WoodPileBlockEntity pile) {
-            ok = like == null ? pile.add(p, false, tx, tz, along) : pile.addLike(p, like, tx, tz, along);
+            ok = like == null ? pile.add(p, lying, tx, tz, along) : pile.addLike(p, like, tx, tz, along);
             if (ok) {
                 w = pile.pieces().get(pile.pieces().size() - 1);
                 Vector3d c = new Vector3d(cell.getX() + (w.x + w.sx / 2.0) / 16, cell.getY() + (w.y + w.sy / 2.0) / 16, cell.getZ() + (w.z + w.sz / 2.0) / 16);
@@ -276,6 +257,9 @@ public final class WoodPlacing {
                     pile.pieces().remove(w);
                     if (!fresh) pile.changed();
                     ok = false;
+                } else {
+                    pile.pieces().set(pile.pieces().size() - 1, w = anySide(w, level.random));
+                    pile.changed();
                 }
             }
         }

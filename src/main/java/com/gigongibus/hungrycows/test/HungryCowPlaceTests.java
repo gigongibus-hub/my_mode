@@ -30,7 +30,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-/** Розкладання шматків (Fij, 24.12): криво, куди дивиться; присівши — рівно й швидко. І що падаюче дерево не ламає камінь, цеглу, мідь */
+/** Розкладання шматків (Fij, 24.12): звичайною купою, різними боками; присівши — стоячи або складає далі. І що падаюче дерево не ламає камінь, цеглу, мідь */
 @GameTestHolder(HungryCowsMod.MODID)
 @PrefixGameTestTemplate(false)
 public class HungryCowPlaceTests {
@@ -69,114 +69,92 @@ public class HungryCowPlaceTests {
 
     private static double height(WoodBodyEntity e) { double[] b = e.body.aabb(); return b[4] - b[1]; }
 
-    /** Поворот довгого боку від погляду, градуси −90…90 */
-    private static double off(WoodBodyEntity e, float yRot) {
-        WoodPiece w = e.body.parts.get(0).piece;
-        Vector3d a = e.body.rot.transform(new Vector3d(w.sx >= w.sy && w.sx >= w.sz ? 1 : 0, w.sy > w.sx && w.sy >= w.sz ? 1 : 0, w.sz > w.sx && w.sz > w.sy ? 1 : 0));
-        double d = Math.toDegrees(Math.atan2(-a.x, a.z)) - yRot;
-        return d - 180 * Math.round(d / 180);
-    }
-
     private static void clear(GameTestHelper h) {
         bodies(h).forEach(WoodBodyEntity::discard);
         for (int x = 1; x < 14; x++) for (int z = 1; z < 14; z++) for (int y = 2; y < 6; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
         h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new AABB(h.absolutePos(new BlockPos(7, 3, 7))).inflate(9)).forEach(net.minecraft.world.entity.Entity::discard);
     }
 
-    // 1. Просто ПКМ: лежить, повернутий за поглядом (±8°), кожен інакше; і трава не заважає; за 4 с ніхто не вирівнявся й не поїхав
-    @GameTest(template = "arena", batch = "chop_place", timeoutTicks = 140)
-    public static void looseFollowsGaze(GameTestHelper h) {
+    private static WoodPileBlockEntity pile(GameTestHelper h, BlockPos b) { return h.getBlockEntity(b) instanceof WoodPileBlockEntity p ? p : null; }
+
+    /** Де кора й розкол (щоб порівняти, котрим боком лежить) */
+    private static String side(WoodPiece w) { return java.util.Arrays.toString(w.faces); }
+
+    // 1. Просто ПКМ: звичайна купа (не фізичне тіло), лежачи вздовж погляду, рівно по сітці, а боки різні; трава не заважає
+    @GameTest(template = "arena", batch = "chop_place", timeoutTicks = 60)
+    public static void looseRandomSides(GameTestHelper h) {
         TestWorld.calm(h);
-        var p = player(h, QUARTER, 12);
+        // четвертинка: дві сусідні грані з корою, дві — розкол
+        WoodPiece bark = WoodPiece.whole(Direction.Axis.Y, true, false, WoodPiece.OAK).split(Direction.Axis.X, 8, 0)[0].split(Direction.Axis.Z, 8, 0)[0];
+        var p = player(h, bark, 64);
         h.setBlock(new BlockPos(11, 1, 7), Blocks.GRASS_BLOCK);
         h.setBlock(new BlockPos(11, 2, 7), Blocks.GRASS);
-        List<Float> yaw = new ArrayList<>();
-        int ok = 0;
-        for (int i = 0; i < 6; i++) {
-            Vec3 at = new Vec3(3.5 + i * 1.6, 2, 7.5);
-            look(h, p, at.add(-1 + i * 0.4, 0, -1.5), at);
-            yaw.add(p.getYRot());
-            if (put(p, false)) ok++;
+        int ok = 0, bad = 0, n = 0;
+        java.util.Map<String, Integer> sides = new java.util.TreeMap<>();
+        for (int i = 0; i < 5; i++) {
+            BlockPos cell = new BlockPos(3 + i * 2, 2, 7);
+            boolean ew = i % 2 == 1;                                         // дивиться то на південь, то на схід
+            for (int k = 0; k < 4; k++) {
+                Vec3 at = Vec3.atBottomCenterOf(cell).add(0.1, pile(h, cell) == null ? 0 : 0.3, 0.1);
+                look(h, p, ew ? at.add(-1.6, 0, 0.3) : at.add(0.3, 0, -1.6), at);
+                if (put(p, false)) ok++;
+            }
+            var be = pile(h, cell);
+            if (be == null) continue;
+            for (WoodPiece w : be.pieces()) {
+                n++;
+                if (w.grain != (ew ? Direction.Axis.X : Direction.Axis.Z) || w.sy != 8 || w.x % 8 != 0 || w.y % 8 != 0 || w.z % 8 != 0) bad++;
+                if (!ew) sides.merge(side(w), 1, Integer::sum);
+            }
         }
-        var l = bodies(h);
-        List<Vector3d> was = l.stream().map(HungryCowPlaceTests::com).toList();
-        StringBuilder sb = new StringBuilder();
-        double worst = 0, lo = 99, hi = -99;
-        for (int i = 0; i < l.size(); i++) {
-            double o = off(l.get(i), yaw.get(i));
-            worst = Math.max(worst, Math.abs(o)); lo = Math.min(lo, o); hi = Math.max(hi, o);
-            sb.append(String.format("%.0f°%+.1f h%.2f %s; ", yaw.get(i), o, height(l.get(i)), l.get(i).body.asleep ? "спить" : "рухається"));
-        }
-        int n = l.size(), left = p.getMainHandItem().getCount(), placed = ok;
-        double w = worst, spread = hi - lo;
-        boolean flat = l.stream().allMatch(e -> height(e) < 0.52);
-        h.runAfterDelay(80, () -> {
-            double moved = 0;
-            for (int i = 0; i < l.size(); i++) moved = Math.max(moved, l.get(i).isRemoved() ? 99 : com(l.get(i)).distance(was.get(i)));
-            boolean grass = h.getBlockState(new BlockPos(11, 2, 7)).isAir();
-            LOG.info("[тест] looseFollowsGaze: {} поклав {}, лишилось {}, розкид {}, зсув за 4 с {}, трава примнута {}", sb, placed, left, spread, moved, grass);
-            clear(h);
-            h.setBlock(new BlockPos(11, 1, 7), Blocks.STONE);
-            h.assertTrue(placed == 6 && n == 6 && left == 6 && flat, "не всі лягли пласко: " + sb);
-            h.assertTrue(w <= WoodPlacing.YAW_JITTER + 0.1 && spread > 0.5, "не за поглядом або однаково: " + sb);
-            h.assertTrue(moved < 0.03 && grass, "зсунулись: " + moved);
-            h.succeed();
-        });
+        int phys = bodies(h).size(), left = p.getMainHandItem().getCount();
+        boolean grass = pile(h, new BlockPos(11, 2, 7)) != null;
+        LOG.info("[тест] looseRandomSides: поклав {}, у купах {}, криво {}, тіл {}, лишилось {}, різних боків {}: {}", ok, n, bad, phys, left, sides.size(), sides);
+        clear(h);
+        h.setBlock(new BlockPos(11, 1, 7), Blocks.STONE);
+        h.assertTrue(ok == 20 && n == 20 && left == 44 && bad == 0 && phys == 0 && grass, "не так лягли: " + ok + "/" + n + ", криво " + bad + ", фізичних " + phys);
+        h.assertTrue(sides.size() >= 3, "усі одним боком: " + sides);
+        h.succeed();
     }
 
-    // 2. Присів на землю — стоїть (купа); без Shift на той, що стоїть, — теж стоїть; Shift на кривий лежачий — рівно за ним; Shift на купу — складає
+    // 2. Присів на землю — стоїть; без Shift на той, що стоїть, — теж стоїть; Shift тримає — складає далі; усе купами. До косого фізичного — рівно за ним
     @GameTest(template = "arena", batch = "chop_place", timeoutTicks = 140)
     public static void sneakStacksNeatly(GameTestHelper h) {
         TestWorld.calm(h);
         var p = player(h, QUARTER, 64);
-        // стоїть
+        BlockPos cell = new BlockPos(3, 2, 3), lie = new BlockPos(6, 2, 3), o = h.absolutePos(BlockPos.ZERO);
         look(h, p, new Vec3(3.5, 2, 1.7), new Vec3(3.5, 2, 3.5));
-        boolean a = put(p, true) && h.getBlockEntity(new BlockPos(3, 2, 3)) instanceof WoodPileBlockEntity b && b.pieces().size() == 1 && b.pieces().get(0).sy == 16;
-        WoodPiece s = a ? ((WoodPileBlockEntity) h.getBlockEntity(new BlockPos(3, 2, 3))).pieces().get(0) : QUARTER;
+        boolean a = put(p, true) && pile(h, cell) != null && pile(h, cell).pieces().size() == 1;
+        WoodPiece s = a ? pile(h, cell).pieces().get(0) : QUARTER;
         look(h, p, new Vec3(3.5, 2, 1.7), new Vec3(3 + (s.x + 4) / 16.0, 2.6, 3 + s.z / 16.0));
         boolean b = put(p, false);
-        var l1 = bodies(h);
-        boolean stands = l1.size() == 1 && height(l1.get(0)) > 0.98;
-        // Shift, тримає на купі: чотири четвертинки заповнюють клітинку, далі — нова клітинка чи впритул
-        l1.forEach(WoodBodyEntity::discard);
-        look(h, p, new Vec3(3.5, 2, 1.7), new Vec3(3 + (s.x + 4) / 16.0, 2.6, 3 + s.z / 16.0));
         int fill = 0;
-        for (int i = 0; i < 3; i++) if (put(p, true)) fill++;
-        int inCell = ((WoodPileBlockEntity) h.getBlockEntity(new BlockPos(3, 2, 3))).pieces().size();
-        // кривий лежачий, на нього й поруч — рівно
-        look(h, p, new Vec3(9, 2, 5), new Vec3(9.6, 2, 7.5));
-        boolean c = put(p, false);
-        WoodBodyEntity first = bodies(h).get(bodies(h).size() - 1);
-        int n0 = bodies(h).size(), neat = 0;
-        Vector3d m = com(first);
-        BlockPos o = h.absolutePos(BlockPos.ZERO);
-        look(h, p, new Vec3(9, 2, 5), new Vec3(m.x - o.getX(), m.y - o.getY(), m.z - o.getZ()));
-        for (int i = 0; i < 6; i++) if (put(p, true)) neat++;
-        var row = bodies(h);
-        double turn = 0;
-        for (var e : row) if (e.getId() > first.getId())
-            for (int k = 0; k < 3; k++) {                                    // осі збігаються (з точністю до знаку й порядку)
-                Vector3d v = e.body.rot.transform(new Vector3d(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0));
-                double best = 0;
-                for (int j = 0; j < 3; j++) best = Math.max(best, Math.abs(v.dot(first.body.rot.transform(new Vector3d(j == 0 ? 1 : 0, j == 1 ? 1 : 0, j == 2 ? 1 : 0)))));
-                turn = Math.max(turn, Math.toDegrees(Math.acos(Math.min(1, best))));
-            }
-        long asleep = row.stream().filter(e -> e.body.asleep).count();
-        List<Vector3d> was = row.stream().map(HungryCowPlaceTests::com).toList();
-        int n1 = row.size(), done = neat, filled = fill;
-        double t = turn;
-        h.runAfterDelay(80, () -> {
-            double moved = 0;
-            for (int i = 0; i < row.size(); i++) moved = Math.max(moved, row.get(i).isRemoved() ? 99 : com(row.get(i)).distance(was.get(i)));
-            LOG.info("[тест] sneakStacksNeatly: стоїть {}, на нього без Shift {} стоїть {}, у клітинці {} (доклав {}), криво {}, рівно до нього {} з 6 (тіл {} → {}), кут {}, спить {}, зсув {}",
-                    a, b, stands, inCell, filled, c, done, n0, n1, t, asleep, moved);
-            boolean inPlayer = row.stream().anyMatch(e -> e.isRemoved() || e.body.aabb()[2] < h.absolutePos(BlockPos.ZERO).getZ() + 5.3 && e.getId() > first.getId());
+        for (int i = 0; i < 2; i++) if (put(p, true)) fill++;
+        boolean stand = a && pile(h, cell).pieces().size() == 4 && pile(h, cell).pieces().stream().allMatch(w -> w.sy == 16);
+        // лежача: Shift тримає — росте далі лежачими
+        look(h, p, new Vec3(6.5, 2, 1.7), new Vec3(6.5, 2, 3.5));
+        put(p, false);
+        look(h, p, new Vec3(6.5, 2, 1.7), new Vec3(6 + (pile(h, lie).pieces().get(0).x + 4) / 16.0, 2.25, 3));
+        int more = 0;
+        for (int i = 0; i < 7; i++) if (put(p, true)) more++;
+        int lying = 0;
+        for (BlockPos q : BlockPos.betweenClosed(new BlockPos(5, 2, 2), new BlockPos(7, 4, 4)))
+            if (pile(h, q) != null) lying += (int) pile(h, q).pieces().stream().filter(w -> w.sy == 8 && w.grain == Direction.Axis.Z).count();
+        int phys = bodies(h).size(), filled = fill, moreN = more, lyingN = lying;
+        // косий фізичний: рівно за ним
+        WoodBodyEntity first = Physics.spawnLog(h.getLevel(), h.absolutePos(new BlockPos(10, 2, 9)), 0, 1);
+        h.runAfterDelay(50, () -> {
+            Vector3d m = com(first);
+            look(h, p, new Vec3(m.x - o.getX(), 2, m.z - o.getZ() - 2.2), new Vec3(m.x - o.getX(), m.y - o.getY(), m.z - o.getZ()));
+            boolean c = put(p, true);
+            var l = bodies(h);
+            int n = l.size();
+            LOG.info("[тест] sneakStacksNeatly: стоїть {}, на нього {}, доклав {}, усі 4 стоять {}; лежачих доклав {}, лежить {}, фізичних {}; до фізичного {} (тіл {})",
+                    a, b, filled, stand, moreN, lyingN, phys, c, n);
             clear(h);
-            h.assertTrue(!inPlayer, "рівне росте гравцю під ноги");
-            h.assertTrue(a && b && stands, "стоячи не так");
-            h.assertTrue(filled == 3 && inCell == 4, "купа не складається: " + inCell);
-            h.assertTrue(c && done == 6 && n1 == n0 + done && t < 0.5, "не рівно до кривого: " + done + ", кут " + t);
-            h.assertTrue(moved < 0.05, "рівне розповзлось: " + moved);
+            h.assertTrue(a && b && filled == 2 && stand, "стоячи не так");
+            h.assertTrue(moreN == 7 && lyingN == 8 && phys == 0, "лежачі не складаються купою: " + moreN + "/" + lyingN + ", фізичних " + phys);
+            h.assertTrue(c && n == 2, "до фізичного не кладе");
             h.succeed();
         });
     }
@@ -194,10 +172,7 @@ public class HungryCowPlaceTests {
         look(h, p, new Vec3(4.4, 2, 2.4), new Vec3(4.4, 2.5, 4));
         p.setShiftKeyDown(true);
         boolean took = com.gigongibus.hungrycows.carry.Carrying.take(p, h.absolutePos(at));
-        p.setItemInHand(InteractionHand.MAIN_HAND, WoodPieceItem.of(QUARTER));
-        look(h, p, new Vec3(9, 2, 6), new Vec3(9.2, 2, 8));
-        boolean low = put(p, false);
-        p.getInventory().clearContent();
+        boolean low = Physics.spawnLog(h.getLevel(), h.absolutePos(new BlockPos(9, 2, 8)), 0, 1) != null;
         Vector3d m = com(bodies(h).get(0));
         look(h, p, new Vec3(9, 2, 6), new Vec3(m.x - o.getX(), m.y - o.getY(), m.z - o.getZ()));
         p.setShiftKeyDown(false);
@@ -235,38 +210,5 @@ public class HungryCowPlaceTests {
             h.assertTrue(bad.isEmpty(), "не так: " + bad);
             h.succeed();
         });
-    }
-
-    // 4. Замір: 300 розкладених шматків — скільки це тіку сервера (нічого не вирівнюється само)
-    @GameTest(template = "arena", batch = "chop_place_many", timeoutTicks = 200)
-    public static void manyLaidPieces(GameTestHelper h) {
-        TestWorld.calm(h);
-        var p = player(h, new WoodPiece(0, 0, 0, 4, 16, 4, Direction.Axis.Y), 64);
-        double[] base = new double[1];
-        int[] ok = new int[1];
-        h.runAfterDelay(20, () -> {
-            base[0] = avg(h, 15);
-            for (int i = 0; i < 360; i++) {
-                p.getMainHandItem().setCount(64);
-                Vec3 at = new Vec3(2.2 + i % 9 * 1.2, 2.01, 2.5 + i / 9 % 8 * 1.2);
-                look(h, p, at.add(0, 0.5, -0.6), at);
-                if (put(p, false)) ok[0]++;
-            }
-        });
-        h.runAfterDelay(170, () -> {
-            var l = bodies(h);
-            long asleep = l.stream().filter(e -> e.body.asleep).count();
-            LOG.info("[тест] manyLaidPieces: поклав {}, лежить {}, спить {}; тік сервера {} → {} мс", ok[0], l.size(), asleep, base[0], avg(h, 40));
-            clear(h);
-            h.assertTrue(l.size() == ok[0] && ok[0] > 200, "шматки зникли: " + l.size() + " з " + ok[0]);
-            h.succeed();
-        });
-    }
-
-    private static double avg(GameTestHelper h, int n) {
-        var s = h.getLevel().getServer();
-        long sum = 0;
-        for (int i = 0; i < n; i++) sum += s.tickTimes[(s.getTickCount() - 1 - i + 200) % 100];
-        return Math.round(sum / 1e4 / n) / 100.0;
     }
 }

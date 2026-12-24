@@ -60,24 +60,21 @@ public final class CarryClient {
             org.lwjgl.glfw.GLFW.GLFW_KEY_R, "key.categories.gameplay");
 
     // швидко складати (Fij, 24.12): присів, тримає ПКМ зі шматком, дивиться на шматок
-    public static final int FAST_AFTER = 6;                          // стільки тіків тримає — тоді швидко (одне клацання — один шматок)
-    public static final int FAST_DELAY = 1;                          // пауза гри між кладками, тіків (звичайна — 4)
+    public static final int HOLD_DELAY = 7;                          // тримає ПКМ зі шматком: один шматок раз на стільки тіків (звичайні блоки — 4; Fij: «десятки за секунду — дивно»)
 
-    private static int waiting, useHeld;
+    private static int waiting, lastDelay;
     private static java.lang.reflect.Field delay;
 
-    private static void fastStack(Minecraft mc) {
-        useHeld = mc.options.keyUse.isDown() && mc.screen == null ? useHeld + 1 : 0;
-        if (useHeld < FAST_AFTER || !mc.player.isShiftKeyDown() || !(mc.player.getMainHandItem().getItem() instanceof com.gigongibus.hungrycows.chop.WoodPieceItem)) return;
-        boolean onPiece = mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult eh && eh.getEntity() instanceof WoodBodyEntity
-                || mc.hitResult instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK
-                && mc.level.getBlockState(bh.getBlockPos()).is(com.gigongibus.hungrycows.chop.Chopping.WOOD_PILE.get());
-        if (!onPiece) return;
+    /** Тримає ПКМ зі шматком дерева — кладе спокійно, по одному раз на `HOLD_DELAY` (гра щойно поставила свою паузу 4 — довша) */
+    private static void calmStack(Minecraft mc) {
+        if (!(mc.player.getMainHandItem().getItem() instanceof com.gigongibus.hungrycows.chop.WoodPieceItem)) { lastDelay = 0; return; }
         try {
             if (delay == null) delay = net.minecraftforge.fml.util.ObfuscationReflectionHelper.findField(Minecraft.class, "f_91011_");
-            if (delay.getInt(mc) > FAST_DELAY) delay.setInt(mc, FAST_DELAY);
+            int d = delay.getInt(mc);
+            if (d == 4 && lastDelay != 5) delay.setInt(mc, d = HOLD_DELAY);
+            lastDelay = d;
         } catch (ReflectiveOperationException ex) {
-            useHeld = Integer.MIN_VALUE / 2;                         // не вийшло — складає зі звичайною швидкістю
+            lastDelay = 0;                                           // не вийшло — зі звичайною швидкістю гри
         }
     }
 
@@ -106,7 +103,7 @@ public final class CarryClient {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) { Carrying.clientClear(); waiting = 0; return; }
         if (waiting > 0) waiting--;
-        fastStack(mc);
+        calmStack(mc);
         boolean click = false;
         while (KEY.consumeClick()) click = true;
         if (!click || waiting > 0 || mc.player.isSpectator()) return;
