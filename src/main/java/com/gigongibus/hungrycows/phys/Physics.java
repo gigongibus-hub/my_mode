@@ -62,7 +62,10 @@ public final class Physics {
     public static void onBreak(BlockEvent.BreakEvent e) {
         if (!(e.getLevel() instanceof ServerLevel level)) return;
         PhysicsWorld.of(level).wakeNear(e.getPos());
+        boolean lying = FallenLogs.get(level).isFallen(level, e.getPos());
         FallenLogs.get(level).unmark(e.getPos());
+        // у творчому повалене дерево просто розбирають по блоку — решта лежить, як лежала (Fij, 25.12)
+        if (lying && e.getPlayer() != null && e.getPlayer().getAbilities().instabuild) return;
         BlockPos pos = e.getPos().immutable(), up = pos.above();
         // зламали колоду (чи зарубку) під деревом — дерево над нею падає (Fij, 21.11: «зламав нижній — дерево не падає»)
         boolean trunk = com.gigongibus.hungrycows.fell.TreeShape.woodOf(e.getState()) != null || e.getState().is(com.gigongibus.hungrycows.fell.Felling.FELLING_CUT.get());
@@ -82,6 +85,7 @@ public final class Physics {
         if (!(e.getLevel() instanceof ServerLevel level) || e.getAction() != PlayerInteractEvent.LeftClickBlock.Action.START) return;
         Player p = e.getEntity();
         if (Chopping.holdsAxe(p) && !p.isShiftKeyDown()) return;          // сокирою — рубати
+        if (p.getAbilities().instabuild) return;                          // у творчому — ламається, як простий блок (Fij, 25.12)
         if (!FallenLogs.get(level).isFallen(level, e.getPos())) return;
         e.setCanceled(true);
         Vec3 look = p.getLookAngle();

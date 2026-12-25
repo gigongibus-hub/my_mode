@@ -490,6 +490,39 @@ public class HungryCowPhysicsTests {
         });
     }
 
+    // Fij (25.12): у творчому колода поваленого дерева ламається, як простий блок, і сусідні (й та, що зверху) не стають фізичними; у виживанні — штовхається
+    @GameTest(template = "arena", batch = "phys_creative", timeoutTicks = 60)
+    public static void creativeBreaksFallenLog(GameTestHelper h) {
+        TestWorld.calm(h);
+        var lvl = h.getLevel();
+        BlockPos a = h.absolutePos(new BlockPos(6, 2, 7));
+        BlockPos[] logs = { a, a.east(), a.east(2), a.above() };
+        for (BlockPos q : logs) {
+            lvl.setBlock(q, Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X), 3);
+            FallenLogs.get(lvl).mark(q);
+        }
+        for (BlockPos q : BlockPos.betweenClosed(a.offset(3, 0, -1), a.offset(4, 2, 1))) lvl.setBlock(q, Blocks.OAK_LEAVES.defaultBlockState(), 3);   // крона
+        var p = net.minecraftforge.common.util.FakePlayerFactory.get(lvl, new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("creative".getBytes()), "creative"));
+        p.moveTo(a.getX() + 0.5, a.getY(), a.getZ() + 2.5, 180, 30);
+        p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        p.gameMode.changeGameModeForPlayer(net.minecraft.world.level.GameType.CREATIVE);
+        var action = net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK;
+        p.gameMode.handleBlockBreakAction(a, action, Direction.SOUTH, lvl.getMaxBuildHeight(), 1);
+        h.runAfterDelay(10, () -> {
+            var box = new net.minecraft.world.phys.AABB(a).inflate(8);
+            boolean gone = lvl.getBlockState(a).isAir(), rest = lvl.getBlockState(logs[1]).is(Blocks.OAK_LOG) && lvl.getBlockState(logs[2]).is(Blocks.OAK_LOG) && lvl.getBlockState(logs[3]).is(Blocks.OAK_LOG);
+            int bodies = lvl.getEntitiesOfClass(WoodBodyEntity.class, box).size();
+            p.gameMode.changeGameModeForPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+            p.gameMode.handleBlockBreakAction(logs[1], action, Direction.SOUTH, lvl.getMaxBuildHeight(), 2);
+            int survival = lvl.getEntitiesOfClass(WoodBodyEntity.class, box).size();
+            LOG.info("[тест] creativeBreaksFallenLog: зламано {}, решта лежить {}, тіл {}; у виживанні тіл {}", gone, rest, bodies, survival);
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(gone && rest && bodies == 0, "у творчому не зламалось просто");
+            h.assertTrue(survival == 1, "у виживанні має штовхатись: " + survival);
+            h.succeed();
+        });
+    }
+
     // 7. Fij (20.11): «гравець відскакує при наближенні» — свиня поруч із колодою (не торкається) стоїть, ледь у ній — лише виштовхує
     //    на глибину, а не відкидає; сокирою по шматку — шматок одразу купою (рубати далі)
     @GameTest(template = "arena", batch = "phys", timeoutTicks = 120)

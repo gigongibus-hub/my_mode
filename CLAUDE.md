@@ -1765,6 +1765,8 @@
   у стовбурі, хоч куди повернеш голову (`PlayerAnims.lodged`), дрижить, ривок розхитує руків'я довкола леза, збоку гравець
   відхиляється назад (`strain`), камеру хитає, вирвав — сокира вилітає. Тести crookedFallLiesInRow15/30/42, punchPushesNotchedTree.
   У грі: сокира, кулак, рівний стовбур — видно; хитання камери знімком не ловив.
+  У ТВОРЧОМУ (Fij, 25.12, 1.0.14) колода поваленого дерева ламається, як простий блок: ЛКМ її не будить (`Physics.onLeftClick`), а зламана не будить
+  тих, що зверху (`onBreak`). У виживанні — як було (штовхається). Тест creativeBreaksFallenLog (партія "phys_creative").
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
