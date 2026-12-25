@@ -120,7 +120,7 @@ public final class Carrying {
 
     /** Предмет зі шматка; цілий і недоторканий — сама колода */
     public static ItemStack stackOf(WoodPiece w) {
-        if (w.volume() == WoodPiece.FULL * WoodPiece.FULL * WoodPiece.FULL && w.notch <= 0)
+        if (w.volume() == WoodPiece.FULL * WoodPiece.FULL * WoodPiece.FULL && w.notch <= 0 && w.carve == null)
             for (String id : new String[] { "%s_log", "stripped_%s_log", "%s_wood", "stripped_%s_wood" }) {
                 Block b = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation("minecraft", id.formatted(w.wood)));
                 WoodPiece whole = b == null ? null : Chopping.pieceOfLog(b.defaultBlockState());
@@ -410,6 +410,8 @@ public final class Carrying {
         } else if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut) {
             WoodPiece w = Chopping.pieceOfLog(WoodPiece.block(cut.wood(), false).defaultBlockState());
             if (cut.felled() && w != null) { w.sy = Math.max(1, cut.at()); w.faces[Direction.UP.get3DDataValue()] = WoodPiece.END; }
+            // зруб лишається на зламаному пні й на недорубаній колоді (Fij, 25.12)
+            if (w != null) w.carve = com.gigongibus.hungrycows.chop.Carve.of(cut.profile()[0], cut.felled() ? null : cut.profile()[1], cut.at(), w);
             if (w != null) out.add(stackOf(w));
         } else {
             out.add(new ItemStack(st.getBlock()));

@@ -35,6 +35,9 @@ public final class WoodPiece {
     /** Малюнок боків віддзеркалений: 1 — упоперек волокон, 2 — уздовж (щоб покладені з рук були різні, навіть коли кора однакова) */
     public byte flip;
 
+    /** Зруб сокирою (Fij, 25.12): низ стовбура, верх пня; null — рівний. Лише вигляд */
+    public Carve carve;
+
     /** Місце шматка в колоді вздовж осі: є кора з одного боку — він скраю, немає ніде — посередині */
     public int origin(Direction.Axis a) {
         int i = a.ordinal(), n = size(a);
@@ -118,6 +121,7 @@ public final class WoodPiece {
         p.notch = notch; p.notchAxis = notchAxis; p.notchAt = notchAt;
         p.wood = wood;
         p.flip = flip;
+        p.carve = carve;
         p.fromMove = fromMove; p.fromTurn = fromTurn; p.fromTick = fromTick; p.fromNanos = fromNanos;
         return p;
     }
@@ -143,6 +147,10 @@ public final class WoodPiece {
         b.from[axis.ordinal()] += n - lb;
         a.set(axis, p0, la);
         b.set(axis, p0 + n - lb, lb);
+        if (carve != null) {
+            a.carve = carve.part(axis, n, 0, la);
+            b.carve = carve.part(axis, n, n - lb, lb);
+        }
         byte cut = axis == grain ? END : SPLIT;
         Direction pos = Direction.fromAxisAndDirection(axis, Direction.AxisDirection.POSITIVE);
         a.faces[pos.get3DDataValue()] = cut;
@@ -165,6 +173,11 @@ public final class WoodPiece {
         WoodPiece p = new WoodPiece(0, 0, 0, s[perm[0]], s[perm[1]], s[perm[2]], ax[indexOf(perm, grain.ordinal())]);
         p.wood = wood;
         p.flip = flip;
+        if (carve != null) {
+            int[] r = new int[9];
+            for (int i = 0; i < 3; i++) r[i * 3 + perm[i]] = 1;
+            p.carve = carve.turned(r);
+        }
         for (int newAxis = 0; newAxis < 3; newAxis++) {
             Direction.Axis from = ax[perm[newAxis]], to = ax[newAxis];
             p.from[newAxis] = this.from[perm[newAxis]];
@@ -190,6 +203,7 @@ public final class WoodPiece {
             for (int mirror = 0; mirror < 8; mirror++) {
                 WoodPiece m = o.copy();
                 for (int a = 0; a < 3; a++) if ((mirror >> a & 1) != 0) { m.faces[2 * a] = o.faces[2 * a + 1]; m.faces[2 * a + 1] = o.faces[2 * a]; }
+                if (carve != null) m.carve = o.carve.turned((mirror & 1) != 0 ? -1 : 1, 0, 0, 0, (mirror & 2) != 0 ? -1 : 1, 0, 0, 0, (mirror & 4) != 0 ? -1 : 1);
                 if (best == null || java.util.Arrays.compare(m.faces, best.faces) < 0) best = m;
             }
         }
@@ -232,7 +246,7 @@ public final class WoodPiece {
 
     /** Складаються в один стос (обидва — у єдиному повороті): дерево й розмір; нерозколоті вздовж — ще й обтесана чи з корою */
     public boolean stacksWith(WoodPiece o) {
-        return sx == o.sx && sy == o.sy && sz == o.sz && wood.equals(o.wood)
+        return sx == o.sx && sy == o.sy && sz == o.sz && wood.equals(o.wood) && java.util.Objects.equals(carve, o.carve)
                 && (sx < FULL || sz < FULL || barkSides(look()) > 0 == barkSides(o.look()) > 0);
     }
 
@@ -258,6 +272,11 @@ public final class WoodPiece {
         p.grain = g;
         p.wood = wood;
         p.flip = flip;
+        if (carve != null) {
+            int[] m = new int[9];
+            for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) m[i * 3 + j] = (int) Math.round(r.get(j, i));
+            p.carve = carve.turned(m);
+        }
         return p;
     }
 
@@ -316,6 +335,7 @@ public final class WoodPiece {
         if (cut != 0) t.putByte("Cut", cut);
         if (flip != 0) t.putByte("Flip", flip);
         if (from[0] >= 0 || from[1] >= 0 || from[2] >= 0) t.putIntArray("Origin", from.clone());
+        if (carve != null) t.put("Carve", carve.save());
         if (notch > 0) { t.putFloat("Notch", notch); t.putInt("NotchAxis", notchAxis); t.putInt("NotchAt", notchAt); }
         if (!DARK_OAK.equals(wood)) t.putString("Wood", wood);     // старі шматки — темний дуб
         return t;
@@ -332,6 +352,7 @@ public final class WoodPiece {
         p.flip = t.getByte("Flip");
         int[] o = t.getIntArray("Origin");
         if (o.length == 3) System.arraycopy(o, 0, p.from, 0, 3);
+        if (t.contains("Carve")) p.carve = Carve.load(t.getCompound("Carve"));
         p.notch = t.getFloat("Notch");
         p.notchAxis = t.contains("NotchAxis") ? t.getInt("NotchAxis") : -1;
         p.notchAt = t.contains("NotchAt") ? t.getInt("NotchAt") : -1;

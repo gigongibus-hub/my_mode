@@ -171,7 +171,6 @@ public final class BodyChop {
         for (int i = 0; i < old.parts.size(); i++) if (i != index && !old.parts.get(i).gone) parts.add(old.parts.get(i).copy());
         int first = parts.size();
         for (WoodPiece wp : work) parts.add(Part.piece(wp, cell, PhysicsWorld.LOG_MASS));
-        if (work.size() == 1) parts.get(first).carve = old.parts.get(index).carve;   // сокира застрягла — вирубаний торець той самий
         // хто з ким тримається: тимчасове тіло з усіма частинами (граф стиків), без стику між самими половинками
         RigidBody all = new RigidBody();
         all.parts.addAll(parts);

@@ -46,6 +46,6 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
                         .uv(t.getU(CarvedLog.u(d, v)), t.getV(CarvedLog.v(d, v))).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
                         .normal(p.normal(), 0, 1, 0).endVertex();
         };
-        CarvedLog.draw(lo, be.felled() ? null : hi, !be.felled(), be.at(), out);
+        CarvedLog.draw(lo, be.felled() ? null : hi, be.at(), CarvedLog.ALL, out);
     }
 }

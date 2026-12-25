@@ -106,6 +106,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
      * лініями гри, а ті завжди однаково товсті на екрані — здалеку закривали все дерево (Fij, 25.12). Далеко — тануть.
      */
     private static void ink(WoodPiece w, int seams6, PoseStack pose, MultiBufferSource buf, int light) {
+        if (w.carve != null) seams6 = 0;                            // край зрубу нерівний — рівні лінії висіли б у повітрі
         if ((seams6 & 63) == 0 && w.notchAxis < 0) return;
         PoseStack.Pose p = pose.last();
         float[] mn = { w.x, w.y, w.z }, mx = { w.x + w.sx, w.y + w.sy, w.z + w.sz };
@@ -179,6 +180,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
      * поворотом, а колоди тіла теж малюються без нього — шматок виходив удвічі темнішим за колоди поруч.
      */
     public static void drawPiece(WoodPiece w, VertexConsumer vc, PoseStack.Pose p, int light, boolean shaded) {
+        if (w.carve != null) { drawCarved(w, vc, p, null, null, null, light, shaded); return; }
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
         TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[w.anyBark() ? 2 : 3]) };   // без кори — зріз обтесаної, без темного кільця
@@ -188,6 +190,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
 
     /** Шматок фізичного тіла: світло й тіні кожної точки — з `BodyLight` (як у блоків), turn — як він повернутий у світі */
     static void drawPiece(WoodPiece w, VertexConsumer vc, PoseStack.Pose p, BodyLight.Lit lit, net.minecraft.world.level.Level level, org.joml.Quaternionf turn) {
+        if (w.carve != null) { drawCarved(w, vc, p, lit, level, turn, 0, false); return; }
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
         TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[w.anyBark() ? 2 : 3]) };
@@ -197,20 +200,34 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         }
     }
 
-    /** Обрубок стовбура, що падає: низ вирубаний сокирою (`Part.carve`; Fij, 25.12) */
-    static void drawCarved(WoodPiece w, float[] carve, VertexConsumer vc, PoseStack.Pose p, BodyLight.Lit lit, net.minecraft.world.level.Level level, org.joml.Quaternionf turn) {
+    /**
+     * Шматок зі зрубом (`WoodPiece.carve`; Fij, 25.12): стовбур, що падає чи лежить, зламаний пень. lit — у фізичному тілі, null — у купі,
+     * в руці (тоді light і shaded).
+     */
+    private static void drawCarved(WoodPiece w, VertexConsumer vc, PoseStack.Pose p, BodyLight.Lit lit, net.minecraft.world.level.Level level,
+                                   org.joml.Quaternionf turn, int light, boolean shaded) {
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
         TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(FellingCutRenderer.fresh(w.wood)), atlas.apply(rl[2]) };
-        CarvedLog.draw(null, carve, false, w.y, (d, q, kind, dim) -> {
-            if (kind == CarvedLog.CUT) lit.carved(level, d, turn); else lit.face(level, d, turn);
-            for (float[] v : q) {
-                lit.at(v[0] / 16F, v[1] / 16F, v[2] / 16F);
-                float c = lit.bright * dim;
+        var carve = w.carve;
+        boolean back = carve.mirrored();
+        CarvedLog.draw(carve.lo, carve.hi, carve.at, carve.box, (d0, q, kind, dim) -> {
+            Direction d = carve.dir(d0);
+            if (lit != null) { if (kind == CarvedLog.CUT) lit.carved(level, d, turn); else lit.face(level, d, turn); }
+            for (int i = 0; i < 4; i++) {
+                float[] o = q[back ? 3 - i : i], v = carve.point(w, o);
+                float c = dim;
+                int l = light;
+                if (lit != null) {
+                    lit.at(v[0] / 16F, v[1] / 16F, v[2] / 16F);
+                    c *= lit.bright;
+                    l = lit.light;
+                } else if (shaded && dim == 1) c *= shade(d);        // навскісні грані вже затінені за нахилом
+                boolean flat = lit == null && shaded;
                 vc.vertex(p.pose(), v[0] / 16F, v[1] / 16F, v[2] / 16F).color(c, c, c, 1F)
-                        .uv(tex[kind].getU(CarvedLog.u(d, v)), tex[kind].getV(CarvedLog.v(d, v)))
-                        .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(lit.light)
-                        .normal(p.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
+                        .uv(tex[kind].getU(CarvedLog.u(d0, o)), tex[kind].getV(CarvedLog.v(d0, o)))
+                        .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(l)
+                        .normal(p.normal(), flat ? 0 : d.getStepX(), flat ? 1 : d.getStepY(), flat ? 0 : d.getStepZ()).endVertex();
             }
         });
     }

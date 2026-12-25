@@ -205,7 +205,7 @@ public class HungryCowFellTests {
             h.assertTrue(fellAt[0] > 140 && fellAt[0] < 220, "наполовину дорубане не впало саме: " + fellAt[0]);
             h.assertTrue(onGround, "колода лягла не на місце трісок:" + logs);
             h.assertTrue(upright == 0, "тріски стоять сторчма: " + upright);
-            h.assertTrue(chips + small >= 3, "немає трісок: " + chips + "/" + small);
+            h.assertTrue(chips + small == 0, "тріски досі випадають шматками: " + chips + "/" + small);
             h.succeed();
         });
     }
@@ -488,6 +488,75 @@ public class HungryCowFellTests {
             h.assertTrue(main != null && Math.abs(up[0]) < 0.35, "дерево не впало: " + up[0]);
             h.succeed();
         });
+    }
+
+    // Fij (25.12): «коли дерево стає фізичним, зруб пропадає»; «крізь фізичне дерево і в нього можна ставити блоки»
+    @GameTest(template = "arena", batch = "fell_carve", timeoutTicks = 300)
+    public static void cutStaysAndNoBlocksInTree(GameTestHelper h) {
+        TestWorld.calm(h);
+        Wind.set(h.getLevel(), 0, true);
+        BlockPos base = new BlockPos(3, 2, 7), abs = h.absolutePos(base);
+        var lvl = h.getLevel();
+        clear(h);
+        growOak(h, base, 7);
+        var p = axePlayer(h);
+        Felling.fellAt(lvl, abs, Direction.EAST);
+        boolean[] ok = new boolean[6];
+        String[] why = { "" };
+        h.runAfterDelay(110, () -> {
+            var l = trees(h, abs, 12);
+            if (l.isEmpty()) return;
+            var body = l.get(0).body;
+            for (var q : body.parts) if (q.piece != null && q.piece.carve != null) ok[0] = true;
+            // поставити камінь у лежачий стовбур, крізь нього і поруч, де вільно
+            org.joml.Vector3d c = null;
+            for (var q : body.parts) if (!q.leaf && !q.gone && q.piece == null) { c = body.toWorld(q.c.x, q.c.y, q.c.z, new org.joml.Vector3d()); break; }
+            if (c == null) return;
+            ItemStack stone = new ItemStack(Items.STONE, 8);
+            BlockPos in = BlockPos.containing(c.x, c.y, c.z), floor = new BlockPos(in.getX(), abs.getY() - 1, in.getZ());
+            p.moveTo(c.x, abs.getY(), c.z + 3);
+            ok[1] = !place(lvl, p, stone, floor, new Vec3(c.x, abs.getY(), c.z + 0.2));
+            Vec3 past = new Vec3(c.x, abs.getY(), c.z - 1.4);                  // за стовбуром: погляд іде крізь нього
+            ok[2] = !place(lvl, p, stone, BlockPos.containing(past.add(0, -0.5, 0)), past);
+            p.moveTo(c.x, abs.getY(), abs.getZ() + 6.2);
+            BlockPos free = new BlockPos(abs.getX() - 2, abs.getY() - 1, abs.getZ() + 5);
+            ok[3] = place(lvl, p, stone, free, Vec3.atCenterOf(free).add(0, 0.5, 0));
+            why[0] = c.toString();
+            l.get(0).toBlocks();
+        });
+        h.runAfterDelay(120, () -> {
+            for (BlockPos q : BlockPos.betweenClosed(abs.offset(-3, -1, -4), abs.offset(6, 3, 4)))
+                if (lvl.getBlockEntity(q) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity be) for (var w : be.pieces()) if (w.carve != null) {
+                    // розрубали — зруб лишився на тій частині, де був; збереження й предмет його пам'ятають
+                    var again = com.gigongibus.hungrycows.chop.WoodPiece.load(w.save());
+                    var item = com.gigongibus.hungrycows.chop.WoodPieceItem.piece(com.gigongibus.hungrycows.chop.WoodPieceItem.of(w));
+                    var half = w.split(w.grain, w.size(w.grain) / 2, 0);
+                    int kept = 0;
+                    for (var x : half) if (x.carve != null) kept++;
+                    ok[4] = again.carve != null && java.util.Arrays.equals(again.carve.box, w.carve.box) && item.carve != null && kept >= 1
+                            && item.canonical().save().equals(item.save());
+                }
+            p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
+            p.gameMode.destroyBlock(abs);                                      // пень — теж зі зрубом
+            for (var e : bodies(h, abs, 4)) for (var q : e.body.parts) if (q.piece != null && q.piece.carve != null) ok[5] = true;
+            for (var e : lvl.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(abs).inflate(3)))
+                if (e.getItem().getItem() instanceof com.gigongibus.hungrycows.chop.WoodPieceItem && com.gigongibus.hungrycows.chop.WoodPieceItem.piece(e.getItem()).carve != null) ok[5] = true;
+            LOG.info("[тест] cutStays: зруб лежить у тілі {}, камінь у стовбур не став {}, крізь стовбур не став {}, поруч став {}, у купі зруб {}, у пня {}; {}",
+                    ok[0], ok[1], ok[2], ok[3], ok[4], ok[5], why[0]);
+            clear(h);
+            for (int i = 0; i < 6; i++) h.assertTrue(ok[i], "не так: " + java.util.Arrays.toString(ok));
+            h.succeed();
+        });
+    }
+
+    private static boolean place(ServerLevel lvl, net.minecraft.world.entity.player.Player p, ItemStack s, BlockPos on, Vec3 at) {
+        BlockPos up = on.above();
+        boolean free = lvl.getBlockState(up).canBeReplaced();
+        p.setItemInHand(InteractionHand.MAIN_HAND, s);
+        s.useOn(new net.minecraft.world.item.context.UseOnContext(p, InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(at, Direction.UP, on, false)));
+        boolean put = free && lvl.getBlockState(up).is(Blocks.STONE);
+        if (put) lvl.setBlock(up, Blocks.AIR.defaultBlockState(), 3);
+        return put;
     }
 
     @GameTest(template = "arena", batch = "fell_torn", timeoutTicks = 100)

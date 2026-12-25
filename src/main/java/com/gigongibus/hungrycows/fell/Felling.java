@@ -61,10 +61,9 @@ public final class Felling {
     public static final float WEAK_WIND = 0.5F, WEAK_STORM = 1F;         // вітер — у півтора раза швидше, гроза — ще на стільки ж удвічі
     public static final int WARN_TICKS = 160;        // за 8 с до падіння тріщить і сипле листям
     public static final int WEAK_PLAYER = 64;        // само падає, лише коли гравець ближче 64 бл. (щоб було кому побачити)
-    // Fij (25.12): «щоб випадали опілки … їх можна було підбирати і рубати» — справжні тріски-шматки
-    public static final float CHIP_CHANCE = 0.6F;    // повний удар вибиває тріску з шансом 60%
-    public static final int[][] CHIPS = { { 2, 3, 1 }, { 3, 4, 1 }, { 4, 6, 2 } };   // їхні розміри, пікс. (ширина, довжина вздовж волокон, товщина)
-    public static final double CHIP_SPEED = 1.6, CHIP_SIDE = 1.3, CHIP_UP = 1.4;     // летять назад, убік і вгору (бл./с)
+    // Fij (25.12): тирса — частинками, а не шматками (`client/SawdustParticle`)
+    public static final int DUST_MIN = 8, DUST_POWER = 22;               // стільки частинок за удар: 8, за повний — ще 22
+    public static final double DUST_BACK = 0.09, DUST_SIDE = 0.08, DUST_UP = 0.1;    // летять до гравця, убік і вгору (бл./тік)
     public static final float AXE_BASE = 0.5F, AXE_PER_SPEED = 1 / 12F;   // сокира: ×(0,5 + швидкість/12) — дерев'яна 0,67, кам'яна 0,83, залізна 1, алмазна 1,17, незеритова 1,25
     public static final float AXE_PER_EFFICIENCY = 0.06F;                 // «Ефективність»: +6% за рівень
     public static final int TOUGH_FROM = 8;          // дерево понад 8 колод рубати довше …
@@ -92,6 +91,14 @@ public final class Felling {
     @SuppressWarnings("DataFlowIssue")
     public static final RegistryObject<BlockEntityType<FellingCutBlockEntity>> FELLING_CUT_BE = BLOCK_ENTITIES.register("felling_cut", () ->
             BlockEntityType.Builder.of(FellingCutBlockEntity::new, FELLING_CUT.get()).build(null));
+
+    public static final RegistryObject<net.minecraft.core.particles.ParticleType<BlockParticleOption>> SAWDUST =
+            com.gigongibus.hungrycows.glue.Glue.PARTICLES.register("sawdust", () -> new net.minecraft.core.particles.ParticleType<>(false, BlockParticleOption.DESERIALIZER) {
+                @Override
+                public com.mojang.serialization.Codec<BlockParticleOption> codec() {
+                    return BlockParticleOption.codec(this);
+                }
+            });
 
     public static void init() {
     }
@@ -165,11 +172,9 @@ public final class Felling {
             // тріски летять з місця удару назад, до гравця
             Vec3 at0 = new Vec3(pos.getX() + chip.x / 16, pos.getY() + be.at() / 16.0, pos.getZ() + chip.y / 16);
             Vec3 out = at0.subtract(look.scale(0.35)).add(0, 0.05, 0);
-            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, WoodPiece.block(be.wood(), true).defaultBlockState()),
-                    out.x, out.y, out.z, 4 + Math.round(12 * power), 0.12, 0.06, 0.12, 0.08);
+            sawdust(level, be.wood(), out, look, power);
             level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, WoodPiece.block(be.wood(), false).defaultBlockState()),
                     out.x, out.y, out.z, 2, 0.1, 0.05, 0.1, 0.05);
-            if (level.random.nextFloat() < CHIP_CHANCE * power) chip(level, pos, be, at0, look, power);
         }
         level.playSound(null, pos, SoundEvents.AXE_STRIP, SoundSource.BLOCKS, 1F, 0.7F + power * 0.3F);
         player.swing(InteractionHand.MAIN_HAND, true);
@@ -196,21 +201,15 @@ public final class Felling {
                 + AXE_PER_EFFICIENCY * net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(net.minecraft.world.item.enchantment.Enchantments.BLOCK_EFFICIENCY, axe);
     }
 
-    /** Тріска — справжній шматок дерева: летить з-під сокири до гравця, лягає; можна забрати й рубати (Fij, 25.12) */
-    private static void chip(ServerLevel level, BlockPos pos, FellingCutBlockEntity be, Vec3 at, Vec3 look, float power) {
+    /** Тирса з-під сокири: летить назад до гравця */
+    private static void sawdust(ServerLevel level, String wood, Vec3 at, Vec3 look, float power) {
         var rnd = level.random;
-        int[] s = CHIPS[Math.min(CHIPS.length - 1, (int) (rnd.nextFloat() * (0.6F + 0.4F * power) * CHIPS.length))];
-        boolean alongX = Math.abs(look.x) < Math.abs(look.z);                // широкий бік — до гравця
-        WoodPiece w = new WoodPiece(0, 0, 0, alongX ? s[0] : s[2], s[1], alongX ? s[2] : s[0], Direction.Axis.Y);
-        w.wood = be.wood();
-        for (Direction d : Direction.values()) w.faces[d.get3DDataValue()] = d.getAxis() == Direction.Axis.Y ? WoodPiece.END : WoodPiece.SPLIT;
-        // з місця удару назад — поки не вийде зі стовбура
-        Vec3 out = at;
-        for (int i = 0; i < 24 && new net.minecraft.world.phys.AABB(pos).inflate(0.12).contains(out); i++) out = out.subtract(look.scale(0.08));
-        Vec3 side = new Vec3(-look.z, 0, look.x).scale((rnd.nextDouble() * 2 - 1) * CHIP_SIDE);
-        Vec3 v = look.scale(-CHIP_SPEED * (0.3 + 0.4 * power + 0.3 * rnd.nextDouble())).add(side).add(0, CHIP_UP * (0.5 + 0.5 * rnd.nextDouble()), 0);
-        WoodBodyEntity.spawnPiece(level, w, new Vector3d(out.x - w.sx / 32.0, out.y - w.sy / 32.0, out.z - w.sz / 32.0), new Vector3d(v.x, v.y, v.z),
-                new Vector3d(rnd.nextDouble() - 0.5, rnd.nextDouble() - 0.5, rnd.nextDouble() - 0.5).mul(8));
+        var kind = new BlockParticleOption(SAWDUST.get(), WoodPiece.block(wood, true).defaultBlockState());
+        for (int i = DUST_MIN + Math.round(DUST_POWER * power); i > 0; i--) {
+            double back = DUST_BACK * (0.2 + 0.8 * rnd.nextDouble()) * (0.4 + 0.6 * power), side = DUST_SIDE * rnd.nextGaussian() * 0.6;
+            level.sendParticles(kind, at.x + rnd.nextGaussian() * 0.08, at.y + rnd.nextGaussian() * 0.04, at.z + rnd.nextGaussian() * 0.08, 0,
+                    -look.x * back - look.z * side, DUST_UP * rnd.nextDouble(), -look.z * back + look.x * side, 1);
+        }
     }
 
     /** З крони сиплеться листя — дерево здригнулось */
@@ -310,8 +309,7 @@ public final class Felling {
             body.parts.add(Part.block(level.getBlockState(p), new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o), PhysicsWorld.LOG_MASS, false));
         for (BlockPos c : tree.cuts) {                                  // обрубок над зарубкою — частина дерева
             int at = level.getBlockEntity(c) instanceof FellingCutBlockEntity cb ? cb.at() : be.at();
-            Part stub = Part.piece(butt(at, tree.wood), new Vector3d(c.getX(), c.getY(), c.getZ()).sub(o), PhysicsWorld.LOG_MASS);
-            if (level.getBlockEntity(c) instanceof FellingCutBlockEntity cb) stub.carve = cb.profile()[1].clone();   // низ стовбура — вирубаний
+            Part stub = Part.piece(butt(at, tree.wood, level.getBlockEntity(c) instanceof FellingCutBlockEntity cb ? cb.profile()[1] : null), new Vector3d(c.getX(), c.getY(), c.getZ()).sub(o), PhysicsWorld.LOG_MASS);
             body.parts.add(stub);
         }
         for (BlockPos p : tree.leaves)
@@ -349,18 +347,19 @@ public final class Felling {
     /** Дерева над зарубкою вже немає: лишається пень, а верх колоди над зарубкою відвалюється окремим шматком */
     private static void tearStump(ServerLevel level, BlockPos cut) {
         if (!(level.getBlockEntity(cut) instanceof FellingCutBlockEntity be) || be.felled()) return;
-        WoodPiece butt = butt(be.at(), be.wood());
+        WoodPiece butt = butt(be.at(), be.wood(), be.profile()[1]);
         be.fell();
         WoodBodyEntity.spawnPiece(level, butt, new Vector3d(cut.getX(), cut.getY() + be.at() / 16.0 + 0.02, cut.getZ()), new Vector3d(), new Vector3d());
     }
 
-    /** Верх колоди над розрубом на висоті at */
-    private static WoodPiece butt(int at, String wood) {
+    /** Верх колоди над розрубом на висоті at; hi — форма зрубу знизу (`Notch.profile`) */
+    private static WoodPiece butt(int at, String wood, float[] hi) {
         WoodPiece butt = WoodPiece.whole(Direction.Axis.Y, true, false, wood);
         butt.y = at;
         butt.sy = 16 - at;
         butt.cut = (byte) (1 << Direction.DOWN.get3DDataValue());
         butt.faces[Direction.DOWN.get3DDataValue()] = WoodPiece.END;
+        if (hi != null) butt.carve = com.gigongibus.hungrycows.chop.Carve.of(null, hi, at, butt);
         return butt;
     }
 

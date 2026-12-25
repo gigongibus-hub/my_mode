@@ -9,7 +9,8 @@
     "ServerGamePacketListenerMixin",
     "ItemStackMixin",
     "InventoryMixin",
-    "ContainerMenuMixin"
+    "ContainerMenuMixin",
+    "BlockItemMixin"
   ],
   "injectors": {
     "defaultRequire": 1

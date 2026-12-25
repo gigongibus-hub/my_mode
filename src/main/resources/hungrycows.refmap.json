@@ -21,6 +21,9 @@
     },
     "com/gigongibus/hungrycows/mixin/ContainerMenuMixin": {
       "moveItemStackTo": "Lnet/minecraft/world/inventory/AbstractContainerMenu;m_38903_(Lnet/minecraft/world/item/ItemStack;IIZ)Z"
+    },
+    "com/gigongibus/hungrycows/mixin/BlockItemMixin": {
+      "canPlace": "Lnet/minecraft/world/item/BlockItem;m_40610_(Lnet/minecraft/world/item/context/BlockPlaceContext;Lnet/minecraft/world/level/block/state/BlockState;)Z"
     }
   },
   "data": {
@@ -46,6 +49,9 @@
       },
       "com/gigongibus/hungrycows/mixin/ContainerMenuMixin": {
         "moveItemStackTo": "Lnet/minecraft/world/inventory/AbstractContainerMenu;m_38903_(Lnet/minecraft/world/item/ItemStack;IIZ)Z"
+      },
+      "com/gigongibus/hungrycows/mixin/BlockItemMixin": {
+        "canPlace": "Lnet/minecraft/world/item/BlockItem;m_40610_(Lnet/minecraft/world/item/context/BlockPlaceContext;Lnet/minecraft/world/level/block/state/BlockState;)Z"
       }
     }
   }

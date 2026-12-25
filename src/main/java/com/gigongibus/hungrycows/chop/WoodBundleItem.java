@@ -50,6 +50,9 @@ public class WoodBundleItem extends Item {
         BlockPos at = level.getBlockState(ctx.getClickedPos()).canBeReplaced() ? ctx.getClickedPos() : ctx.getClickedPos().relative(ctx.getClickedFace());
         if (!level.getBlockState(at).canBeReplaced() || !level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP))
             return InteractionResult.FAIL;
+        // у фізичне дерево й крізь нього — ні (Fij, 25.12)
+        if (com.gigongibus.hungrycows.phys.BodyBlocks.touches(level, new net.minecraft.world.phys.AABB(at)) || ctx.getPlayer() != null
+                && com.gigongibus.hungrycows.phys.BodyBlocks.between(level, ctx.getPlayer().getEyePosition(), ctx.getClickLocation())) return InteractionResult.FAIL;
         if (level.isClientSide) return InteractionResult.SUCCESS;
         level.setBlock(at, Chopping.WOOD_PILE.get().defaultBlockState(), 3);
         if (!(level.getBlockEntity(at) instanceof WoodPileBlockEntity pile)) return InteractionResult.FAIL;
