@@ -53,7 +53,7 @@ public class FarewellGoal extends Goal {
         cow.getNavigation().stop();
         cow.graze(at);   // голова донизу, до місця
         if (ticks % 40 == 0) cow.sniff();
-        if (ticks % MOO_EVERY == 0) cow.playSound(com.gigongibus.hungrycows.ModSounds.MOO.get(), 0.6F, 0.65F);
+        if (ticks % MOO_EVERY == 0) cow.playSound(com.gigongibus.hungrycows.ModSounds.SICK_MOO.get(), 0.6F, 0.85F);
         cow.status("Прощається");
     }
 

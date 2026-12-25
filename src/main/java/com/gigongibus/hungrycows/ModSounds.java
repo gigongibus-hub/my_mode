@@ -22,6 +22,8 @@ public final class ModSounds {
     public static final RegistryObject<SoundEvent> HUM = sound("entity.cow.hum");         // тихе «м-м-м» матері до теляти
     public static final RegistryObject<SoundEvent> BREATH = sound("cow.breath");          // дихає, пирхає
     public static final RegistryObject<SoundEvent> BITE = sound("cow.bite");              // скубе й жує траву
+    public static final RegistryObject<SoundEvent> SICK_MOO = sound("entity.cow.sick");   // хрипке мукання: хвора або тужить
+    public static final RegistryObject<SoundEvent> RUSTLE = sound("cow.rustle");          // іде крізь траву
     // дерево
     public static final RegistryObject<SoundEvent> CHOP = sound("wood.chop");             // сокира вдарила
     public static final RegistryObject<SoundEvent> SPLIT = sound("wood.split");           // розкололось, половинки падають
@@ -31,6 +33,10 @@ public final class ModSounds {
     // природа (лише в грі гравця — `client/NatureSounds`)
     public static final RegistryObject<SoundEvent> BIRD = sound("nature.bird");
     public static final RegistryObject<SoundEvent> CRICKET = sound("nature.cricket");
+
+    // вовки: виють справжні дикі вовки світу (`WolfHowl`)
+    public static final RegistryObject<SoundEvent> HOWL = sound("nature.howl");
+    public static final RegistryObject<SoundEvent> HOWL_PACK = sound("nature.howl_pack");
 
     private static RegistryObject<SoundEvent> sound(String name) {
         return SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(new ResourceLocation(HungryCowsMod.MODID, name)));

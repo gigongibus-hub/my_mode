@@ -482,11 +482,27 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     private float toxinDamage = 0;                      // скільки HP за секунду
     private int dyingLeft = 0;                          // скільки секунд ще триває повільна смерть
 
+    public static final double HOARSE_GRIEF = 0.3;       // туга, від якої мукає хрипко
+    public static final float RUSTLE_VOLUME = 0.35F;     // шелест трави під ногами
     public static final int MOO_INTERVAL = 320;          // мукає сама по собі в середньому раз на ~18 с (у гри — ~8 с; записи Fij довші)
 
     /** Свій голос (записи Fij, 25.12) — разом зі звичайними муканнями гри; уві сні й без тями мовчить */
     @Override
-    protected net.minecraft.sounds.SoundEvent getAmbientSound() { return sleeping || isUnconsciousVisual() ? null : ModSounds.MOO.get(); }
+    protected net.minecraft.sounds.SoundEvent getAmbientSound() { return sleeping || isUnconsciousVisual() ? null : voice(); }
+
+    /** Голос: хвора або в тузі мукає хрипко — здалеку чутно, що з коровою щось не так */
+    public net.minecraft.sounds.SoundEvent voice() {
+        return (disease.sick() || infection.ill() || psyche.grief > HOARSE_GRIEF ? ModSounds.SICK_MOO : ModSounds.MOO).get();
+    }
+
+    /** Іде крізь траву чи папороть — шелестить (корову в високій траві чутно раніше, ніж видно) */
+    @Override
+    protected void playStepSound(BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
+        super.playStepSound(pos, state);
+        var in = level().getBlockState(blockPosition());
+        if (in.is(net.minecraft.world.level.block.Blocks.GRASS) || in.is(net.minecraft.world.level.block.Blocks.FERN) || in.is(net.minecraft.world.level.block.Blocks.TALL_GRASS) || in.is(net.minecraft.world.level.block.Blocks.LARGE_FERN))
+            playSound(ModSounds.RUSTLE.get(), RUSTLE_VOLUME * (isBaby() ? 0.6F : 1), 0.9F + random.nextFloat() * 0.2F);
+    }
 
     @Override
     public int getAmbientSoundInterval() { return MOO_INTERVAL; }

@@ -110,7 +110,7 @@ public class CowHearing {
     public static Kind classify(String id, Entity source) {
         if (id.contains("explode")) return Kind.EXPLOSION;
         if (id.equals("hungrycows:tree_fall")) return Kind.TREE;
-        if (id.equals("hungrycows:cow.breath")) return null;            // подих — занадто тихо, щоб озиратись
+        if (id.equals("hungrycows:cow.breath") || id.equals("hungrycows:cow.rustle")) return null;            // подих — занадто тихо, щоб озиратись
         if (id.startsWith("hungrycows:wood.") && !id.endsWith(".chop") && !id.endsWith(".knock")) return Kind.BREAK;   // тріск і розкол
         if (id.contains("bell")) return Kind.BELL;
         if (id.contains("music_disc") || id.contains("note_block") || id.contains("jukebox")) return Kind.MUSIC;

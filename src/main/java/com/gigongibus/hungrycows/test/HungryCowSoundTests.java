@@ -42,11 +42,39 @@ public class HungryCowSoundTests {
         expect(h, "entity.cow.moo", CowHearing.Kind.MOO);
         expect(h, "entity.cow.hum", CowHearing.Kind.MOO);
         expect(h, "cow.breath", null);
+        expect(h, "entity.cow.sick", CowHearing.Kind.MOO);
+        expect(h, "cow.rustle", null);
+        expect(h, "nature.howl", CowHearing.Kind.OTHER);
         expect(h, "cow.bite", CowHearing.Kind.OTHER);
         expect(h, "wood.chop", CowHearing.Kind.OTHER);
         expect(h, "wood.knock", CowHearing.Kind.OTHER);
         expect(h, "wood.split", CowHearing.Kind.BREAK);
         expect(h, "wood.crack", CowHearing.Kind.BREAK);
+        h.succeed();
+    }
+
+    /** Виє лише один за всю зграю; приручений — ніколи; хвора корова мукає хрипко */
+    @GameTest(template = "arena", batch = "sounds")
+    public static void packHowlsOnceSickCowHoarse(GameTestHelper h) {
+        var wolves = new java.util.ArrayList<net.minecraft.world.entity.animal.Wolf>();
+        for (int i = 0; i < 4; i++) {
+            var w = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.WOLF, 5 + i, 2, 5);
+            w.setTame(i == 3);
+            wolves.add(w);
+        }
+        int howls = 0, size = 0;
+        for (var w : wolves.subList(0, 3)) {
+            int n = com.gigongibus.hungrycows.WolfHowl.howl(h.getLevel(), w);
+            if (n > 0) { howls++; size = n; }
+        }
+        var cow = TestWorld.cow(h, new net.minecraft.core.BlockPos(10, 2, 10));
+        var healthy = cow.voice();
+        cow.disease.infect();
+        var sick = cow.voice();
+        wolves.forEach(net.minecraft.world.entity.Entity::discard);
+        cow.discard();
+        if (howls != 1 || size != 3) h.fail("вили " + howls + " раз(ів), у зграї " + size + " (треба 1 і 3)");
+        if (healthy != com.gigongibus.hungrycows.ModSounds.MOO.get() || sick != com.gigongibus.hungrycows.ModSounds.SICK_MOO.get()) h.fail("голос корови не той");
         h.succeed();
     }
 

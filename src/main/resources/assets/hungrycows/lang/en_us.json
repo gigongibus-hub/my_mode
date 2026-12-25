@@ -109,5 +109,9 @@
   "subtitles.hungrycows.creak": "Wood creaks",
   "subtitles.hungrycows.knock": "Wood knocks",
   "subtitles.hungrycows.bird": "Bird sings",
-  "subtitles.hungrycows.cricket": "Cricket chirps"
+  "subtitles.hungrycows.cricket": "Cricket chirps",
+  "subtitles.hungrycows.sick": "Cow moos hoarsely",
+  "subtitles.hungrycows.rustle": "Grass rustles",
+  "subtitles.hungrycows.howl": "Wolf howls",
+  "subtitles.hungrycows.howl_pack": "Wolf pack howls"
 }

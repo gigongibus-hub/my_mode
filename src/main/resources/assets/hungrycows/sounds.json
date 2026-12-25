@@ -36,6 +36,41 @@
         "pitch": 1.07
       },
       {
+        "name": "hungrycows:cow/moo4"
+      },
+      {
+        "name": "hungrycows:cow/moo4",
+        "pitch": 0.93
+      },
+      {
+        "name": "hungrycows:cow/moo5"
+      },
+      {
+        "name": "hungrycows:cow/moo5",
+        "pitch": 0.93
+      },
+      {
+        "name": "hungrycows:cow/moo6"
+      },
+      {
+        "name": "hungrycows:cow/moo6",
+        "pitch": 0.93
+      },
+      {
+        "name": "hungrycows:cow/moo7"
+      },
+      {
+        "name": "hungrycows:cow/moo7",
+        "pitch": 0.93
+      },
+      {
+        "name": "hungrycows:cow/moo8"
+      },
+      {
+        "name": "hungrycows:cow/moo8",
+        "pitch": 0.93
+      },
+      {
         "name": "minecraft:mob/cow/say1"
       },
       {
@@ -97,35 +132,43 @@
         "name": "hungrycows:wood/chop1"
       },
       {
-        "name": "hungrycows:wood/chop1",
-        "pitch": 0.92
-      },
-      {
-        "name": "hungrycows:wood/chop1",
-        "pitch": 1.08
-      },
-      {
         "name": "hungrycows:wood/chop2"
       },
       {
-        "name": "hungrycows:wood/chop2",
-        "pitch": 0.92
+        "name": "hungrycows:wood/chop3"
       },
       {
-        "name": "hungrycows:wood/chop2",
-        "pitch": 1.08
+        "name": "hungrycows:wood/chop4"
       },
       {
-        "name": "minecraft:item/axe/strip1"
+        "name": "hungrycows:wood/chop5"
       },
       {
-        "name": "minecraft:item/axe/strip2"
+        "name": "hungrycows:wood/chop6"
       },
       {
-        "name": "minecraft:item/axe/strip3"
+        "name": "hungrycows:wood/chop7"
       },
       {
-        "name": "minecraft:item/axe/strip4"
+        "name": "hungrycows:wood/chop8"
+      },
+      {
+        "name": "hungrycows:wood/chop9"
+      },
+      {
+        "name": "hungrycows:wood/chop10"
+      },
+      {
+        "name": "hungrycows:wood/chop11"
+      },
+      {
+        "name": "hungrycows:wood/chop12"
+      },
+      {
+        "name": "hungrycows:wood/chop13"
+      },
+      {
+        "name": "hungrycows:wood/chop14"
       }
     ]
   },
@@ -181,6 +224,36 @@
       },
       {
         "name": "hungrycows:wood/creak5"
+      },
+      {
+        "name": "hungrycows:wood/creak6"
+      },
+      {
+        "name": "hungrycows:wood/creak7"
+      },
+      {
+        "name": "hungrycows:wood/creak8"
+      },
+      {
+        "name": "hungrycows:wood/creak9"
+      },
+      {
+        "name": "hungrycows:wood/creak10"
+      },
+      {
+        "name": "hungrycows:wood/creak11"
+      },
+      {
+        "name": "hungrycows:wood/creak12"
+      },
+      {
+        "name": "hungrycows:wood/creak13"
+      },
+      {
+        "name": "hungrycows:wood/creak14"
+      },
+      {
+        "name": "hungrycows:wood/creak15"
       }
     ]
   },
@@ -227,6 +300,12 @@
       },
       {
         "name": "hungrycows:nature/bird8"
+      },
+      {
+        "name": "hungrycows:nature/bird9"
+      },
+      {
+        "name": "hungrycows:nature/bird10"
       }
     ]
   },
@@ -241,6 +320,76 @@
       },
       {
         "name": "hungrycows:nature/cricket3"
+      }
+    ]
+  },
+  "entity.cow.sick": {
+    "subtitle": "subtitles.hungrycows.sick",
+    "sounds": [
+      {
+        "name": "hungrycows:cow/sick1"
+      },
+      {
+        "name": "hungrycows:cow/sick1",
+        "pitch": 0.92
+      },
+      {
+        "name": "hungrycows:cow/sick1",
+        "pitch": 1.06
+      }
+    ]
+  },
+  "cow.rustle": {
+    "subtitle": "subtitles.hungrycows.rustle",
+    "sounds": [
+      {
+        "name": "hungrycows:cow/rustle1"
+      },
+      {
+        "name": "hungrycows:cow/rustle2"
+      },
+      {
+        "name": "hungrycows:cow/rustle3"
+      },
+      {
+        "name": "hungrycows:cow/rustle4"
+      },
+      {
+        "name": "hungrycows:cow/rustle5"
+      },
+      {
+        "name": "hungrycows:cow/rustle6"
+      },
+      {
+        "name": "hungrycows:cow/rustle7"
+      }
+    ]
+  },
+  "nature.howl": {
+    "subtitle": "subtitles.hungrycows.howl",
+    "sounds": [
+      {
+        "name": "hungrycows:nature/howl1",
+        "stream": true
+      },
+      {
+        "name": "hungrycows:nature/howl1",
+        "pitch": 0.92,
+        "stream": true
+      },
+      {
+        "name": "hungrycows:nature/howl1",
+        "pitch": 1.06,
+        "stream": true
+      }
+    ]
+  },
+  "nature.howl_pack": {
+    "subtitle": "subtitles.hungrycows.howl_pack",
+    "sounds": [
+      {
+        "name": "hungrycows:nature/howl2",
+        "stream": true
       }
     ]
   }

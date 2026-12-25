@@ -44,13 +44,56 @@ CUTS = {
     "nature/cricket1": ("Field_cricket", 0.10, 5.0, .02, .05, 1500, -22),
     "nature/cricket2": ("Field_cricket", 14.50, 18.2, .02, .05, 1500, -22),
     "nature/cricket3": ("Field_cricket", 23.45, 31.0, .02, .05, 1500, -22),
+    # друга посилка Fij (25.12); стерео після зведення в моно гучніше на 3 дБ — тому числа тут на 3 менші
+    "cow/moo4": ("moo-in-the-barn-1751", 0.14, 2.05, .04, .25, 50, -20),
+    "cow/moo5": ("cow-single-moo", 0.12, 1.75, .03, .22, 50, -20),
+    "cow/moo6": ("moo-indoors", 1.18, 3.05, .06, .20, 50, -20),
+    "cow/moo7": ("multiple-moo", 0.14, 1.72, .04, .20, 50, -20),
+    "cow/moo8": ("multiple-moo", 1.98, 3.45, .06, .25, 50, -20),
+    "cow/sick1": ("cow-sick-moo", 0.14, 1.32, .03, .15, 50, -21),          # хрипке мукання: хвора або тужить
+    "cow/rustle1": ("footsteps-on-tall-grass", 0.82, 1.18, .02, .08, 300, -29),
+    "cow/rustle2": ("footsteps-on-tall-grass", 2.18, 2.62, .02, .08, 300, -29),
+    "cow/rustle3": ("footsteps-on-tall-grass", 5.96, 6.34, .02, .08, 300, -29),
+    "cow/rustle4": ("footsteps-on-tall-grass", 9.2, 9.66, .02, .08, 300, -29),
+    "cow/rustle5": ("footsteps-on-tall-grass", 10.04, 10.4, .02, .08, 300, -29),
+    "cow/rustle6": ("footsteps-on-tall-grass", 13.76, 14.16, .02, .08, 300, -29),
+    "cow/rustle7": ("footsteps-on-tall-grass", 19.3, 19.64, .02, .08, 300, -29),
+    "wood/chop3": ("wooden-branches-with-axe", 1.33, 1.66, .003, .10, 60, -22),
+    "wood/chop4": ("wooden-branches-with-axe", 2.93, 3.28, .003, .10, 60, -22),
+    "wood/chop5": ("wooden-branches-with-axe", 3.61, 3.95, .003, .10, 60, -22),
+    "wood/chop6": ("wooden-branches-with-axe", 5.03, 5.38, .003, .10, 60, -22),
+    "wood/chop7": ("freedom-chopping-wood", 0.57, 0.89, .003, .10, 60, -18),
+    "wood/chop8": ("freedom-chopping-wood", 3.15, 3.47, .003, .10, 60, -18),
+    "wood/chop9": ("freedom-chopping-wood", 4.41, 4.73, .003, .10, 60, -18),
+    "wood/chop10": ("freedom-chopping-wood", 5.41, 5.73, .003, .10, 60, -18),
+    "wood/chop11": ("freedom-chopping-wood", 6.47, 6.79, .003, .10, 60, -18),
+    "wood/chop12": ("freedom-chopping-wood", 7.47, 7.79, .003, .10, 60, -18),
+    "wood/chop13": ("freedom-chopping-wood", 8.49, 8.81, .003, .10, 60, -18),
+    "wood/chop14": ("freedom-chopping-wood", 9.63, 9.95, .003, .10, 60, -18),
+    "wood/creak6": ("wood-creaks", 0.08, 0.4, .005, .08, 80, -27),
+    "wood/creak7": ("wood-creaks", 0.64, 1.14, .005, .08, 80, -27),
+    "wood/creak8": ("wood-creaks", 1.55, 2.06, .005, .08, 80, -27),
+    "wood/creak9": ("wood-creaks", 2.04, 2.6, .005, .08, 80, -27),
+    "wood/creak10": ("wood-creaks", 2.66, 3.04, .005, .08, 80, -27),
+    "wood/creak11": ("wood-creaks", 3.33, 4.28, .005, .08, 80, -27),
+    "wood/creak12": ("wood-creaks", 4.67, 5.12, .005, .08, 80, -27),
+    "wood/creak13": ("wood-creaks", 5.3, 5.84, .005, .08, 80, -27),
+    "wood/creak14": ("wood-creaks", 6.43, 7.0, .005, .08, 80, -27),
+    "wood/creak15": ("twig-breaking", 0.0, 0.11, .001, .02, 100, -22),       # хруснула гілочка
+    "nature/bird9": ("little-birds", 0.0, 3.70, .05, .10, 1300, -27),
+    "nature/bird10": ("little-birds", 3.70, 8.20, .03, .30, 1300, -27),
+    "nature/howl1": ("wolf-howling", 0.15, 7.60, .05, 1.2, 60, -22),
+    "nature/howl2": ("wolves-at-scary", 0.0, 9.50, .10, 1.5, 60, -22),      # виє зграя
 }
 
 def level(args):
     err = subprocess.run(["ffmpeg", "-hide_banner", *args, "-f", "null", "-"], capture_output=True, text=True).stderr
     return float(re.search(r"mean_volume: (-?[\d.]+)", err).group(1))
 
+ONLY = sys.argv[2:]   # лише ці звуки (початок назви), напр. cow/moo4; порожньо — усі
+
 for name, (part, a, b, fin, fout, low, mean) in CUTS.items():
+    if ONLY and not any(name.startswith(o) for o in ONLY): continue
     src = [f for f in glob.glob(SRC + "/*") if part in f][0]
     base = f"aformat=channel_layouts=mono,highpass=f={low},afade=t=in:d={fin},afade=t=out:st={b - a - fout}:d={fout}"
     cut = ["-ss", str(a), "-t", str(b - a), "-i", src]

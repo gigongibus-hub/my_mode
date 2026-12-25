@@ -1781,6 +1781,10 @@
   з трави в теплих біомах; у дощ мовчать. Нова назва звуку → перевірити `CowHearing.classify`. Тест `soundsExistAndCowsKnowThem` (партія
   "sounds"). Звук гри можна записати у файл: `~/.alsoftrc` з `drivers = wave`, субтитри показують, що грає.
   НЕ ВИКОРИСТАНО (спитано Fij): гній (потрібна механіка), качки, річка, хлів (мукання разом з птахами), «вуш», музика.
+  ДРУГА ПОСИЛКА (Fij, 25.12, 17 файлів, «вибери ті, які підходять»; 1.0.17): ще 5 мукань; `SICK_MOO` — хрипке: хвора чи в тузі (`HungryCow.voice`);
+  12 ударів сокири (ванільні прибрано), 10 потріскувань; 2 пташині пісні; `RUSTLE` — корова йде крізь траву (`playStepSound`); `WolfHowl` —
+  уночі виють справжні дикі вовки (раз на ~2,5 хв, 64 бл., від трьох — зграєю; один за всіх). Корови лише підводять голову.
+  Не взято: пилка (пилки немає — згодиться для дощок), дверний замок, гуси, ранок на фермі.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

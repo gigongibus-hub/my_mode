@@ -190,7 +190,7 @@ public class CowPsyche {
         if (grief > 0) {
             grief = Math.max(0, grief - perSec / GRIEF_DAYS * (care ? 1.5 : 1));
             if (grief > 0.3 && seconds % GRIEF_MOO_EVERY == 0) {
-                cow.playSound(com.gigongibus.hungrycows.ModSounds.MOO.get(), 1.2F, 0.7F);
+                cow.playSound(com.gigongibus.hungrycows.ModSounds.SICK_MOO.get(), 1.2F, 0.85F);
                 cow.status("тужить за " + griefName);
             }
             if (grief <= 0) griefPlace = null;
