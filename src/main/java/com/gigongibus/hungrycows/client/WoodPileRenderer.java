@@ -32,8 +32,12 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
     }
 
     public static final float GAP = 0F;               // щілина між шматками (Fij, 18.11: «дивно, ніби повітря» — було 0,2; тепер чорна лінія)
-    public static final double SEAM_OUT = 0.04;      // лінія стику трохи над поверхнею (пікс.), щоб не ховалась у грані
+    public static final float SEAM_OUT = 0.04F;      // лінія стику трохи над поверхнею (пікс.), щоб не ховалась у грані
     public static final float SEAM_DARK = 0.03F;     // колір лінії стику (майже чорний)
+    public static final float SEAM_OUT_FAR = 0.004F; // …і ще стільки за кожен блок відстані (далеко гра гірше розрізняє глибину)
+    public static final float SEAM_WIDTH = 0.18F;    // ширина лінії стику на кожному шматку (пікс. дерева)
+    public static final float NOTCH_WIDTH = 0.4F;    // ширина риски засічки (пікс. дерева)
+    public static final float SEAM_FADE = 16, SEAM_GONE = 48;   // з такої відстані (блоки) лінії починають танути / їх уже не видно
 
     private static float gap(WoodPiece w, Direction d, float g) {
         return (w.cut >> d.get3DDataValue() & 1) != 0 ? g : 0;
@@ -66,7 +70,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
             pose.mulPose(new org.joml.Quaternionf().slerp(w.fromTurn, k));
             pose.translate(-cx, -cy, -cz);
             drawPiece(w, buf.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS)), pose.last(), light, true);
-            drawCuts(w, pose, buf);
+            drawCuts(w, pose, buf, light);
             pose.popPose();
         }
     }
@@ -79,28 +83,12 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         if (strings > 0) strings(all, strings, vc, p, light);   // до ліній: інший буфер закінчує цей
         if (!seams) return;
         // стики (Fij): де шматок торкається іншого або це грань розрубу — чорна лінія по краю грані
-        VertexConsumer lines = buf.getBuffer(RenderType.lines());
-        for (WoodPiece w : all)
-            for (Direction d : Direction.values()) {
-                boolean seam = (w.cut >> d.get3DDataValue() & 1) != 0;
-                for (int i = 0; !seam && i < all.size(); i++) if (all.get(i) != w && touches(w, all.get(i), d)) seam = true;
-                if (!seam) continue;
-                int a = d.getAxis().ordinal();
-                double[] mn = { w.x, w.y, w.z }, mx = { w.x + w.sx, w.y + w.sy, w.z + w.sz };
-                mn[a] = mx[a] = d.getAxisDirection() == Direction.AxisDirection.POSITIVE ? mx[a] : mn[a];
-                for (int k = 0; k < 3; k++) if (k != a) { mn[k] -= SEAM_OUT; mx[k] += SEAM_OUT; }
-                net.minecraft.client.renderer.LevelRenderer.renderLineBox(pose, lines,
-                        mn[0] / 16, mn[1] / 16, mn[2] / 16, mx[0] / 16, mx[1] / 16, mx[2] / 16, SEAM_DARK, SEAM_DARK, SEAM_DARK, 1F);
-            }
-        // засічка: де сокира застрягла — темна риска навколо шматка
         for (WoodPiece w : all) {
-            if (w.notchAxis < 0) continue;
-            double[] mn = { w.x, w.y, w.z }, mx = { w.x + w.sx, w.y + w.sy, w.z + w.sz };
-            int a = w.notchAxis;
-            mn[a] = mx[a] = new int[]{ w.x, w.y, w.z }[a] + w.notchAt;
-            for (int i = 0; i < 3; i++) if (i != a) { mn[i] -= NOTCH_OUT; mx[i] += NOTCH_OUT; }
-            net.minecraft.client.renderer.LevelRenderer.renderLineBox(pose, buf.getBuffer(RenderType.lines()),
-                    mn[0] / 16, mn[1] / 16, mn[2] / 16, mx[0] / 16, mx[1] / 16, mx[2] / 16, 0.12F, 0.08F, 0.05F, 1F);
+            int seams6 = w.cut;
+            for (Direction d : Direction.values())
+                for (int i = 0; (seams6 >> d.get3DDataValue() & 1) == 0 && i < all.size(); i++)
+                    if (all.get(i) != w && touches(w, all.get(i), d)) seams6 |= 1 << d.get3DDataValue();
+            ink(w, seams6, pose, buf, light);
         }
     }
 
@@ -108,26 +96,69 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
      * Розруб на одному шматку (фізичне тіло, Fij 21.11): чорна лінія по краю граней розрубу й темна риска засічки — як у купі,
      * інакше розколота навпіл колода в тілі виглядала цілою.
      */
-    public static void drawCuts(WoodPiece w, PoseStack pose, MultiBufferSource buf) {
+    public static void drawCuts(WoodPiece w, PoseStack pose, MultiBufferSource buf, int light) {
         if (w.cut == 0 && w.notchAxis < 0) return;
-        VertexConsumer lines = buf.getBuffer(RenderType.lines());
-        for (Direction d : Direction.values()) {
-            if ((w.cut >> d.get3DDataValue() & 1) == 0) continue;
-            int a = d.getAxis().ordinal();
-            double[] mn = { w.x, w.y, w.z }, mx = { w.x + w.sx, w.y + w.sy, w.z + w.sz };
-            mn[a] = mx[a] = d.getAxisDirection() == Direction.AxisDirection.POSITIVE ? mx[a] : mn[a];
-            for (int k = 0; k < 3; k++) if (k != a) { mn[k] -= SEAM_OUT; mx[k] += SEAM_OUT; }
-            net.minecraft.client.renderer.LevelRenderer.renderLineBox(pose, lines,
-                    mn[0] / 16, mn[1] / 16, mn[2] / 16, mx[0] / 16, mx[1] / 16, mx[2] / 16, SEAM_DARK, SEAM_DARK, SEAM_DARK, 1F);
+        ink(w, w.cut, pose, buf, light);
+    }
+
+    /**
+     * Чорні лінії по краях граней seams6 (біт на грань) і риска засічки: смужки справжньої ширини на самому дереві. Раніше малювались
+     * лініями гри, а ті завжди однаково товсті на екрані — здалеку закривали все дерево (Fij, 25.12). Далеко — тануть.
+     */
+    private static void ink(WoodPiece w, int seams6, PoseStack pose, MultiBufferSource buf, int light) {
+        if ((seams6 & 63) == 0 && w.notchAxis < 0) return;
+        PoseStack.Pose p = pose.last();
+        float[] mn = { w.x, w.y, w.z }, mx = { w.x + w.sx, w.y + w.sy, w.z + w.sz };
+        float far = p.pose().transformPosition(new org.joml.Vector3f((mn[0] + mx[0]) / 32, (mn[1] + mx[1]) / 32, (mn[2] + mx[2]) / 32)).length();
+        float alpha = Math.min(1, (SEAM_GONE - far) / (SEAM_GONE - SEAM_FADE));
+        // тонша за піксель екрана лінія «рвалась» би й блимала — натомість рівно в піксель, але блідіша
+        var mc = Minecraft.getInstance();
+        float pixel = 32F * far * (float) Math.tan(Math.toRadians(mc.options.fov().get() / 2.0)) / Math.max(1, mc.getWindow().getHeight());
+        float width = Math.max(SEAM_WIDTH, pixel * 1.05F), notch = Math.max(NOTCH_WIDTH, pixel * 1.05F), notchAlpha = alpha * NOTCH_WIDTH / notch;
+        alpha *= SEAM_WIDTH / width;
+        if (alpha < 0.1F) return;
+        float out = SEAM_OUT + SEAM_OUT_FAR * far;
+        VertexConsumer vc = buf.getBuffer(net.minecraft.client.renderer.Sheets.translucentCullBlockSheet());
+        TextureAtlasSprite tex = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(STRING);
+        for (Direction side : Direction.values()) {
+            int n = side.getAxis().ordinal();
+            for (Direction d : Direction.values()) {
+                // край між гранями side і d — смужка на side, якщо лінія є хоч на одній з них
+                if (d.getAxis() == side.getAxis() || ((seams6 >> d.get3DDataValue() | seams6 >> side.get3DDataValue()) & 1) == 0) continue;
+                int a = d.getAxis().ordinal();
+                boolean pos = d.getAxisDirection() == Direction.AxisDirection.POSITIVE;
+                strip(vc, p, side, n, mn, mx, a, pos ? mx[a] - width : mn[a] - out, pos ? mx[a] + out : mn[a] + width, out, tex, alpha, light);
+            }
+            if (w.notchAxis >= 0 && w.notchAxis != n) {
+                float at = mn[w.notchAxis] + w.notchAt;
+                strip(vc, p, side, n, mn, mx, w.notchAxis, at - notch / 2, at + notch / 2, out, tex, notchAlpha, light);
+            }
         }
-        if (w.notchAxis >= 0) {
-            double[] mn = { w.x, w.y, w.z }, mx = { w.x + w.sx, w.y + w.sy, w.z + w.sz };
-            int a = w.notchAxis;
-            mn[a] = mx[a] = new int[]{ w.x, w.y, w.z }[a] + w.notchAt;
-            for (int i = 0; i < 3; i++) if (i != a) { mn[i] -= NOTCH_OUT; mx[i] += NOTCH_OUT; }
-            net.minecraft.client.renderer.LevelRenderer.renderLineBox(pose, lines,
-                    mn[0] / 16, mn[1] / 16, mn[2] / 16, mx[0] / 16, mx[1] / 16, mx[2] / 16, 0.12F, 0.08F, 0.05F, 1F);
-        }
+    }
+
+    /** Темна смужка на грані side: уздовж осі a — від from до to, далі — на всю грань */
+    private static void strip(VertexConsumer vc, PoseStack.Pose p, Direction side, int n, float[] mn, float[] mx, int a, float from, float to, float out,
+                              TextureAtlasSprite tex, float alpha, int light) {
+        float[] lo = mn.clone(), hi = mx.clone();
+        lo[a] = from; hi[a] = to;
+        lo[n] -= out; hi[n] += out;
+        float u = tex.getU(8), v = tex.getV(8);
+        for (float[] c : corners(side, lo, hi))
+            vc.vertex(p.pose(), c[0] / 16F, c[1] / 16F, c[2] / 16F).color(SEAM_DARK, SEAM_DARK, SEAM_DARK, alpha)
+                    .uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(p.normal(), 0, 1, 0).endVertex();
+    }
+
+    /** Чотири кути грані d бруска lo…hi, проти годинникової стрілки, якщо дивитись ззовні */
+    private static float[][] corners(Direction d, float[] lo, float[] hi) {
+        float x0 = lo[0], y0 = lo[1], z0 = lo[2], x1 = hi[0], y1 = hi[1], z1 = hi[2];
+        return switch (d) {
+            case DOWN -> new float[][]{ { x0, y0, z0 }, { x1, y0, z0 }, { x1, y0, z1 }, { x0, y0, z1 } };
+            case UP -> new float[][]{ { x0, y1, z0 }, { x0, y1, z1 }, { x1, y1, z1 }, { x1, y1, z0 } };
+            case NORTH -> new float[][]{ { x0, y0, z0 }, { x0, y1, z0 }, { x1, y1, z0 }, { x1, y0, z0 } };
+            case SOUTH -> new float[][]{ { x0, y0, z1 }, { x1, y0, z1 }, { x1, y1, z1 }, { x0, y1, z1 } };
+            case WEST -> new float[][]{ { x0, y0, z0 }, { x0, y0, z1 }, { x0, y1, z1 }, { x0, y1, z0 } };
+            default -> new float[][]{ { x1, y0, z0 }, { x1, y1, z0 }, { x1, y1, z1 }, { x1, y0, z1 } };
+        };
     }
 
     private static final ResourceLocation STRING = new ResourceLocation("minecraft", "block/white_wool");
@@ -191,15 +222,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
     }
 
     private static void stringFace(VertexConsumer vc, PoseStack.Pose p, Direction d, float[] lo, float[] hi, TextureAtlasSprite tex, float c, int light) {
-        float x0 = lo[0], y0 = lo[1], z0 = lo[2], x1 = hi[0], y1 = hi[1], z1 = hi[2];
-        float[][] q = switch (d) {
-            case DOWN -> new float[][]{ { x0, y0, z0 }, { x1, y0, z0 }, { x1, y0, z1 }, { x0, y0, z1 } };
-            case UP -> new float[][]{ { x0, y1, z0 }, { x0, y1, z1 }, { x1, y1, z1 }, { x1, y1, z0 } };
-            case NORTH -> new float[][]{ { x0, y0, z0 }, { x0, y1, z0 }, { x1, y1, z0 }, { x1, y0, z0 } };
-            case SOUTH -> new float[][]{ { x0, y0, z1 }, { x1, y0, z1 }, { x1, y1, z1 }, { x0, y1, z1 } };
-            case WEST -> new float[][]{ { x0, y0, z0 }, { x0, y0, z1 }, { x0, y1, z1 }, { x0, y1, z0 } };
-            default -> new float[][]{ { x1, y0, z0 }, { x1, y1, z0 }, { x1, y1, z1 }, { x1, y0, z1 } };
-        };
+        float[][] q = corners(d, lo, hi);
         float[][] uv = { { 0, 0 }, { 0, 16 }, { 2, 16 }, { 2, 0 } };
         for (int i = 0; i < 4; i++) {
             float[] v = q[i];
@@ -219,8 +242,6 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         for (int k = 0; k < 3; k++) if (k != a && (wp[k] >= op[k] + os[k] || op[k] >= wp[k] + ws[k])) return false;
         return true;
     }
-
-    public static final double NOTCH_OUT = 0.03;     // риска засічки трохи над поверхнею
 
     /** Грань бруска (у пікселях) — текстура — з того місця колоди, звідки шматок (`WoodPiece.origin`), а не де він лежить */
     private static void face(VertexConsumer vc, PoseStack.Pose p, Direction d, WoodPiece w, TextureAtlasSprite tex, float c, int light, boolean shaded) {

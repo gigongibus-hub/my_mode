@@ -45,7 +45,7 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
                 pose.translate(p.c.x - (p.piece.x + p.piece.sx / 2.0) / 16, p.c.y - (p.piece.y + p.piece.sy / 2.0) / 16,
                         p.c.z - (p.piece.z + p.piece.sz / 2.0) / 16);
                 WoodPileRenderer.drawPiece(p.piece, buf.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS)), pose.last(), l, false);
-                WoodPileRenderer.drawCuts(p.piece, pose, buf);
+                WoodPileRenderer.drawCuts(p.piece, pose, buf, l);
             } else if (p.state != null && gl > 0 && i < cells.length) {   // дерево стає блоками: кожна частина плавно їде на своє місце
                 pose.popPose();
                 pose.pushPose();

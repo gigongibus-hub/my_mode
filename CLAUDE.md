@@ -1702,6 +1702,10 @@
   Важкий з рук на шматок — `Carrying.placeOnBody`. ТВЕРДЕ: `PhysicsWorld.cost` — усе з тегу `mineable/pickaxe` (камінь, цегла, мідь, метал, бетон,
   піч…) дерево не ламає; крихке (`fragile`: ліхтар, ланцюг, сталактит, кристал, варильна стійка) й скло — ламає. Тести `HungryCowPlaceTests`
   (партії chop_place*). У грі: різні боки, стоячі, швидкість — видно.
+- ЧОРНІ ЛІНІЇ ЗДАЛЕКУ НЕ ТОВЩАЮТЬ (Fij, 25.12, фото: купи згори майже чорні; 1.0.5): лінії гри (`RenderType.lines`) однаково товсті на екрані з будь-якої
+  відстані. Тепер стики й засічки (`WoodPileRenderer.ink`, купа / в'язанка / фізичний шматок) — темні смужки справжньої ширини на самому дереві
+  (`SEAM_WIDTH`, `NOTCH_WIDTH`); тонша за піксель екрана — рівно піксель, але блідіша (інакше рвалась), з 16 блоків тануть, далі 48 не малюються.
+  У грі: зблизька як було, згори з 20 бл. видно дерево. Рамки прицілу (`ChopClient`, `TurnClient`) — як були.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
