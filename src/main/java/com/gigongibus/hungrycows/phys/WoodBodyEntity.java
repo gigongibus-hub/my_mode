@@ -455,17 +455,20 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         b.updateWorld();
         FallenLogs fallen = FallenLogs.get(level);
         java.util.List<BlockPos> laid = new java.util.ArrayList<>();
+        Lattice whole = kind == TREE ? Lattice.of(level, b, c -> chips(level, c)) : null;
         for (int pass = 0; pass < 3; pass++)
-            for (Part p : b.parts) {
+            for (int i = 0; i < b.parts.size(); i++) {
+                Part p = b.parts.get(i);
                 if (p.gone) continue;
+                BlockPos own = whole == null ? null : whole.cells[i];
                 boolean logPass = pass == 0 && p.kind == Part.BLOCK && !p.leaf, piecePass = pass == 1 && p.kind == Part.PIECE,
                         leafPass = pass == 2 && p.leaf;
                 if (!logPass && !piecePass && !leafPass) continue;
                 Vector3d c = b.toWorld(p.c.x, p.c.y, p.c.z, new Vector3d());
-                if (piecePass) { placePiece(level, p, c); continue; }
-                BlockState st = settled(p);
+                if (piecePass) { if (own == null || !placeOwn(level, own, whole.piece(p.piece))) placePiece(level, p, c); continue; }
+                BlockState st = settled(p, whole);
                 if (leafPass && st.hasProperty(LeavesBlock.PERSISTENT)) st = st.setValue(LeavesBlock.PERSISTENT, false);
-                BlockPos cell = BlockPos.containing(c.x, c.y, c.z);
+                BlockPos cell = own != null ? own : BlockPos.containing(c.x, c.y, c.z);
                 boolean placed = false;
                 for (int k = 0; k < (logPass ? 3 : 1) && !placed; k++, cell = cell.above()) {
                     BlockState there = level.getBlockState(cell);
@@ -493,10 +496,22 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     }
 
     /** Блок частини так, як ляже: колода — віссю за поворотом тіла */
-    private BlockState settled(Part p) {
+    private BlockState settled(Part p, Lattice whole) {
         BlockState st = p.state;
-        return !p.leaf && st.hasProperty(RotatedPillarBlock.AXIS)
-                ? st.setValue(RotatedPillarBlock.AXIS, worldAxis(st.getValue(RotatedPillarBlock.AXIS))) : st;
+        if (p.leaf || !st.hasProperty(RotatedPillarBlock.AXIS)) return st;
+        Direction.Axis a = st.getValue(RotatedPillarBlock.AXIS);
+        return st.setValue(RotatedPillarBlock.AXIS, whole != null ? whole.axis(a) : worldAxis(a));
+    }
+
+    /** Шматок дерева (обрубок зі зрубом) — рівно на своє місце біля стовбура */
+    private static boolean placeOwn(ServerLevel level, BlockPos at, WoodPiece w) {
+        if (!(level.getBlockEntity(at) instanceof WoodPileBlockEntity)) {
+            BlockState there = level.getBlockState(at);
+            if (!there.canBeReplaced() || !there.getFluidState().isEmpty()) return false;
+            if (!there.isAir()) level.destroyBlock(at, true);
+            level.setBlock(at, Chopping.WOOD_PILE.get().defaultBlockState(), 3);
+        }
+        return level.getBlockEntity(at) instanceof WoodPileBlockEntity pile && pile.addExactly(w);
     }
 
     /** Куди ляже кожна частина — той самий вибір місць, що в `toBlocks`, але нічого не ставить */
@@ -506,13 +521,19 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         long[] cells = new long[body.parts.size()];
         byte[] axes = new byte[cells.length];
         java.util.Arrays.fill(axes, (byte) 3);
+        Lattice whole = kind == TREE ? Lattice.of(level, body, c -> chips(level, c)) : null;
         for (int pass = 0; pass < 2; pass++)
             for (int i = 0; i < cells.length; i++) {
                 Part p = body.parts.get(i);
-                if (p.gone || p.kind != Part.BLOCK || p.leaf != (pass == 1)) continue;
+                if (p.gone || p.leaf != (pass == 1)) continue;
+                BlockPos own = whole == null ? null : whole.cells[i];
+                if (p.kind != Part.BLOCK) {                               // обрубок їде разом зі стовбуром
+                    if (own != null) { cells[i] = own.asLong(); axes[i] = 1; }
+                    continue;
+                }
                 Vector3d c = body.toWorld(p.c.x, p.c.y, p.c.z, new Vector3d());
-                BlockPos cell = BlockPos.containing(c.x, c.y, c.z);
-                BlockState st = settled(p);
+                BlockPos cell = own != null ? own : BlockPos.containing(c.x, c.y, c.z);
+                BlockState st = settled(p, whole);
                 for (int k = 0; k < (p.leaf ? 1 : 3); k++, cell = cell.above()) {
                     BlockState there = level.getBlockState(cell);
                     if (taken.contains(cell) || !there.canBeReplaced() && (p.leaf || !chips(level, cell)) || p.leaf && !there.isAir()) continue;
@@ -525,6 +546,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         CompoundTag t = new CompoundTag();
         t.putLongArray("C", cells);
         t.putByteArray("A", axes);
+        if (whole != null) for (int i = 0; i < 4; i++) t.putFloat("Q" + i, (float) (i == 0 ? whole.turn.x : i == 1 ? whole.turn.y : i == 2 ? whole.turn.z : whole.turn.w));
         return t;
     }
 

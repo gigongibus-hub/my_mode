@@ -37,6 +37,7 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
         CompoundTag plan = e.glidePlanClient();
         long[] cells = plan.getLongArray("C");
         byte[] axes = plan.getByteArray("A");
+        Quaternionf whole = plan.contains("Q0") ? new Quaternionf(plan.getFloat("Q0"), plan.getFloat("Q1"), plan.getFloat("Q2"), plan.getFloat("Q3")) : null;   // усе дерево разом
         float gl = cells.length == 0 ? 0 : smooth((System.nanoTime() - e.glideNanos) / 5.0E7F / WoodBodyEntity.GLIDE_TICKS);
         BodyLight.Lit lit = BodyLight.of(e).new Lit();
         // за видом малювання (колоди, листя…): гра закінчує один вид, щойно почато інший
@@ -50,13 +51,27 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
             pose.pushPose();
             pose.mulPose(q);
             if (p.kind == Part.PIECE) {
+                if (whole != null && gl > 0 && i < cells.length && axes[i] != 3) {         // обрубок стає блоком разом зі стовбуром
+                    Quaternionf end = whole;
+                    Vector3f in = end.transform(new Vector3f((p.piece.x + p.piece.sx / 2F) / 16 - 0.5F, (p.piece.y + p.piece.sy / 2F) / 16 - 0.5F,
+                            (p.piece.z + p.piece.sz / 2F) / 16 - 0.5F));
+                    BlockPos to = BlockPos.of(cells[i]);
+                    turn = new Quaternionf(q).slerp(end, gl);
+                    pose.popPose();
+                    pose.pushPose();
+                    pose.translate(wc.x + (to.getX() + 0.5 + in.x - origin.x - wc.x) * gl, wc.y + (to.getY() + 0.5 + in.y - origin.y - wc.y) * gl,
+                            wc.z + (to.getZ() + 0.5 + in.z - origin.z - wc.z) * gl);
+                    pose.mulPose(turn);
+                    pose.translate(-p.c.x, -p.c.y, -p.c.z);
+                }
+                Quaternionf pieceTurn = turn;
                 // шматок малюється в пікселях свого місця в колоді (щоб текстура складалась)
                 pose.translate(p.c.x - (p.piece.x + p.piece.sx / 2.0) / 16, p.c.y - (p.piece.y + p.piece.sy / 2.0) / 16,
                         p.c.z - (p.piece.z + p.piece.sz / 2.0) / 16);
                 PoseStack.Pose at = copy(pose.last());
                 blocks.computeIfAbsent(RenderType.solid(), t -> new ArrayList<>())
                         .add(() -> {
-                            WoodPileRenderer.drawPiece(p.piece, buf.getBuffer(RenderType.solid()), at, lit.set(p), e.level(), q);
+                            WoodPileRenderer.drawPiece(p.piece, buf.getBuffer(RenderType.solid()), at, lit.set(p), e.level(), pieceTurn);
                         });
                 if (p.piece.cut != 0 || p.piece.notchAxis >= 0) {
                     int l = light(e, origin.x + wc.x, origin.y + wc.y, origin.z + wc.z);
@@ -78,7 +93,7 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
                     BlockPos to = BlockPos.of(cells[i]);
                     pose.translate(wc.x + (to.getX() + 0.5 - origin.x - wc.x) * gl, wc.y + (to.getY() + 0.5 - origin.y - wc.y) * gl,
                             wc.z + (to.getZ() + 0.5 - origin.z - wc.z) * gl);
-                    turn = new Quaternionf(q).slerp(new Quaternionf(turnTo(q, p.state, axes[i])), gl);
+                    turn = new Quaternionf(q).slerp(whole != null ? whole : new Quaternionf(turnTo(q, p.state, axes[i])), gl);
                     pose.mulPose(turn);
                 }
                 pose.translate(-0.5, -0.5, -0.5);

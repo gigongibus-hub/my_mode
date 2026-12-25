@@ -559,6 +559,122 @@ public class HungryCowFellTests {
         return put;
     }
 
+    // Fij (25.12, фото): дерево впало навскіс — обрубок зі зрубом лягав збоку від стовбура чи зі щілиною. Тепер — один рівний ряд
+    @GameTest(template = "arena", batch = "fell_row1", timeoutTicks = 300)
+    public static void crookedFallLiesInRow15(GameTestHelper h) { row(h, 15); }
+
+    @GameTest(template = "arena", batch = "fell_row2", timeoutTicks = 300)
+    public static void crookedFallLiesInRow30(GameTestHelper h) { row(h, 30); }
+
+    @GameTest(template = "arena", batch = "fell_row3", timeoutTicks = 300)
+    public static void crookedFallLiesInRow42(GameTestHelper h) { row(h, 42); }
+
+    private static void row(GameTestHelper h, int angle) {
+        TestWorld.calm(h);
+        Wind.set(h.getLevel(), 0, true);
+        BlockPos abs = h.absolutePos(new BlockPos(4, 2, 5));
+        var lvl = h.getLevel();
+        clear(h);
+        growOak(h, new BlockPos(4, 2, 5), 7);
+        var tree = Felling.fellAt(lvl, abs, Direction.EAST);
+        double a = Math.toRadians(angle);
+        tree.body.fallDir.set(Math.cos(a), 0, Math.sin(a));                    // навмисно навскіс
+        tree.body.axis.set(Math.sin(a), 0, -Math.cos(a));
+        int all = 1 + (int) tree.body.parts.stream().filter(p -> !p.leaf && p.piece == null).count();
+        h.runAfterDelay(140, () -> trees(h, abs, 14).forEach(e -> {
+            var up = e.body.q.transform(new org.joml.Vector3d(0, 1, 0));
+            LOG.info("[тест] row {}°: лежить під {}° ({})", angle, Math.round(Math.toDegrees(Math.atan2(up.z, up.x))), up);
+            e.toBlocks();
+        }));
+        h.runAfterDelay(145, () -> {
+            java.util.Set<BlockPos> row = new java.util.HashSet<>();
+            BlockPos butt = null;
+            com.gigongibus.hungrycows.chop.WoodPiece w = null;
+            Direction.Axis axis = null;
+            boolean same = true;
+            for (BlockPos q : BlockPos.betweenClosed(abs.offset(-7, -1, -7), abs.offset(10, 5, 10))) {
+                var s = lvl.getBlockState(q);
+                if (s.is(Blocks.OAK_LOG)) { row.add(q.immutable()); same &= axis == null || axis == s.getValue(RotatedPillarBlock.AXIS); axis = s.getValue(RotatedPillarBlock.AXIS); }
+                if (lvl.getBlockEntity(q) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity be) { butt = q.immutable(); w = be.pieces().get(0); }
+            }
+            boolean line = false, flush = false;
+            if (axis != null && butt != null) for (int dir : new int[]{ -1, 1 }) {
+                int n = 0;
+                BlockPos q = butt;
+                while (row.contains(q = q.relative(axis, dir))) n++;
+                if (n != row.size()) continue;
+                line = true;                                                     // усі колоди — одним рядом від обрубка
+                flush = w.grain == axis && w.sx * w.sy * w.sz == 16 * 16 * w.size(axis) && (dir > 0 ? w.origin(axis) >= 0 && pos(w, axis) + w.size(axis) == 16 : pos(w, axis) == 0);
+            }
+            LOG.info("[тест] row {}°: колод {} з {}, вісь {}, однаково {}, одним рядом {}, обрубок впритул {} ({}, {})", angle, row.size(), all - 1, axis, same, line, flush, butt == null ? null : butt.subtract(abs), row.stream().map(q -> q.subtract(abs).toShortString()).toList());
+            clear(h);
+            h.assertTrue(row.size() == all - 1 && same && line && flush, "стовбур ліг не рядом (" + angle + "°)");
+            h.succeed();
+        });
+    }
+
+    private static int pos(com.gigongibus.hungrycows.chop.WoodPiece w, Direction.Axis a) {
+        return a.choose(w.x, w.y, w.z);
+    }
+
+    // Fij (25.12): підрубане дерево штовхають кулаком з іншого боку — падає швидше; з боку зарубки — майже без толку; ціле не хитається
+    @GameTest(template = "arena", batch = "fell_push", timeoutTicks = 200)
+    public static void punchPushesNotchedTree(GameTestHelper h) {
+        TestWorld.calm(h);
+        Wind.set(h.getLevel(), 0, true);
+        BlockPos base = new BlockPos(7, 2, 7), abs = h.absolutePos(base);
+        var lvl = h.getLevel();
+        // {глибина зарубки, з якого боку штовхає (1 — навпроти зарубки, −1 — з боку зарубки, 0 — збоку)}
+        int[] half = punches(h, base, 8.3F, 1), deep = punches(h, base, 11.3F, 1), wrong = punches(h, base, 11.3F, -1), side = punches(h, base, 11.3F, 0), firm = punches(h, base, 5, 1);
+        LOG.info("[тест] push: наполовину {} поштовхів, майже дорубане {}, з боку зарубки {}, збоку {}, неглибоке {}; падає x {} z {} / збоку {} {}",
+                half[0], deep[0], wrong[0], side[0], firm[0], deep[1], deep[2], side[1], side[2]);
+        // справжнє клацання порожньою рукою: у творчому теж не ламає
+        clear(h);
+        growOak(h, base, 7);
+        cutTo(lvl, abs, 9);
+        var p = puncher(h, abs, 1);
+        p.getAbilities().instabuild = true;
+        var ev = new net.minecraftforge.event.entity.player.PlayerInteractEvent.LeftClickBlock(p, abs.above(), Direction.WEST, net.minecraftforge.event.entity.player.PlayerInteractEvent.LeftClickBlock.Action.START);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(ev);
+        p.getAbilities().instabuild = false;
+        boolean pushed = lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be && be.pushed > 0;
+        clear(h);
+        h.assertTrue(ev.isCanceled() && pushed, "кулак не штовхнув");
+        h.assertTrue(deep[0] >= 2 && deep[0] <= 7 && half[0] >= 9 && half[0] <= 18, "поштовхів: " + deep[0] + " / " + half[0]);
+        h.assertTrue(wrong[0] > deep[0] * 3 && firm[0] == 60, "не з того боку / міцне: " + wrong[0] + " " + firm[0]);
+        h.assertTrue(deep[1] > 90 && side[2] != 0, "впало не до зарубки");
+        h.succeed();
+    }
+
+    private static void cutTo(ServerLevel lvl, BlockPos abs, float depth) {
+        lvl.setBlock(abs, Felling.FELLING_CUT.get().defaultBlockState(), 3);
+        if (lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be) { be.start(Direction.EAST, Felling.DEFAULT_AT, "oak", 1); be.deepen(depth); }
+    }
+
+    private static net.minecraftforge.common.util.FakePlayer puncher(GameTestHelper h, BlockPos abs, int from) {
+        var p = net.minecraftforge.common.util.FakePlayerFactory.get(h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("push".getBytes()), "push"));
+        p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        p.setShiftKeyDown(false);
+        p.moveTo(abs.getX() + 0.5 - from * 1.5, abs.getY(), abs.getZ() + 0.5 - (from == 0 ? 1.5 : 0), 0, 0);
+        return p;
+    }
+
+    /** Штовхає дуб із зарубкою зі сходу, поки не впаде (до 60): {поштовхів, напрям x·100, z·100} */
+    private static int[] punches(GameTestHelper h, BlockPos base, float depth, int from) {
+        clear(h);
+        growOak(h, base, 7);
+        var lvl = h.getLevel();
+        BlockPos abs = h.absolutePos(base);
+        cutTo(lvl, abs, depth);
+        var p = puncher(h, abs, from);
+        int n = 0;
+        while (n < 60 && lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be && !be.felled()) { be.lastPush = -100; Felling.push(lvl, p, abs); n++; }
+        var t = trees(h, abs, 4);
+        int[] out = { n, t.isEmpty() ? 0 : (int) (t.get(0).body.fallDir.x * 100), t.isEmpty() ? 0 : (int) (t.get(0).body.fallDir.z * 100) };
+        bodies(h, abs, 8).forEach(WoodBodyEntity::discard);
+        return out;
+    }
+
     @GameTest(template = "arena", batch = "fell_torn", timeoutTicks = 100)
     public static void notchedTreeTornAtNotch(GameTestHelper h) {
         TestWorld.calm(h);
@@ -725,7 +841,7 @@ public class HungryCowFellTests {
     static java.util.Set<BlockPos> floating(net.minecraft.server.level.ServerLevel lvl, BlockPos c, int r) {
         java.util.Set<BlockPos> leaves = new java.util.HashSet<>();
         java.util.List<BlockPos> now = new java.util.ArrayList<>();
-        for (BlockPos p : BlockPos.betweenClosed(c.offset(-r, 0, -r), c.offset(r, 26, r))) {
+        for (BlockPos p : BlockPos.betweenClosed(c.offset(-r - 6, -6, -r - 6), c.offset(r + 6, 26, r + 6))) {   // колоди — із запасом: могли лягти й нижче майданчика
             var s = lvl.getBlockState(p);
             if (s.is(net.minecraft.tags.BlockTags.LOGS)) now.add(p.immutable());
             else if (s.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock && !s.getValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT)) leaves.add(p.immutable());

@@ -70,6 +70,15 @@ public final class Felling {
     public static final float TOUGH_PER_LOG = 0.04F, TOUGH_MAX = 1.7F;    // … на 4% за кожну колоду, до ×1,7
     public static final float TOUGH_BIG = 0.75F;     // велика ялина 2×2: кожен із 4 стовбурів — ×0,75 (разом утричі довше за звичайну)
     public static final float TIRED = 0.16F;         // повний удар стомлює, як 1,6 удару мечем: ціле дерево — близько 1 голоду
+    // Fij (25.12): підрубане з одного боку можна штовхати кулаком з іншого — впаде швидше
+    public static final int PUSH_EVERY = 8;          // штовхати не частіше, ніж раз на 0,4 с
+    public static final float PUSHES_HALF = 14, PUSHES_DEEP = 3;         // скільки поштовхів звалять: підрубане наполовину — 14, майже дорубане — 3
+    public static final float PUSH_WRONG = 0.15F;    // штовхає з боку зарубки (проти падіння) — майже без толку
+    public static final float PUSH_CALM = 1F / 500;  // перестав — розхитане заспокоюється за ~25 с
+    public static final float PUSH_STAND = 0.12F;    // і кожен поштовх скорочує час, поки впаде само, на 12%
+    public static final double PUSH_TURN = 0.7;      // падає ще й геть від того, хто штовхав (відносно зарубки)
+    public static final float PUSH_TIRED = 0.1F;     // стомлює
+    public static final double STRAIGHT = 0.35;      // лягає майже рівно вздовж блоків: від відхилення лишається 35% (Fij: «падає не рівно»)
     public static final int MIN_AT = 3, MAX_AT = 13; // висота розрубу в колоді (пікс.): не біля самого краю
     public static final int DEFAULT_AT = 5;          // спершу рамка низько — пень невисокий
     public static final double NOTCH_WEIGHT = 1.0;   // напрям падіння: бік зарубки …
@@ -202,7 +211,7 @@ public final class Felling {
     }
 
     /** Тирса з-під сокири: летить назад до гравця */
-    private static void sawdust(ServerLevel level, String wood, Vec3 at, Vec3 look, float power) {
+    static void sawdust(ServerLevel level, String wood, Vec3 at, Vec3 look, float power) {
         var rnd = level.random;
         var kind = new BlockParticleOption(SAWDUST.get(), WoodPiece.block(wood, true).defaultBlockState());
         for (int i = DUST_MIN + Math.round(DUST_POWER * power); i > 0; i--) {
@@ -230,6 +239,7 @@ public final class Felling {
     static void weaken(ServerLevel level, BlockPos pos, FellingCutBlockEntity be) {
         if (be.felled() || be.depth() < WEAK_DEPTH) return;
         if (be.standFor <= 0) be.standFor = standTicks(be.depth(), level.random);
+        be.pushed = Math.max(0, be.pushed - PUSH_CALM);
         float before = be.standFor;
         Wind w = Wind.of(level);
         be.standFor -= 1 + (w.calm() ? 0 : WEAK_WIND) + (level.isThundering() ? WEAK_STORM : 0);
@@ -245,6 +255,38 @@ public final class Felling {
                 && !level.hasNearbyAlivePlayer(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, WEAK_PLAYER)) return;
         if (readyToFall(level, pos, WEAK_DEPTH)) fell(level, pos, be);
         else be.standFor = 0;                                                 // ще тримають інші стовбури — відлік знову
+    }
+
+    /** Гравець штовхнув кулаком підрубане дерево (`Pushing`): хитається, тріщить, сипле листям — і врешті падає від нього */
+    public static void push(ServerLevel level, Player player, BlockPos pos) {
+        if (!(level.getBlockEntity(pos) instanceof FellingCutBlockEntity be) || be.felled()) return;
+        if (level.getGameTime() - be.lastPush < PUSH_EVERY) return;
+        be.lastPush = level.getGameTime();
+        player.causeFoodExhaustion(PUSH_TIRED);
+        level.playSound(null, pos.above(), SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 0.9F, 0.6F);
+        TreeShape tree = TreeShape.scan(level, pos);
+        if (tree == null || be.depth() < WEAK_DEPTH) return;             // ще міцно стоїть — лише глухий стук
+        double cx = 0, cz = 0;
+        for (BlockPos c : tree.cuts) { cx += c.getX() + 0.5; cz += c.getZ() + 0.5; }
+        cx /= tree.cuts.size();
+        cz /= tree.cuts.size();
+        Vec3 dir = new Vec3(cx - player.getX(), 0, cz - player.getZ());
+        dir = dir.lengthSqr() < 1e-6 ? Vec3.directionFromRotation(0, player.getYRot()) : dir.normalize();
+        Vec3 notch = notchSide(level, tree, cx, cz);
+        double one = Math.min(1, notch.length() * 2);                    // рубане по колу — штовхати можна звідки завгодно
+        double along = 1 - one + one * (notch.lengthSqr() < 1e-6 ? 1 : (1 + dir.dot(notch.normalize())) / 2);
+        float k = PUSH_WRONG + (1 - PUSH_WRONG) * (float) along;
+        float deep = Math.max(0, Math.min(1, (be.depth() - WEAK_DEPTH) / (FELL_DEPTH - WEAK_DEPTH)));
+        be.pushed += k / ((PUSHES_HALF + (PUSHES_DEEP - PUSHES_HALF) * deep) * be.tough());
+        be.standFor *= 1 - PUSH_STAND * k;
+        float shown = Math.min(1, be.pushed);
+        level.playSound(null, pos, level.random.nextBoolean() ? SoundEvents.ZOMBIE_ATTACK_WOODEN_DOOR : SoundEvents.WOOD_BREAK, SoundSource.BLOCKS,
+                0.2F + 0.5F * shown, 0.7F - 0.3F * shown);
+        shedLeaves(level, pos, 2 + Math.round(8 * shown * k));
+        level.sendParticles(new BlockParticleOption(SAWDUST.get(), WoodPiece.block(be.wood(), true).defaultBlockState()),
+                pos.getX() + 0.5, pos.getY() + be.at() / 16.0, pos.getZ() + 0.5, 3 + Math.round(8 * shown), 0.25, 0.03, 0.25, 0.02);
+        if (be.pushed < 1 || !readyToFall(level, pos, WEAK_DEPTH)) return;
+        fell(level, pos, be, notch.add(dir.scale(PUSH_TURN)).normalize());
     }
 
     /** Скільки тіків простоїть підрубане дерево */
@@ -435,6 +477,9 @@ public final class Felling {
         Vec3 wind = w.calm() ? Vec3.ZERO : w.direction().multiply(1, 0, 1);
         Vec3 d = notch.scale(NOTCH_WEIGHT).add(lean.scale(LEAN_WEIGHT)).add(wind.scale(WIND_WEIGHT));
         if (d.lengthSqr() < 1e-6) d = Vec3.atLowerCornerOf(side.getNormal());
-        return d.normalize();
+        // майже рівно вздовж блоків: навскіс повалене дерево не стає рядом колод
+        double a = Math.atan2(d.z, d.x), grid = Math.rint(a / (Math.PI / 2)) * Math.PI / 2;
+        a = grid + (a - grid) * STRAIGHT;
+        return new Vec3(Math.cos(a), 0, Math.sin(a));
     }
 }

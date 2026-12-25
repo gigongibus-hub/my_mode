@@ -18,6 +18,8 @@ public class FellingCutBlockEntity extends BlockEntity {
     private int hits;                            // скільки разів ударили (знос сокири)
     private float[][] profile;                   // форма зарубки для малювання; null — порахувати знову
     public float standFor;                              // скільки ще простоїть наполовину дорубане дерево (тіки; 0 — ще не пораховано)
+    public float pushed;                      // розхитали руками (0…1, 1 — падає); не зберігається
+    public long lastPush = -100;
     private boolean felled;                      // дерево впало — лишився пень заввишки at
     private String wood = "oak";                 // вид дерева (дуб, ялина)
 

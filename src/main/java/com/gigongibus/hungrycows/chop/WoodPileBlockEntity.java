@@ -185,6 +185,15 @@ public class WoodPileBlockEntity extends BlockEntity {
         return true;
     }
 
+    /** Шматок поваленого дерева — рівно туди, де він у стовбурі (`Lattice`); false — там уже зайнято */
+    public boolean addExactly(WoodPiece w) {
+        if (strings > 0 || w.x < 0 || w.y < 0 || w.z < 0 || w.x + w.sx > WoodPiece.FULL || w.y + w.sy > WoodPiece.FULL || w.z + w.sz > WoodPiece.FULL
+                || !free(occupancy(), w.x, w.y, w.z, w.sx, w.sy, w.sz)) return false;
+        pieces.add(w);
+        changed();
+        return true;
+    }
+
     public static final double AIM_TOUCH = 1;            // «туди, куди дивиться»: точка прицілу не далі стількох пікселів від шматка
 
     /**

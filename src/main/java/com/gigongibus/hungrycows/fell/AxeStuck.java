@@ -84,6 +84,8 @@ public final class AxeStuck {
         h.last = now;
         if (++h.tugs >= MAX_TUGS || h.level.random.nextFloat() < FREE) { free(p); return true; }
         h.level.playSound(null, h.pos, SoundEvents.ZOMBIE_ATTACK_WOODEN_DOOR, SoundSource.BLOCKS, 0.35F, 1.1F + h.level.random.nextFloat() * 0.3F);
+        chips(h, p, 0.15F);
+        Felling.shedLeaves(h.level, h.pos, 1);
         send(p, TUG);
         return false;
     }
@@ -92,7 +94,15 @@ public final class AxeStuck {
         Held h = HELD.remove(p.getUUID());
         if (h == null) return;
         h.level.playSound(null, h.pos, SoundEvents.AXE_STRIP, SoundSource.BLOCKS, 0.7F, 1.4F);
+        chips(h, p, 0.7F);
         send(p, FREED);
+    }
+
+    /** З-під леза сиплеться тирса */
+    private static void chips(Held h, Player p, float power) {
+        if (!(h.level.getBlockEntity(h.pos) instanceof FellingCutBlockEntity be)) return;
+        Vec3 look = Vec3.directionFromRotation(0, p.getYRot());
+        Felling.sawdust(h.level, be.wood(), Vec3.atBottomCenterOf(h.pos).add(0, be.at() / 16.0, 0).subtract(look.scale(0.5)), look, power);
     }
 
     @SubscribeEvent

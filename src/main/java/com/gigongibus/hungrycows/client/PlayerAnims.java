@@ -285,6 +285,7 @@ public final class PlayerAnims {
         float yaw;
         double strokeT = -1;        // доїння: час кліпу в минулому тіку (для цівок у такт рукам)
         boolean cancelSent;
+        Fp fpFree;                  // від першої особи: де була застрягла сокира, коли вийшла (null — не застрягала)
         Fp fpLast, fpStart;         // від першої особи: де сокира зараз і звідки почався цей рух
         float turn;      // від першої особи: на скільки сокира розвернута до лінії розрубу (градуси)
         long turnNanos;
@@ -339,6 +340,7 @@ public final class PlayerAnims {
         tr.strokeT = -1;
         tr.cancelSent = false;
         tr.fpStart = tr.fpLast;
+        tr.fpFree = null;
         return tr;
     }
 
@@ -359,8 +361,11 @@ public final class PlayerAnims {
                 // удар — та сама дорога, що в кліпі (від замаху до удару, крізь проміжні пози), а різниця від недотягнутого
                 // замаху (відпустив раніше) поступово зникає
                 AnimClip c = clip(chopClip(tr.kind));
-                if (e > STRIKE_SECONDS)                    // удар уже влучив: далі кліп як є — тримає в дереві, висмикує
-                    yield clipPose(c, Math.min(c.length, CHOP_HIT + (e - STRIKE_SECONDS)), m, vanilla, 1, legs);
+                if (e > STRIKE_SECONDS) {                  // удар уже влучив: далі кліп як є — тримає в дереві, висмикує
+                    Pose p = clipPose(c, Math.min(c.length, CHOP_HIT + (e - STRIKE_SECONDS)), m, vanilla, 1, legs);
+                    Stuck s = tr.kind == PlayerAnim.CHOP_TREE_STRIKE ? STUCK.get(player) : null;
+                    yield s == null ? p : strain(p, s, t);
+                }
                 float k = (float) Math.min(1, e / STRIKE_SECONDS);
                 k = k * k;
                 Pose path = clipPose(c, CHOP_RAISED + (CHOP_HIT - CHOP_RAISED) * k, m, vanilla, 1, legs);
@@ -370,20 +375,126 @@ public final class PlayerAnims {
         };
     }
 
-    // Fij (25.12: «інколи застрягла сокира»): сокира лишається в стовбурі — кліп стоїть на місці «у дереві», смикнув — ледь ворушиться
+    // Fij (25.12: «інколи застрягла сокира», «покращити анімацію застрягання»): сокира лишається САМЕ В СТОВБУРІ — гравець повертає
+    // голову чи переступає, а вона на місці; щойно засіла — дрижить; смикнув — розхитує руків'я вгору-вниз і тягне на себе всім тілом
     public static final double STUCK_AT = 0.1;         // с після удару — поза, на якій усе завмирає
-    public static final double TUG_TIME = 0.3, TUG_BY = 0.13;   // смикає 0,3 с; наскільки кліп зайде в «висмикування» (с)
+    public static final double TUG_TIME = 0.5;         // один ривок (с)
+    public static final float ROCK_DEG = 15F;          // розхитує: руків'я вгору-вниз довкола леза (градуси) …
+    public static final float ROCK_WAVES = 1.5F;       // … стільки разів за ривок
+    public static final float ROCK_SIDE_DEG = 5F;      // … і трохи вбік
+    public static final float TUG_BACK = 0.05F;        // від першої особи тягне на себе (бл.)
+    public static final float QUIVER_DEG = 5F, QUIVER_HZ = 13F, QUIVER_FADE = 8F;    // щойно засіла — дрижить, затихає за ~0,4 с
+    public static final float STRAIN_DEG = 1F;         // між ривками ледь ворушиться — гравець тримає її й тисне
+    public static final float LEAN_DEG = 24F;          // збоку: відхиляється назад, тягнучи
+    public static final float KICK_DEG = 1.6F;         // камера: хитнуло від ривка …
+    public static final float FREE_KICK_DEG = 3.5F;    // … і сильніше, коли вирвав
+    public static final float FREE_TIME = 0.3F, FREE_PULL = 0.5F;    // вирвав: сокира летить назад (с; частка висоти замаху)
 
-    private static final Map<Integer, double[]> STUCK = new HashMap<>();     // гравець → { коли востаннє смикнув }
+    private static final class Stuck {
+        double at, tug = -9, freed = -1;   // коли засіла, смикнув, вийшла
+        int tugs;
+        float bodyYaw = Float.NaN;         // тулуб — до стовбура, повертається лише голова
+        Vector3f edge;                     // у світі, відносно ока в ту мить: де сокира (від першої особи) …
+        Quaternionf rot;
+        Vec3 eye;
+    }
+
+    private static final Map<Integer, Stuck> STUCK = new HashMap<>();
+    private static final Map<Integer, Double> FREED = new HashMap<>();       // коли вирвав (для відмаху й камери)
 
     /** Від сервера (`fell/AxeStuck`) */
     public static void stuck(int player, int state) {
         double t = now(0);
         Track tr = TRACKS.get(player);
         if (state == com.gigongibus.hungrycows.fell.AxeStuck.FREED) {
-            if (STUCK.remove(player) != null && tr != null && tr.kind == PlayerAnim.CHOP_TREE_STRIKE)
+            if (STUCK.remove(player) != null && tr != null && tr.kind == PlayerAnim.CHOP_TREE_STRIKE) {
                 tr.start = t - STRIKE_SECONDS - STUCK_AT;                    // далі кліп висмикує сокиру
-        } else STUCK.put(player, new double[]{ state == com.gigongibus.hungrycows.fell.AxeStuck.TUG ? t : -9 });
+                tr.fpFree = tr.fpLast;
+                FREED.put(player, t);
+            }
+            return;
+        }
+        Stuck s = STUCK.computeIfAbsent(player, k -> new Stuck());
+        if (state == com.gigongibus.hungrycows.fell.AxeStuck.TUG) { s.tug = t; s.tugs++; } else s.at = t;
+    }
+
+    /** Наскільки зараз розхитане руків'я (градуси, + угору) */
+    private static float rock(Stuck s, double t) {
+        double q = t - s.at, k = (t - s.tug) / TUG_TIME;
+        float a = q < 0 ? 0 : (float) (QUIVER_DEG * Math.exp(-QUIVER_FADE * q) * Math.sin(2 * Math.PI * QUIVER_HZ * q));
+        if (k > 0 && k < 1) a += (float) (ROCK_DEG * (1 - k) * Math.sin(2 * Math.PI * ROCK_WAVES * k));
+        else if (q > 0.5) a += STRAIN_DEG * (float) Math.sin(2 * Math.PI * 0.6 * q);
+        return a;
+    }
+
+    /** Наскільки тягне на себе (0…1): швидко натягнув, повільно відпустив */
+    private static float pull(Stuck s, double t) {
+        double k = (t - s.tug) / TUG_TIME;
+        return k <= 0 || k >= 1 ? 0 : (float) (k < 0.3 ? Math.sin(k / 0.3 * Math.PI / 2) : (1 - k) / 0.7 * (1 - 0.25 * Math.sin((k - 0.3) / 0.7 * Math.PI * 3)));
+    }
+
+    /** Від першої особи: сокира стоїть у стовбурі — там, де влучила, хоч куди гравець повернув голову; руків'я розхитується довкола леза */
+    private static Fp lodged(Stuck s, Fp hit, double t, float pitch, float yaw, Vec3 eye) {
+        Quaternionf view = new Quaternionf().rotateX(pitch * Mth.DEG_TO_RAD).rotateY((yaw + 180) * Mth.DEG_TO_RAD);
+        if (s.rot == null) {
+            Quaternionf back = new Quaternionf(view).conjugate();
+            s.edge = back.transform(hit.point(FP_EDGE));
+            s.rot = back.mul(hit.rot, new Quaternionf());
+            s.eye = eye;
+        }
+        Vec3 d = s.eye.subtract(eye);
+        Vector3f edge = view.transform(new Vector3f(s.edge).add((float) d.x, (float) d.y, (float) d.z));
+        Quaternionf rot = new Quaternionf(view).mul(s.rot);
+        Vector3f handle = rot.transform(new Vector3f(-1, -1, 0)).normalize(), up = view.transform(new Vector3f(0, 1, 0));
+        Vector3f side = new Vector3f(handle).cross(up).normalize();
+        float a = rock(s, t), p = pull(s, t);
+        Quaternionf turn = new Quaternionf().rotationAxis(a * Mth.DEG_TO_RAD, side)
+                .mul(new Quaternionf().rotationAxis(p * ROCK_SIDE_DEG * (s.tugs % 2 == 0 ? 1 : -1) * Mth.DEG_TO_RAD, up));
+        Fp f = new Fp(new Vector3f(), turn.mul(rot), 1);
+        f.at.set(edge.add(handle.mul(p * TUG_BACK)).sub(f.point(FP_EDGE)));
+        return f;
+    }
+
+    /** Збоку: кулаки лишаються на руків'ї (сокира в дереві), а тулуб відхиляється назад і тягне; розхитує — кулаки вгору-вниз */
+    private static Pose strain(Pose p, Stuck s, double t) {
+        float lean = -LEAN_DEG * pull(s, t) * Mth.DEG_TO_RAD, lift = rock(s, t) * Mth.DEG_TO_RAD * 12;    // 12 пікс. — від леза до кулаків
+        Quaternionf body = new Quaternionf().rotationZYX(p.rot[BODY][2], p.rot[BODY][1], p.rot[BODY][0]);
+        Vector3f waist = body.transform(new Vector3f(0, 12, 0)).add(p.pos[BODY][0], p.pos[BODY][1], p.pos[BODY][2]);
+        Quaternionf back = new Quaternionf().rotationX(lean);
+        Vector3f[] fist = new Vector3f[6];
+        Quaternionf[] arm = new Quaternionf[6];
+        for (int i : new int[]{ RARM, LARM }) {
+            arm[i] = new Quaternionf().rotationZYX(p.rot[i][2], p.rot[i][1], p.rot[i][0]);
+            fist[i] = arm[i].transform(new Vector3f(0, 10, 0)).add(p.pos[i][0], p.pos[i][1] - lift, p.pos[i][2]);
+        }
+        for (int i : new int[]{ BODY, HEAD, RARM, LARM }) {
+            Vector3f at = back.transform(new Vector3f(p.pos[i][0], p.pos[i][1], p.pos[i][2]).sub(waist)).add(waist);
+            p.pos[i] = new float[]{ at.x, at.y, at.z };
+        }
+        euler(p, BODY, back.mul(body, new Quaternionf()));
+        for (int i : new int[]{ RARM, LARM }) {
+            Vector3f to = fist[i].sub(p.pos[i][0], p.pos[i][1], p.pos[i][2]);
+            euler(p, i, new Quaternionf().rotationTo(arm[i].transform(new Vector3f(0, 1, 0)), to.normalize()).mul(arm[i]));
+        }
+        return p;
+    }
+
+    private static void euler(Pose p, int i, Quaternionf q) {
+        Vector3f e = q.getEulerAnglesZYX(new Vector3f());
+        p.rot[i] = new float[]{ e.x, e.y, e.z };
+    }
+
+    /** Камеру трохи хитає від ривка, і сильніше — коли вирвав */
+    @SubscribeEvent
+    public static void onKick(ViewportEvent.ComputeCameraAngles e) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || !mc.options.getCameraType().isFirstPerson()) return;
+        double t = now((float) e.getPartialTick());
+        Stuck s = STUCK.get(mc.player.getId());
+        float k = s == null ? 0 : -KICK_DEG * pull(s, t);
+        Double f = FREED.get(mc.player.getId());
+        if (f != null && t - f < 0.45) k -= FREE_KICK_DEG * (float) (Math.sin(Math.PI * Math.sqrt((t - f) / 0.45)));
+        if (k != 0) e.setPitch(e.getPitch() + k);
     }
 
     /** Чи застрягла моя сокира */
@@ -395,10 +506,7 @@ public final class PlayerAnims {
     /** Час удару з урахуванням застряглої сокири */
     private static double strikeTime(int player, Track tr, double t) {
         double e = t - tr.start;
-        double[] s = tr.kind == PlayerAnim.CHOP_TREE_STRIKE ? STUCK.get(player) : null;
-        if (s == null) return e;
-        double k = (t - s[0]) / TUG_TIME;
-        return Math.min(e, STRIKE_SECONDS + STUCK_AT + (k > 0 && k < 1 ? (0.15 + TUG_BY) * Math.sin(Math.PI * k) : 0));
+        return tr.kind == PlayerAnim.CHOP_TREE_STRIKE && STUCK.containsKey(player) ? Math.min(e, STRIKE_SECONDS + STUCK_AT) : e;
     }
 
     /** Скільки після удару ще грає кліп (сокира в дереві, висмикнув) */
@@ -437,7 +545,7 @@ public final class PlayerAnims {
     public static void onTick(TickEvent.ClientTickEvent e) {
         if (e.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null) { TRACKS.clear(); STUCK.clear(); return; }
+        if (mc.level == null) { TRACKS.clear(); STUCK.clear(); FREED.clear(); return; }
         STUCK.keySet().removeIf(id -> mc.level.getEntity(id) == null);
         debugAim(mc);
         double t = now(0);
@@ -446,6 +554,11 @@ public final class PlayerAnims {
             Entity p = mc.level.getEntity(en.getKey());
             if (!(p instanceof Player pl) || p.isRemoved()) return true;
             double el = t - tr.start;
+            Stuck st = STUCK.get(en.getKey());
+            if (st != null) {
+                if (Float.isNaN(st.bodyYaw)) st.bodyYaw = pl.yBodyRot;
+                pl.yBodyRot = pl.yBodyRotO = st.bodyYaw;
+            }
             if (tr.kind == PlayerAnim.NONE) return el > tr.changeDur;
             if ((tr.kind == PlayerAnim.CHOP_LOG_STRIKE || tr.kind == PlayerAnim.CHOP_TREE_STRIKE) && strikeTime(en.getKey(), tr, t) > STRIKE_SECONDS + strikeAfter(tr.kind)) {
                 tr.from = tr.last; tr.kind = PlayerAnim.NONE; tr.start = t; tr.changeDur = CHOP_OUT; tr.fpStart = tr.fpLast;
@@ -645,6 +758,13 @@ public final class PlayerAnims {
                 float k = (float) Math.min(1, e / STRIKE_SECONDS);
                 float pull = !tree ? 0 : (float) Mth.clamp((e - STRIKE_SECONDS - FP_PULL_FROM) / Math.max(0.05, strikeAfter(tr.kind) - FP_PULL_FROM), 0, 1);
                 Fp f = Fp.mix(from, hit(tree, turn, pitch), k * k, FP.get("log")[2]);
+                var me = Minecraft.getInstance().player;
+                Stuck s = tree ? STUCK.get(me.getId()) : null;
+                if (s != null && k >= 1) yield lodged(s, f, t, pitch, yaw, me.getEyePosition((float) (t * 20 - Math.floor(t * 20))));
+                if (tr.fpFree != null) {                       // вирвав: сокира вилітає зі стовбура назад
+                    float u = (float) Mth.clamp((t - FREED.getOrDefault(me.getId(), t)) / FREE_TIME, 0, 1);
+                    yield Fp.mix(tr.fpFree, Fp.mix(hit(true, 0, pitch), raised(true, 0), FREE_PULL, 0), 1 - (1 - u) * (1 - u) * (1 - u), 0);
+                }
                 yield pull <= 0 ? f : Fp.mix(f, raised(true, 0), FP_PULL * pull * pull * (3 - 2 * pull), 0);
             }
             case NONE -> {
