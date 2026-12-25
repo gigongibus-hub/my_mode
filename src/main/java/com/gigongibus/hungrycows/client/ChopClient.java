@@ -73,7 +73,7 @@ public final class ChopClient {
         Minecraft mc = Minecraft.getInstance();
         BlockPos pos = lookedPos(mc);
         if (PlayerAnims.stuck() || charging || holdOff || mc.player != null && bodyTarget(mc) != null
-                || (pos != null && mc.player != null && Chopping.canChop(mc.level, mc.player, pos))) {
+                || (pos != null && mc.player != null && (Chopping.canChop(mc.level, mc.player, pos) || aboveCut(mc, pos) != null))) {
             e.setCanceled(true);
             e.setSwingHand(false);
         }
@@ -112,6 +112,11 @@ public final class ChopClient {
 
     private static WoodBodyEntity body(Minecraft mc) {
         return bodyId >= 0 && mc.level != null && mc.level.getEntity(bodyId) instanceof WoodBodyEntity e && !e.isRemoved() ? e : null;
+    }
+
+    /** Дивиться на колоду просто над зарубкою — рубає зарубку (Fij, 25.12: приціл з'їжджав, колода над зарубкою ламалась) */
+    private static BlockPos aboveCut(Minecraft mc, BlockPos pos) {
+        return Chopping.holdsAxe(mc.player) && !mc.player.isShiftKeyDown() ? Felling.cutUnder(mc.level, pos) : null;
     }
 
     private static BlockPos lookedPos(Minecraft mc) {
@@ -195,6 +200,18 @@ public final class ChopClient {
             return true;
         }
         BlockPos pos = lookedPos(mc);
+        BlockPos cutAt = pos == null ? null : aboveCut(mc, pos);
+        if (cutAt != null && mc.level.getBlockEntity(cutAt) instanceof FellingCutBlockEntity cut) {
+            if (follow && !tree) return false;
+            bodyId = -1;
+            target = cutAt;
+            index = 0;
+            face = Direction.NORTH;
+            axis = Direction.Axis.Y;
+            at = cut.at();
+            tree = true;
+            return true;
+        }
         if (pos == null || !Chopping.canChop(mc.level, mc.player, pos)) return false;
         List<WoodPiece> pieces = Chopping.targetPieces(mc.level, pos);
         int[] hit = pieces == null ? null : Chopping.pick(pieces, pos, eye, look);

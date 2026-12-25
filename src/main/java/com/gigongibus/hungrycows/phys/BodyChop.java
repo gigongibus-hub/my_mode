@@ -213,6 +213,13 @@ public final class BodyChop {
             nb.recompute();
             Vector3d nc = nb.comWorld(new Vector3d());
             nb.v.set(old.v).add(new Vector3d(old.w).cross(new Vector3d(nc).sub(oldCom)));
+            // Fij (25.12): рубав дерево, поки воно падає, — воно забувало, що хилиться, і застрягало на пні
+            nb.landed = old.landed;
+            if (old.hinged) {
+                if (nb.mass > all.mass * 0.5 && holds(nb, old.anchor)) nb.keepHinge(old);
+                else if (nb.w.dot(old.axis) < com.gigongibus.hungrycows.fell.Felling.COLLAPSE_SPIN)   // відрубав від пня — далі падає в той самий бік
+                    nb.w.set(old.axis).mul(com.gigongibus.hungrycows.fell.Felling.COLLAPSE_SPIN);
+            }
             if (apart && nb.mass < all.mass * Chopping.STAY_RATIO / (1 + Chopping.STAY_RATIO)) {                                                       // відходить від площини розрубу (значно важча частина — ні)
                 double side = Math.signum(new Vector3d(nc).sub(cutW).dot(axisW));
                 double speed = (APART_SPEED + APART_PER_POWER * power) * (hard ? Chopping.SPLIT_HARD : 1) / Math.sqrt(Math.max(1, nb.mass));
@@ -226,6 +233,12 @@ public final class BodyChop {
         }
         Tether.reattach(level, e, fresh);                                    // нитки — на ту частину, де був вузол
         e.discard();
+    }
+
+    /** Чи лишився в тілі низ стовбура, на якому воно хилиться */
+    private static boolean holds(RigidBody b, Vector3d anchor) {
+        for (Part p : b.parts) if (!p.gone && !p.leaf && p.contains(anchor.x, anchor.y, anchor.z, 0.1)) return true;
+        return false;
     }
 
     /** Чи тримаються частини через площину стику (cut — точка на ній) поруч з місцем розрубу */

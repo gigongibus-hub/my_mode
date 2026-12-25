@@ -282,6 +282,11 @@ public final class Felling {
      * зарубкою (раніше він зникав). Тіло хилиться на пні, поки волокна шарніра не порвуться, далі летить само.
      */
     public static WoodBodyEntity fell(ServerLevel level, BlockPos pos, FellingCutBlockEntity be) {
+        return fell(level, pos, be, null);
+    }
+
+    /** push — куди штовхнули (інше дерево, вибух); null — падає до зарубки */
+    private static WoodBodyEntity fell(ServerLevel level, BlockPos pos, FellingCutBlockEntity be, Vec3 push) {
         TreeShape tree = TreeShape.scan(level, pos);
         if (tree == null) { be.fell(); return null; }
         tree.takeHanging(level);
@@ -295,7 +300,7 @@ public final class Felling {
         cx /= tree.cuts.size();
         cz /= tree.cuts.size();
         Vec3 center = new Vec3(cx, pos.getY() + be.at() / 16.0, cz);
-        Vec3 dir = fallDirection(level, tree, center, notchSide(level, tree, cx, cz), be.side());
+        Vec3 dir = fallDirection(level, tree, center, push != null ? push : notchSide(level, tree, cx, cz), be.side());
         double half = 0;
         for (BlockPos c : tree.cuts) half = Math.max(half, (c.getX() + 0.5 - cx) * dir.x + (c.getZ() + 0.5 - cz) * dir.z + 0.5);
         Vec3 pivot = center.add(dir.scale(half * 0.9));                 // шарнір — край пня з того боку, куди падає
@@ -305,12 +310,7 @@ public final class Felling {
             body.parts.add(Part.block(level.getBlockState(p), new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o), PhysicsWorld.LOG_MASS, false));
         for (BlockPos c : tree.cuts) {                                  // обрубок над зарубкою — частина дерева
             int at = level.getBlockEntity(c) instanceof FellingCutBlockEntity cb ? cb.at() : be.at();
-            WoodPiece butt = WoodPiece.whole(Direction.Axis.Y, true, false, tree.wood);
-            butt.y = at;
-            butt.sy = 16 - at;
-            butt.cut = (byte) (1 << Direction.DOWN.get3DDataValue());
-            butt.faces[Direction.DOWN.get3DDataValue()] = WoodPiece.END;
-            Part stub = Part.piece(butt, new Vector3d(c.getX(), c.getY(), c.getZ()).sub(o), PhysicsWorld.LOG_MASS);
+            Part stub = Part.piece(butt(at, tree.wood), new Vector3d(c.getX(), c.getY(), c.getZ()).sub(o), PhysicsWorld.LOG_MASS);
             if (level.getBlockEntity(c) instanceof FellingCutBlockEntity cb) stub.carve = cb.profile()[1].clone();   // низ стовбура — вирубаний
             body.parts.add(stub);
         }
@@ -346,6 +346,29 @@ public final class Felling {
         }
     }
 
+    /** Дерева над зарубкою вже немає: лишається пень, а верх колоди над зарубкою відвалюється окремим шматком */
+    private static void tearStump(ServerLevel level, BlockPos cut) {
+        if (!(level.getBlockEntity(cut) instanceof FellingCutBlockEntity be) || be.felled()) return;
+        WoodPiece butt = butt(be.at(), be.wood());
+        be.fell();
+        WoodBodyEntity.spawnPiece(level, butt, new Vector3d(cut.getX(), cut.getY() + be.at() / 16.0 + 0.02, cut.getZ()), new Vector3d(), new Vector3d());
+    }
+
+    /** Верх колоди над розрубом на висоті at */
+    private static WoodPiece butt(int at, String wood) {
+        WoodPiece butt = WoodPiece.whole(Direction.Axis.Y, true, false, wood);
+        butt.y = at;
+        butt.sy = 16 - at;
+        butt.cut = (byte) (1 << Direction.DOWN.get3DDataValue());
+        butt.faces[Direction.DOWN.get3DDataValue()] = WoodPiece.END;
+        return butt;
+    }
+
+    /** Зарубка просто під цією колодою стовбура: дивишся трохи вище зарубки — рубаєш її, а не ламаєш колоду над нею; null — немає */
+    public static BlockPos cutUnder(BlockGetter level, BlockPos pos) {
+        return TreeShape.woodOf(level.getBlockState(pos)) != null && level.getBlockEntity(pos.below()) instanceof FellingCutBlockEntity be && !be.felled() ? pos.below() : null;
+    }
+
     public static final double COLLAPSE_SPIN = 0.35;    // дерево без опори (зламали колоду під ним) починає хилитися з 0,35 рад/с
 
     /**
@@ -355,6 +378,12 @@ public final class Felling {
     public static WoodBodyEntity collapse(ServerLevel level, BlockPos base, Vec3 push) {
         TreeShape tree = TreeShape.scan(level, base);
         if (tree == null) return null;
+        // Fij (25.12): підрубане дерево падало, а колода з зарубкою лишалась цілою стояти — тепер ламається там, де підрубано
+        if (level.getBlockEntity(base) instanceof FellingCutBlockEntity be && !be.felled()) {
+            Vec3 flat = push.multiply(1, 0, 1);
+            if (tree.holders.isEmpty()) return fell(level, base, be, flat.lengthSqr() < 1e-6 ? null : flat.normalize());
+            tearStump(level, base);
+        } else tearStump(level, base.below());
         tree.takeHanging(level);
         Vector3d o = new Vector3d(base.getX() + 0.5, base.getY() + 1, base.getZ() + 0.5);
         Direction side = Direction.getNearest(push.x, 0, push.z);

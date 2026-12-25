@@ -1740,6 +1740,12 @@
   РІВНИЙ БЛОК З ПОВАЛЕНОГО ДЕРЕВА (Fij, 25.12, 1.0.10): лінія на фізичному стовбурі не ставала на стик двох колод (лише 1–15 пікс.). Тепер
   ближче 2 пікс. до стику — рівно на ньому (`BodyChop.lineAt`, at 0 або вся довжина), удар роз'єднує стовбур (`chopSeam`; слабкі удари
   додаються), колоди лишаються цілими блоками. Тест chopOnSeamGivesWholeLog (партія "phys"). У грі не дивився.
+  ДВА БАГИ З ФОТО (Fij, 25.12, 1.0.11): 1) рубав дерево, поки воно падає, — `BodyChop.rebuild` складав тіло наново без шарніра, і воно
+  застрягало на пні; тепер `RigidBody.keepHinge` (відрубав від пня — штовхає далі в той самий бік). 2) підрубане дерево впало, а колода з зарубкою
+  лишилась цілою стояти: `collapse` (зламали колоду над зарубкою, збило інше дерево, вибух) зарубки не бачив; тепер ламається по
+  зарубці, куди штовхнули, або `tearStump` (пень + верх колоди шматком). Дивишся на колоду просто над зарубкою — рубаєш зарубку
+  (`cutUnder`; Shift + ЛКМ — ламає, як було). Тести chopWhileFalling ("fell_mid"), notchedTreeTornAtNotch ("fell_torn"). Нестабільне:
+  oakFallsTowardNotch — зрідка паркан цілий.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

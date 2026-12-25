@@ -44,6 +44,18 @@ public final class RigidBody {
     int[] owner = new int[0];                           // листок → його колода
     boolean dirty = true;
 
+    /** Далі хилиться на тому самому пні (тіло складено наново після удару сокирою; система координат та сама) */
+    void keepHinge(RigidBody o) {
+        hinged = true;
+        pivot.set(o.pivot);
+        anchor.set(o.anchor);
+        axis.set(o.axis);
+        fallDir.set(o.fallDir);
+        hingeRelease = o.hingeRelease;
+        kickOmega = o.kickOmega;
+        hingeTicks = o.hingeTicks;
+    }
+
     public RigidBody() {
     }
 

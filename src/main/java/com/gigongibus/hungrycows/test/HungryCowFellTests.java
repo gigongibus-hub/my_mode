@@ -453,6 +453,71 @@ public class HungryCowFellTests {
         });
     }
 
+    // Fij (25.12, фото): рубав дерево, поки воно падало, — застрягло на пні; підрубане дерево впало, а колода з зарубкою лишилась цілою
+    @GameTest(template = "arena", batch = "fell_mid", timeoutTicks = 200)
+    public static void chopWhileFalling(GameTestHelper h) {
+        TestWorld.calm(h);
+        Wind.set(h.getLevel(), 0, true);
+        BlockPos base = new BlockPos(5, 2, 7), abs = h.absolutePos(base);
+        clear(h);
+        growOak(h, base, 7);
+        var lvl = h.getLevel();
+        var p = axePlayer(h);
+        p.moveTo(abs.getX() + 0.5, abs.getY(), abs.getZ() + 2.5, 180, 0);
+        Felling.fellAt(lvl, abs, Direction.EAST);
+        boolean[] seen = new boolean[3];
+        double[] up = { 1 };
+        for (int t : new int[]{ 6, 12, 18 }) h.runAfterDelay(t, () -> {
+            var l = trees(h, abs, 6);
+            if (l.isEmpty()) return;
+            var e = l.get(0);
+            boolean was = e.body.hinged;
+            int low = 0;
+            for (int i = 0; i < e.body.parts.size(); i++) if (e.body.parts.get(i).piece != null) low = i;
+            var r = com.gigongibus.hungrycows.phys.BodyChop.chop(lvl, p, e, low, Direction.Axis.X, 8, t == 18 ? 1F : 0.2F);
+            var n = trees(h, abs, 6);
+            seen[t / 6 - 1] = was && r != Chopping.Result.NONE && e.isRemoved() && !n.isEmpty() && n.get(0).body.hinged;
+        });
+        h.runAfterDelay(110, () -> {
+            var l = trees(h, abs, 12);
+            var main = l.stream().max(java.util.Comparator.comparingDouble(e -> e.body.mass)).orElse(null);
+            if (main != null) up[0] = main.body.q.transform(new org.joml.Vector3d(0, 1, 0)).y;
+            LOG.info("[тест] chopWhileFalling: удари лишили шарнір {}, дерев {}, угору {}", java.util.Arrays.toString(seen), l.size(), up[0]);
+            clear(h);
+            h.assertTrue(seen[0] && seen[1], "після удару забуло, що хилиться");
+            h.assertTrue(main != null && Math.abs(up[0]) < 0.35, "дерево не впало: " + up[0]);
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "arena", batch = "fell_torn", timeoutTicks = 100)
+    public static void notchedTreeTornAtNotch(GameTestHelper h) {
+        TestWorld.calm(h);
+        Wind.set(h.getLevel(), 0, true);
+        BlockPos base = new BlockPos(7, 2, 7), abs = h.absolutePos(base);
+        var lvl = h.getLevel();
+        var p = axePlayer(h);
+        boolean[] ok = new boolean[2];
+        clear(h);
+        growOak(h, base, 7);
+        p.moveTo(abs.getX() + 2.5, abs.getY(), abs.getZ() + 0.5, 90, 0);
+        for (int i = 0; i < 6; i++) Felling.cut(lvl, p, abs, 5, 1);
+        boolean under = abs.equals(Felling.cutUnder(lvl, abs.above()));
+        var e = Felling.collapse(lvl, abs, new Vec3(0, 0, 1));                 // штовхнуло інше дерево — ламається по зарубці, куди штовхнули
+        ok[0] = e != null && e.body.hinged && e.body.fallDir.z > 0.8 && lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be && be.felled();
+        clear(h);
+        growOak(h, base, 7);
+        for (int i = 0; i < 6; i++) Felling.cut(lvl, p, abs, 5, 1);
+        p.gameMode.destroyBlock(abs.above());                                  // зламав колоду над зарубкою
+        h.runAfterDelay(5, () -> {
+            ok[1] = lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be && be.felled() && !trees(h, abs, 6).isEmpty();
+            LOG.info("[тест] notchedTreeTorn: приціл над зарубкою {}, штовхнули {}, зламали колоду над зарубкою {}", under, ok[0], ok[1]);
+            clear(h);
+            h.assertTrue(under && ok[0] && ok[1], "колода з зарубкою лишилась стояти: " + ok[0] + " " + ok[1]);
+            h.succeed();
+        });
+    }
+
     // Fij (21.11): «дерево, що падає на інше, з шансом 50% теж його валить» (у тесті шанс 100%): дуб валимо на схід, за 3 бл. — інший
     @GameTest(template = "arena", batch = "fell_knock", timeoutTicks = 300)
     public static void treeKnocksTree(GameTestHelper h) {
