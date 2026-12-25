@@ -797,6 +797,36 @@ public class HungryCowPhysicsTests {
         });
     }
 
+    // Fij (25.12): «на зрубаному дереві не може зробити рівно блок» — лінія стає на стик колод, відрубане — цілі колоди
+    @GameTest(template = "arena", batch = "phys", timeoutTicks = 100)
+    public static void chopOnSeamGivesWholeLog(GameTestHelper h) {
+        TestWorld.calm(h);
+        var lvl = h.getLevel();
+        var p = net.minecraftforge.common.util.FakePlayerFactory.get(lvl, new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("seam".getBytes()), "seam_tester"));
+        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
+        BlockPos a = h.absolutePos(new BlockPos(5, 2, 7));
+        p.moveTo(a.getX() + 1, a.getY(), a.getZ() + 2.5);
+        var log = Physics.spawnLog(lvl, a, 0, 4);
+        h.runAfterDelay(20, () -> {
+            int end = com.gigongibus.hungrycows.phys.BodyChop.lineAt(log.body, 0, Direction.Axis.X, 14.7), free = com.gigongibus.hungrycows.phys.BodyChop.lineAt(log.body, 0, Direction.Axis.X, 0.2),
+                    mid = com.gigongibus.hungrycows.phys.BodyChop.lineAt(log.body, 0, Direction.Axis.X, 9);
+            // слабкі удари в той самий стик — з обох колод — додаються
+            var r1 = com.gigongibus.hungrycows.phys.BodyChop.chop(lvl, p, log, 0, Direction.Axis.X, 16, 0.5F);
+            var r2 = com.gigongibus.hungrycows.phys.BodyChop.chop(lvl, p, log, 1, Direction.Axis.X, 0, 0.6F);
+            var l = lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(a).inflate(6, 2, 2));
+            StringBuilder sizes = new StringBuilder();
+            boolean whole = true;
+            for (var e : l) { sizes.append(' ').append(e.body.parts.size()); for (var q : e.body.parts) if (q.piece != null || q.state == null) whole = false; }
+            LOG.info("[тест] chopOnSeam: лінія {} / вільний край {} / посередині {}; удари {} {}; тіл {} (колод{}), цілі {}", end, free, mid, r1, r2, l.size(), sizes, whole);
+            l.forEach(e -> e.discard());
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(end == 16 && free == 1 && mid == 9, "лінія не на стику: " + end + " " + free + " " + mid);
+            h.assertTrue(r1 == com.gigongibus.hungrycows.chop.Chopping.Result.STUCK && r2 == com.gigongibus.hungrycows.chop.Chopping.Result.CLEAN, "удари: " + r1 + " " + r2);
+            h.assertTrue(l.size() == 2 && whole && l.stream().anyMatch(e -> e.body.parts.size() == 1), "не цілий блок:" + sizes);
+            h.succeed();
+        });
+    }
+
     // 15. Fij (21.11): «дерево плаває — стою на ньому й іду, а стрибати не можна»: стійка на плавучій колоді стрибає
     @GameTest(template = "arena", batch = "phys_water", timeoutTicks = 260)
     public static void jumpOnFloatingLog(GameTestHelper h) {

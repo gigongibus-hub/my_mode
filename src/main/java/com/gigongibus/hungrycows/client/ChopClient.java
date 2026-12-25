@@ -190,7 +190,7 @@ public final class ChopClient {
             index = 0;
             face = f;
             axis = a;
-            at = Chopping.lineAt(p, a, a.choose(local.x, local.y, local.z) * 16);
+            at = BodyChop.lineAt(be.body, bt[1], a, a.choose(local.x, local.y, local.z) * 16);
             tree = false;
             return true;
         }

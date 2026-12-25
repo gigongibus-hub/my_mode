@@ -94,6 +94,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
 
     public RigidBody body = new RigidBody();
     public byte kind = TREE;
+    int seamKey;                                       // стик колод, у який уже били (`BodyChop.chopSeam`) …
+    float seamForce;                                   // … і скільки сили набралось
     private long lastThud = -100;
     private boolean wasInWater;
     private int thudSeq;

@@ -23,7 +23,53 @@ public final class BodyChop {
     public static final double APART_SPEED = 0.25;     // відрубане відходить на 0,25 бл./с …
     public static final double APART_PER_POWER = 0.35; // … + 0,35 за повну шкалу (важке — повільніше: швидкість ÷ √маси)
 
+    // Fij (25.12): «на зрубаному дереві не можна зробити рівно блок» — лінія не ставала на стик двох колод
+    public static final int SEAM_SNAP = 2;             // ближче 2 пікс. до стику з сусідньою колодою — лінія точно на ньому
+    public static final double SEAM_WIDE = 1.6;        // розруб по стику роз'єднує все, що переходить через цю площину ближче 1,6 бл. (і гілку навскіс)
+
     private BodyChop() {}
+
+    /** Чи торкається частини i інша колода з боку sign уздовж axis (0 — X, 1 — Y, 2 — Z) */
+    private static boolean seam(RigidBody b, int i, int axis, int sign) {
+        Part p = b.parts.get(i);
+        for (Part o : b.parts) {
+            if (o == p || o.gone || o.leaf || Math.abs((o.c(axis) - p.c(axis)) * sign - o.h(axis) - p.h(axis)) > 0.02) continue;
+            boolean over = true;
+            for (int a = 0; a < 3; a++) if (a != axis && Math.abs(o.c(a) - p.c(a)) > o.h(a) + p.h(a) - 0.02) over = false;
+            if (over) return true;
+        }
+        return false;
+    }
+
+    /** Де лінія на частині тіла: як на колоді (`Chopping.lineAt`), а біля стику з сусідньою колодою — рівно на стику (0 або вся довжина) */
+    public static int lineAt(RigidBody b, int i, Direction.Axis axis, double coord) {
+        WoodPiece w = pieceOf(b.parts.get(i));
+        int n = w.size(axis);
+        double d = coord - w.pos(axis), snap = Math.min(SEAM_SNAP, n / 4.0);
+        if (d <= snap && seam(b, i, axis.ordinal(), -1)) return 0;
+        if (d >= n - snap && seam(b, i, axis.ordinal(), 1)) return n;
+        return Chopping.lineAt(w, axis, coord);
+    }
+
+    /** Розруб рівно по стику: колоди лишаються цілими блоками, стовбур роз'єднується. Слабкі удари в той самий стик додаються */
+    private static Chopping.Result chopSeam(ServerLevel level, WoodBodyEntity e, int index, WoodPiece w, Direction.Axis axis, int at, float power) {
+        int a = axis.ordinal(), sign = at == 0 ? -1 : 1;
+        if (!seam(e.body, index, a, sign)) return Chopping.Result.NONE;
+        Part p = e.body.parts.get(index);
+        double plane = p.c(a) + sign * p.h(a);
+        // той самий стик — за місцем, з якої б із двох колод у нього не влучив
+        int key = java.util.Objects.hash(a, Math.round(plane * 16), Math.round(p.c((a + 1) % 3) * 4), Math.round(p.c((a + 2) % 3) * 4));
+        float force = power + (e.seamKey == key ? e.seamForce : 0), need = Chopping.need(w, axis);
+        if (force < need) {
+            e.seamKey = key;
+            e.seamForce = force;
+            return Chopping.Result.STUCK;
+        }
+        Vector3d mid = new Vector3d(p.c);
+        mid.setComponent(a, plane);
+        rebuild(level, e, -1, List.of(), mid, axis, power, false);
+        return Chopping.Result.CLEAN;
+    }
 
     /** Частину тіла можна рубати: колода (не листя) чи шматок */
     public static WoodPiece pieceOf(Part p) {
@@ -96,6 +142,11 @@ public final class BodyChop {
         Vector3d mid = b.toWorld(cell.x + (w.x + w.sx / 2.0) / 16, cell.y + (w.y + w.sy / 2.0) / 16, cell.z + (w.z + w.sz / 2.0) / 16, new Vector3d());
         if (player.distanceToSqr(mid.x, mid.y, mid.z) > Chopping.REACH * Chopping.REACH) return Chopping.Result.NONE;
         power = Math.max(0, Math.min(1, power));
+        if (at == 0 || at == w.size(axis)) {
+            Chopping.Result s = chopSeam(level, e, index, w, axis, at, power);
+            if (s != Chopping.Result.NONE) Chopping.effects(level, new Vec3(mid.x, mid.y, mid.z), w.wood, s, player);
+            return s;
+        }
         List<WoodPiece> work = new ArrayList<>();
         work.add(w.copy());
         Chopping.Result r = Chopping.chopPieces(work, 0, axis, at, power, level.random);
@@ -107,7 +158,7 @@ public final class BodyChop {
 
     /**
      * Тіло наново: частина index → шматки work (у тій самій клітинці); що розпалось — окремими тілами. Старе тіло зникає (гравцям
-     * нове приходить звичайною появою — так усі бачать нові частини).
+     * нове приходить звичайною появою — так усі бачать нові частини). index −1 — розруб по стику колод: cell — точка на ньому.
      */
     static void rebuild(ServerLevel level, WoodBodyEntity e, int index, List<WoodPiece> work, Vector3d cell, Direction.Axis axis,
                         float power, boolean hard) {
@@ -133,6 +184,7 @@ public final class BodyChop {
         for (int k = 0; k < all.ea.length; k++) {
             int a = all.ea[k], c = all.eb[k];
             if (a >= first && c >= first) continue;                          // розрубані половинки одна одну не тримають
+            if (index < 0 && crosses(parts.get(a), parts.get(c), cell, axis.ordinal())) continue;     // стик перерубано
             union(comp, a, c);
         }
         for (int i = 0; i < n; i++) if (parts.get(i).leaf && all.owner.length > i && all.owner[i] != i) union(comp, i, all.owner[i]);
@@ -140,7 +192,8 @@ public final class BodyChop {
         java.util.Map<Integer, List<Integer>> groups = new java.util.LinkedHashMap<>();
         for (int i = 0; i < n; i++) groups.computeIfAbsent(find(comp, i), k -> new ArrayList<>()).add(i);
         Vector3d axisW = old.rot.transform(new Vector3d(axis == Direction.Axis.X ? 1 : 0, axis == Direction.Axis.Y ? 1 : 0, axis == Direction.Axis.Z ? 1 : 0));
-        Vector3d cutW = old.toWorld(cell.x + 0.5, cell.y + 0.5, cell.z + 0.5, new Vector3d());
+        double half = index < 0 ? 0 : 0.5;
+        Vector3d cutW = old.toWorld(cell.x + half, cell.y + half, cell.z + half, new Vector3d());
         boolean apart = groups.size() > 1;
         List<WoodBodyEntity> fresh = new ArrayList<>();
         for (List<Integer> g : groups.values()) {
@@ -173,6 +226,14 @@ public final class BodyChop {
         }
         Tether.reattach(level, e, fresh);                                    // нитки — на ту частину, де був вузол
         e.discard();
+    }
+
+    /** Чи тримаються частини через площину стику (cut — точка на ній) поруч з місцем розрубу */
+    private static boolean crosses(Part p, Part o, Vector3d cut, int axis) {
+        double c = cut.get(axis);
+        if ((p.c(axis) - c) * (o.c(axis) - c) >= 0) return false;
+        for (int a = 0; a < 3; a++) if (a != axis && Math.min(Math.abs(p.c(a) - cut.get(a)), Math.abs(o.c(a) - cut.get(a))) > SEAM_WIDE) return false;
+        return true;
     }
 
     private static int find(int[] c, int i) {

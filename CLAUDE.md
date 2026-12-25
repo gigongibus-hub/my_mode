@@ -1737,6 +1737,9 @@
   6) Вигляд: гладкий широкий клин (висоти в КУТАХ клітинок, `Notch.PROFILE` = 17×17 + ознаки цілих), світле свіже дерево
   `block/fresh_cut/*` (`tools/make_fresh_cut_textures.py`), темний край кори, порвані волокна. Тест halfCutFallsAxeSticksChips (партія "fell_weak").
   У грі: зарубка, тріски, пень, застрягла сокира — видно; саме падіння від часу — лише тестом.
+  РІВНИЙ БЛОК З ПОВАЛЕНОГО ДЕРЕВА (Fij, 25.12, 1.0.10): лінія на фізичному стовбурі не ставала на стик двох колод (лише 1–15 пікс.). Тепер
+  ближче 2 пікс. до стику — рівно на ньому (`BodyChop.lineAt`, at 0 або вся довжина), удар роз'єднує стовбур (`chopSeam`; слабкі удари
+  додаються), колоди лишаються цілими блоками. Тест chopOnSeamGivesWholeLog (партія "phys"). У грі не дивився.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.
