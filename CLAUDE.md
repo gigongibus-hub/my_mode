@@ -1767,6 +1767,12 @@
   У грі: сокира, кулак, рівний стовбур — видно; хитання камери знімком не ловив.
   У ТВОРЧОМУ (Fij, 25.12, 1.0.14) колода поваленого дерева ламається, як простий блок: ЛКМ її не будить (`Physics.onLeftClick`), а зламана не будить
   тих, що зверху (`onBreak`). У виживанні — як було (штовхається). Тест creativeBreaksFallenLog (партія "phys_creative").
+  РІВНА КОЛОДА З БЛОКІВ І ОБРУБОК ЗІ ЩІЛИНОЮ (Fij, 25.12, відео й фото, 1.0.15): 1) повалене дерево, що вже стало БЛОКАМИ: лінія ближче 2 пікс. до
+  стику — рівно на ньому (`phys/BlockSeam`; для фізичного — `BodyChop.lineAt`), удар відділяє легшу частину цілими колодами; вона відходить на
+  ~2–3 пікс. (`PART_SPEED`) і лишається фізичною, поки лежить біля стовбура (`WoodBodyEntity.parted`, `besideTrunk`), інакше зрослась би назад.
+  Поставлені гравцем колоди в ряд — так само. 2) Обрубок (купа) не йшов зі стовбуром, коли той штовхали: тепер теж позначений у `FallenLogs`
+  (`isFallen` приймає купу без ниток), `Physics.lift` бере колоди й купи; не вдалось лягти цілим — обрубок до торця своєї колоди (`placeAtLog`).
+  Тести blockSeamGivesWholeLog ("phys_seam"), buttStaysAtTrunk* ("fell_butt*"). У грі: лінія на стику, щілина — видно.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

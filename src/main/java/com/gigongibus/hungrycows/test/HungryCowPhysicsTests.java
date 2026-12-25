@@ -4,6 +4,7 @@ import com.gigongibus.hungrycows.HungryCowsMod;
 import com.gigongibus.hungrycows.chop.Chopping;
 import com.gigongibus.hungrycows.chop.WoodPiece;
 import com.gigongibus.hungrycows.chop.WoodPileBlockEntity;
+import com.gigongibus.hungrycows.phys.BlockSeam;
 import com.gigongibus.hungrycows.phys.FallenLogs;
 import com.gigongibus.hungrycows.phys.Physics;
 import com.gigongibus.hungrycows.phys.WoodBodyEntity;
@@ -856,6 +857,40 @@ public class HungryCowPhysicsTests {
             h.assertTrue(end == 16 && free == 1 && mid == 9, "лінія не на стику: " + end + " " + free + " " + mid);
             h.assertTrue(r1 == com.gigongibus.hungrycows.chop.Chopping.Result.STUCK && r2 == com.gigongibus.hungrycows.chop.Chopping.Result.CLEAN, "удари: " + r1 + " " + r2);
             h.assertTrue(l.size() == 2 && whole && l.stream().anyMatch(e -> e.body.parts.size() == 1), "не цілий блок:" + sizes);
+            h.succeed();
+        });
+    }
+
+    // Fij (25.12, відео): повалене дерево вже стало блоками — рівну колоду 16×16 не відрубати, лінія не ставала на стик
+    @GameTest(template = "arena", batch = "phys_seam", timeoutTicks = 600)
+    public static void blockSeamGivesWholeLog(GameTestHelper h) {
+        TestWorld.calm(h);
+        var lvl = h.getLevel();
+        var p = net.minecraftforge.common.util.FakePlayerFactory.get(lvl, new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("seam2".getBytes()), "seam2"));
+        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
+        BlockPos a = h.absolutePos(new BlockPos(5, 2, 7));
+        p.moveTo(a.getX() + 1, a.getY(), a.getZ() + 2.5);
+        var log = Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
+        for (int i = 0; i < 5; i++) { lvl.setBlock(a.east(i), log, 3); FallenLogs.get(lvl).mark(a.east(i)); }
+        WoodPiece whole = com.gigongibus.hungrycows.chop.Chopping.targetPieces(lvl, a).get(0);
+        int end = BlockSeam.lineAt(lvl, a, whole, Direction.Axis.X, 14.7), free = BlockSeam.lineAt(lvl, a, whole, Direction.Axis.X, 0.2), mid = BlockSeam.lineAt(lvl, a, whole, Direction.Axis.X, 9),
+                start = BlockSeam.lineAt(lvl, a.east(), whole, Direction.Axis.X, 1.2);
+        var r1 = com.gigongibus.hungrycows.chop.Chopping.chop(lvl, p, a, 0, Direction.Axis.X, 16, 0.5F);
+        var r2 = com.gigongibus.hungrycows.chop.Chopping.chop(lvl, p, a.east(), 0, Direction.Axis.X, 0, 0.6F);      // той самий стик з іншої колоди
+        var l = lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(a).inflate(6, 2, 2));
+        h.runAfterDelay(500, () -> {
+            int blocks = 0;
+            for (int i = 0; i < 5; i++) if (lvl.getBlockState(a.east(i)).is(Blocks.OAK_LOG)) blocks++;
+            var e = l.isEmpty() ? null : l.get(0);
+            double gap = e == null ? -1 : a.getX() + 1 - (e.body.comWorld(new Vector3d()).x + 0.5);
+            LOG.info("[тест] blockSeam: лінія {} / вільний край {} / посередині {} / з другої колоди {}; удари {} {}; тіл {}, колод у ряду {}, щілина {} бл., лежить {}",
+                    end, free, mid, start, r1, r2, l.size(), blocks, gap, e != null && !e.isRemoved());
+            boolean lies = e != null && !e.isRemoved();
+            l.forEach(x -> x.discard());
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(end == 16 && free == 1 && mid == 9 && start == 0, "лінія не на стику");
+            h.assertTrue(r1 == com.gigongibus.hungrycows.chop.Chopping.Result.STUCK && r2 == com.gigongibus.hungrycows.chop.Chopping.Result.CLEAN, "удари: " + r1 + " " + r2);
+            h.assertTrue(l.size() == 1 && e.body.parts.size() == 1 && blocks == 4 && gap > 0.05 && gap < 0.6 && lies, "не відділилась ціла колода");
             h.succeed();
         });
     }

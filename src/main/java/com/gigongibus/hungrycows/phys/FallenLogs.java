@@ -34,6 +34,8 @@ public class FallenLogs extends SavedData {
     public boolean isFallen(ServerLevel level, BlockPos pos) {
         if (!logs.contains(pos.asLong())) return false;
         if (level.getBlockState(pos).is(BlockTags.LOGS)) return true;
+        // обрубок зі зрубом і надрубані колоди (купа) — теж частина дерева: будиш стовбур — ідуть разом (Fij, 25.12, фото зі щілиною)
+        if (level.getBlockEntity(pos) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity pile) return pile.strings() == 0 && !pile.pieces().isEmpty();
         unmark(pos);
         return false;
     }

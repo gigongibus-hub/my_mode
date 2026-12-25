@@ -265,6 +265,11 @@ public final class Chopping {
         WoodPiece target = index >= 0 && index < work.size() ? work.get(index).copy() : null;
         if (target == null) return Result.NONE;
         work.set(index, target);
+        if (at == 0 || at == target.size(axis)) {                                 // рівно по стику колод (Fij, 25.12)
+            Result s = com.gigongibus.hungrycows.phys.BlockSeam.chop(level, pos, target, axis, at, power);
+            if (s != Result.NONE) effects(level, Vec3.atCenterOf(pos), target.wood, s, player);
+            return s;
+        }
         Result r = chopPieces(work, index, axis, at, power, level.random);
         if (r == Result.NONE) return r;
         // Fij (20.11): розрубані половинки розлітаються — фізичними тілами (`phys/WoodBodyEntity`), лягли — знову купа

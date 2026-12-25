@@ -103,6 +103,13 @@ public class WoodPileBlock extends BaseEntityBlock {
 
     @Override
     @SuppressWarnings("deprecation")
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState now, boolean moved) {
+        if (!now.is(state.getBlock()) && level instanceof net.minecraft.server.level.ServerLevel l) com.gigongibus.hungrycows.phys.FallenLogs.get(l).unmark(pos);
+        super.onRemove(state, level, pos, now, moved);
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
     public List<ItemStack> getDrops(BlockState state, LootParams.Builder b) {
         List<ItemStack> out = new ArrayList<>();
         if (b.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof WoodPileBlockEntity be) {

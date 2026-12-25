@@ -613,6 +613,71 @@ public class HungryCowFellTests {
         });
     }
 
+    // Fij (25.12, фото): обрубок зі зрубом лежить зі щілиною від стовбура. Справжнє падіння в усі боки, різна висота зарубки; далі — удар рукою:
+    // стовбур знову фізичний, і обрубок має їхати з ним
+    @GameTest(template = "arena", batch = "fell_butt1", timeoutTicks = 1000)
+    public static void buttStaysAtTrunkEast(GameTestHelper h) { butt(h, Direction.EAST, 9, 0); }
+
+    @GameTest(template = "arena", batch = "fell_butt2", timeoutTicks = 1000)
+    public static void buttStaysAtTrunkWest(GameTestHelper h) { butt(h, Direction.WEST, 4, 1); }
+
+    @GameTest(template = "arena", batch = "fell_butt3", timeoutTicks = 1000)
+    public static void buttStaysAtTrunkNorth(GameTestHelper h) { butt(h, Direction.NORTH, 12, 2); }
+
+    @GameTest(template = "arena", batch = "fell_butt4", timeoutTicks = 1000)
+    public static void buttStaysAtTrunkSouth(GameTestHelper h) { butt(h, Direction.SOUTH, 6, 3); }
+
+    private static void butt(GameTestHelper h, Direction side, int at, int seed) {
+        TestWorld.calm(h);
+        Wind.set(h.getLevel(), 0, true);
+        var lvl = h.getLevel();
+        BlockPos rel = new BlockPos(7, 2, 7).relative(side, -3), abs = h.absolutePos(rel);
+        clear(h);
+        growOak(h, rel, 7 + seed);
+        lvl.setBlock(abs, Felling.FELLING_CUT.get().defaultBlockState(), 3);
+        if (lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be) { be.start(side, at, "oak", 1); be.deepen(Felling.FELL_DEPTH); Felling.fell(lvl, abs, be); }
+        String[] log = { "", "", "" };
+        boolean[] ok = new boolean[3];
+        for (int k = 0; k < 3; k++) {
+            final int n = k;
+            h.runAfterDelay(140 + 200 * k, () -> trees(h, abs, 14).forEach(WoodBodyEntity::toBlocks));
+            h.runAfterDelay(145 + 200 * k, () -> {
+                log[n] = gap(h, abs);
+                ok[n] = log[n].startsWith("впритул");
+                // удар рукою по колоді: убік, потім уздовж
+                BlockPos q = firstLog(h, abs);
+                if (q != null && n < 2) com.gigongibus.hungrycows.phys.Physics.wake(lvl, q, n == 0 ? new Vec3(side.getStepZ() * 6, 0, side.getStepX() * 6) : new Vec3(side.getStepX() * 9, 0, side.getStepZ() * 9), Vec3.atCenterOf(q));
+            });
+        }
+        h.runAfterDelay(560, () -> {
+            LOG.info("[тест] butt {} зарубка {}: упало — {}; удар збоку — {}; удар уздовж — {}", side, at, log[0], log[1], log[2]);
+            clear(h);
+            h.assertTrue(ok[0] && ok[1] && ok[2], "обрубок не біля стовбура: " + String.join(" | ", log));
+            h.succeed();
+        });
+    }
+
+    private static BlockPos firstLog(GameTestHelper h, BlockPos abs) {
+        for (BlockPos q : BlockPos.betweenClosed(abs.offset(-12, -1, -12), abs.offset(12, 5, 12))) if (h.getLevel().getBlockState(q).is(Blocks.OAK_LOG)) return q.immutable();
+        return null;
+    }
+
+    /** «впритул» — торець обрубка торкається лежачої колоди тієї ж осі; інакше — що не так */
+    private static String gap(GameTestHelper h, BlockPos abs) {
+        var lvl = h.getLevel();
+        String res = "обрубка немає, тіл " + bodies(h, abs, 14).size();
+        for (BlockPos q : BlockPos.betweenClosed(abs.offset(-12, -1, -12), abs.offset(12, 5, 12))) {
+            if (!(lvl.getBlockEntity(q) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity be)) continue;
+            var w = be.pieces().get(0);
+            for (int dir : new int[]{ -1, 1 }) {
+                var s = lvl.getBlockState(q.relative(w.grain, dir));
+                if (s.is(Blocks.OAK_LOG) && s.getValue(RotatedPillarBlock.AXIS) == w.grain && (dir < 0 ? pos(w, w.grain) == 0 : pos(w, w.grain) + w.size(w.grain) == 16)) return "впритул";
+            }
+            res = "ЩІЛИНА: " + q.subtract(abs).toShortString() + " вісь " + w.grain + " " + pos(w, w.grain) + "+" + w.size(w.grain) + ", колода " + (firstLog(h, abs) == null ? null : firstLog(h, abs).subtract(abs).toShortString());
+        }
+        return res;
+    }
+
     private static int pos(com.gigongibus.hungrycows.chop.WoodPiece w, Direction.Axis a) {
         return a.choose(w.x, w.y, w.z);
     }

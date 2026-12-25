@@ -222,14 +222,16 @@ public final class BodyChop {
             if (apart && nb.mass < all.mass * Chopping.STAY_RATIO / (1 + Chopping.STAY_RATIO)) {                                                       // відходить від площини розрубу (значно важча частина — ні)
                 double side = Math.signum(new Vector3d(nc).sub(cutW).dot(axisW));
                 double speed = (APART_SPEED + APART_PER_POWER * power) * (hard ? Chopping.SPLIT_HARD : 1) / Math.sqrt(Math.max(1, nb.mass));
-                nb.v.fma(side * speed, axisW);
+                nb.v.fma(index < 0 ? side * BlockSeam.PART_SPEED : side * speed, axisW);     // по стику — щоб щілину було видно
                 nb.v.y += Chopping.SPLIT_UP * 0.5;
             }
             WoodBodyEntity ne = new WoodBodyEntity(level, nb, logs ? WoodBodyEntity.TREE : WoodBodyEntity.PIECE);
             ne.laid = e.laid;
+            ne.parted = e.parted || index < 0;
             level.addFreshEntity(ne);
             fresh.add(ne);
         }
+        if (index < 0) fresh.stream().max(java.util.Comparator.comparingDouble(f -> f.body.mass)).ifPresent(f -> f.parted = e.parted);
         Tether.reattach(level, e, fresh);                                    // нитки — на ту частину, де був вузол
         e.discard();
     }

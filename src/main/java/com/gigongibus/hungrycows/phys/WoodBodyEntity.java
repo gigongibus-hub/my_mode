@@ -69,6 +69,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     public static final int CREAK_EVERY = 9;           // поки хилиться на пні — тріщить
     public static final double LEAF_SHED = 0.25;       // листя обривається в польоті: частинок за тік на рад/с
     public static final int MAX_AGE = 20 * 120;        // 2 хв і досі рухається — однаково стає блоками
+    public static final double BESIDE = 1.5;           // відрубана колода ближче стількох блоків до стовбура — ще «біля нього»
     public static final byte TREE = 0, PIECE = 1;
     public static final double SPLASH_SPEED = 1.5;     // упало у воду швидше — сплеск і бризки
 
@@ -95,6 +96,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     public RigidBody body = new RigidBody();
     public byte kind = TREE;
     int seamKey;                                       // стик колод, у який уже били (`BodyChop.chopSeam`) …
+    public boolean parted;                             // відрубане рівно по стику: поки лежить біля стовбура, блоком не стає (зрослося б назад)
+    private boolean beside;                            // … і чи є поруч стовбур (перевіряє раз на секунду)
     float seamForce;                                   // … і скільки сили набралось
     private long lastThud = -100;
     private boolean wasInWater;
@@ -342,8 +345,27 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
      * Розрублене, ціла колода чи голий стовбур (без крони), що лежить косо, лишається лежати як є — фізичним (Fij, 24.12:
      * «чому розрублене дерево розвертається саме, хоча не повинно?»). Блоками стає лише те, що лежить майже рівно.
      */
+    /** Чи лежить поруч (ближче клітинки) інша колода — блоком чи тілом */
+    private boolean besideTrunk() {
+        if (kind == PIECE) return false;                              // шматок стає купою там, де ліг, піксель у піксель
+        if (tickCount % 20 != 0 && beside) return true;
+        beside = false;
+        java.util.List<WoodBodyEntity> others = level().getEntitiesOfClass(WoodBodyEntity.class, new net.minecraft.world.phys.AABB(blockPosition()).inflate(body.radius + 24),
+                e -> e != this && !e.isRemoved() && e.kind == TREE);
+        for (Part p : body.parts) {
+            if (p.gone || p.leaf) continue;
+            Vector3d c = body.toWorld(p.c.x, p.c.y, p.c.z, new Vector3d());
+            BlockPos at = BlockPos.containing(c.x, c.y, c.z);
+            for (BlockPos n : BlockPos.betweenClosed(at.offset(-1, -1, -1), at.offset(1, 1, 1)))
+                if (Chopping.woodOf(level().getBlockState(n)) != null && n.getCenter().distanceTo(new Vec3(c.x, c.y, c.z)) < BESIDE) return beside = true;
+            for (WoodBodyEntity e : others) for (Part o : e.body.parts)
+                if (!o.gone && !o.leaf && e.body.toWorld(o.c.x, o.c.y, o.c.z, new Vector3d()).distance(c) < BESIDE) return beside = true;
+        }
+        return false;
+    }
+
     private boolean staysAsLies() {
-        return laid || (kind == PIECE || body.leafMass <= 0) && turnToGrid() > SETTLE_TURN_DEG && !leaningChip();
+        return laid || parted && body.leafMass <= 0 && besideTrunk() || (kind == PIECE || body.leafMass <= 0) && turnToGrid() > SETTLE_TURN_DEG && !leaningChip();
     }
 
     /** Дрібна тріска, що сперлась сторчма на інші (Fij, 25.12): не лишається стирчати — лягає в купу; пласкі лежать, як упали */
@@ -455,6 +477,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         b.updateWorld();
         FallenLogs fallen = FallenLogs.get(level);
         java.util.List<BlockPos> laid = new java.util.ArrayList<>();
+        java.util.Map<Part, BlockPos> placedAt = new java.util.HashMap<>();
         Lattice whole = kind == TREE ? Lattice.of(level, b, c -> chips(level, c)) : null;
         for (int pass = 0; pass < 3; pass++)
             for (int i = 0; i < b.parts.size(); i++) {
@@ -465,7 +488,11 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                         leafPass = pass == 2 && p.leaf;
                 if (!logPass && !piecePass && !leafPass) continue;
                 Vector3d c = b.toWorld(p.c.x, p.c.y, p.c.z, new Vector3d());
-                if (piecePass) { if (own == null || !placeOwn(level, own, whole.piece(p.piece))) placePiece(level, p, c); continue; }
+                if (piecePass) {
+                    if (own != null && placeOwn(level, own, whole.piece(p.piece))) fallen.mark(own);
+                    else if (!placeAtLog(level, p, placedAt, fallen)) placePiece(level, p, c);
+                    continue;
+                }
                 BlockState st = settled(p, whole);
                 if (leafPass && st.hasProperty(LeavesBlock.PERSISTENT)) st = st.setValue(LeavesBlock.PERSISTENT, false);
                 BlockPos cell = own != null ? own : BlockPos.containing(c.x, c.y, c.z);
@@ -480,6 +507,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                         laid.add(cell);
                     }
                     if (logPass && !plain) fallen.mark(cell);
+                    if (logPass) placedAt.put(p, cell);
                     placed = true;
                 }
                 if (!placed && logPass) Block.popResource(level, BlockPos.containing(c.x, c.y, c.z), new ItemStack(st.getBlock()));
@@ -504,6 +532,34 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     }
 
     /** Шматок дерева (обрубок зі зрубом) — рівно на своє місце біля стовбура */
+    /** Дереву не вдалось лягти цілим — обрубок однаково впритул до торця своєї колоди, а не де прийдеться (Fij, 25.12, фото зі щілиною) */
+    private boolean placeAtLog(ServerLevel level, Part p, java.util.Map<Part, BlockPos> placedAt, FallenLogs fallen) {
+        int g = p.piece.grain.ordinal();
+        for (java.util.Map.Entry<Part, BlockPos> en : placedAt.entrySet()) {
+            Part o = en.getKey();
+            if (Math.abs(Math.abs(o.c(g) - p.c(g)) - o.h(g) - p.h(g)) > 0.02 || new Vector3d(o.c).sub(p.c).setComponent(g, 0).length() > 0.3) continue;
+            BlockState log = level.getBlockState(en.getValue());
+            if (!log.hasProperty(RotatedPillarBlock.AXIS)) continue;
+            Direction.Axis axis = log.getValue(RotatedPillarBlock.AXIS);
+            Vector3d out = body.rot.transform(new Vector3d(p.c).sub(o.c));    // від колоди до обрубка, у світі
+            double d = out.get(axis.ordinal());
+            BlockPos at = en.getValue().relative(axis, d < 0 ? -1 : 1);
+            for (org.joml.Quaterniond t : WoodPiece.turnsNear(body.q)) {
+                if (Math.abs(t.transform(new Vector3d(p.c).sub(o.c)).normalize().get(axis.ordinal()) - Math.signum(d)) > 0.05) continue;
+                WoodPiece w = p.piece.rotated(new org.joml.Matrix3d().rotation(t));
+                w.x = (WoodPiece.FULL - w.sx) / 2;
+                w.y = 0;
+                w.z = (WoodPiece.FULL - w.sz) / 2;
+                int flush = d < 0 ? WoodPiece.FULL - w.size(axis) : 0;
+                if (axis == Direction.Axis.X) w.x = flush; else if (axis == Direction.Axis.Y) w.y = flush; else w.z = flush;
+                if (!placeOwn(level, at, w)) return false;
+                fallen.mark(at);
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean placeOwn(ServerLevel level, BlockPos at, WoodPiece w) {
         if (!(level.getBlockEntity(at) instanceof WoodPileBlockEntity)) {
             BlockState there = level.getBlockState(at);
@@ -739,6 +795,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         if (turned) tag.putBoolean("Turned", true);
         if (plain) tag.putBoolean("Plain", true);
         if (laid) tag.putBoolean("Laid", true);
+        if (parted) tag.putBoolean("Parted", true);
         RigidBody b = body;
         putD(tag, "State", new double[]{ b.pos.x, b.pos.y, b.pos.z, b.q.x, b.q.y, b.q.z, b.q.w, b.v.x, b.v.y, b.v.z, b.w.x, b.w.y, b.w.z });
         if (b.hinged) {
@@ -772,6 +829,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         turned = tag.getBoolean("Turned");
         plain = tag.getBoolean("Plain");
         laid = tag.getBoolean("Laid");
+        parted = beside = tag.getBoolean("Parted");
         RigidBody b = new RigidBody();
         for (Tag t : tag.getList("Parts", Tag.TAG_COMPOUND)) b.parts.add(Part.load((CompoundTag) t, level()));
         kind = tag.getByte("Kind");

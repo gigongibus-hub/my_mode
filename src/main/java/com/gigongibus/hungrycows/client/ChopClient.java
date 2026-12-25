@@ -223,7 +223,7 @@ public final class ChopClient {
         Direction.Axis a = trunk ? Direction.Axis.Y : Chopping.chooseAxis(p, f, follow && bodyId < 0 ? axis : null, look, Chopping::unit);
         if (a == null) return false;
         Vec3 px = eye.subtract(pos.getX(), pos.getY(), pos.getZ()).scale(16).add(look.scale(hit[2] / 1000.0));
-        int line = Chopping.lineAt(p, a, a.choose(px.x, px.y, px.z));
+        int line = trunk ? Chopping.lineAt(p, a, a.choose(px.x, px.y, px.z)) : com.gigongibus.hungrycows.phys.BlockSeam.lineAt(mc.level, pos, p, a, a.choose(px.x, px.y, px.z));
         // стовбур дерева: лише збоку; зарубку вже почато — лінія на ній, інакше — на висоті погляду
         if (trunk) line = mc.level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut ? cut.at()
                 : Math.max(Felling.MIN_AT, Math.min(Felling.MAX_AT, line));
