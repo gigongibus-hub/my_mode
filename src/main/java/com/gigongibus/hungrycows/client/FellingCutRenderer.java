@@ -1,6 +1,7 @@
 package com.gigongibus.hungrycows.client;
 
 import com.gigongibus.hungrycows.fell.FellingCutBlockEntity;
+import com.gigongibus.hungrycows.fell.Notch;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -15,11 +16,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
 
 /**
- * Колода стовбура з зарубкою (Fij): дуб, з того боку, звідки рубали, вирізано щілину на висоті розрубу — що глибша зарубка,
- * то глибше; усередині видно свіже дерево. Після падіння — лише пень (низ колоди до висоти розрубу, зверху — кільця).
+ * Стовбур із зарубкою (Fij, 25.12: рубати вкруг дерева): клин там, де вирубано, з будь-яких боків; усередині — свіже дерево
+ * (`CarvedLog`, форма — `Notch.profile`). Після падіння — пень: вирубаний низ і посередині волокна, що порвались.
  */
 public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEntity> {
-    public static final float GAP = 2.5F;     // висота щілини (пікс.): клин від сокири
+    public static final float FRESH = 0.92F;     // яскравість боків і стелі зарубки (кора — 0,6–0,8)
 
     public FellingCutRenderer(BlockEntityRendererProvider.Context ctx) {
     }
@@ -28,57 +29,26 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
     public void render(FellingCutBlockEntity be, float partial, PoseStack pose, MultiBufferSource buf, int light, int overlay) {
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         String w = be.wood();
-        TextureAtlasSprite bark = atlas.apply(new ResourceLocation("minecraft", "block/" + w + "_log")),
-                inner = atlas.apply(new ResourceLocation("minecraft", "block/stripped_" + w + "_log")),
-                top = atlas.apply(new ResourceLocation("minecraft", "block/" + w + "_log_top"));
+        TextureAtlasSprite[] tex = { atlas.apply(new ResourceLocation("minecraft", "block/" + w + "_log")),
+                atlas.apply(new ResourceLocation("minecraft", "block/stripped_" + w + "_log")),
+                atlas.apply(new ResourceLocation("minecraft", "block/" + w + "_log_top")) };
         VertexConsumer vc = buf.getBuffer(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS));
         PoseStack.Pose p = pose.last();
-        float at = be.at();
-        if (be.felled()) {                                         // пень
-            box(vc, p, 0, 0, 0, 16, at, 16, bark, top, top, light);
-            return;
-        }
-        float lo = Math.max(0, at - GAP / 2), hi = Math.min(16, at + GAP / 2), d = be.depth();
-        box(vc, p, 0, 0, 0, 16, lo, 16, bark, top, inner, light);   // низ
-        box(vc, p, 0, hi, 0, 16, 16, 16, bark, inner, top, light);  // верх
-        // середина — без вирізаного з боку side на глибину d
-        Direction s = be.side();
-        float x0 = 0, x1 = 16, z0 = 0, z1 = 16;
-        switch (s) {
-            case NORTH -> z0 = d;
-            case SOUTH -> z1 = 16 - d;
-            case WEST -> x0 = d;
-            default -> x1 = 16 - d;
-        }
-        if (x1 > x0 && z1 > z0) box(vc, p, x0, lo, z0, x1, hi, z1, bark, inner, inner, light, s);
-    }
-
-    private static void box(VertexConsumer vc, PoseStack.Pose p, float x0, float y0, float z0, float x1, float y1, float z1,
-                            TextureAtlasSprite side, TextureAtlasSprite bottom, TextureAtlasSprite top, int light) {
-        box(vc, p, x0, y0, z0, x1, y1, z1, side, bottom, top, light, null);
-    }
-
-    /** Брусок у пікселях; грань з боку cutSide (дно зарубки) — свіже дерево */
-    private static void box(VertexConsumer vc, PoseStack.Pose p, float x0, float y0, float z0, float x1, float y1, float z1,
-                            TextureAtlasSprite side, TextureAtlasSprite bottom, TextureAtlasSprite top, int light, Direction cutSide) {
-        for (Direction d : Direction.values()) {
-            TextureAtlasSprite t = d == Direction.UP ? top : d == Direction.DOWN ? bottom : d == cutSide ? bottom : side;
-            float c = switch (d) { case UP -> 1F; case DOWN -> 0.5F; case NORTH, SOUTH -> 0.8F; default -> 0.6F; };
-            float[][] q = switch (d) {
-                case DOWN -> new float[][]{ { x0, y0, z0 }, { x1, y0, z0 }, { x1, y0, z1 }, { x0, y0, z1 } };
-                case UP -> new float[][]{ { x0, y1, z0 }, { x0, y1, z1 }, { x1, y1, z1 }, { x1, y1, z0 } };
-                case NORTH -> new float[][]{ { x0, y0, z0 }, { x0, y1, z0 }, { x1, y1, z0 }, { x1, y0, z0 } };
-                case SOUTH -> new float[][]{ { x0, y0, z1 }, { x1, y0, z1 }, { x1, y1, z1 }, { x0, y1, z1 } };
-                case WEST -> new float[][]{ { x0, y0, z0 }, { x0, y0, z1 }, { x0, y1, z1 }, { x0, y1, z0 } };
-                default -> new float[][]{ { x1, y0, z0 }, { x1, y1, z0 }, { x1, y1, z1 }, { x1, y0, z1 } };
-            };
-            for (float[] v : q) {
-                float u, w;
-                if (d.getAxis() == Direction.Axis.Y) { u = v[0]; w = v[2]; }
-                else { u = d.getAxis() == Direction.Axis.X ? v[2] : v[0]; w = 16 - v[1]; }
-                vc.vertex(p.pose(), v[0] / 16F, v[1] / 16F, v[2] / 16F).color(c, c, c, 1F).uv(t.getU(u), t.getV(w))
-                        .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(p.normal(), 0, 1, 0).endVertex();
-            }
-        }
+        float[] lo = be.profile()[0], hi = be.profile()[1];
+        CarvedLog.Out out = (d, q, kind, dim) -> {
+            float c = dim * switch (d) { case UP -> 1F; case DOWN -> 0.5F; case NORTH, SOUTH -> 0.8F; default -> 0.6F; };
+            if (kind == CarvedLog.CUT && d != Direction.UP) c = dim * FRESH;           // свіже дерево світле: боки й стеля зарубки не темніють, як кора
+            TextureAtlasSprite t = tex[kind];
+            for (float[] v : q)
+                vc.vertex(p.pose(), v[0] / 16F, v[1] / 16F, v[2] / 16F).color(c, c, c, 1F)
+                        .uv(t.getU(CarvedLog.u(d, v)), t.getV(CarvedLog.v(d, v))).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
+                        .normal(p.normal(), 0, 1, 0).endVertex();
+        };
+        if (be.felled()) {
+            float[] stump = lo.clone();
+            for (int i = 0; i < stump.length; i++)
+                if (!be.notch().isCut(i % 16, i / 16)) stump[i] += Notch.SPLINTERS * Notch.noise(i % 16, i / 16, 3);
+            CarvedLog.draw(stump, null, false, out);
+        } else CarvedLog.draw(lo, hi, true, out);
     }
 }

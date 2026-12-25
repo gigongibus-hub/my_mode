@@ -13,7 +13,10 @@ import net.minecraft.world.level.block.state.BlockState;
 public class FellingCutBlockEntity extends BlockEntity {
     private Direction side = Direction.NORTH;   // бік, з якого рубають (куди дивиться зарубка)
     private int at = 8;                          // висота розрубу, пікс. від низу колоди
-    private float depth;                         // глибина зарубки, пікс. (0…16)
+    private final Notch notch = new Notch();     // що вже вирубано в перерізі стовбура (з усіх боків)
+    private float tough = 1;                     // у скільки разів довше рубати (велике дерево — більше 1)
+    private int hits;                            // скільки разів ударили (знос сокири)
+    private float[][] profile;                   // форма зарубки для малювання; null — порахувати знову
     private boolean felled;                      // дерево впало — лишився пень заввишки at
     private String wood = "oak";                 // вид дерева (дуб, ялина)
 
@@ -23,20 +26,40 @@ public class FellingCutBlockEntity extends BlockEntity {
 
     public Direction side() { return side; }
     public int at() { return at; }
-    public float depth() { return depth; }
+    /** Скільки вирубано, як «глибина» 0…16 (16 — увесь переріз) */
+    public float depth() { return notch.removed() / 16F; }
+    public Notch notch() { return notch; }
+    public float tough() { return tough; }
+    public int hits() { return hits; }
+
+    /** Форма зарубки (див. `Notch.profile`); рахується раз на зміну */
+    public float[][] profile() {
+        if (profile == null) profile = notch.profile(at);
+        return profile;
+    }
     public boolean felled() { return felled; }
     public String wood() { return wood; }
 
-    public void start(Direction side, int at, String wood) {
+    public void start(Direction side, int at, String wood, float tough) {
         this.side = side;
         this.at = at;
         this.wood = wood;
+        this.tough = tough;
         changed();
     }
 
+    /** Рівно на px пікселів з боку side (команда) */
     public void deepen(float px) {
-        depth = Math.min(16, depth + px);
+        notch.slab(side, px);
         changed();
+    }
+
+    /** Удар сокирою (див. `Notch.strike`) */
+    public net.minecraft.world.phys.Vec2 strike(double px, double pz, double dx, double dz, float force, net.minecraft.util.RandomSource rnd) {
+        var chip = notch.strike(px, pz, dx, dz, force, rnd);
+        hits++;
+        changed();
+        return chip;
     }
 
     public void fell() {
@@ -45,6 +68,7 @@ public class FellingCutBlockEntity extends BlockEntity {
     }
 
     public void changed() {
+        profile = null;
         setChanged();
         if (level != null && !level.isClientSide) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
     }
@@ -54,7 +78,9 @@ public class FellingCutBlockEntity extends BlockEntity {
         super.saveAdditional(tag);
         tag.putString("Side", side.getName());
         tag.putInt("At", at);
-        tag.putFloat("Depth", depth);
+        tag.putLongArray("Notch", notch.data());
+        tag.putFloat("Tough", tough);
+        tag.putInt("Hits", hits);
         tag.putBoolean("Felled", felled);
         tag.putString("Wood", wood);
     }
@@ -65,7 +91,11 @@ public class FellingCutBlockEntity extends BlockEntity {
         Direction d = Direction.byName(tag.getString("Side"));
         side = d == null || d.getAxis().isVertical() ? Direction.NORTH : d;
         at = tag.contains("At") ? tag.getInt("At") : 8;
-        depth = tag.getFloat("Depth");
+        if (tag.contains("Notch")) notch.load(tag.getLongArray("Notch"));
+        else { notch.load(new long[4]); notch.slab(side, tag.getFloat("Depth")); }    // збережено до 1.0.8
+        tough = tag.contains("Tough") ? tag.getFloat("Tough") : 1;
+        hits = tag.getInt("Hits");
+        profile = null;
         felled = tag.getBoolean("Felled");
         wood = tag.contains("Wood") ? tag.getString("Wood") : "oak";
     }

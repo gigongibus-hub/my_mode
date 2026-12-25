@@ -24,6 +24,8 @@ public final class Part {
     public final double mass;
     public final boolean leaf;            // листок (і ліана): м'який, ламається
     public boolean gone;                  // відламався / розчавлено
+    /** Низ стовбура, вирубаний сокирою (Fij, 25.12): висота дерева в кожній з 16×16 клітинок (`Notch.profile`); лише вигляд; null — рівний */
+    public float[] carve;
     /** Скільки бруска у воді (0…1) і куди тече вода там (бл./с) — рахує `PhysicsWorld` раз на тік, не зберігається */
     public double wet, flowX, flowZ;
     /** Точки дотику (у системі тіла), що не всередині сусідніх частин; null — ще не пораховано */
@@ -64,12 +66,15 @@ public final class Part {
     public Part copy() {
         Part p = new Part(kind, state, piece == null ? null : piece.copy(), new Vector3d(c), hx, hy, hz, mass, leaf);
         p.gone = gone;
+        p.carve = carve;
         return p;
     }
 
     /** Те саме, але з новою масою (гравцю маса не передається) */
     Part withMass(double m) {
-        return new Part(kind, state, piece, c, hx, hy, hz, m, leaf);
+        Part p = new Part(kind, state, piece, c, hx, hy, hz, m, leaf);
+        p.carve = carve;
+        return p;
     }
 
     public boolean contains(double x, double y, double z, double eps) {
@@ -90,6 +95,11 @@ public final class Part {
         t.putDouble("M", mass);
         if (leaf) t.putBoolean("L", true);
         if (gone) t.putBoolean("G", true);
+        if (carve != null) {
+            byte[] b = new byte[carve.length];
+            for (int i = 0; i < b.length; i++) b[i] = (byte) Math.round(carve[i] * 8 - 64);
+            t.putByteArray("C", b);
+        }
         return t;
     }
 
@@ -100,7 +110,15 @@ public final class Part {
         Part part = new Part(k, s, p, new Vector3d(t.getDouble("X"), t.getDouble("Y"), t.getDouble("Z")),
                 t.getDouble("HX"), t.getDouble("HY"), t.getDouble("HZ"), t.getDouble("M"), t.getBoolean("L"));
         part.gone = t.getBoolean("G");
+        if (t.contains("C")) part.carve = uncarve(t.getByteArray("C"));
         return part;
+    }
+
+    private static float[] uncarve(byte[] b) {
+        if (b.length != 256) return null;
+        float[] f = new float[b.length];
+        for (int i = 0; i < f.length; i++) f[i] = (b[i] + 64) / 8F;
+        return f;
     }
 
     /** Для передачі гравцю (без «gone» — його передає окремий список) */
@@ -115,6 +133,8 @@ public final class Part {
         buf.writeFloat((float) hy);
         buf.writeFloat((float) hz);
         buf.writeBoolean(leaf);
+        buf.writeBoolean(carve != null);
+        if (carve != null) for (float f : carve) buf.writeByte(Math.round(f * 8 - 64));
     }
 
     public static Part read(net.minecraft.network.FriendlyByteBuf buf) {
@@ -124,6 +144,12 @@ public final class Part {
         Vector3d c = new Vector3d(buf.readFloat(), buf.readFloat(), buf.readFloat());
         double hx = buf.readFloat(), hy = buf.readFloat(), hz = buf.readFloat();
         boolean leaf = buf.readBoolean();
-        return new Part(k, k == BLOCK ? Block.stateById(sid) : null, p, c, hx, hy, hz, 0, leaf);
+        Part part = new Part(k, k == BLOCK ? Block.stateById(sid) : null, p, c, hx, hy, hz, 0, leaf);
+        if (buf.readBoolean()) {
+            byte[] b = new byte[256];
+            for (int i = 0; i < b.length; i++) b[i] = buf.readByte();
+            part.carve = uncarve(b);
+        }
+        return part;
     }
 }

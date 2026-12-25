@@ -259,6 +259,21 @@ public final class BodyLight {
             Arrays.fill(lb, block[cell]);
         }
 
+        /** Поверхня всередині вирубаної частини (зарубка): світло — найсвітліше з сусідніх клітинок, без тіней у кутках */
+        void carved(Level level, Direction d, Quaternionf turn) {
+            face(level, d, turn);
+            float s = 0, b = 0;
+            for (Direction o : Direction.values()) {
+                int i = cell + step(o);
+                if (opaque[i]) continue;
+                s = Math.max(s, sky[i]);
+                b = Math.max(b, block[i]);
+            }
+            Arrays.fill(ao, 1);
+            Arrays.fill(ls, s > 0 ? s : brightestSky);
+            Arrays.fill(lb, b);
+        }
+
         private float weight(int i) { return opaque[i] ? 0 : open[i]; }
 
         private float shut(int i) { return full[i] ? 1 : world ? worldFull[i] : 0; }

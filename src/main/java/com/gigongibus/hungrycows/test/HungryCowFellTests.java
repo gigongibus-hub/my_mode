@@ -63,7 +63,7 @@ public class HungryCowFellTests {
         int[] cowFear = { 0 };
         int hits = 0;
         Chopping.Result r = Chopping.Result.NONE;
-        for (; hits < 12 && r != Chopping.Result.CLEAN; hits++)
+        for (; hits < 60 && r != Chopping.Result.CLEAN; hits++)
             r = Chopping.chop(h.getLevel(), p, h.absolutePos(base), 0, Direction.Axis.Y, Felling.DEFAULT_AT, 0.8F);
         boolean sideways = Chopping.chop(h.getLevel(), p, h.absolutePos(base), 0, Direction.Axis.X, 8, 1F) == Chopping.Result.NONE;
         var cut = h.getLevel().getBlockEntity(h.absolutePos(base)) instanceof FellingCutBlockEntity be ? be : null;
@@ -115,7 +115,7 @@ public class HungryCowFellTests {
             pig.discard();
             clear(h);
             h.assertTrue(grown && trunk, "дуб не виріс або не визнано стовбуром");
-            h.assertTrue(rF == Chopping.Result.CLEAN && hitsF >= 2 && hitsF <= 6 && sideways, "зарубка не та: " + hitsF + " " + rF);
+            h.assertTrue(rF == Chopping.Result.CLEAN && hitsF >= 15 && hitsF <= 30 && sideways, "зарубка не та: " + hitsF + " " + rF);
             h.assertTrue(dir.x > 0.7, "впало не в бік зарубки (схід): " + dir);
             h.assertTrue(fallTicks[0] > 20 && fallTicks[0] < 140, "падало не 1–7 с: " + fallTicks[0]);
             h.assertTrue(restTicks[0] > 0 && left == 0, "не лягло");
@@ -126,6 +126,50 @@ public class HungryCowFellTests {
             h.assertTrue(cowFear[0] >= 10, "корову не налякав гуркіт: " + cowFear[0]);
             h.succeed();
         });
+    }
+
+    // Fij (25.12): «ходити вкруг дерева і довго його рубати» — скільки ударів з одного боку, з двох, по колу; якою сокирою; куди падає
+    @GameTest(template = "arena", batch = "fell_notch", timeoutTicks = 100)
+    public static void chopAround(GameTestHelper h) {
+        TestWorld.calm(h);
+        Wind.set(h.getLevel(), 0, true);
+        BlockPos base = new BlockPos(7, 2, 7);
+        // {боки по черзі (градуси; 0 — південь), сокира}
+        int[] one = around(h, base, new ItemStack(Items.IRON_AXE), 1F, 0), two = around(h, base, new ItemStack(Items.IRON_AXE), 1F, 0, 180),
+                four = around(h, base, new ItemStack(Items.IRON_AXE), 1F, 0, 90, 180, 270), wood = around(h, base, new ItemStack(Items.WOODEN_AXE), 1F, 0, 180),
+                diamond = around(h, base, new ItemStack(Items.DIAMOND_AXE), 1F, 0, 180), weak = around(h, base, new ItemStack(Items.IRON_AXE), 0.3F, 0, 180),
+                deep = around(h, base, new ItemStack(Items.IRON_AXE), 1F, 90, 90, 90, 90, 270);      // чотири удари зі сходу(+x), один із заходу
+        LOG.info("[тест] chopAround: ударів з одного боку {}, з двох {}, по колу {}, дерев'яна {}, алмазна {}, слабко {}; рубав більше зі сходу → падає x {} z {} (ударів {}); знос {} голод {}",
+                one[0], two[0], four[0], wood[0], diamond[0], weak[0], deep[1], deep[2], deep[0], two[3], two[4]);
+        clear(h);
+        h.assertTrue(two[0] >= 13 && two[0] <= 18 && four[0] >= 12 && four[0] <= 18, "звичайний дуб — не близько 15 ударів: " + two[0] + " / " + four[0]);
+        h.assertTrue(one[0] > two[0] + 2 && one[0] < 40, "з одного боку має бути довше: " + one[0]);
+        h.assertTrue(wood[0] > two[0] && diamond[0] < two[0] && weak[0] > two[0] * 1.8, "сокира чи сила не впливає");
+        h.assertTrue(deep[1] > 60, "впало не до глибшої зарубки: " + deep[1] + " " + deep[2]);
+        h.succeed();
+    }
+
+    /** Рубає новий дуб, стаючи по черзі з кожного боку: {ударів, напрям x·100, z·100, знос сокири, стомленість·100} */
+    private static int[] around(GameTestHelper h, BlockPos base, ItemStack axe, float power, int... from) {
+        clear(h);
+        growOak(h, base, 7);
+        var p = net.minecraftforge.common.util.FakePlayerFactory.get(h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("around".getBytes()), "around"));
+        p.setItemInHand(InteractionHand.MAIN_HAND, axe);
+        p.getFoodData().setExhaustion(0);
+        Vec3 c = Vec3.atCenterOf(h.absolutePos(base));
+        int hits = 0;
+        float tired = 0;
+        Chopping.Result r = Chopping.Result.STUCK;
+        for (; hits < 120 && r == Chopping.Result.STUCK; hits++) {
+            double a = Math.toRadians(from[hits % from.length]);
+            p.moveTo(c.x + Math.sin(a) * 2, c.y - 0.5, c.z + Math.cos(a) * 2, (float) (180 - Math.toDegrees(a)), 30);
+            r = Chopping.chop(h.getLevel(), p, h.absolutePos(base), 0, Direction.Axis.Y, Felling.DEFAULT_AT, power);
+            tired = p.getFoodData().getExhaustionLevel();
+        }
+        var trees = bodies(h, h.absolutePos(base), 4);
+        int dx = trees.isEmpty() ? 0 : (int) (trees.get(0).body.fallDir.x * 100), dz = trees.isEmpty() ? 0 : (int) (trees.get(0).body.fallDir.z * 100);
+        trees.forEach(WoodBodyEntity::discard);
+        return new int[]{ hits, dx, dz, axe.getDamageValue(), (int) (tired * 100) };
     }
 
     /** Що з тілами: скільки, скільки сплять, найбільші швидкості */
@@ -260,7 +304,7 @@ public class HungryCowFellTests {
         if (megaBase != null) {
             Vec3 c = Vec3.atCenterOf(megaBase);
             p.moveTo(c.x + 2.5, c.y, c.z, 90, 10);
-            for (int k = 0; k < 8; k++) megaR = Chopping.chop(h.getLevel(), p, megaBase, 0, Direction.Axis.Y, Felling.DEFAULT_AT, 1F);
+            for (int k = 0; k < 40; k++) megaR = Chopping.chop(h.getLevel(), p, megaBase, 0, Direction.Axis.Y, Felling.DEFAULT_AT, 1F);
         }
         boolean megaHolds = megaBase != null && bodies(h, megaBase, 6).isEmpty();
         var tree = trunk ? Felling.fellAt(h.getLevel(), abs, Direction.EAST) : null;

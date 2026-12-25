@@ -197,6 +197,24 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         }
     }
 
+    /** Обрубок стовбура, що падає: низ вирубаний сокирою (`Part.carve`; Fij, 25.12) */
+    static void drawCarved(WoodPiece w, float[] carve, VertexConsumer vc, PoseStack.Pose p, BodyLight.Lit lit, net.minecraft.world.level.Level level, org.joml.Quaternionf turn) {
+        var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+        ResourceLocation[] rl = tex(w.wood);
+        TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[2]) };
+        CarvedLog.draw(null, carve, false, (d, q, kind, dim) -> {
+            if (kind == CarvedLog.CUT) lit.carved(level, d, turn); else lit.face(level, d, turn);
+            for (float[] v : q) {
+                lit.at(v[0] / 16F, v[1] / 16F, v[2] / 16F);
+                float c = lit.bright * dim;
+                vc.vertex(p.pose(), v[0] / 16F, v[1] / 16F, v[2] / 16F).color(c, c, c, 1F)
+                        .uv(tex[kind].getU(CarvedLog.u(d, v)), tex[kind].getV(CarvedLog.v(d, v)))
+                        .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(lit.light)
+                        .normal(p.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
+            }
+        });
+    }
+
     public static void drawStrings(List<WoodPiece> all, int count, PoseStack pose, MultiBufferSource buf, int light) {
         strings(all, count, buf.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS)), pose.last(), light);
     }

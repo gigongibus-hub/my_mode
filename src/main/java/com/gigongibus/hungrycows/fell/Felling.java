@@ -43,25 +43,30 @@ import java.util.List;
 /**
  * ПАДІННЯ ДЕРЕВА (Fij, 19.11: «як Tree Physics, але в десятки разів краще: смак, тяжкість дерева, його руйнівна сила»).
  * Дуб і ялина (Fij, 20.11: «додай ще сосну»; сосни в грі немає). Нижню колоду стовбура рубають нашою розрубкою (затиснув ЛКМ сокирою, шкала сили) — лише горизонтально: кожен удар
- * поглиблює зарубку з того боку, звідки рубаєш. Зарубка ~¾ стовбура — дерево тріщить і падає цілком — фізичним тілом (`phys/WoodBodyEntity`):
- * у бік зарубки (туди, звідки рубаєш — відбігай!), трохи туди, куди нахилена крона, і за вітром. Лишається пень.
+ * вибирає дерево там, куди дивишся, і з того боку, де стоїш (`Notch`; обходити по колу швидше). Вирубано ¾ перерізу — дерево тріщить і падає цілком — фізичним тілом (`phys/WoodBodyEntity`):
+ * у бік глибшої зарубки, трохи туди, куди нахилена крона, і за вітром. Лишається пень.
  */
 public final class Felling {
     private Felling() {
     }
 
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
-    public static final float FELL_DEPTH = 12;       // зарубка 12 з 16 пікс. (¾ стовбура) — дерево падає
-    public static final float CUT_MIN = 1;           // кожен удар заглиблює щонайменше на 1 пікс. …
-    public static final float CUT_PER_POWER = 5;     // … і до +5 за повну шкалу (2–4 сильні удари на дуб; слабкими — довше)
+    // Fij (25.12): «ходити вкруг дерева і довго його рубати» — що вибирає один удар, рахує `Notch`
+    public static final float FELL_DEPTH = 12;       // вирубано 12/16 (¾) перерізу стовбура — дерево падає
+    public static final float AXE_BASE = 0.5F, AXE_PER_SPEED = 1 / 12F;   // сокира: ×(0,5 + швидкість/12) — дерев'яна 0,67, кам'яна 0,83, залізна 1, алмазна 1,17, незеритова 1,25
+    public static final float AXE_PER_EFFICIENCY = 0.06F;                 // «Ефективність»: +6% за рівень
+    public static final int TOUGH_FROM = 8;          // дерево понад 8 колод рубати довше …
+    public static final float TOUGH_PER_LOG = 0.04F, TOUGH_MAX = 1.7F;    // … на 4% за кожну колоду, до ×1,7
+    public static final float TOUGH_BIG = 0.75F;     // велика ялина 2×2: кожен із 4 стовбурів — ×0,75 (разом утричі довше за звичайну)
+    public static final float TIRED = 0.25F;         // повний удар стомлює, як 2,5 удари мечем: ціле дерево — близько 1 голоду
     public static final int MIN_AT = 3, MAX_AT = 13; // висота розрубу в колоді (пікс.): не біля самого краю
     public static final int DEFAULT_AT = 5;          // спершу рамка низько — пень невисокий
     public static final double NOTCH_WEIGHT = 1.0;   // напрям падіння: бік зарубки …
     public static final double LEAN_WEIGHT = 0.6;    // … + нахил крони (на кожен блок зсуву центру ваги) …
     public static final double WIND_WEIGHT = 0.25;   // … + вітер
-    public static final int AXE_WEAR = 1;            // сокира −1 за удар
+    public static final int WEAR_EVERY = 3;          // сокира −1 за кожен третій удар (ударів тепер учетверо-вп'ятеро більше)
     // Fij (20.11, «реальна фізика»): дерево хилиться на «шарнірі» — недорубаних волокнах — і відривається від пня
-    public static final double HINGE_RELEASE_DEG = 30;   // волокна рвуться на 30° …
+    public static final double HINGE_RELEASE_DEG = 21;   // волокна рвуться на 21° (падає, коли лишилось ¼ — разом 33°, як і до 1.0.8) …
     public static final double HINGE_PER_PX = 3;         // … +3° за кожен недорубаний піксель (товща зарубка тримає довше)
     public static final double KICK_ALPHA = 0.25;        // поки центр ваги не перейшов через край пня — хилиться з таким прискоренням (рад/с²; Fij «падає швидше»: було 0,12)
     public static final double START_OMEGA = 0.03;       // з чого починає (рад/с) — тріщить і хилиться (було 0,012)
@@ -124,8 +129,11 @@ public final class Felling {
 
     private static void startCut(Level level, BlockPos pos, Direction side, int at) {
         String wood = woodAt(level, pos);
+        TreeShape t = TreeShape.scan(level, pos);
+        float tough = t == null ? 1 : t.cuts.size() + t.holders.size() > 1 ? TOUGH_BIG
+                : Math.min(TOUGH_MAX, 1 + TOUGH_PER_LOG * Math.max(0, t.logs.size() + 1 - TOUGH_FROM));
         level.setBlock(pos, FELLING_CUT.get().defaultBlockState(), 3);
-        if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity be) be.start(side, Math.max(MIN_AT, Math.min(MAX_AT, at)), wood);
+        if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity be) be.start(side, Math.max(MIN_AT, Math.min(MAX_AT, at)), wood, tough);
     }
 
     /** Удар сокирою по стовбуру (з `Chopping.chop`): зарубка глибшає; досить глибока — дерево падає */
@@ -136,14 +144,25 @@ public final class Felling {
             startCut(level, pos, Direction.getNearest(to.x, 0, to.z), at);
         }
         if (!(level.getBlockEntity(pos) instanceof FellingCutBlockEntity be)) return Chopping.Result.NONE;
-        be.deepen(CUT_MIN + CUT_PER_POWER * Math.max(0, Math.min(1, power)));
-        Vec3 notch = Vec3.atCenterOf(pos).add(Vec3.atLowerCornerOf(be.side().getNormal()).scale(0.5)).add(0, be.at() / 16.0 - 0.5, 0);
-        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, WoodPiece.block(be.wood(), true).defaultBlockState()),
-                notch.x, notch.y, notch.z, 6, 0.1, 0.05, 0.1, 0.05);
+        power = Math.max(0, Math.min(1, power));
+        // куди влучив: звідки гравець дивиться і куди (лише горизонтально) — у пікселях перерізу
+        Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
+        float force = Notch.CHIP * (Notch.CHIP_WEAK + (1 - Notch.CHIP_WEAK) * power) * axeSpeed(player.getMainHandItem()) / be.tough();
+        var chip = be.strike((player.getX() - pos.getX()) * 16, (player.getZ() - pos.getZ()) * 16, look.x, look.z, force, level.random);
+        if (chip != null) {
+            // тріски летять з місця удару назад, до гравця
+            Vec3 at0 = new Vec3(pos.getX() + chip.x / 16, pos.getY() + be.at() / 16.0, pos.getZ() + chip.y / 16);
+            Vec3 out = at0.subtract(look.scale(0.35)).add(0, 0.05, 0);
+            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, WoodPiece.block(be.wood(), true).defaultBlockState()),
+                    out.x, out.y, out.z, 4 + Math.round(12 * power), 0.12, 0.06, 0.12, 0.08);
+            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, WoodPiece.block(be.wood(), false).defaultBlockState()),
+                    out.x, out.y, out.z, 2, 0.1, 0.05, 0.1, 0.05);
+        }
         level.playSound(null, pos, SoundEvents.AXE_STRIP, SoundSource.BLOCKS, 1F, 0.7F + power * 0.3F);
         player.swing(InteractionHand.MAIN_HAND, true);
-        if (!player.getAbilities().instabuild)
-            player.getMainHandItem().hurtAndBreak(AXE_WEAR, player, pl -> pl.broadcastBreakEvent(EquipmentSlot.MAINHAND));
+        player.causeFoodExhaustion(TIRED * power);
+        if (!player.getAbilities().instabuild && be.hits() % WEAR_EVERY == 0)
+            player.getMainHandItem().hurtAndBreak(1, player, pl -> pl.broadcastBreakEvent(EquipmentSlot.MAINHAND));
         if (be.depth() < FELL_DEPTH || !readyToFall(level, pos)) {
             if (be.depth() > FELL_DEPTH * 0.6F)          // уже тріщить — попередження
                 level.playSound(null, pos, SoundEvents.ZOMBIE_ATTACK_WOODEN_DOOR, SoundSource.BLOCKS, 0.4F, 0.5F);
@@ -151,6 +170,12 @@ public final class Felling {
         }
         fell(level, pos, be);
         return Chopping.Result.CLEAN;
+    }
+
+    /** Наскільки швидше рубає ця сокира (залізна — 1) */
+    public static float axeSpeed(net.minecraft.world.item.ItemStack axe) {
+        return AXE_BASE + AXE_PER_SPEED * axe.getDestroySpeed(Blocks.OAK_LOG.defaultBlockState())
+                + AXE_PER_EFFICIENCY * net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(net.minecraft.world.item.enchantment.Enchantments.BLOCK_EFFICIENCY, axe);
     }
 
     /** Велику ялину (2×2) тримає кожен стовбур: падає, лише коли всі підрубані досить глибоко */
@@ -194,7 +219,7 @@ public final class Felling {
         cx /= tree.cuts.size();
         cz /= tree.cuts.size();
         Vec3 center = new Vec3(cx, pos.getY() + be.at() / 16.0, cz);
-        Vec3 dir = fallDirection(level, tree, center, be.side());
+        Vec3 dir = fallDirection(level, tree, center, notchSide(level, tree, cx, cz), be.side());
         double half = 0;
         for (BlockPos c : tree.cuts) half = Math.max(half, (c.getX() + 0.5 - cx) * dir.x + (c.getZ() + 0.5 - cz) * dir.z + 0.5);
         Vec3 pivot = center.add(dir.scale(half * 0.9));                 // шарнір — край пня з того боку, куди падає
@@ -209,7 +234,9 @@ public final class Felling {
             butt.sy = 16 - at;
             butt.cut = (byte) (1 << Direction.DOWN.get3DDataValue());
             butt.faces[Direction.DOWN.get3DDataValue()] = WoodPiece.END;
-            body.parts.add(Part.piece(butt, new Vector3d(c.getX(), c.getY(), c.getZ()).sub(o), PhysicsWorld.LOG_MASS));
+            Part stub = Part.piece(butt, new Vector3d(c.getX(), c.getY(), c.getZ()).sub(o), PhysicsWorld.LOG_MASS);
+            if (level.getBlockEntity(c) instanceof FellingCutBlockEntity cb) stub.carve = cb.profile()[1].clone();   // низ стовбура — вирубаний
+            body.parts.add(stub);
         }
         for (BlockPos p : tree.leaves)
             body.parts.add(Part.block(level.getBlockState(p), new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o), PhysicsWorld.LEAF_MASS, true));
@@ -271,15 +298,38 @@ public final class Felling {
         return e;
     }
 
-    /** Куди впаде: бік зарубки + нахил крони (зсув центру ваги) + вітер */
+    /**
+     * З якого боку вирубано більше (Fij, 25.12: «до глибшої зарубки»): геть від того дерева, що ще тримає. Довжина 1 — рубав з одного
+     * боку, 0 — рівно по колу (тоді вирішують крона й вітер).
+     */
+    private static Vec3 notchSide(Level level, TreeShape tree, double cx, double cz) {
+        double x = 0, z = 0;
+        int n = 0;
+        for (BlockPos c : tree.cuts) if (level.getBlockEntity(c) instanceof FellingCutBlockEntity cb)
+            for (int i = 0; i < 256; i++) if (!cb.notch().isCut(i % 16, i / 16)) {
+                x += c.getX() + (i % 16 + 0.5) / 16 - cx;
+                z += c.getZ() + (i / 16 + 0.5) / 16 - cz;
+                n++;
+            }
+        if (n == 0) return Vec3.ZERO;
+        double k = -1 / (n * 0.375 * (tree.cuts.size() > 1 ? 2 : 1));    // 6 з 16 пікс. — тримає лише дальній край
+        Vec3 v = new Vec3(x * k, 0, z * k);
+        return v.lengthSqr() > 1 ? v.normalize() : v;
+    }
+
     public static Vec3 fallDirection(Level level, TreeShape tree, Vec3 pivot, Direction side) {
+        return fallDirection(level, tree, pivot, Vec3.atLowerCornerOf(side.getNormal()), side);
+    }
+
+    /** Куди впаде: бік зарубки + нахил крони (зсув центру ваги) + вітер */
+    public static Vec3 fallDirection(Level level, TreeShape tree, Vec3 pivot, Vec3 notch, Direction side) {
         double mx = 0, mz = 0, m = 0;
         for (BlockPos p : tree.logs) { mx += (p.getX() + 0.5 - pivot.x) * PhysicsWorld.LOG_MASS; mz += (p.getZ() + 0.5 - pivot.z) * PhysicsWorld.LOG_MASS; m += PhysicsWorld.LOG_MASS; }
         for (BlockPos p : tree.leaves) { mx += (p.getX() + 0.5 - pivot.x) * PhysicsWorld.LEAF_MASS; mz += (p.getZ() + 0.5 - pivot.z) * PhysicsWorld.LEAF_MASS; m += PhysicsWorld.LEAF_MASS; }
         Vec3 lean = m > 0 ? new Vec3(mx / m, 0, mz / m) : Vec3.ZERO;
         Wind w = Wind.of(level);
         Vec3 wind = w.calm() ? Vec3.ZERO : w.direction().multiply(1, 0, 1);
-        Vec3 d = Vec3.atLowerCornerOf(side.getNormal()).scale(NOTCH_WEIGHT).add(lean.scale(LEAN_WEIGHT)).add(wind.scale(WIND_WEIGHT));
+        Vec3 d = notch.scale(NOTCH_WEIGHT).add(lean.scale(LEAN_WEIGHT)).add(wind.scale(WIND_WEIGHT));
         if (d.lengthSqr() < 1e-6) d = Vec3.atLowerCornerOf(side.getNormal());
         return d.normalize();
     }

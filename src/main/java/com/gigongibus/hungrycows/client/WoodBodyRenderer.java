@@ -55,8 +55,11 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
                         p.c.z - (p.piece.z + p.piece.sz / 2.0) / 16);
                 PoseStack.Pose at = copy(pose.last());
                 blocks.computeIfAbsent(RenderType.solid(), t -> new ArrayList<>())
-                        .add(() -> WoodPileRenderer.drawPiece(p.piece, buf.getBuffer(RenderType.solid()), at, lit.set(p), e.level(), q));
-                if (p.piece.cut != 0 || p.piece.notchAxis >= 0) {
+                        .add(() -> {
+                            if (p.carve != null) WoodPileRenderer.drawCarved(p.piece, p.carve, buf.getBuffer(RenderType.solid()), at, lit.set(p), e.level(), q);
+                            else WoodPileRenderer.drawPiece(p.piece, buf.getBuffer(RenderType.solid()), at, lit.set(p), e.level(), q);
+                        });
+                if (p.carve == null && p.piece.cut != 0 || p.piece.notchAxis >= 0) {
                     int l = light(e, origin.x + wc.x, origin.y + wc.y, origin.z + wc.z);
                     cuts.add(() -> {
                         PoseStack own = new PoseStack();
