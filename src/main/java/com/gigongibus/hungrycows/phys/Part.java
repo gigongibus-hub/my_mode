@@ -115,7 +115,7 @@ public final class Part {
     }
 
     private static float[] uncarve(byte[] b) {
-        if (b.length != 256) return null;
+        if (b.length != com.gigongibus.hungrycows.fell.Notch.PROFILE) return null;
         float[] f = new float[b.length];
         for (int i = 0; i < f.length; i++) f[i] = (b[i] + 64) / 8F;
         return f;
@@ -146,7 +146,7 @@ public final class Part {
         boolean leaf = buf.readBoolean();
         Part part = new Part(k, k == BLOCK ? Block.stateById(sid) : null, p, c, hx, hy, hz, 0, leaf);
         if (buf.readBoolean()) {
-            byte[] b = new byte[256];
+            byte[] b = new byte[com.gigongibus.hungrycows.fell.Notch.PROFILE];
             for (int i = 0; i < b.length; i++) b[i] = buf.readByte();
             part.carve = uncarve(b);
         }

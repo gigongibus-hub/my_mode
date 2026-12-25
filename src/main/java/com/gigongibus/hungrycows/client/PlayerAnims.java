@@ -347,8 +347,8 @@ public final class PlayerAnims {
     }
 
     /** Що зараз показати (без плавних переходів); null — позу гри */
-    private static Pose target(Track tr, double t, PlayerModel<?> m, Pose vanilla, float walk) {
-        double e = t - tr.start;
+    private static Pose target(int player, Track tr, double t, PlayerModel<?> m, Pose vanilla, float walk) {
+        double e = strikeTime(player, tr, t);
         float legs = Math.min(1, walk * WALK_LEGS);
         return switch (tr.kind) {
             case MILK_SIT -> clipPose(clip("milk_sit"), Math.min(e, clip("milk_sit").length), m, vanilla, MILK_LOOK, 0);
@@ -368,6 +368,37 @@ public final class PlayerAnims {
             }
             default -> null;
         };
+    }
+
+    // Fij (25.12: «інколи застрягла сокира»): сокира лишається в стовбурі — кліп стоїть на місці «у дереві», смикнув — ледь ворушиться
+    public static final double STUCK_AT = 0.1;         // с після удару — поза, на якій усе завмирає
+    public static final double TUG_TIME = 0.3, TUG_BY = 0.13;   // смикає 0,3 с; наскільки кліп зайде в «висмикування» (с)
+
+    private static final Map<Integer, double[]> STUCK = new HashMap<>();     // гравець → { коли востаннє смикнув }
+
+    /** Від сервера (`fell/AxeStuck`) */
+    public static void stuck(int player, int state) {
+        double t = now(0);
+        Track tr = TRACKS.get(player);
+        if (state == com.gigongibus.hungrycows.fell.AxeStuck.FREED) {
+            if (STUCK.remove(player) != null && tr != null && tr.kind == PlayerAnim.CHOP_TREE_STRIKE)
+                tr.start = t - STRIKE_SECONDS - STUCK_AT;                    // далі кліп висмикує сокиру
+        } else STUCK.put(player, new double[]{ state == com.gigongibus.hungrycows.fell.AxeStuck.TUG ? t : -9 });
+    }
+
+    /** Чи застрягла моя сокира */
+    public static boolean stuck() {
+        var p = Minecraft.getInstance().player;
+        return p != null && STUCK.containsKey(p.getId());
+    }
+
+    /** Час удару з урахуванням застряглої сокири */
+    private static double strikeTime(int player, Track tr, double t) {
+        double e = t - tr.start;
+        double[] s = tr.kind == PlayerAnim.CHOP_TREE_STRIKE ? STUCK.get(player) : null;
+        if (s == null) return e;
+        double k = (t - s[0]) / TUG_TIME;
+        return Math.min(e, STRIKE_SECONDS + STUCK_AT + (k > 0 && k < 1 ? (0.15 + TUG_BY) * Math.sin(Math.PI * k) : 0));
     }
 
     /** Скільки після удару ще грає кліп (сокира в дереві, висмикнув) */
@@ -390,7 +421,7 @@ public final class PlayerAnims {
         if (tr == null) return;
         double t = now(Minecraft.getInstance().getPartialTick());
         Pose vanilla = capture(model);
-        Pose target = target(tr, t, model, vanilla, walk);
+        Pose target = target(entity.getId(), tr, t, model, vanilla, walk);
         if (target == null) target = vanilla;
         Pose from = tr.from != null ? tr.from : vanilla;
         float k = (float) Mth.clamp((t - tr.start) / tr.changeDur, 0, 1);
@@ -406,7 +437,8 @@ public final class PlayerAnims {
     public static void onTick(TickEvent.ClientTickEvent e) {
         if (e.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null) { TRACKS.clear(); return; }
+        if (mc.level == null) { TRACKS.clear(); STUCK.clear(); return; }
+        STUCK.keySet().removeIf(id -> mc.level.getEntity(id) == null);
         debugAim(mc);
         double t = now(0);
         TRACKS.entrySet().removeIf(en -> {
@@ -415,7 +447,7 @@ public final class PlayerAnims {
             if (!(p instanceof Player pl) || p.isRemoved()) return true;
             double el = t - tr.start;
             if (tr.kind == PlayerAnim.NONE) return el > tr.changeDur;
-            if ((tr.kind == PlayerAnim.CHOP_LOG_STRIKE || tr.kind == PlayerAnim.CHOP_TREE_STRIKE) && el > STRIKE_SECONDS + strikeAfter(tr.kind)) {
+            if ((tr.kind == PlayerAnim.CHOP_LOG_STRIKE || tr.kind == PlayerAnim.CHOP_TREE_STRIKE) && strikeTime(en.getKey(), tr, t) > STRIKE_SECONDS + strikeAfter(tr.kind)) {
                 tr.from = tr.last; tr.kind = PlayerAnim.NONE; tr.start = t; tr.changeDur = CHOP_OUT; tr.fpStart = tr.fpLast;
                 return false;
             }
@@ -599,7 +631,7 @@ public final class PlayerAnims {
     }
 
     private static Fp firstPerson(Track tr, double t, float pitch, float yaw) {
-        double e = t - tr.start;
+        double e = strikeTime(Minecraft.getInstance().player.getId(), tr, t);
         if (tr.kind.chop()) tr.treeLast = tr.kind == PlayerAnim.CHOP_TREE_CHARGE || tr.kind == PlayerAnim.CHOP_TREE_STRIKE;
         boolean tree = tr.treeLast;
         float turn = tree ? 0 : lineTurn(tr, yaw);

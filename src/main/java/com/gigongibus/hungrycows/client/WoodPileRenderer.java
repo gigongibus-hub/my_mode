@@ -201,8 +201,8 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
     static void drawCarved(WoodPiece w, float[] carve, VertexConsumer vc, PoseStack.Pose p, BodyLight.Lit lit, net.minecraft.world.level.Level level, org.joml.Quaternionf turn) {
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
-        TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[2]) };
-        CarvedLog.draw(null, carve, false, (d, q, kind, dim) -> {
+        TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(FellingCutRenderer.fresh(w.wood)), atlas.apply(rl[2]) };
+        CarvedLog.draw(null, carve, false, w.y, (d, q, kind, dim) -> {
             if (kind == CarvedLog.CUT) lit.carved(level, d, turn); else lit.face(level, d, turn);
             for (float[] v : q) {
                 lit.at(v[0] / 16F, v[1] / 16F, v[2] / 16F);

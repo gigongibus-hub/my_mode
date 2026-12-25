@@ -30,6 +30,8 @@ public final class ModNetwork {
                 com.gigongibus.hungrycows.phys.ChopBodyPacket::decode, com.gigongibus.hungrycows.phys.ChopBodyPacket::handle);
         CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.phys.RopeUntiePacket.class, com.gigongibus.hungrycows.phys.RopeUntiePacket::encode,
                 com.gigongibus.hungrycows.phys.RopeUntiePacket::decode, com.gigongibus.hungrycows.phys.RopeUntiePacket::handle);
+        CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.fell.AxeStuck.Packet.class, com.gigongibus.hungrycows.fell.AxeStuck.Packet::encode,
+                com.gigongibus.hungrycows.fell.AxeStuck.Packet::decode, com.gigongibus.hungrycows.fell.AxeStuck.Packet::handle);   // сокира застрягла (Fij, 25.12)
         // повернути шматок руками (Fij, 24.12)
         CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.phys.TurnPacket.class, com.gigongibus.hungrycows.phys.TurnPacket::encode,
                 com.gigongibus.hungrycows.phys.TurnPacket::decode, com.gigongibus.hungrycows.phys.TurnPacket::handle);

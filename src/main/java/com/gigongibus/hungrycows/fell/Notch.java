@@ -11,16 +11,20 @@ import net.minecraft.world.phys.Vec2;
 public final class Notch {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final int N = 16;
-    public static final float CHIP = 15;             // повний удар залізною сокирою вибирає стільки клітинок із 256 (дуб — близько 15 ударів)
+    // Fij (25.12, після 1.0.8): «щоб було довше», «не подобається, як виглядає розруб» — удар вибирає менше, а зарубка тепер гладкий
+    // широкий клин (дві навскісні площини, як від справжньої сокири), а не сходинки по пікселю
+    public static final float CHIP = 8F;             // повний удар залізною сокирою вибирає стільки клітинок із 256 (дуб — близько 25 ударів; було 15)
     public static final float CHIP_WEAK = 0.15F;     // ледь замахнувся — лише 15% від повного удару
-    public static final float ROUND = 8;             // наскільки зарубка широка: клітинка на s пікс. убік «глибша» на s²/8
+    public static final float ROUND = 24;            // дно зарубки майже рівне: клітинка на s пікс. убік «глибша» на s²/24 (було 8)
+    public static final float RAGGED = 0.35F;        // край вирубаного трохи нерівний (пікс.; було 0,8)
     public static final float FREE_DEPTH = 5;        // до 5 пікс. углиб сокира йде вільно …
     public static final float JAM = 0.13F;           // … далі в вузькій зарубці застрягає: кожен піксель — на 13% довше (обійти — швидше)
-    public static final float OPEN_BASE = 0.6F;      // клин: на дні розкритий на стільки пікс. …
-    public static final float OPEN_UP = 0.6F, OPEN_DOWN = 0.35F;       // … і на стільки більше за кожен піксель до кори (вгору / вниз)
-    public static final float MAX_UP = 5, MAX_DOWN = 3;                // але не більше
-    public static final float ROUGH = 0.9F;          // нерівні сліди сокири (пікс.)
-    public static final float SPLINTERS = 2F;        // на пні стирчать волокна, що порвались (до 2 пікс.)
+    public static final float OPEN_BASE = 0.35F;     // клин: на самому дні щілина ±0,35 пікс. …
+    public static final float OPEN_UP = 1.4F, OPEN_DOWN = 0.7F;        // … і на стільки ширше за кожен піксель до кори (вгору круто, вниз полого)
+    public static final float MAX_UP = 8, MAX_DOWN = 4;                // але не більше
+    public static final float FACET = 0.7F;         // плескаті сліди сокири на навскісних площинах (пікс.)
+    public static final int FACET_SIZE = 4;          // завбільшки 4 пікс.
+    public static final float SPLINTERS = 2.5F;      // на пні й на стовбурі стирчать волокна, що порвались (до 2,5 пікс.)
 
     private final long[] cut = new long[4];
     private int removed;
@@ -78,7 +82,7 @@ public final class Notch {
         for (int i = 0; i < cost.length; i++) {
             if (isCut(i % N, i / N)) { cost[i] = Float.MAX_VALUE; continue; }
             double x = i % N + 0.5 - in[0], z = i / N + 0.5 - in[1], t = x * dx + z * dz, s = x * dz - z * dx;
-            cost[i] = (float) (t + s * s / ROUND) + rnd.nextFloat() * 0.8F;
+            cost[i] = (float) (t + s * s / ROUND) + rnd.nextFloat() * RAGGED;
             first = Math.min(first, cost[i]);
         }
         if (first == Float.MAX_VALUE) return null;
@@ -110,24 +114,36 @@ public final class Notch {
         return t0 > t1 ? null : new double[]{ px + dx * t0, pz + dz * t0 };
     }
 
+    /** Кутів сітки 17×17, далі — чи ціла кожна з 16×16 клітинок (1 — ціла) */
+    public static final int CORNERS = 17 * 17, PROFILE = CORNERS + N * N;
+
+    public static boolean whole(float[] profile, int x, int z) { return profile[CORNERS + z * N + x] > 0.5F; }
+
     /**
-     * Висота дерева в кожній клітинці (пікс. від низу колоди): [0] — верх нижньої частини, [1] — низ верхньої; ціле дерево — обидві = at.
+     * Форма зарубки: висоти (пікс. від низу колоди) у кутах клітинок — [0] верх нижньої частини, [1] низ верхньої. Площини гладкі:
+     * що далі від цілого дерева, то ширше розкрито.
      */
     public float[][] profile(int at) {
-        float[] lo = new float[N * N], hi = new float[N * N];
-        for (int i = 0; i < lo.length; i++) {
-            int x = i % N, z = i / N;
-            if (!isCut(x, z)) { lo[i] = hi[i] = at; continue; }
-            float d2 = 24 * 24;
-            for (int k = 0; k < lo.length; k++) if (!isCut(k % N, k / N)) {
-                int ex = k % N - x, ez = k / N - z;
+        float[] lo = new float[PROFILE], hi = new float[PROFILE];
+        float up = Math.min(MAX_UP, 15 - at), down = Math.min(MAX_DOWN, at - 1);
+        for (int z = 0; z <= N; z++) for (int x = 0; x <= N; x++) {
+            float d2 = 24 * 24;                               // до найближчої цілої клітинки (до її краю)
+            for (int k = 0; k < N * N; k++) if (!isCut(k % N, k / N)) {
+                int cx = k % N, cz = k / N;
+                int ex = Math.max(0, Math.max(cx - x, x - cx - 1)), ez = Math.max(0, Math.max(cz - z, z - cz - 1));
                 d2 = Math.min(d2, ex * ex + ez * ez);
             }
-            float d = (float) Math.sqrt(d2) - 1;
-            hi[i] = at + Math.min(Math.min(MAX_UP, 15 - at), OPEN_BASE + OPEN_UP * d) - ROUGH * noise(x / 2, z / 2, 1) * 0.5F;
-            lo[i] = at - Math.min(Math.min(MAX_DOWN, at - 1), OPEN_BASE + OPEN_DOWN * d) + ROUGH * noise(x / 2, z / 2, 2) * 0.5F;
+            float d = (float) Math.sqrt(d2), f = Math.min(1, d / 2) * FACET;
+            hi[z * 17 + x] = at + Math.min(up, OPEN_BASE + open(OPEN_UP * d, up)) - f * noise(x / FACET_SIZE, z / FACET_SIZE, 1);
+            lo[z * 17 + x] = at - Math.min(down, OPEN_BASE + open(OPEN_DOWN * d, down)) + f * noise(x / FACET_SIZE, z / FACET_SIZE, 2);
         }
+        for (int i = 0; i < N * N; i++) lo[CORNERS + i] = hi[CORNERS + i] = isCut(i % N, i / N) ? 0 : 1;
         return new float[][]{ lo, hi };
+    }
+
+    /** Розкриття без зламу біля найбільшого: спершу як h, далі плавно до max */
+    private static float open(float h, float max) {
+        return max < 0.01F ? 0 : max * (1 - (float) Math.exp(-h / max));
     }
 
     /** Стале «випадкове» число 0…1 для клітинки (сліди сокири не міняються від удару до удару) */

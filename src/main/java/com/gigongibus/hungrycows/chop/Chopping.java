@@ -253,6 +253,7 @@ public final class Chopping {
     /** Удар гравця (з пакета): перевірки, розруб, звук, тріски, знос сокири */
     public static Result chop(ServerLevel level, Player player, BlockPos pos, int index, Direction.Axis axis, int at, float power) {
         if (!holdsAxe(player) || player.isShiftKeyDown() || player.distanceToSqr(Vec3.atCenterOf(pos)) > REACH * REACH) return Result.NONE;
+        if (com.gigongibus.hungrycows.fell.AxeStuck.is(player)) { com.gigongibus.hungrycows.fell.AxeStuck.tug(player); return Result.STUCK; }   // сокира в стовбурі
         if (com.gigongibus.hungrycows.fell.Felling.isTrunk(level, pos))         // стовбур — зарубка, лише горизонтально
             return axis == Direction.Axis.Y ? com.gigongibus.hungrycows.fell.Felling.cut(level, player, pos, at, power) : Result.NONE;
         if (flat(unit(axis))) return Result.NONE;                                // пласко — лише стовбур (Fij, 23.12)

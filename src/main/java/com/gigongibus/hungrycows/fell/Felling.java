@@ -53,23 +53,35 @@ public final class Felling {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     // Fij (25.12): «ходити вкруг дерева і довго його рубати» — що вибирає один удар, рахує `Notch`
     public static final float FELL_DEPTH = 12;       // вирубано 12/16 (¾) перерізу стовбура — дерево падає
+    public static final float GIVE_FROM = 10;        // уже з 10/16 може не витримати від самого удару …
+    public static final float GIVE_CHANCE = 0.3F;    // … шанс росте від 0 до 30% за удар
+    // Fij (25.12): «якщо залишити дерево наполовину дорубане, з часом воно впаде»
+    public static final float WEAK_DEPTH = 8;        // з половини перерізу стовбур уже не вічний …
+    public static final int WEAK_TICKS = 4800, WEAK_TICKS_DEEP = 300;    // … на половині стоїть близько 4 хв, майже дорубане — 15 с (±40%)
+    public static final float WEAK_WIND = 0.5F, WEAK_STORM = 1F;         // вітер — у півтора раза швидше, гроза — ще на стільки ж удвічі
+    public static final int WARN_TICKS = 160;        // за 8 с до падіння тріщить і сипле листям
+    public static final int WEAK_PLAYER = 64;        // само падає, лише коли гравець ближче 64 бл. (щоб було кому побачити)
+    // Fij (25.12): «щоб випадали опілки … їх можна було підбирати і рубати» — справжні тріски-шматки
+    public static final float CHIP_CHANCE = 0.6F;    // повний удар вибиває тріску з шансом 60%
+    public static final int[][] CHIPS = { { 2, 3, 1 }, { 3, 4, 1 }, { 4, 6, 2 } };   // їхні розміри, пікс. (ширина, довжина вздовж волокон, товщина)
+    public static final double CHIP_SPEED = 1.6, CHIP_SIDE = 1.3, CHIP_UP = 1.4;     // летять назад, убік і вгору (бл./с)
     public static final float AXE_BASE = 0.5F, AXE_PER_SPEED = 1 / 12F;   // сокира: ×(0,5 + швидкість/12) — дерев'яна 0,67, кам'яна 0,83, залізна 1, алмазна 1,17, незеритова 1,25
     public static final float AXE_PER_EFFICIENCY = 0.06F;                 // «Ефективність»: +6% за рівень
     public static final int TOUGH_FROM = 8;          // дерево понад 8 колод рубати довше …
     public static final float TOUGH_PER_LOG = 0.04F, TOUGH_MAX = 1.7F;    // … на 4% за кожну колоду, до ×1,7
     public static final float TOUGH_BIG = 0.75F;     // велика ялина 2×2: кожен із 4 стовбурів — ×0,75 (разом утричі довше за звичайну)
-    public static final float TIRED = 0.25F;         // повний удар стомлює, як 2,5 удари мечем: ціле дерево — близько 1 голоду
+    public static final float TIRED = 0.16F;         // повний удар стомлює, як 1,6 удару мечем: ціле дерево — близько 1 голоду
     public static final int MIN_AT = 3, MAX_AT = 13; // висота розрубу в колоді (пікс.): не біля самого краю
     public static final int DEFAULT_AT = 5;          // спершу рамка низько — пень невисокий
     public static final double NOTCH_WEIGHT = 1.0;   // напрям падіння: бік зарубки …
     public static final double LEAN_WEIGHT = 0.6;    // … + нахил крони (на кожен блок зсуву центру ваги) …
     public static final double WIND_WEIGHT = 0.25;   // … + вітер
-    public static final int WEAR_EVERY = 3;          // сокира −1 за кожен третій удар (ударів тепер учетверо-вп'ятеро більше)
+    public static final int WEAR_EVERY = 5;          // сокира −1 за кожен п'ятий удар (ударів тепер близько 25)
     // Fij (20.11, «реальна фізика»): дерево хилиться на «шарнірі» — недорубаних волокнах — і відривається від пня
     public static final double HINGE_RELEASE_DEG = 21;   // волокна рвуться на 21° (падає, коли лишилось ¼ — разом 33°, як і до 1.0.8) …
     public static final double HINGE_PER_PX = 3;         // … +3° за кожен недорубаний піксель (товща зарубка тримає довше)
-    public static final double KICK_ALPHA = 0.25;        // поки центр ваги не перейшов через край пня — хилиться з таким прискоренням (рад/с²; Fij «падає швидше»: було 0,12)
-    public static final double START_OMEGA = 0.03;       // з чого починає (рад/с) — тріщить і хилиться (було 0,012)
+    public static final double KICK_ALPHA = 0.6;         // поки центр ваги не перейшов через край пня — хилиться з таким прискоренням (рад/с²; Fij 25.12 «довго не падає»: було 0,25)
+    public static final double START_OMEGA = 0.07;       // з чого починає (рад/с) — тріщить і хилиться (було 0,03)
 
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, HungryCowsMod.MODID);
     public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, HungryCowsMod.MODID);
@@ -157,15 +169,21 @@ public final class Felling {
                     out.x, out.y, out.z, 4 + Math.round(12 * power), 0.12, 0.06, 0.12, 0.08);
             level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, WoodPiece.block(be.wood(), false).defaultBlockState()),
                     out.x, out.y, out.z, 2, 0.1, 0.05, 0.1, 0.05);
+            if (level.random.nextFloat() < CHIP_CHANCE * power) chip(level, pos, be, at0, look, power);
         }
         level.playSound(null, pos, SoundEvents.AXE_STRIP, SoundSource.BLOCKS, 1F, 0.7F + power * 0.3F);
         player.swing(InteractionHand.MAIN_HAND, true);
         player.causeFoodExhaustion(TIRED * power);
         if (!player.getAbilities().instabuild && be.hits() % WEAR_EVERY == 0)
             player.getMainHandItem().hurtAndBreak(1, player, pl -> pl.broadcastBreakEvent(EquipmentSlot.MAINHAND));
-        if (be.depth() < FELL_DEPTH || !readyToFall(level, pos)) {
-            if (be.depth() > FELL_DEPTH * 0.6F)          // уже тріщить — попередження
+        boolean gives = be.depth() >= FELL_DEPTH
+                || level.random.nextFloat() < GIVE_CHANCE * power * (be.depth() - GIVE_FROM) / (FELL_DEPTH - GIVE_FROM);
+        if (!gives || !readyToFall(level, pos, be.depth() >= FELL_DEPTH ? FELL_DEPTH : GIVE_FROM)) {
+            if (be.depth() > FELL_DEPTH * 0.6F) {        // уже тріщить — попередження
                 level.playSound(null, pos, SoundEvents.ZOMBIE_ATTACK_WOODEN_DOOR, SoundSource.BLOCKS, 0.4F, 0.5F);
+                shedLeaves(level, pos, 6);
+            }
+            AxeStuck.roll(level, player, pos, power, be.depth());
             return Chopping.Result.STUCK;
         }
         fell(level, pos, be);
@@ -178,12 +196,70 @@ public final class Felling {
                 + AXE_PER_EFFICIENCY * net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(net.minecraft.world.item.enchantment.Enchantments.BLOCK_EFFICIENCY, axe);
     }
 
+    /** Тріска — справжній шматок дерева: летить з-під сокири до гравця, лягає; можна забрати й рубати (Fij, 25.12) */
+    private static void chip(ServerLevel level, BlockPos pos, FellingCutBlockEntity be, Vec3 at, Vec3 look, float power) {
+        var rnd = level.random;
+        int[] s = CHIPS[Math.min(CHIPS.length - 1, (int) (rnd.nextFloat() * (0.6F + 0.4F * power) * CHIPS.length))];
+        boolean alongX = Math.abs(look.x) < Math.abs(look.z);                // широкий бік — до гравця
+        WoodPiece w = new WoodPiece(0, 0, 0, alongX ? s[0] : s[2], s[1], alongX ? s[2] : s[0], Direction.Axis.Y);
+        w.wood = be.wood();
+        for (Direction d : Direction.values()) w.faces[d.get3DDataValue()] = d.getAxis() == Direction.Axis.Y ? WoodPiece.END : WoodPiece.SPLIT;
+        // з місця удару назад — поки не вийде зі стовбура
+        Vec3 out = at;
+        for (int i = 0; i < 24 && new net.minecraft.world.phys.AABB(pos).inflate(0.12).contains(out); i++) out = out.subtract(look.scale(0.08));
+        Vec3 side = new Vec3(-look.z, 0, look.x).scale((rnd.nextDouble() * 2 - 1) * CHIP_SIDE);
+        Vec3 v = look.scale(-CHIP_SPEED * (0.3 + 0.4 * power + 0.3 * rnd.nextDouble())).add(side).add(0, CHIP_UP * (0.5 + 0.5 * rnd.nextDouble()), 0);
+        WoodBodyEntity.spawnPiece(level, w, new Vector3d(out.x - w.sx / 32.0, out.y - w.sy / 32.0, out.z - w.sz / 32.0), new Vector3d(v.x, v.y, v.z),
+                new Vector3d(rnd.nextDouble() - 0.5, rnd.nextDouble() - 0.5, rnd.nextDouble() - 0.5).mul(8));
+    }
+
+    /** З крони сиплеться листя — дерево здригнулось */
+    static void shedLeaves(ServerLevel level, BlockPos pos, int n) {
+        for (int i = 0; i < n * 4 && n > 0; i++) {
+            BlockPos p = pos.offset(level.random.nextInt(7) - 3, 3 + level.random.nextInt(6), level.random.nextInt(7) - 3);
+            BlockState s = level.getBlockState(p);
+            if (!s.is(net.minecraft.tags.BlockTags.LEAVES)) continue;
+            level.sendParticles(new BlockParticleOption(ParticleTypes.FALLING_DUST, s), p.getX() + 0.5, p.getY() - 0.1, p.getZ() + 0.5, 1, 0.4, 0, 0.4, 0);
+            n--;
+        }
+    }
+
+    /**
+     * Наполовину дорубане дерево (Fij, 25.12): щотіку з блока зарубки. Стоїть тим довше, чим більше цілого дерева лишилось; вітер і
+     * гроза пришвидшують; за кілька секунд до падіння тріщить і сипле листям. Далі падає, як від удару, — до глибшої зарубки.
+     */
+    static void weaken(ServerLevel level, BlockPos pos, FellingCutBlockEntity be) {
+        if (be.felled() || be.depth() < WEAK_DEPTH) return;
+        if (be.standFor <= 0) be.standFor = standTicks(be.depth(), level.random);
+        float before = be.standFor;
+        Wind w = Wind.of(level);
+        be.standFor -= 1 + (w.calm() ? 0 : WEAK_WIND) + (level.isThundering() ? WEAK_STORM : 0);
+        if (be.standFor > WARN_TICKS) return;
+        if ((int) (before / 30) != (int) (be.standFor / 30)) {
+            level.playSound(null, pos, level.random.nextBoolean() ? SoundEvents.ZOMBIE_ATTACK_WOODEN_DOOR : SoundEvents.WOOD_BREAK,
+                    SoundSource.BLOCKS, 0.7F, 0.4F + level.random.nextFloat() * 0.2F);
+            shedLeaves(level, pos, 8);
+        }
+        if (be.standFor > 0) return;
+        be.standFor = 1;                                                      // нікого поруч — чекає
+        if (level.getGameTime() % 20 != 0 || !level.players().isEmpty()
+                && !level.hasNearbyAlivePlayer(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, WEAK_PLAYER)) return;
+        if (readyToFall(level, pos, WEAK_DEPTH)) fell(level, pos, be);
+        else be.standFor = 0;                                                 // ще тримають інші стовбури — відлік знову
+    }
+
+    /** Скільки тіків простоїть підрубане дерево */
+    static float standTicks(float depth, net.minecraft.util.RandomSource rnd) {
+        float k = Math.max(0, Math.min(1, (depth - WEAK_DEPTH) / (FELL_DEPTH - WEAK_DEPTH)));
+        return (float) (WEAK_TICKS * Math.pow((double) WEAK_TICKS_DEEP / WEAK_TICKS, k)) * (0.6F + 0.8F * rnd.nextFloat());
+    }
+
     /** Велику ялину (2×2) тримає кожен стовбур: падає, лише коли всі підрубані досить глибоко */
-    public static boolean readyToFall(ServerLevel level, BlockPos pos) {
+    public static boolean readyToFall(ServerLevel level, BlockPos pos, float depth) {
         TreeShape t = TreeShape.scan(level, pos);
         if (t == null) return true;
         if (!t.holders.isEmpty()) return false;
-        for (BlockPos c : t.cuts) if (level.getBlockEntity(c) instanceof FellingCutBlockEntity be && be.depth() < FELL_DEPTH) return false;
+        for (BlockPos c : t.cuts) if (level.getBlockEntity(c) instanceof FellingCutBlockEntity be && be.depth() < depth) return false;
         return true;
     }
 
@@ -248,7 +324,7 @@ public final class Felling {
         body.anchor.zero();
         body.fallDir.set(dir.x, 0, dir.z);
         body.axis.set(dir.z, 0, -dir.x);
-        body.hingeRelease = Math.toRadians(HINGE_RELEASE_DEG + HINGE_PER_PX * Math.max(0, 16 - maxDepth));
+        body.hingeRelease = Math.toRadians(HINGE_RELEASE_DEG + HINGE_PER_PX * Math.max(0, 16 - Math.max(FELL_DEPTH, maxDepth)));
         body.recompute();
         WoodBodyEntity e = new WoodBodyEntity(level, body, WoodBodyEntity.TREE);
         level.addFreshEntity(e);

@@ -85,6 +85,7 @@ public final class BodyChop {
     /** Удар гравця по частині тіла (з пакета) */
     public static Chopping.Result chop(ServerLevel level, Player player, WoodBodyEntity e, int index, Direction.Axis axis, int at, float power) {
         if (e == null || e.isRemoved() || !Chopping.holdsAxe(player) || player.isShiftKeyDown()) return Chopping.Result.NONE;
+        if (com.gigongibus.hungrycows.fell.AxeStuck.is(player)) { com.gigongibus.hungrycows.fell.AxeStuck.tug(player); return Chopping.Result.STUCK; }
         RigidBody b = e.body;
         if (index < 0 || index >= b.parts.size()) return Chopping.Result.NONE;
         Part target = b.parts.get(index);

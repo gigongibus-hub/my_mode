@@ -262,6 +262,7 @@ public final class BodyLight {
         /** Поверхня всередині вирубаної частини (зарубка): світло — найсвітліше з сусідніх клітинок, без тіней у кутках */
         void carved(Level level, Direction d, Quaternionf turn) {
             face(level, d, turn);
+            turned = 1;                              // нахил уже враховано у формі зарубки (`CarvedLog`)
             float s = 0, b = 0;
             for (Direction o : Direction.values()) {
                 int i = cell + step(o);

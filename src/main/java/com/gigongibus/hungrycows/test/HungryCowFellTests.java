@@ -3,6 +3,8 @@ package com.gigongibus.hungrycows.test;
 import com.gigongibus.hungrycows.HungryCowsMod;
 import com.gigongibus.hungrycows.Wind;
 import com.gigongibus.hungrycows.chop.Chopping;
+import com.gigongibus.hungrycows.fell.AxeStuck;
+import net.minecraft.server.level.ServerLevel;
 import com.gigongibus.hungrycows.fell.Felling;
 import com.gigongibus.hungrycows.fell.FellingCutBlockEntity;
 import com.gigongibus.hungrycows.phys.WoodBodyEntity;
@@ -63,11 +65,11 @@ public class HungryCowFellTests {
         int[] cowFear = { 0 };
         int hits = 0;
         Chopping.Result r = Chopping.Result.NONE;
-        for (; hits < 60 && r != Chopping.Result.CLEAN; hits++)
+        for (; hits < 90 && r != Chopping.Result.CLEAN; hits++)
             r = Chopping.chop(h.getLevel(), p, h.absolutePos(base), 0, Direction.Axis.Y, Felling.DEFAULT_AT, 0.8F);
         boolean sideways = Chopping.chop(h.getLevel(), p, h.absolutePos(base), 0, Direction.Axis.X, 8, 1F) == Chopping.Result.NONE;
         var cut = h.getLevel().getBlockEntity(h.absolutePos(base)) instanceof FellingCutBlockEntity be ? be : null;
-        var trees = bodies(h, h.absolutePos(base), 4);
+        var trees = trees(h, h.absolutePos(base), 4);
         final int hitsF = hits;
         final Chopping.Result rF = r;
         final Vec3 dir = trees.isEmpty() ? Vec3.ZERO : new Vec3(trees.get(0).body.fallDir.x, 0, trees.get(0).body.fallDir.z);
@@ -115,7 +117,7 @@ public class HungryCowFellTests {
             pig.discard();
             clear(h);
             h.assertTrue(grown && trunk, "дуб не виріс або не визнано стовбуром");
-            h.assertTrue(rF == Chopping.Result.CLEAN && hitsF >= 15 && hitsF <= 30 && sideways, "зарубка не та: " + hitsF + " " + rF);
+            h.assertTrue(rF == Chopping.Result.CLEAN && hitsF >= 22 && hitsF <= 50 && sideways, "зарубка не та: " + hitsF + " " + rF);
             h.assertTrue(dir.x > 0.7, "впало не в бік зарубки (схід): " + dir);
             h.assertTrue(fallTicks[0] > 20 && fallTicks[0] < 140, "падало не 1–7 с: " + fallTicks[0]);
             h.assertTrue(restTicks[0] > 0 && left == 0, "не лягло");
@@ -142,11 +144,76 @@ public class HungryCowFellTests {
         LOG.info("[тест] chopAround: ударів з одного боку {}, з двох {}, по колу {}, дерев'яна {}, алмазна {}, слабко {}; рубав більше зі сходу → падає x {} z {} (ударів {}); знос {} голод {}",
                 one[0], two[0], four[0], wood[0], diamond[0], weak[0], deep[1], deep[2], deep[0], two[3], two[4]);
         clear(h);
-        h.assertTrue(two[0] >= 13 && two[0] <= 18 && four[0] >= 12 && four[0] <= 18, "звичайний дуб — не близько 15 ударів: " + two[0] + " / " + four[0]);
-        h.assertTrue(one[0] > two[0] + 2 && one[0] < 40, "з одного боку має бути довше: " + one[0]);
+        h.assertTrue(two[0] >= 18 && two[0] <= 30 && four[0] >= 16 && four[0] <= 28, "звичайний дуб — не близько 23 ударів: " + two[0] + " / " + four[0]);
+        h.assertTrue(one[0] > two[0] && one[0] < 45, "з одного боку має бути довше: " + one[0]);
         h.assertTrue(wood[0] > two[0] && diamond[0] < two[0] && weak[0] > two[0] * 1.8, "сокира чи сила не впливає");
         h.assertTrue(deep[1] > 60, "впало не до глибшої зарубки: " + deep[1] + " " + deep[2]);
         h.succeed();
+    }
+
+    // Fij (25.12, 1.0.9): сокира інколи застрягає; наполовину дорубане дерево з часом падає саме; тріски — справжні шматки
+    @GameTest(template = "arena", batch = "fell_weak", timeoutTicks = 500)
+    public static void halfCutFallsAxeSticksChips(GameTestHelper h) {
+        TestWorld.calm(h);
+        Wind.set(h.getLevel(), 0, true);
+        ServerLevel lvl = h.getLevel();
+        BlockPos base = new BlockPos(7, 2, 7), abs = h.absolutePos(base);
+        clear(h);
+        growOak(h, base, 7);
+        var p = net.minecraftforge.common.util.FakePlayerFactory.get(lvl, new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("weak".getBytes()), "weak"));
+        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_AXE));
+        Vec3 c = Vec3.atCenterOf(abs);
+        p.moveTo(c.x, c.y - 0.5, c.z + 2, 180, 30);
+        // застрягла: наступний удар не рубає, а смикає; за кілька разів виходить
+        AxeStuck.testChance = 1;
+        Chopping.chop(lvl, p, abs, 0, Direction.Axis.Y, Felling.DEFAULT_AT, 1);
+        AxeStuck.testChance = -1;
+        boolean stuck = AxeStuck.is(p);
+        float d0 = depth(lvl, abs);
+        Chopping.chop(lvl, p, abs, 0, Direction.Axis.Y, Felling.DEFAULT_AT, 1);
+        float d1 = depth(lvl, abs);
+        int[] tugs = { 0 }, fellAt = { -1 };
+        h.onEachTick(() -> {
+            long t = h.getTick();
+            if (t < 60 && AxeStuck.is(p) && t % 8 == 0) { tugs[0]++; AxeStuck.tug(p); }
+            if (t == 60 && lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity) {
+                while (depth(lvl, abs) < 9) Chopping.chop(lvl, p, abs, 0, Direction.Axis.Y, Felling.DEFAULT_AT, 1);
+            }
+            if (t == 65 && lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be) { stand[0] = be.standFor; be.standFor = 100; }
+            if (fellAt[0] < 0 && t > 65 && lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be && be.felled()) fellAt[0] = (int) t;
+        });
+        // купка трісок там, де ляже стовбур: колода має лягти на землю, а не на блок вище
+        BlockPos under = abs.south(3);
+        lvl.setBlock(under, Chopping.WOOD_PILE.get().defaultBlockState(), 3);
+        if (lvl.getBlockEntity(under) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity be)
+            be.pieces().add(new com.gigongibus.hungrycows.chop.WoodPiece(6, 0, 6, 4, 2, 6, Direction.Axis.Z));
+        h.runAfterDelay(255, () -> trees(h, abs, 24).forEach(WoodBodyEntity::toBlocks));
+        h.runAfterDelay(260, () -> {
+            boolean onGround = lvl.getBlockState(under).is(Blocks.OAK_LOG);
+            StringBuilder logs = new StringBuilder();
+            for (BlockPos q : BlockPos.betweenClosed(abs.offset(-8, 0, -8), abs.offset(8, 5, 8))) if (lvl.getBlockState(q).is(Blocks.OAK_LOG)) logs.append(' ').append(q.subtract(abs).toShortString());
+            LOG.info("[тест] halfCut: колода на місці трісок {}; колоди:{}", onGround, logs);
+            int chips = 0, small = 0, upright = 0;
+            for (var e : bodies(h, abs, 8)) for (var q : e.body.parts) if (q.piece != null && q.piece.volume() < 60) chips++;
+            for (BlockPos q : BlockPos.betweenClosed(abs.offset(-5, -1, -5), abs.offset(5, 3, 5)))
+                if (lvl.getBlockEntity(q) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity be) for (var w : be.pieces()) if (w.volume() < 60) { small++; if (w.sy > Math.min(w.sx, w.sz)) upright++; }
+            LOG.info("[тест] halfCut: застрягла {}, глибина {} → {} (смикав {} разів, вийшла {}), мало стояти {} тіків, впало саме на тіку {}, трісок тілами {} і в купах {}",
+                    stuck, d0, d1, tugs[0], !AxeStuck.is(p), stand[0], fellAt[0], chips, small);
+            clear(h);
+            h.assertTrue(stuck && d0 == d1 && !AxeStuck.is(p) && tugs[0] <= AxeStuck.MAX_TUGS + 2, "сокира не так застрягла");
+            h.assertTrue(stand[0] > 400 && stand[0] < Felling.WEAK_TICKS * 1.5, "час стояння: " + stand[0]);
+            h.assertTrue(fellAt[0] > 140 && fellAt[0] < 220, "наполовину дорубане не впало саме: " + fellAt[0]);
+            h.assertTrue(onGround, "колода лягла не на місце трісок:" + logs);
+            h.assertTrue(upright == 0, "тріски стоять сторчма: " + upright);
+            h.assertTrue(chips + small >= 3, "немає трісок: " + chips + "/" + small);
+            h.succeed();
+        });
+    }
+
+    private static final float[] stand = { 0 };
+
+    private static float depth(ServerLevel lvl, BlockPos p) {
+        return lvl.getBlockEntity(p) instanceof FellingCutBlockEntity be ? be.depth() : -1;
     }
 
     /** Рубає новий дуб, стаючи по черзі з кожного боку: {ударів, напрям x·100, z·100, знос сокири, стомленість·100} */
@@ -166,9 +233,9 @@ public class HungryCowFellTests {
             r = Chopping.chop(h.getLevel(), p, h.absolutePos(base), 0, Direction.Axis.Y, Felling.DEFAULT_AT, power);
             tired = p.getFoodData().getExhaustionLevel();
         }
-        var trees = bodies(h, h.absolutePos(base), 4);
+        var trees = trees(h, h.absolutePos(base), 4);
         int dx = trees.isEmpty() ? 0 : (int) (trees.get(0).body.fallDir.x * 100), dz = trees.isEmpty() ? 0 : (int) (trees.get(0).body.fallDir.z * 100);
-        trees.forEach(WoodBodyEntity::discard);
+        bodies(h, h.absolutePos(base), 8).forEach(WoodBodyEntity::discard);
         return new int[]{ hits, dx, dz, axe.getDamageValue(), (int) (tired * 100) };
     }
 
@@ -186,6 +253,11 @@ public class HungryCowFellTests {
                     com.gigongibus.hungrycows.phys.PhysicsWorld.tracks(e), e.tickCount));
         }
         return String.format(" [%d тіл, сплять %d, частин %d, v %.2f, w %.2f%s]", l.size(), asleep, parts, v, w, sb);
+    }
+
+    /** Лише дерева (без трісок з-під сокири) */
+    static java.util.List<WoodBodyEntity> trees(GameTestHelper h, BlockPos abs, double r) {
+        return bodies(h, abs, r).stream().filter(e -> e.kind == WoodBodyEntity.TREE).toList();
     }
 
     static java.util.List<WoodBodyEntity> bodies(GameTestHelper h, BlockPos abs, double r) {
@@ -304,9 +376,9 @@ public class HungryCowFellTests {
         if (megaBase != null) {
             Vec3 c = Vec3.atCenterOf(megaBase);
             p.moveTo(c.x + 2.5, c.y, c.z, 90, 10);
-            for (int k = 0; k < 40; k++) megaR = Chopping.chop(h.getLevel(), p, megaBase, 0, Direction.Axis.Y, Felling.DEFAULT_AT, 1F);
+            for (int k = 0; k < 60; k++) megaR = Chopping.chop(h.getLevel(), p, megaBase, 0, Direction.Axis.Y, Felling.DEFAULT_AT, 1F);
         }
-        boolean megaHolds = megaBase != null && bodies(h, megaBase, 6).isEmpty();
+        boolean megaHolds = megaBase != null && trees(h, megaBase, 6).isEmpty();
         var tree = trunk ? Felling.fellAt(h.getLevel(), abs, Direction.EAST) : null;
         var megaTree = megaBase != null ? Felling.fellAt(h.getLevel(), megaBase, Direction.SOUTH) : null;
         boolean trunkF = trunk, grownF = grown, megaGrownF = megaGrown;

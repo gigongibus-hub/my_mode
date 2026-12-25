@@ -49,6 +49,14 @@ public class FellingCutBlock extends BaseEntityBlock {
         return new ItemStack(level.getBlockEntity(pos) instanceof FellingCutBlockEntity f ? com.gigongibus.hungrycows.chop.WoodPiece.block(f.wood(), false) : net.minecraft.world.level.block.Blocks.OAK_LOG);
     }
 
+    /** Наполовину дорубане з часом падає само (`Felling.weaken`) */
+    @Override
+    public <T extends BlockEntity> net.minecraft.world.level.block.entity.BlockEntityTicker<T> getTicker(net.minecraft.world.level.Level level, BlockState state,
+            net.minecraft.world.level.block.entity.BlockEntityType<T> type) {
+        return level.isClientSide ? null : createTickerHelper(type, Felling.FELLING_CUT_BE.get(),
+                (l, p, s, be) -> Felling.weaken((net.minecraft.server.level.ServerLevel) l, p, be));
+    }
+
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new FellingCutBlockEntity(pos, state);

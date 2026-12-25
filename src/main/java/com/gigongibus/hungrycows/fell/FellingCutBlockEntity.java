@@ -17,6 +17,7 @@ public class FellingCutBlockEntity extends BlockEntity {
     private float tough = 1;                     // у скільки разів довше рубати (велике дерево — більше 1)
     private int hits;                            // скільки разів ударили (знос сокири)
     private float[][] profile;                   // форма зарубки для малювання; null — порахувати знову
+    public float standFor;                              // скільки ще простоїть наполовину дорубане дерево (тіки; 0 — ще не пораховано)
     private boolean felled;                      // дерево впало — лишився пень заввишки at
     private String wood = "oak";                 // вид дерева (дуб, ялина)
 
@@ -58,6 +59,7 @@ public class FellingCutBlockEntity extends BlockEntity {
     public net.minecraft.world.phys.Vec2 strike(double px, double pz, double dx, double dz, float force, net.minecraft.util.RandomSource rnd) {
         var chip = notch.strike(px, pz, dx, dz, force, rnd);
         hits++;
+        standFor = 0;                                // вирубано більше — відлік наново
         changed();
         return chip;
     }
@@ -81,6 +83,7 @@ public class FellingCutBlockEntity extends BlockEntity {
         tag.putLongArray("Notch", notch.data());
         tag.putFloat("Tough", tough);
         tag.putInt("Hits", hits);
+        tag.putFloat("StandFor", standFor);
         tag.putBoolean("Felled", felled);
         tag.putString("Wood", wood);
     }
@@ -95,6 +98,7 @@ public class FellingCutBlockEntity extends BlockEntity {
         else { notch.load(new long[4]); notch.slab(side, tag.getFloat("Depth")); }    // збережено до 1.0.8
         tough = tag.contains("Tough") ? tag.getFloat("Tough") : 1;
         hits = tag.getInt("Hits");
+        standFor = tag.getFloat("StandFor");
         profile = null;
         felled = tag.getBoolean("Felled");
         wood = tag.contains("Wood") ? tag.getString("Wood") : "oak";

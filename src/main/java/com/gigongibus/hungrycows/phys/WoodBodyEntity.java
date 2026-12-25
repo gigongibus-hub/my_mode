@@ -52,6 +52,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final int TREE_REST_TICKS = 400;     // дерево лежить нерухомо 20 с — стає блоками
     public static final int PIECE_REST_TICKS = 30;     // шматок — 1,5 с, і стає купою (рубати далі; було 3 с)
+    public static final int CHIP_VOLUME = 60;          // тріска — до 60 кубічних пікселів …
+    public static final double CHIP_FLAT = 0.9;        // … лежить пласко, коли нахилена менше ~25°
     public static final double SETTLE_TURN_DEG = 10;    // розрублене, що лежить косіше, саме не довертається — лишається фізичним (Fij, 24.12)
     public static final int JAM_TICKS = 60;             // шматок стільки тіків тупцює на місці й не засинає — лягає купою
     public static final double JAM_MOVE = 0.3;          // «на місці» — зсунувся не більше (бл.)
@@ -339,7 +341,17 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
      * «чому розрублене дерево розвертається саме, хоча не повинно?»). Блоками стає лише те, що лежить майже рівно.
      */
     private boolean staysAsLies() {
-        return laid || (kind == PIECE || body.leafMass <= 0) && turnToGrid() > SETTLE_TURN_DEG;
+        return laid || (kind == PIECE || body.leafMass <= 0) && turnToGrid() > SETTLE_TURN_DEG && !leaningChip();
+    }
+
+    /** Дрібна тріска, що сперлась сторчма на інші (Fij, 25.12): не лишається стирчати — лягає в купу; пласкі лежать, як упали */
+    private boolean leaningChip() {
+        if (kind != PIECE || body.parts.size() != 1 || body.parts.get(0).piece == null) return false;
+        var w = body.parts.get(0).piece;
+        if (w.volume() > CHIP_VOLUME) return false;
+        int thin = Math.min(w.sx, Math.min(w.sy, w.sz));
+        Vector3d n = body.q.transform(new Vector3d(w.sx == thin ? 1 : 0, w.sx != thin && w.sy == thin ? 1 : 0, w.sx != thin && w.sy != thin ? 1 : 0));
+        return Math.abs(n.y) < CHIP_FLAT;
     }
 
     // ---------- гравець повертає руками (Fij, 24.12) — `Turning` ----------
@@ -455,7 +467,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                 boolean placed = false;
                 for (int k = 0; k < (logPass ? 3 : 1) && !placed; k++, cell = cell.above()) {
                     BlockState there = level.getBlockState(cell);
-                    if (!there.canBeReplaced() || leafPass && (!there.isAir() || !st.canSurvive(level, cell))) continue;
+                    if (!there.canBeReplaced() && !(logPass && chips(level, cell)) || leafPass && (!there.isAir() || !st.canSurvive(level, cell))) continue;
                     if (!there.isAir()) level.destroyBlock(cell, true);
                     level.setBlock(cell, st, Block.UPDATE_ALL);
                     if (leafPass) {
@@ -470,6 +482,12 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         // Fij (25.12): листок, який ліг далеко від будь-якої колоди, не висить у повітрі — одразу осипається
         for (BlockPos p : com.gigongibus.hungrycows.fell.TreeShape.hanging(level, laid, java.util.Set.of()))
             level.destroyBlock(p, level.random.nextFloat() < PhysicsWorld.LEAF_DROP);
+    }
+
+    /** Купка самих трісок з-під сокири (Fij, 25.12): колода лягає на її місце, тріски випадають — інакше колода висіла б на блок вище */
+    private static boolean chips(ServerLevel level, BlockPos cell) {
+        return level.getBlockEntity(cell) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity be
+                && be.pieces().stream().allMatch(w -> w.volume() <= CHIP_VOLUME);
     }
 
     /** Блок частини так, як ляже: колода — віссю за поворотом тіла */
@@ -495,7 +513,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                 BlockState st = settled(p);
                 for (int k = 0; k < (p.leaf ? 1 : 3); k++, cell = cell.above()) {
                     BlockState there = level.getBlockState(cell);
-                    if (taken.contains(cell) || !there.canBeReplaced() || p.leaf && !there.isAir()) continue;
+                    if (taken.contains(cell) || !there.canBeReplaced() && (p.leaf || !chips(level, cell)) || p.leaf && !there.isAir()) continue;
                     taken.add(cell);
                     cells[i] = cell.asLong();
                     axes[i] = (byte) (st.hasProperty(RotatedPillarBlock.AXIS) ? st.getValue(RotatedPillarBlock.AXIS).ordinal() : 1);
@@ -543,7 +561,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         // нову купу — спершу лише туди, де під нею рівне й тверде (інакше висить над низькою купою й осипається)
         // тонка пластинка, що сперлась на щось і не впала, сторчма не лишається — лягає (хіба що так поставив гравець)
         int thin = Math.min(w.sx, Math.min(w.sy, w.sz));
-        boolean propped = !turned && thin <= Chopping.SLAB_FALLS && halfY * 32 > 4 * Chopping.SLAB_FALLS;
+        boolean propped = !turned && (thin <= Chopping.SLAB_FALLS && halfY * 32 > 4 * Chopping.SLAB_FALLS || !laid && leaningChip());
         for (int step = kind == PIECE && !propped ? 0 : 2; step < 4; step++)
             for (BlockPos at : tries) {
                 int pass = step % 2;

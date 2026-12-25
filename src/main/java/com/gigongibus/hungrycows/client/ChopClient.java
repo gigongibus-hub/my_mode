@@ -55,6 +55,7 @@ public final class ChopClient {
 
     private static boolean charging;
     private static int away;              // скільки тіків поспіль дивиться повз
+    private static boolean tugDown;       // ЛКМ була затиснута минулого тіку — смикає лише нове клацання
     private static boolean holdOff;       // відвернувся, а ЛКМ ще затиснута — не ламати те, на що тепер дивиться
     private static BlockPos target;
     private static int index, at;
@@ -71,11 +72,24 @@ public final class ChopClient {
         if (!e.isAttack()) return;
         Minecraft mc = Minecraft.getInstance();
         BlockPos pos = lookedPos(mc);
-        if (charging || holdOff || mc.player != null && bodyTarget(mc) != null
+        if (PlayerAnims.stuck() || charging || holdOff || mc.player != null && bodyTarget(mc) != null
                 || (pos != null && mc.player != null && Chopping.canChop(mc.level, mc.player, pos))) {
             e.setCanceled(true);
             e.setSwingHand(false);
         }
+    }
+
+    /** Швидке клацання (коротше за тік) `onTick` може не помітити — смикнути сокиру одразу */
+    @SubscribeEvent
+    public static void onMouse(InputEvent.MouseButton.Post e) {
+        Minecraft mc = Minecraft.getInstance();
+        if (e.getAction() != GLFW.GLFW_PRESS || mc.player == null || mc.screen != null || !mc.options.keyAttack.matchesMouse(e.getButton()) || !PlayerAnims.stuck()) return;
+        tug(mc);
+        tugDown = true;
+    }
+
+    private static void tug(Minecraft mc) {
+        ModNetwork.CHANNEL.sendToServer(new com.gigongibus.hungrycows.fell.AxeStuck.Packet(mc.player.getId(), com.gigongibus.hungrycows.fell.AxeStuck.TUG));
     }
 
     /**
@@ -110,6 +124,15 @@ public final class ChopClient {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || mc.screen != null) { stopCharge(); return; }
         boolean down = mc.options.keyAttack.isDown();
+        // сокира застрягла в стовбурі (Fij, 25.12): клацнув — смикнув; рубати не можна, поки не вийде
+        if (PlayerAnims.stuck()) {
+            stopCharge();
+            if (down && !tugDown) tug(mc);
+            tugDown = down;
+            holdOff = down;
+            return;
+        }
+        tugDown = down;
         if (!down) holdOff = false;
         if (!charging) {
             if (!down || !aim(mc, false)) return;
