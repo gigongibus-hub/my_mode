@@ -3,20 +3,26 @@ package com.gigongibus.hungrycows.client;
 import com.gigongibus.hungrycows.phys.Part;
 import com.gigongibus.hungrycows.phys.WoodBodyEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraftforge.client.model.data.ModelData;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /** Фізичне тіло (Fij, 20.11): кожен брусок — свій блок чи шматок, повернутий разом з тілом (плавно між тіками) */
 public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
@@ -26,26 +32,39 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
 
     @Override
     public void render(WoodBodyEntity e, float yaw, float partial, PoseStack pose, MultiBufferSource buf, int light) {
-        var dispatcher = Minecraft.getInstance().getBlockRenderer();
         Quaternionf q = new Quaternionf(e.prevQ).slerp(e.curQ, partial);
         var origin = e.getPosition(partial);
         CompoundTag plan = e.glidePlanClient();
         long[] cells = plan.getLongArray("C");
         byte[] axes = plan.getByteArray("A");
         float gl = cells.length == 0 ? 0 : smooth((System.nanoTime() - e.glideNanos) / 5.0E7F / WoodBodyEntity.GLIDE_TICKS);
+        BodyLight.Lit lit = BodyLight.of(e).new Lit();
+        // за видом малювання (колоди, листя…): гра закінчує один вид, щойно почато інший
+        java.util.Map<RenderType, List<Runnable>> blocks = new java.util.LinkedHashMap<>();
+        List<Runnable> cuts = new ArrayList<>();
         for (int i = 0; i < e.body.parts.size(); i++) {
             Part p = e.body.parts.get(i);
             if (p.gone) continue;
             Vector3f wc = q.transform(new Vector3f((float) p.c.x, (float) p.c.y, (float) p.c.z));
-            int l = light(e, origin.x + wc.x, origin.y + wc.y, origin.z + wc.z);
+            Quaternionf turn = q;
             pose.pushPose();
             pose.mulPose(q);
             if (p.kind == Part.PIECE) {
                 // шматок малюється в пікселях свого місця в колоді (щоб текстура складалась)
                 pose.translate(p.c.x - (p.piece.x + p.piece.sx / 2.0) / 16, p.c.y - (p.piece.y + p.piece.sy / 2.0) / 16,
                         p.c.z - (p.piece.z + p.piece.sz / 2.0) / 16);
-                WoodPileRenderer.drawPiece(p.piece, buf.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS)), pose.last(), l, false);
-                WoodPileRenderer.drawCuts(p.piece, pose, buf, l);
+                PoseStack.Pose at = copy(pose.last());
+                blocks.computeIfAbsent(RenderType.solid(), t -> new ArrayList<>())
+                        .add(() -> WoodPileRenderer.drawPiece(p.piece, buf.getBuffer(RenderType.solid()), at, lit.set(p), e.level(), q));
+                if (p.piece.cut != 0 || p.piece.notchAxis >= 0) {
+                    int l = light(e, origin.x + wc.x, origin.y + wc.y, origin.z + wc.z);
+                    cuts.add(() -> {
+                        PoseStack own = new PoseStack();
+                        own.last().pose().set(at.pose());
+                        own.last().normal().set(at.normal());
+                        WoodPileRenderer.drawCuts(p.piece, own, buf, l);
+                    });
+                }
             } else if (p.state != null && gl > 0 && i < cells.length) {   // дерево стає блоками: кожна частина плавно їде на своє місце
                 pose.popPose();
                 pose.pushPose();
@@ -57,19 +76,29 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
                     BlockPos to = BlockPos.of(cells[i]);
                     pose.translate(wc.x + (to.getX() + 0.5 - origin.x - wc.x) * gl, wc.y + (to.getY() + 0.5 - origin.y - wc.y) * gl,
                             wc.z + (to.getZ() + 0.5 - origin.z - wc.z) * gl);
-                    pose.mulPose(new Quaternionf(q).slerp(new Quaternionf(turnTo(q, p.state, axes[i])), gl));
+                    turn = new Quaternionf(q).slerp(new Quaternionf(turnTo(q, p.state, axes[i])), gl);
+                    pose.mulPose(turn);
                 }
                 pose.translate(-0.5, -0.5, -0.5);
-                block(dispatcher, e, p.state, pose, buf, l);
+                block(e, p, pose, buf, lit, turn, origin.x + wc.x, origin.y + wc.y, origin.z + wc.z, blocks);
             } else if (p.state != null) {
                 pose.translate(p.c.x - 0.5, p.c.y - 0.5, p.c.z - 0.5);
-                block(dispatcher, e, p.state, pose, buf, l);
+                block(e, p, pose, buf, lit, turn, origin.x + wc.x, origin.y + wc.y, origin.z + wc.z, blocks);
             }
             pose.popPose();
         }
+        for (var kind : blocks.values()) for (Runnable r : kind) r.run();
+        for (Runnable r : cuts) r.run();
         rope(e, partial, pose, buf, q, origin);
         ties(e, partial, pose, buf, q, origin);
         super.render(e, yaw, partial, pose, buf, light);
+    }
+
+    private static PoseStack.Pose copy(PoseStack.Pose p) {
+        PoseStack own = new PoseStack();
+        own.last().pose().set(p.pose());
+        own.last().normal().set(p.normal());
+        return own.last();
     }
 
     static float smooth(float k) {
@@ -174,14 +203,43 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
         return InventoryMenu.BLOCK_ATLAS;
     }
 
-    /** Блок тіла: листя — відтінку тієї місцевості, як справжнє (`renderSingleBlock` малює його стандартним яскравим зеленим) */
-    private static void block(net.minecraft.client.renderer.block.BlockRenderDispatcher d, WoodBodyEntity e, net.minecraft.world.level.block.state.BlockState st,
-                              PoseStack pose, MultiBufferSource buf, int light) {
-        int c = net.minecraft.client.Minecraft.getInstance().getBlockColors().getColor(st, e.level(), e.blockPosition(), 0);
-        if (c == -1) { d.renderSingleBlock(st, pose, buf, light, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, null); return; }
-        var model = d.getBlockModel(st);
-        for (var rt : model.getRenderTypes(st, net.minecraft.util.RandomSource.create(42), ModelData.EMPTY))
-            d.getModelRenderer().renderModel(pose.last(), buf.getBuffer(net.minecraftforge.client.RenderTypeHelper.getEntityRenderType(rt, false)), st, model,
-                    (c >> 16 & 255) / 255F, (c >> 8 & 255) / 255F, (c & 255) / 255F, light, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, rt);
+    /**
+     * Блок тіла — тим самим способом, що й блоки світу (Fij, 25.12: «той самий колір»): той самий вид малювання, відтінок листя місцевості,
+     * затінення боків, тіні в кутках і в кроні (`BodyLight`). Раніше малювався як предмет — без тіней, помітно світліший.
+     */
+    private static void block(WoodBodyEntity e, Part p, PoseStack pose, MultiBufferSource buf, BodyLight.Lit lit, Quaternionf turn,
+                              double x, double y, double z, java.util.Map<RenderType, List<Runnable>> out) {
+        var st = p.state;
+        var mc = Minecraft.getInstance();
+        var model = mc.getBlockRenderer().getBlockModel(st);
+        PoseStack.Pose at = copy(pose.last());
+        boolean full = BodyLight.isFull(p);
+        for (RenderType rt : model.getRenderTypes(st, RandomSource.create(42), ModelData.EMPTY))
+            out.computeIfAbsent(rt, t -> new ArrayList<>()).add(() -> {
+                VertexConsumer vc = buf.getBuffer(rt);
+                lit.set(p);
+                BlockPos here = BlockPos.containing(x, y, z);
+                for (int f = 0; f <= 6; f++) {
+                    Direction side = f == 6 ? null : Direction.from3DDataValue(f);
+                    if (side != null && lit.hidden(side)) continue;
+                    Direction ready = null;
+                    for (BakedQuad quad : model.getQuads(st, side, RandomSource.create(42), ModelData.EMPTY, rt)) {
+                        Direction d = quad.getDirection();
+                        if (!full) lit.flat(e.level(), d, turn, quad.isShade());
+                        else if (d != ready) lit.face(e.level(), ready = d, turn);
+                        int c = quad.isTinted() ? mc.getBlockColors().getColor(st, e.level(), here, quad.getTintIndex()) : -1;
+                        float r = (c >> 16 & 255) / 255F, g = (c >> 8 & 255) / 255F, b = (c & 255) / 255F;
+                        int[] v = quad.getVertices();
+                        for (int k = 0; k < 4; k++) {
+                            int o = k * v.length / 4;
+                            float vx = Float.intBitsToFloat(v[o]), vy = Float.intBitsToFloat(v[o + 1]), vz = Float.intBitsToFloat(v[o + 2]);
+                            lit.at(vx, vy, vz);
+                            vc.vertex(at.pose(), vx, vy, vz).color(r * lit.bright, g * lit.bright, b * lit.bright, 1F)
+                                    .uv(Float.intBitsToFloat(v[o + 4]), Float.intBitsToFloat(v[o + 5])).uv2(lit.light)
+                                    .normal(at.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
+                        }
+                    }
+                }
+            });
     }
 }

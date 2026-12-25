@@ -79,6 +79,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     // дерево ось-ось стане блоками (Fij, 23.12: «різко розвертається»): куди плавно їде кожна частина (місце; вісь — у «A»; 3 — зникне)
     private static final EntityDataAccessor<CompoundTag> DATA_GLIDE = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private int glide = -1;                            // сервер: скільки тіків уже довертається (−1 — ні)
+    public Object clientLight;                         // гравець: світло й тіні тіла (`client/BodyLight`)
     public long glideNanos;                            // гравець: коли почало
 
     public java.util.UUID ropeHorse;                   // сервер: до якого коня прив'язана
