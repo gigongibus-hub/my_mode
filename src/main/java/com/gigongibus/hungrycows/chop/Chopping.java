@@ -301,16 +301,16 @@ public final class Chopping {
         var chips = new BlockParticleOption(ParticleTypes.BLOCK, WoodPiece.block(wood, true).defaultBlockState());
         switch (r) {
             case STUCK -> {
-                level.playSound(null, pos, SoundEvents.AXE_STRIP, SoundSource.BLOCKS, 0.8F, 0.6F);
+                level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CHOP.get(), SoundSource.BLOCKS, 1F, 0.8F);
                 level.sendParticles(chips, at.x, at.y, at.z, 3, 0.05, 0.05, 0.05, 0.02);
             }
             case CLEAN -> {
-                level.playSound(null, pos, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 1F, 1.1F);
+                level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.SPLIT.get(), SoundSource.BLOCKS, 1F, 1F);
                 level.sendParticles(chips, at.x, at.y, at.z, 8, 0.1, 0.1, 0.1, 0.05);
             }
             case HARD -> {
-                level.playSound(null, pos, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 1F, 0.7F);
-                level.playSound(null, pos, SoundEvents.AXE_STRIP, SoundSource.BLOCKS, 1F, 1.4F);
+                level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.SPLIT.get(), SoundSource.BLOCKS, 1.2F, 0.85F);
+                level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CRACK.get(), SoundSource.BLOCKS, 0.6F, 1.3F);
                 level.sendParticles(chips, at.x, at.y, at.z, 24, 0.2, 0.2, 0.2, 0.12);
             }
             default -> {

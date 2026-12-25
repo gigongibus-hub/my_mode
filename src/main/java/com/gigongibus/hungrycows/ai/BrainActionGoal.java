@@ -84,11 +84,11 @@ public class BrainActionGoal extends Goal {
             case SNIFF -> cow.status("нюхає повітря");
             case LISTEN -> cow.status("прислухається");
             case MOO -> {
-                cow.playSound(SoundEvents.COW_AMBIENT, 1.2F, 0.9F + cow.getRandom().nextFloat() * 0.2F);
+                cow.playSound(com.gigongibus.hungrycows.ModSounds.MOO.get(), 1.2F, 0.9F + cow.getRandom().nextFloat() * 0.2F);
                 cow.status("мукає");
             }
             case CALL_CALF -> {
-                cow.playSound(SoundEvents.COW_AMBIENT, 2.0F, 0.75F);   // низько й гучно: теля чує й іде
+                cow.playSound(com.gigongibus.hungrycows.ModSounds.MOO.get(), 2.0F, 0.75F);   // низько й гучно: теля чує й іде
                 cow.status("кличе теля");
             }
             case SCRATCH -> cow.status("чешеться");

@@ -1773,6 +1773,14 @@
   Поставлені гравцем колоди в ряд — так само. 2) Обрубок (купа) не йшов зі стовбуром, коли той штовхали: тепер теж позначений у `FallenLogs`
   (`isFallen` приймає купу без ниток), `Physics.lift` бере колоди й купи; не вдалось лягти цілим — обрубок до торця своєї колоди (`placeAtLog`).
   Тести blockSeamGivesWholeLog ("phys_seam"), buttStaysAtTrunk* ("fell_butt*"). У грі: лінія на стику, щілина — видно.
+- СВОЇ ЗВУКИ (Fij, 25.12, 18 файлів: «якщо хочеш, можеш якісь додати, порізати»; 1.0.16): `ModSounds` + `assets/hungrycows/sounds.json`; ріже
+  `tools/make_sounds.py <тека з оригіналами>` (таблиця `CUTS`; оригіналів у репозиторії НЕМАЄ — 45 МБ). Claude звуки НЕ ЧУЄ: різав за спектрограмами.
+  Корова: `MOO` (3 записи + 3 ванільні; сама по собі раз на ~18 с — `MOO_INTERVAL`, уві сні мовчить), `HUM` (мати до теляти), `BREATH` (сопе уві сні,
+  пирхає, бик перед нападом), `BITE` (скубе, жує). Дерево: `CHOP`, `SPLIT`, `CRACK`, `CREAK`, `KNOCK` — замість звуків зомбі й дверей.
+  Природа (`client/NatureSounds`): птахи співають з крони справжнього дерева (вирубав — тиша), на світанку часто, вдень зрідка; цвіркуни вночі
+  з трави в теплих біомах; у дощ мовчать. Нова назва звуку → перевірити `CowHearing.classify`. Тест `soundsExistAndCowsKnowThem` (партія
+  "sounds"). Звук гри можна записати у файл: `~/.alsoftrc` з `drivers = wave`, субтитри показують, що грає.
+  НЕ ВИКОРИСТАНО (спитано Fij): гній (потрібна механіка), качки, річка, хлів (мукання разом з птахами), «вуш», музика.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

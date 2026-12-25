@@ -180,7 +180,7 @@ public class PlayGoal extends Goal {
                 tags++;
                 runTo = null;
                 if (cow.onGround()) cow.setDeltaMovement(cow.getDeltaMovement().add(0, CowCalfhood.FROLIC_JUMP * 0.7, 0));
-                cow.playSound(SoundEvents.COW_AMBIENT, 0.3F, 1.8F);   // тоненько мукнуло
+                cow.playSound(com.gigongibus.hungrycows.ModSounds.MOO.get(), 0.3F, 1.8F);   // тоненько мукнуло
             }
         } else if (runTo == null || ticks % 15 == 1 || cow.getNavigation().isDone()) {
             runTo = DefaultRandomPos.getPosAway(cow, 6, 3, mate.position());

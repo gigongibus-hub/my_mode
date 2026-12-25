@@ -482,6 +482,15 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
     private float toxinDamage = 0;                      // скільки HP за секунду
     private int dyingLeft = 0;                          // скільки секунд ще триває повільна смерть
 
+    public static final int MOO_INTERVAL = 320;          // мукає сама по собі в середньому раз на ~18 с (у гри — ~8 с; записи Fij довші)
+
+    /** Свій голос (записи Fij, 25.12) — разом зі звичайними муканнями гри; уві сні й без тями мовчить */
+    @Override
+    protected net.minecraft.sounds.SoundEvent getAmbientSound() { return sleeping || isUnconsciousVisual() ? null : ModSounds.MOO.get(); }
+
+    @Override
+    public int getAmbientSoundInterval() { return MOO_INTERVAL; }
+
     public HungryCow(EntityType<? extends Cow> type, Level level) {
         super(type, level);
         // частини тіла для кліків і ударів (голова, зад) — номери одразу після корови, як у дракона: у гравця вони мають збігатись
@@ -2740,7 +2749,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
             eatFood(food, item);
             rewardPlayer(player, item, food);
             if (!player.getAbilities().instabuild) stack.shrink(1);
-            this.playSound(SoundEvents.GENERIC_EAT, 1.0F, 1.0F);
+            this.playSound(ModSounds.BITE.get(), 1.0F, 1.0F);
             CowWheel.eatFx(this, new ItemStack(item));
             return true;
         }

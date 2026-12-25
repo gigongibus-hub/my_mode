@@ -72,7 +72,7 @@ public class SearchCalfGoal extends Goal {
         // дійшла, а теля не видно (за стіною) — стоїть і кличе біля огорожі
         if (ticks % 40 == 0 && cow.getNavigation().isDone() && !cow.vision.canSee(calf)) cow.status("Мукає біля огорожі");
         if (ticks % CowBond.SEARCH_MOO_EVERY == 0) {
-            cow.playSound(SoundEvents.COW_AMBIENT, 1.8F, 0.7F);   // гучно й низько — кличе теля
+            cow.playSound(com.gigongibus.hungrycows.ModSounds.MOO.get(), 1.8F, 0.7F);   // гучно й низько — кличе теля
         }
     }
 

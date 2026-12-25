@@ -114,7 +114,7 @@ public class CowCycle {
             return;
         }
         if (phase == Phase.ESTRUS && --nextMoo <= 0) {
-            cow.playSound(SoundEvents.COW_AMBIENT, 1.2F, 0.9F + cow.getRandom().nextFloat() * 0.3F);
+            cow.playSound(com.gigongibus.hungrycows.ModSounds.MOO.get(), 1.2F, 0.9F + cow.getRandom().nextFloat() * 0.3F);
             nextMoo = MOO_MIN_SECONDS + cow.getRandom().nextInt(MOO_MAX_SECONDS - MOO_MIN_SECONDS + 1);
         }
         if (phase == Phase.PREGNANT) return;   // чекає пологів

@@ -191,7 +191,7 @@ public class DrinkMilkGoal extends Goal {
         // мати робить крок геть (відвертається)
         net.minecraft.world.phys.Vec3 away = mother.position().subtract(cow.position()).normalize().scale(2.5).add(mother.position());
         mother.getNavigation().moveTo(away.x, away.y, away.z, 0.8);
-        mother.playSound(SoundEvents.COW_AMBIENT, 0.6F, 0.7F);   // невдоволене низьке мукання
+        mother.playSound(com.gigongibus.hungrycows.ModSounds.MOO.get(), 0.6F, 0.7F);   // невдоволене низьке мукання
         cow.tell(mother.family.name + " не дала " + cow.family.name + " смоктати");
         weanRefusals++;
     }

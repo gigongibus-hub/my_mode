@@ -450,7 +450,7 @@ public final class CowWheel {
         if (!(cow.level() instanceof net.minecraft.server.level.ServerLevel sl)) return;
         Vec3 m = muzzle(cow);
         sl.sendParticles(net.minecraft.core.particles.ParticleTypes.POOF, m.x, m.y, m.z, REFUSE_PUFFS, 0.05, 0.02, 0.05, 0.01);
-        cow.playSound(net.minecraft.sounds.SoundEvents.COW_AMBIENT, 0.5F, 0.6F);
+        cow.playSound(com.gigongibus.hungrycows.ModSounds.BREATH.get(), 0.9F, 1.3F);
         cow.getLookControl().setLookAt(cow.getX() * 2 - p.getX(), cow.getEyeY(), cow.getZ() * 2 - p.getZ());
     }
 

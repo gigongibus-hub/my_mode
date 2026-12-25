@@ -94,7 +94,7 @@ public final class WoodPlacing {
         else if (hit == null) return false;
         else at = onGrid(level, player, p, hit, !neat);
         if (at == null) return false;
-        level.playSound(null, at.x, at.y, at.z, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1F, neat ? 0.9F : 0.8F + level.random.nextFloat() * 0.2F);
+        level.playSound(null, at.x, at.y, at.z, com.gigongibus.hungrycows.ModSounds.KNOCK.get(), SoundSource.BLOCKS, 1F, neat ? 0.9F : 0.8F + level.random.nextFloat() * 0.2F);
         if (!player.getAbilities().instabuild) stack.split(1);
         return true;
     }

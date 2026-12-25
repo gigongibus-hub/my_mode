@@ -919,8 +919,8 @@ public final class PhysicsWorld {
         double tilt = Math.acos(Math.max(-1, Math.min(1, up.y)));
         if (tilt > b.hingeRelease || b.hingeTicks > HINGE_STUCK_TICKS && b.w.length() < 0.3 || b.hingeTicks > HINGE_MAX_TICKS) {
             b.hinged = false;
-            level.playSound(null, BlockPos.containing(b.pivot.x, b.pivot.y, b.pivot.z), SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR,
-                    SoundSource.BLOCKS, 1F, 0.6F);
+            level.playSound(null, BlockPos.containing(b.pivot.x, b.pivot.y, b.pivot.z), com.gigongibus.hungrycows.ModSounds.CRACK.get(),
+                    SoundSource.BLOCKS, 1.3F, 0.8F);
             return;
         }
         double ahead = (cw.x - b.pivot.x) * b.fallDir.x + (cw.z - b.pivot.z) * b.fallDir.z;
@@ -1051,8 +1051,8 @@ public final class PhysicsWorld {
         WoodBodyEntity e = new WoodBodyEntity(level, piece, owner.kind);
         level.addFreshEntity(e);
         add(e);
-        level.playSound(null, BlockPos.containing(at.x, at.y, at.z), SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 1.3F, 0.7F);
-        level.playSound(null, BlockPos.containing(at.x, at.y, at.z), SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 1.5F, 0.6F);
+        level.playSound(null, BlockPos.containing(at.x, at.y, at.z), com.gigongibus.hungrycows.ModSounds.CRACK.get(), SoundSource.BLOCKS, 1.5F, 0.75F);
+        level.playSound(null, BlockPos.containing(at.x, at.y, at.z), com.gigongibus.hungrycows.ModSounds.CREAK.get(), SoundSource.BLOCKS, 1.5F, 0.8F);
         BlockState chips = pc.state != null ? pc.state : Blocks.OAK_LOG.defaultBlockState();
         level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, chips), at.x, at.y, at.z, 20, 0.3, 0.3, 0.3, 0.1);
     }

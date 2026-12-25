@@ -93,7 +93,7 @@ public class MotherVisitGoal extends Goal {
         cow.getNavigation().stop();
         cow.getLookControl().setLookAt(calf, 30F, 30F);
         if (stayed == 0) {
-            cow.playSound(SoundEvents.COW_AMBIENT, 0.6F, 0.75F);   // тихо кличе — теля встає
+            cow.playSound(com.gigongibus.hungrycows.ModSounds.HUM.get(), 0.9F, 0.95F);   // тихо кличе — теля встає
             cow.sniff();
         }
         if (stayed % 40 == 20) calf.lickedByMother();

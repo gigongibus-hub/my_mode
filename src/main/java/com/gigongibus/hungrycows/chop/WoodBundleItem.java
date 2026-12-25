@@ -58,7 +58,7 @@ public class WoodBundleItem extends Item {
         if (!(level.getBlockEntity(at) instanceof WoodPileBlockEntity pile)) return InteractionResult.FAIL;
         pile.setPieces(pieces(ctx.getItemInHand()));
         pile.setStrings(WoodPileBlockEntity.STRINGS_TO_TIE);
-        level.playSound(null, at, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1F, 0.8F);
+        level.playSound(null, at, com.gigongibus.hungrycows.ModSounds.KNOCK.get(), SoundSource.BLOCKS, 1F, 0.8F);
         if (ctx.getPlayer() == null || !ctx.getPlayer().getAbilities().instabuild) ctx.getItemInHand().shrink(1);
         return InteractionResult.CONSUME;
     }

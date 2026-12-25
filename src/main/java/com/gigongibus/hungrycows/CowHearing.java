@@ -110,6 +110,8 @@ public class CowHearing {
     public static Kind classify(String id, Entity source) {
         if (id.contains("explode")) return Kind.EXPLOSION;
         if (id.equals("hungrycows:tree_fall")) return Kind.TREE;
+        if (id.equals("hungrycows:cow.breath")) return null;            // подих — занадто тихо, щоб озиратись
+        if (id.startsWith("hungrycows:wood.") && !id.endsWith(".chop") && !id.endsWith(".knock")) return Kind.BREAK;   // тріск і розкол
         if (id.contains("bell")) return Kind.BELL;
         if (id.contains("music_disc") || id.contains("note_block") || id.contains("jukebox")) return Kind.MUSIC;
         if (id.contains(".step")) return null;   // кроки рахує сама (раніше крок теляти «entity.cow.step» рахувався як його клич)
@@ -131,7 +133,7 @@ public class CowHearing {
     // volume — гучність, з якою гра грає звук: інші звуки чути на 16 бл. × гучність (як у грі), щонайменше 4
     public static void onSound(Level level, String id, Vec3 pos, Entity source, float volume) {
         // голоси тварин гра часто грає «у точці», без джерела: хто стоїть там — той і подав голос
-        if (source == null && id.startsWith("minecraft:entity.")) {
+        if (source == null && (id.startsWith("minecraft:entity.") || id.startsWith("hungrycows:entity."))) {
             double best = SOURCE_NEAR * SOURCE_NEAR;
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new net.minecraft.world.phys.AABB(pos, pos).inflate(SOURCE_NEAR))) {
                 double d = e.position().add(0, e.getBbHeight() / 2, 0).distanceToSqr(pos);
@@ -238,7 +240,7 @@ public class CowHearing {
                     && cow.distanceToSqr(pm) > Math.max(CALF_CALL_FROM, CowCalfhood.maxDistance(cow)) * Math.max(CALF_CALL_FROM, CowCalfhood.maxDistance(cow))
                     && cow.distanceToSqr(pm) < 64 * 64) {
                 callingUntil = cow.tickCount + 1;
-                cow.playSound(SoundEvents.COW_AMBIENT, CALF_CALL_VOLUME, 1.6F);
+                cow.playSound(com.gigongibus.hungrycows.ModSounds.MOO.get(), CALF_CALL_VOLUME, 1.6F);
                 if (cow.level() instanceof net.minecraft.server.level.ServerLevel sl)
                     sl.sendParticles(net.minecraft.core.particles.ParticleTypes.NOTE, cow.getX(), cow.getEyeY() + 0.5, cow.getZ(), 1, 0, 0, 0, 0);
             }
@@ -249,7 +251,7 @@ public class CowHearing {
             else if (CowCalfhood.stage(cow) == CowCalfhood.Stage.HIDING) callFrom = 3;
             if (m != null && far >= 0 && cow.distanceToSqr(m) > callFrom * callFrom) {
                 callingUntil = cow.tickCount + 1;
-                cow.playSound(SoundEvents.COW_AMBIENT, CALF_CALL_VOLUME, 1.6F);   // клич теляти (високий голос)
+                cow.playSound(com.gigongibus.hungrycows.ModSounds.MOO.get(), CALF_CALL_VOLUME, 1.6F);   // клич теляти (високий голос)
                 cow.tell("Теля " + cow.family.name + " кличе матір (" + m.family.name + ", " + Math.round(cow.distanceTo(m)) + " бл.)");
                 if (cow.level() instanceof net.minecraft.server.level.ServerLevel sl) {
                     sl.sendParticles(net.minecraft.core.particles.ParticleTypes.NOTE, cow.getX(), cow.getEyeY() + 0.5, cow.getZ(), 1, 0, 0, 0, 0);
@@ -324,7 +326,7 @@ public class CowHearing {
                 comeWhy = "клич теляти " + calf.family.name + " (не може прийти)";
             } else if (cow.tickCount >= answerAt) {
                 answerAt = cow.tickCount + ANSWER_EVERY;
-                cow.playSound(SoundEvents.COW_AMBIENT, 1.5F, 0.8F);   // відгук матері (низький голос)
+                cow.playSound(com.gigongibus.hungrycows.ModSounds.MOO.get(), 1.5F, 0.8F);   // відгук матері (низький голос)
                 cow.tell(cow.family.name + " відгукується на клич теляти " + calf.family.name);
             }
         }

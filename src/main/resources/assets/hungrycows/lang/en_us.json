@@ -98,5 +98,16 @@
   "entity.hungrycows.wood_body": "Wood",
   "block.hungrycows.blood_stain": "Blood Stain",
   "entity.hungrycows.severed_part": "Severed part",
-  "key.hungrycows.carry": "Pick up / throw wood"
+  "key.hungrycows.carry": "Pick up / throw wood",
+  "subtitles.hungrycows.moo": "Cow moos",
+  "subtitles.hungrycows.hum": "Cow hums softly",
+  "subtitles.hungrycows.breath": "Cow breathes",
+  "subtitles.hungrycows.bite": "Cow chews",
+  "subtitles.hungrycows.chop": "Axe chops",
+  "subtitles.hungrycows.split": "Wood splits",
+  "subtitles.hungrycows.crack": "Wood cracks",
+  "subtitles.hungrycows.creak": "Wood creaks",
+  "subtitles.hungrycows.knock": "Wood knocks",
+  "subtitles.hungrycows.bird": "Bird sings",
+  "subtitles.hungrycows.cricket": "Cricket chirps"
 }

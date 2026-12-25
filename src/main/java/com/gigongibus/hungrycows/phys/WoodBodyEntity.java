@@ -287,8 +287,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         setPos(b.pos.x, b.pos.y, b.pos.z);
         syncQ();
         if (b.hinged && tickCount % CREAK_EVERY == 0)                 // тріщить волокно в зарубці
-            level.playSound(null, BlockPos.containing(b.pivot.x, b.pivot.y, b.pivot.z), level.random.nextBoolean()
-                    ? SoundEvents.ZOMBIE_ATTACK_WOODEN_DOOR : SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 0.7F, 0.4F + level.random.nextFloat() * 0.2F);
+            level.playSound(null, BlockPos.containing(b.pivot.x, b.pivot.y, b.pivot.z), com.gigongibus.hungrycows.ModSounds.CREAK.get(), SoundSource.BLOCKS, 1F, 0.6F + level.random.nextFloat() * 0.2F);
         if (kind == TREE && tickCount % 8 == 0 && b.w.length() > 0.25 && b.leafMass > 0) {   // крона шумить у польоті
             Vector3d c = b.comWorld(new Vector3d());
             level.playSound(null, BlockPos.containing(c.x, c.y, c.z), SoundEvents.GRASS_BREAK, SoundSource.BLOCKS,
@@ -435,10 +434,11 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         }
         float vol = (float) Math.min(3, 0.3 + energy / 25);           // Fij «гупає» (було / 40)
         if (body.mass >= 3) {
-            level.playSound(null, pos, SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, vol, 0.45F);
+            level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CRACK.get(), SoundSource.BLOCKS, vol, 0.6F);
             level.playSound(null, pos, SoundEvents.GENERIC_BIG_FALL, SoundSource.BLOCKS, vol, 0.5F);
         }
-        level.playSound(null, pos, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, Math.min(1.5F, vol + 0.3F), body.mass >= 3 ? 0.5F : 1.3F);
+        if (body.mass >= 3) level.playSound(null, pos, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, Math.min(1.5F, vol + 0.3F), 0.5F);
+        else level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.KNOCK.get(), SoundSource.BLOCKS, Math.min(1.5F, vol + 0.3F), 0.9F + level.random.nextFloat() * 0.25F);
         if (!thudded && energy > 15) {
             CowHearing.onSound(level, "hungrycows:tree_fall", new Vec3(at.x, at.y, at.z), this, vol);
             thudded = true;
@@ -648,7 +648,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                 boolean asLies = step < 2;
                 if (level.getBlockEntity(at) instanceof WoodPileBlockEntity pile) {
                     if (pass == 0 && (asLies ? pile.addAsLies(w, body.q, c) : kind == PIECE ? pile.addBody(w, body.q, c, true, along) : pile.addBody(w, body.q, c, false, g))) {
-                        level.playSound(null, at, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.6F, 0.9F);
+                        level.playSound(null, at, com.gigongibus.hungrycows.ModSounds.KNOCK.get(), SoundSource.BLOCKS, 0.4F, 0.8F);
                         return;
                     }
                     continue;

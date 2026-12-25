@@ -61,6 +61,8 @@ public class SleepGoal extends Goal {
     private static final double HEAR_SNEAK = 2.5;        // гравця, що крадеться присівши, — лише до 2,5
     private static final double MOVE_HEARD = 0.3;        // «рухається» = за пів секунди зрушив більше ніж на 0,3 блока
     private static final int LISTEN_EVERY = 10;          // прислухається раз на пів секунди
+    public static final int BREATH_EVERY = 90;               // сопе уві сні раз на 4,5 с ...
+    public static final float BREATH_VOLUME = 0.25F;         // ... тихо, чути лише поруч
     private static final int WAKE_TICKS = 600;           // прокинулась — пів хвилини не засинає
     private static final int WAKE_FEAR = 40;             // небезпечний моб поруч: такий страх (тікає)
     private static final double BAT_HEAR = 1.5;          // кажан будить лише ближче 1,5 блока ...
@@ -405,6 +407,7 @@ public class SleepGoal extends Goal {
         if (ticks % RECOVER_EVERY_TICKS == 0) cow.fatigue = Math.max(0, cow.fatigue - RECOVER);
         if (ticks % 20 == 0) cow.chem.floorComfort(com.gigongibus.hungrycows.CowHayBlock.comfort(cow.level(), cow.floorPos()));
         if (ticks % LISTEN_EVERY == 0) listen();
+        if ((ticks + cow.getId() * 37) % BREATH_EVERY == 0) cow.playSound(com.gigongibus.hungrycows.ModSounds.BREATH.get(), BREATH_VOLUME, 0.85F);   // сопе уві сні
     }
 
     // Наскільки місце «глибоко» в укритті: більше стін і сусідніх місць під дахом — глибше (вхід — найменше)

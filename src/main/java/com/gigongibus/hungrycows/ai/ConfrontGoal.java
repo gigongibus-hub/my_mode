@@ -219,7 +219,7 @@ public class ConfrontGoal extends Goal {
             case LEADER_WARN -> {
                 cow.getLookControl().setLookAt(target, 30F, 30F);
                 if (phaseTicks % 10 == 1) cow.getNavigation().moveTo(target, 1.0);
-                if (phaseTicks == 20) cow.playSound(SoundEvents.COW_AMBIENT, 1.2F, 0.7F);
+                if (phaseTicks == 20) cow.playSound(com.gigongibus.hungrycows.ModSounds.MOO.get(), 1.2F, 0.7F);
                 if (phaseTicks >= LEADER_WARN_TICKS) {
                     if (dist < LEADER_STAY && cow.getRandom().nextDouble() < modify(target, LEADER_HIT)) {
                         phase = cow.isBull() ? Phase.BULL_WARN : Phase.ATTACK;
@@ -251,7 +251,7 @@ public class ConfrontGoal extends Goal {
                 cow.getLookControl().setLookAt(target, 30F, 0F);
                 cow.setXRot(HEAD_DOWN);
                 cow.getMoveControl().strafe(0F, SIDESTEP * sideDir);
-                if (phaseTicks % 20 == 0) cow.playSound(SoundEvents.COW_AMBIENT, 1.0F, 0.5F);
+                if (phaseTicks % 20 == 0) cow.playSound(com.gigongibus.hungrycows.ModSounds.BREATH.get(), 1.3F, 0.85F);
                 if (phaseTicks >= BULL_WARN_TICKS) {
                     cow.headDown = false;
                     phaseTicks = 0;

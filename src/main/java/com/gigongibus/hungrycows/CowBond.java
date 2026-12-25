@@ -190,7 +190,7 @@ public class CowBond {
     public static void reunion(HungryCow mother, HungryCow calf) {
         mother.chem.onPetted(REUNION_OXYTOCIN, 5);
         calf.chem.onPetted(REUNION_OXYTOCIN, 5);
-        mother.playSound(SoundEvents.COW_AMBIENT, 0.8F, 0.75F);
+        mother.playSound(com.gigongibus.hungrycows.ModSounds.HUM.get(), 1.0F, 1.0F);
         if (mother.level() instanceof ServerLevel sl) {
             sl.sendParticles(ParticleTypes.HEART, calf.getX(), calf.getEyeY() + 0.3, calf.getZ(), 2, 0.3, 0.2, 0.3, 0);
             sl.sendParticles(ParticleTypes.HEART, mother.getX(), mother.getEyeY() + 0.3, mother.getZ(), 1, 0.3, 0.2, 0.3, 0);

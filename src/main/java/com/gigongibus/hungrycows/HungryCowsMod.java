@@ -34,6 +34,7 @@ public class HungryCowsMod {
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);
         BloodPaperRecipe.SERIALIZERS.register(modEventBus);
+        ModSounds.register(modEventBus);
         ModEntities.ENTITIES.register(modEventBus);
         ModEffects.EFFECTS.register(modEventBus);
         ModPotions.POTIONS.register(modEventBus);                       // зілля з грибів (Fij)

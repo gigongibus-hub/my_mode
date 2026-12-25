@@ -185,7 +185,7 @@ public final class Felling {
             level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, WoodPiece.block(be.wood(), false).defaultBlockState()),
                     out.x, out.y, out.z, 2, 0.1, 0.05, 0.1, 0.05);
         }
-        level.playSound(null, pos, SoundEvents.AXE_STRIP, SoundSource.BLOCKS, 1F, 0.7F + power * 0.3F);
+        level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CHOP.get(), SoundSource.BLOCKS, 1F, 0.7F + power * 0.3F);
         player.swing(InteractionHand.MAIN_HAND, true);
         player.causeFoodExhaustion(TIRED * power);
         if (!player.getAbilities().instabuild && be.hits() % WEAR_EVERY == 0)
@@ -194,7 +194,7 @@ public final class Felling {
                 || level.random.nextFloat() < GIVE_CHANCE * power * (be.depth() - GIVE_FROM) / (FELL_DEPTH - GIVE_FROM);
         if (!gives || !readyToFall(level, pos, be.depth() >= FELL_DEPTH ? FELL_DEPTH : GIVE_FROM)) {
             if (be.depth() > FELL_DEPTH * 0.6F) {        // уже тріщить — попередження
-                level.playSound(null, pos, SoundEvents.ZOMBIE_ATTACK_WOODEN_DOOR, SoundSource.BLOCKS, 0.4F, 0.5F);
+                level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CREAK.get(), SoundSource.BLOCKS, 0.6F, 0.8F);
                 shedLeaves(level, pos, 6);
             }
             AxeStuck.roll(level, player, pos, power, be.depth());
@@ -245,8 +245,8 @@ public final class Felling {
         be.standFor -= 1 + (w.calm() ? 0 : WEAK_WIND) + (level.isThundering() ? WEAK_STORM : 0);
         if (be.standFor > WARN_TICKS) return;
         if ((int) (before / 30) != (int) (be.standFor / 30)) {
-            level.playSound(null, pos, level.random.nextBoolean() ? SoundEvents.ZOMBIE_ATTACK_WOODEN_DOOR : SoundEvents.WOOD_BREAK,
-                    SoundSource.BLOCKS, 0.7F, 0.4F + level.random.nextFloat() * 0.2F);
+            level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CREAK.get(),
+                    SoundSource.BLOCKS, 1F, 0.7F + level.random.nextFloat() * 0.2F);
             shedLeaves(level, pos, 8);
         }
         if (be.standFor > 0) return;
@@ -280,8 +280,8 @@ public final class Felling {
         be.pushed += k / ((PUSHES_HALF + (PUSHES_DEEP - PUSHES_HALF) * deep) * be.tough());
         be.standFor *= 1 - PUSH_STAND * k;
         float shown = Math.min(1, be.pushed);
-        level.playSound(null, pos, level.random.nextBoolean() ? SoundEvents.ZOMBIE_ATTACK_WOODEN_DOOR : SoundEvents.WOOD_BREAK, SoundSource.BLOCKS,
-                0.2F + 0.5F * shown, 0.7F - 0.3F * shown);
+        level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CREAK.get(), SoundSource.BLOCKS,
+                0.3F + 0.7F * shown, 1F - 0.3F * shown);
         shedLeaves(level, pos, 2 + Math.round(8 * shown * k));
         level.sendParticles(new BlockParticleOption(SAWDUST.get(), WoodPiece.block(be.wood(), true).defaultBlockState()),
                 pos.getX() + 0.5, pos.getY() + be.at() / 16.0, pos.getZ() + 0.5, 3 + Math.round(8 * shown), 0.25, 0.03, 0.25, 0.02);
@@ -368,8 +368,8 @@ public final class Felling {
         body.recompute();
         WoodBodyEntity e = new WoodBodyEntity(level, body, WoodBodyEntity.TREE);
         level.addFreshEntity(e);
-        level.playSound(null, pos, SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 1.2F, 0.5F);
-        level.playSound(null, pos, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 1.5F, 0.4F);
+        level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CRACK.get(), SoundSource.BLOCKS, 1.5F, 0.7F + level.random.nextFloat() * 0.15F);
+        level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CREAK.get(), SoundSource.BLOCKS, 1.5F, 0.6F);
         return e;
     }
 
@@ -440,7 +440,7 @@ public final class Felling {
         body.w.set(dir.z, 0, -dir.x).mul(COLLAPSE_SPIN);               // хилиться в бік dir
         WoodBodyEntity e = new WoodBodyEntity(level, body, WoodBodyEntity.TREE);
         level.addFreshEntity(e);
-        level.playSound(null, base, SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 1.2F, 0.5F);
+        level.playSound(null, base, com.gigongibus.hungrycows.ModSounds.CRACK.get(), SoundSource.BLOCKS, 1.5F, 0.7F + level.random.nextFloat() * 0.15F);
         return e;
     }
 

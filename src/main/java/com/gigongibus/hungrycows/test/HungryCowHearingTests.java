@@ -175,15 +175,23 @@ public class HungryCowHearingTests {
         calf.setAge(-HungryCow.CALF_GROW_TICKS + 5 * 24000);   // дослідник (5 діб): кличе далі 12 бл. (було −24000 — 99 діб, відлучене не кличе)
         calf.family.setupNewborn(mother, null);
         calf.goalSelector.removeAllGoals(g -> true);   // лише для тесту: теля стоїть на місці (як на повідку)
+        // мати — лише «іде на звук»: інакше сама забрідала на 8–10 бл., ближче межі теляти (12), і воно вже не кликало (нестабільний тест, 25.12)
+        mother.goalSelector.removeAllGoals(g -> !(g instanceof com.gigongibus.hungrycows.ai.ComeToSoundGoal));
         boolean[] came = { false };
         boolean[] cleared = { false };
-        Runnable clear = () -> { cleared[0] = true; mother.discard(); calf.discard(); };
+        String[] end = { "" };
+        Runnable clear = () -> {
+            cleared[0] = true;
+            end[0] = "відстань " + Math.round(mother.distanceTo(calf) * 10) / 10.0 + ", межа теляти " + com.gigongibus.hungrycows.CowCalfhood.maxDistance(calf);
+            mother.discard();
+            calf.discard();
+        };
         h.onEachTick(() -> {
             if (mother.goalSelector.getRunningGoals().anyMatch(g -> g.getGoal() instanceof com.gigongibus.hungrycows.ai.ComeToSoundGoal)) came[0] = true;
         });
         h.runAfterDelay(599, clear);
         h.succeedWhen(() -> {
-            h.assertTrue(!cleared[0], "час вийшов (мати йшла на клич: " + came[0] + ")");
+            h.assertTrue(!cleared[0], "час вийшов (мати йшла на клич: " + came[0] + ", " + end[0] + ")");
             h.assertTrue(mother.distanceTo(calf) < 6, "мати ще не біля теляти");
             LOG.info("[тест] calfCallsMotherComes: мати біля теляти на {} с", h.getTick() / 20.0);
             clear.run();

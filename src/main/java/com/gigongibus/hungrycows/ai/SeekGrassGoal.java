@@ -226,7 +226,7 @@ public class SeekGrassGoal extends Goal {
                 eatTicks++;
                 cow.eatingTicksLeft = PLACED_EAT_TICKS - eatTicks;
                 if (eatTicks % 20 == 0) {
-                    cow.playSound(SoundEvents.GENERIC_EAT, 0.8F, 1.0F);
+                    cow.playSound(com.gigongibus.hungrycows.ModSounds.BITE.get(), 0.8F, 1.0F);
                 }
                 if (eatTicks < PLACED_EAT_TICKS) return;
             }

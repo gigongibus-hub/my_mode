@@ -83,7 +83,7 @@ public final class AxeStuck {
         if (now - h.last < TUG_EVERY) return false;
         h.last = now;
         if (++h.tugs >= MAX_TUGS || h.level.random.nextFloat() < FREE) { free(p); return true; }
-        h.level.playSound(null, h.pos, SoundEvents.ZOMBIE_ATTACK_WOODEN_DOOR, SoundSource.BLOCKS, 0.35F, 1.1F + h.level.random.nextFloat() * 0.3F);
+        h.level.playSound(null, h.pos, com.gigongibus.hungrycows.ModSounds.CREAK.get(), SoundSource.BLOCKS, 0.6F, 1.1F + h.level.random.nextFloat() * 0.3F);
         chips(h, p, 0.15F);
         Felling.shedLeaves(h.level, h.pos, 1);
         send(p, TUG);
@@ -93,7 +93,7 @@ public final class AxeStuck {
     private static void free(Player p) {
         Held h = HELD.remove(p.getUUID());
         if (h == null) return;
-        h.level.playSound(null, h.pos, SoundEvents.AXE_STRIP, SoundSource.BLOCKS, 0.7F, 1.4F);
+        h.level.playSound(null, h.pos, com.gigongibus.hungrycows.ModSounds.KNOCK.get(), SoundSource.BLOCKS, 0.7F, 1.4F);
         chips(h, p, 0.7F);
         send(p, FREED);
     }

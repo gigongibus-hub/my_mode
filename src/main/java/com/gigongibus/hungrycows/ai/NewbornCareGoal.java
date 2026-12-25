@@ -157,7 +157,7 @@ public class NewbornCareGoal extends Goal {
         if (Math.abs(turn) > 0.5F) { float y = cow.getYRot() + turn; cow.setYRot(y); cow.yBodyRot = y; cow.bodyYaw = y; }
         if (cow.tickCount >= mooAt) {
             mooAt = cow.tickCount + MOO_EVERY + cow.getRandom().nextInt(MOO_EVERY);
-            cow.playSound(SoundEvents.COW_AMBIENT, 0.4F, 0.7F);   // тихе низьке мукання
+            cow.playSound(com.gigongibus.hungrycows.ModSounds.HUM.get(), 0.6F, 0.95F + cow.getRandom().nextFloat() * 0.15F);   // тихе низьке мукання
         }
         if (ticks == 1) cow.status("вилизує новонароджене " + calf.family.name);
     }

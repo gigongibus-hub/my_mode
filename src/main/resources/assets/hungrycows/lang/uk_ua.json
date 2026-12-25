@@ -98,5 +98,16 @@
   "entity.hungrycows.wood_body": "Деревина",
   "block.hungrycows.blood_stain": "Пляма крові",
   "entity.hungrycows.severed_part": "Відірвана частина",
-  "key.hungrycows.carry": "Взяти / кинути дерево"
+  "key.hungrycows.carry": "Взяти / кинути дерево",
+  "subtitles.hungrycows.moo": "Корова мукає",
+  "subtitles.hungrycows.hum": "Корова тихо гуде",
+  "subtitles.hungrycows.breath": "Корова сопе",
+  "subtitles.hungrycows.bite": "Корова жує",
+  "subtitles.hungrycows.chop": "Сокира рубає",
+  "subtitles.hungrycows.split": "Деревина розколюється",
+  "subtitles.hungrycows.crack": "Дерево тріщить",
+  "subtitles.hungrycows.creak": "Потріскує деревина",
+  "subtitles.hungrycows.knock": "Стукає деревина",
+  "subtitles.hungrycows.bird": "Співає птах",
+  "subtitles.hungrycows.cricket": "Сюрчить цвіркун"
 }
