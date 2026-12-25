@@ -138,6 +138,8 @@ public final class Physics {
                 lq.add(new long[]{ n.asLong(), e[1] + 1 });
             }
         }
+        // листя, якого без цих колод ніщо не тримає, — теж разом із ними, а не в повітрі (Fij, 25.12)
+        leaves.addAll(com.gigongibus.hungrycows.fell.TreeShape.hanging(level, logs, new HashSet<>(leaves)));
         RigidBody b = new RigidBody();
         BlockPos o = start;
         for (BlockPos p : logs) b.parts.add(Part.block(level.getBlockState(p), new Vector3d(p.getX() - o.getX(), p.getY() - o.getY(), p.getZ() - o.getZ()), PhysicsWorld.LOG_MASS, false));

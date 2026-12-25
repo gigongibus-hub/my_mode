@@ -36,6 +36,8 @@ public final class TreeShape {
     public static final int BIG_CROWN = 120;         // велика крона — від стількох листків
     public static final int MAX_NEAR_LOGS = 1024;    // колод разом із сусідніми деревами оглядаємо не більше
     public static final int NEAR_RADIUS = 24;        // і не далі від стовбура
+    // Fij (25.12): «у великих дубів залишається пара блоків листя в повітрі»: у кулі розлогого дуба є листки на 6-му кроці, а то й лише навскіс
+    public static final int HANG_STEPS = 8;          // листок без опори шукаємо не далі стількох листків (і навскіс) від колод, що падають
     public static final int MIN_LEAVES = 6;          // менше — не дерево
 
     public final List<BlockPos> logs = new ArrayList<>();
@@ -153,6 +155,58 @@ public final class TreeShape {
         }
         t.cuts.add(0, base);
         return t;
+    }
+
+    /** Перед самим падінням: листя, якого без цього дерева ніщо не тримає, падає разом із ним */
+    void takeHanging(BlockGetter level) {
+        Set<BlockPos> going = new HashSet<>(leaves);
+        going.removeAll(shared);
+        Set<BlockPos> have = new HashSet<>(leaves);
+        for (BlockPos p : hanging(level, logs, going)) {
+            shared.remove(p);                                            // сусіднє його не втримає — копії в повітрі не лишаємо
+            if (isLeaf(level.getBlockState(p), wood) && have.add(p)) leaves.add(p);
+        }
+    }
+
+    /**
+     * Природне листя довкола колод logs, яке повисне в повітрі, коли зникнуть ці колоди й листя going: до жодної іншої колоди через листя,
+     * що лишається, не ближче 6 кроків (правило гри — таке листя однаково опало б, але поволі).
+     */
+    public static List<BlockPos> hanging(BlockGetter level, java.util.Collection<BlockPos> logs, Set<BlockPos> going) {
+        Set<BlockPos> own = new HashSet<>(logs), seen = new HashSet<>(own), stays = new HashSet<>(), holders = new HashSet<>();
+        List<BlockPos> near = new ArrayList<>(), now = new ArrayList<>(logs);
+        for (BlockPos p : logs)                                          // дали листя, а не колоди (щойно лягло) — перевіряємо й саме його
+            if (level.getBlockState(p).getBlock() instanceof LeavesBlock) { stays.add(p); near.add(p); }
+        for (int step = 1; step <= HANG_STEPS + LeavesBlock.DECAY_DISTANCE && !now.isEmpty(); step++) {
+            List<BlockPos> next = new ArrayList<>();
+            for (BlockPos p : now)
+                for (BlockPos m : BlockPos.betweenClosed(p.offset(-1, -1, -1), p.offset(1, 1, 1))) {
+                    if (seen.contains(m)) continue;
+                    BlockState s = level.getBlockState(m);
+                    boolean leaf = s.getBlock() instanceof LeavesBlock;
+                    if (!leaf && !s.is(net.minecraft.tags.BlockTags.LOGS)) continue;
+                    BlockPos n = m.immutable();
+                    seen.add(n);
+                    if (!leaf) { holders.add(n); continue; }
+                    next.add(n);
+                    if (going.contains(n)) continue;
+                    stays.add(n);
+                    if (step <= HANG_STEPS && !s.getValue(LeavesBlock.PERSISTENT)) near.add(n);
+                }
+            now = next;
+        }
+        now = new ArrayList<>(holders);
+        for (int step = 1; step < LeavesBlock.DECAY_DISTANCE; step++) {
+            List<BlockPos> next = new ArrayList<>();
+            for (BlockPos p : now)
+                for (Direction d : Direction.values()) {
+                    BlockPos n = p.relative(d);
+                    if (stays.remove(n)) next.add(n);
+                }
+            now = next;
+        }
+        near.removeIf(p -> !stays.contains(p));
+        return near;
     }
 
     /** Місця свого стовбура на рівні base: одне, а у великої ялини — квадрат 2×2 (хоч один стовбур з 4 уже могли прибрати) */

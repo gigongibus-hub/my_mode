@@ -216,7 +216,16 @@ public class HungryCowFellTests {
             LOG.info("[тест] fancyOakFalls: виріс {}, колод {} → частин {}, найбільше тіл {} (розламалось), лягло за {}, колод лягло {} / стоїть {}, листя {}, тіл лишилось {}",
                     grownF, logsF, parts, maxBodies[0], restTicks[0], lying, standing, leaves, !gone);
             LOG.info("[тест] fancyOakFalls, тіла:{}", tr1);
+            // Fij (25.12): листя не висить у повітрі — ні коли дерево стало блоками, ні коли повалену колоду знову розбудили
+            BlockPos mid = h.absolutePos(new BlockPos(7, 2, 7)), log = null;
+            int hangs = floating(h.getLevel(), mid, 20).size();
+            for (BlockPos p : BlockPos.betweenClosed(mid.offset(-20, 0, -20), mid.offset(20, 20, 20)))
+                if (log == null && com.gigongibus.hungrycows.phys.FallenLogs.get(h.getLevel()).isFallen(h.getLevel(), p)) log = p.immutable();
+            boolean woke = log != null && com.gigongibus.hungrycows.phys.Physics.wake(h.getLevel(), log, Vec3.ZERO, Vec3.atCenterOf(log)) != null;
+            int hangsWoke = floating(h.getLevel(), mid, 20).size();
+            LOG.info("[тест] fancyOakFalls: листя в повітрі після падіння {}, колоду розбуджено {} — після того {}", hangs, woke, hangsWoke);
             clear(h);
+            h.assertTrue(woke && hangs + hangsWoke == 0, "листя висить у повітрі (лягло / розбудили): " + hangs + " → " + hangsWoke);
             h.assertTrue(grownF && tree != null && gone, "великий дуб не впав / не ліг");
             // гілки розлогого дуба, що лежали вздовж напрямку падіння, після падіння стоять сторч — тож «стоїть» буває багато
             h.assertTrue(lying + standing >= logsF * 0.7 && lying >= logsF / 3, "колоди не лягли: " + lying + " / " + standing);
@@ -414,6 +423,69 @@ public class HungryCowFellTests {
             h.assertTrue(later >= leavesB.size() * (fancy ? 0.98 : 1) && later >= now && extra <= (fancy ? 40 : 8), "друге втратило листя: " + now + " → " + later + " з " + leavesB.size());
             h.succeed();
         });
+    }
+
+    // Fij (25.12): «у великих дубів часто залишається пара блоків листя в повітрі»: після падіння природне листя має або впасти, або
+    // триматися іншого дерева, що стоїть (не далі 6 листків від його колод). Багато великих дубів: самі й поруч з іншим
+    static final int LEFT_SEEDS = 40, LEFT_RANGE = 14;
+
+    @GameTest(template = "arena", batch = "fell_left", timeoutTicks = 400)
+    public static void noLeavesLeftInAir(GameTestHelper h) {
+        TestWorld.calm(h);
+        Wind.set(h.getLevel(), 0, true);
+        clear(h, LEFT_RANGE);
+        var lvl = h.getLevel();
+        BlockPos a = h.absolutePos(new BlockPos(7, 2, 7));
+        // що росте поруч: нічого, звичайний дуб за 4, великий дуб за 5 блоків
+        int[] bad = new int[3], left = new int[3], fell = new int[3];
+        StringBuilder log = new StringBuilder();
+        int[] n = { 0 };
+        h.onEachTick(() -> {
+            if (n[0] >= LEFT_SEEDS * 3) return;
+            int kind = n[0] % 3;
+            long seed = 100 + n[0] / 3;
+            n[0]++;
+            place(lvl, a, TreeFeatures.FANCY_OAK, seed);
+            if (kind == 1) place(lvl, a.east(4), TreeFeatures.OAK, seed);
+            if (kind == 2) place(lvl, a.south(5), TreeFeatures.FANCY_OAK, seed + 1000);
+            if (Felling.fellAt(lvl, a, Direction.WEST) != null) {
+                fell[kind]++;
+                int f = floating(lvl, a, LEFT_RANGE).size();
+                if (f > 0) { bad[kind]++; left[kind] += f; log.append(" ").append(kind).append("/").append(seed).append(":").append(f); }
+            }
+            clear(h, LEFT_RANGE);
+        });
+        h.runAfterDelay(LEFT_SEEDS * 3 + 20, () -> {
+            LOG.info("[тест] noLeavesLeftInAir: упало {}, з листям у повітрі {}, листків {} (сам / біля дуба / біля великого){}",
+                    java.util.Arrays.toString(fell), java.util.Arrays.toString(bad), java.util.Arrays.toString(left), log);
+            h.assertTrue(fell[0] > LEFT_SEEDS / 2 && fell[2] > LEFT_SEEDS / 2, "дуби не виросли чи не впали");
+            h.assertTrue(left[0] + left[1] + left[2] == 0, "листя лишилось у повітрі: " + java.util.Arrays.toString(left));
+            h.succeed();
+        });
+    }
+
+    private static void place(net.minecraft.server.level.ServerLevel lvl, BlockPos abs,
+                              net.minecraft.resources.ResourceKey<net.minecraft.world.level.levelgen.feature.ConfiguredFeature<?, ?>> tree, long seed) {
+        lvl.setBlock(abs.below(), Blocks.GRASS_BLOCK.defaultBlockState(), 3);
+        var feat = lvl.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).getHolderOrThrow(tree).value();
+        for (long s = seed; s < seed + 3; s++) if (feat.place(lvl, lvl.getChunkSource().getGenerator(), RandomSource.create(s), abs)) return;
+    }
+
+    /** Природне листя, якого не тримає жодна колода (далі 6 листків) — воно висить у повітрі */
+    static java.util.Set<BlockPos> floating(net.minecraft.server.level.ServerLevel lvl, BlockPos c, int r) {
+        java.util.Set<BlockPos> leaves = new java.util.HashSet<>();
+        java.util.List<BlockPos> now = new java.util.ArrayList<>();
+        for (BlockPos p : BlockPos.betweenClosed(c.offset(-r, 0, -r), c.offset(r, 26, r))) {
+            var s = lvl.getBlockState(p);
+            if (s.is(net.minecraft.tags.BlockTags.LOGS)) now.add(p.immutable());
+            else if (s.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock && !s.getValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT)) leaves.add(p.immutable());
+        }
+        for (int step = 1; step < net.minecraft.world.level.block.LeavesBlock.DECAY_DISTANCE; step++) {
+            java.util.List<BlockPos> next = new java.util.ArrayList<>();
+            for (BlockPos p : now) for (Direction d : Direction.values()) if (leaves.remove(p.relative(d))) next.add(p.relative(d));
+            now = next;
+        }
+        return leaves;
     }
 
     private static int left(net.minecraft.server.level.ServerLevel lvl, java.util.Set<BlockPos> set, net.minecraft.world.level.block.Block block) {

@@ -440,6 +440,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         RigidBody b = body;
         b.updateWorld();
         FallenLogs fallen = FallenLogs.get(level);
+        java.util.List<BlockPos> laid = new java.util.ArrayList<>();
         for (int pass = 0; pass < 3; pass++)
             for (Part p : b.parts) {
                 if (p.gone) continue;
@@ -457,12 +458,18 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                     if (!there.canBeReplaced() || leafPass && (!there.isAir() || !st.canSurvive(level, cell))) continue;
                     if (!there.isAir()) level.destroyBlock(cell, true);
                     level.setBlock(cell, st, Block.UPDATE_ALL);
-                    if (leafPass) level.scheduleTick(cell, st.getBlock(), 1);     // листя саме перерахує відстань до колод
+                    if (leafPass) {
+                        level.scheduleTick(cell, st.getBlock(), 1);     // листя саме перерахує відстань до колод
+                        laid.add(cell);
+                    }
                     if (logPass && !plain) fallen.mark(cell);
                     placed = true;
                 }
                 if (!placed && logPass) Block.popResource(level, BlockPos.containing(c.x, c.y, c.z), new ItemStack(st.getBlock()));
             }
+        // Fij (25.12): листок, який ліг далеко від будь-якої колоди, не висить у повітрі — одразу осипається
+        for (BlockPos p : com.gigongibus.hungrycows.fell.TreeShape.hanging(level, laid, java.util.Set.of()))
+            level.destroyBlock(p, level.random.nextFloat() < PhysicsWorld.LEAF_DROP);
     }
 
     /** Блок частини так, як ляже: колода — віссю за поворотом тіла */

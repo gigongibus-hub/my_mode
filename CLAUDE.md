@@ -1712,6 +1712,12 @@
   `WoodBodyRenderer`/`WoodPileRenderer.drawPiece(Lit)` малюють тими самими видами, що й світ (`solid`, `cutoutMipped`); відтінок листя — за місцем
   кожного листка. Пам'ятається на `WoodBodyEntity.clientLight`. У грі (дуб і ялина): середній колір до падіння й у першу мить різниться на 3–4%;
   удар сокирою, колода поруч із блоком, стало блоками — без стрибка. З шейдерами (Oculus) не перевірено.
+- ЛИСТЯ НЕ ВИСИТЬ У ПОВІТРІ (Fij, 25.12: «у великих дубів часто залишається пара блоків листя в повітрі»; 1.0.7): дерево брало листя до 5 кроків
+  від колод (`LEAF_STEPS`), а в кулі розлогого дуба є листки на 6-му кроці чи лише навскіс — висіло 4–32 листки у ¾ великих дубів. Тепер
+  `TreeShape.hanging` — листя, до якого через листя, що лишається, не ближче 6 кроків до жодної іншої колоди: перед падінням (`takeHanging` у
+  `fell`/`collapse`; і спільне, якого сусід не втримає) і коли прокидається повалена колода (`Physics.wake`) — іде з тілом; листок, що ліг далеко від
+  колод (`WoodBodyEntity.layDown`), одразу осипається. Поставлене гравцем — не чіпає. Тест noLeavesLeftInAir (партія "fell_left": 120 великих
+  дубів — самі, біля дуба, біля великого: 0) і fancyOakFalls. У грі не дивився.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

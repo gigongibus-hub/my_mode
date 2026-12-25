@@ -183,6 +183,7 @@ public final class Felling {
     public static WoodBodyEntity fell(ServerLevel level, BlockPos pos, FellingCutBlockEntity be) {
         TreeShape tree = TreeShape.scan(level, pos);
         if (tree == null) { be.fell(); return null; }
+        tree.takeHanging(level);
         // центр стовбура (у великої ялини — середина 4 стовбурів) на висоті розрубу
         double cx = 0, cz = 0, minAt = 16, maxDepth = 0;
         for (BlockPos c : tree.cuts) {
@@ -251,6 +252,7 @@ public final class Felling {
     public static WoodBodyEntity collapse(ServerLevel level, BlockPos base, Vec3 push) {
         TreeShape tree = TreeShape.scan(level, base);
         if (tree == null) return null;
+        tree.takeHanging(level);
         Vector3d o = new Vector3d(base.getX() + 0.5, base.getY() + 1, base.getZ() + 0.5);
         Direction side = Direction.getNearest(push.x, 0, push.z);
         Vec3 dir = fallDirection(level, tree, new Vec3(o.x, o.y, o.z), side);
