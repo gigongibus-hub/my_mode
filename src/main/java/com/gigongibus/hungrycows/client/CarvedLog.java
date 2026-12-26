@@ -1,0 +1,370 @@
+package com.gigongibus.hungrycows.client;
+
+import com.gigongibus.hungrycows.fell.Notch;
+import net.minecraft.core.Direction;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Вирубана сокирою колода (Fij, 25.12) — грані в пікселях за формою `fell/Notch.profile` (висоти в кутах клітинок). Спільне для
+ * зарубок, пня, стовбура, що падає, і шматків. Fij (26.12, «дивний баг, якщо сильно розрубати» — крізь дерево було видно): для кожної клітинки
+ * 16×16 рахуємо, де по висоті ЛИШИЛОСЬ дерево після всіх зарубок разом (і сусідніх колод), і закриваємо кожну відкриту грань. На краю колоди грані
+ * обрізаються точно по ньому: сусідня колода починає рівно звідти — ні щілин, ні смужок на стику.
+ */
+public final class CarvedLog {
+    private CarvedLog() {
+    }
+
+    static final int BARK = 0, CUT = 1, END = 2;      // кора, свіже вирубане дерево, торець з кільцями
+    // Fij (26.12): «зроби види розрубу більш детальними, бо вони всі якісь однакові» — на свіжому дереві видно річні кільця (від кори до серця)
+    static final float[] RINGS = { 1, 1, 0.93F, 0.98F, 0.89F, 0.95F, 0.86F, 0.88F };
+    static final int CUTS = 4;                        // різних текстур свіжого дерева
+    static final int PATCH = 5;                       // клаптик однієї текстури — до 5 пікс.
+    static final float BARK_OFF = 0.12F;              // по краю: кора злетіла (частка клітинок) …
+    static final float BARK_IN = 0.3F;                // … або лишилась ще на піксель углиб
+    static final float FLOOR = 0.2F, SIDE = 0.12F;    // нахил грані: донизу темніше, догори світліше (±20%), убік — до −12%
+    static final float RIM = 0.7F;                    // зріз кори по краю зарубки — темніший
+    static final float HOLDS = 0.75F;                 // шматок тримається за сусідній, якщо торкається хоч на 0,75 пікс.; ні за що не тримається — відпав (Fij, 26.12: «летючі пікселі»)
+    static final float THIN = 3F;                     // між двома зарубками лишилось тонше 3 пікс. — скалка відламалась
+
+    interface Out {
+        /** kind: BARK, END або CUT + 3n — свіже дерево, текстура n (`isCut`) */
+        /** dim — затінення (1 — без нього); для свіжого дерева — вже з нахилом грані */
+        void quad(Direction d, float[][] v, int kind, float dim);
+    }
+
+    public record Quad(Direction d, float[][] v, int kind, float dim) {}
+
+    /** Зарубка: верх нижньої частини (null — її немає), низ верхньої (null — немає), висота. Обидві — стовбур не розділений */
+    public record Sec(float[] lo, float[] hi, int at) {
+        boolean whole(int x, int z) { return Notch.whole(lo != null ? lo : hi, x, z); }
+    }
+
+    public static final int[] ALL = { 0, 0, 0, 16, 16, 16 };
+    private static final float FAR = 99;
+    public static float LAP = 0.015F;                 // бічні грані на волосинку довші — щоб на стиках граней не блимали точки (тест ставить 0)
+
+    /** Пусте чи ціле місце в клітинці: висоти низу й верху в кутах 00, 01 (z + 1), 11, 10 */
+    private record Span(float[] a, float[] b) {}
+
+    static void draw(List<Quad> all, Out out) {
+        for (Quad q : all) out.quad(q.d, q.v, q.kind, q.dim);
+    }
+
+    static boolean isCut(int kind) { return kind >= CUT && kind != END; }
+
+    static int texture(int kind) { return kind < 3 ? 0 : (kind - 1) / 3; }
+
+    /** Усі грані колоди: b — яка її частина є в шматку (x0, y0, z0, x1, y1, z1) */
+    public static List<Quad> build(List<Sec> secs, int[] b) { return new Builder(secs, b).build(); }
+
+    private static final class Builder {
+        final List<Sec> secs;
+        final int[] b;
+        final List<Quad> out = new ArrayList<>();
+        final List<List<Span>> solid = new ArrayList<>(256);
+        int look;                                     // від чого залежать текстури й кора по краю
+
+        Builder(List<Sec> secs, int[] b) { this.secs = secs; this.b = b; }
+
+        List<Quad> build() {
+            int[] seeds = new int[secs.size()];
+            for (int i = 0; i < seeds.length; i++) {
+                seeds[i] = Notch.seed(secs.get(i).lo != null ? secs.get(i).lo : secs.get(i).hi);
+                look += (secs.get(i).at & 15) * 37;
+            }
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+                solid.add(x >= b[0] && x < b[3] && z >= b[2] && z < b[5] ? left(voids(secs, seeds, x, z)) : List.of());
+            dropLoose();
+            boolean bottom = true, top = true;                        // кінці рівні й повні — одна велика грань замість 256
+            for (int z = b[2]; z < b[5]; z++) for (int x = b[0]; x < b[3]; x++) {
+                List<Span> l = solid.get(z * 16 + x);
+                bottom &= !l.isEmpty() && max(l.get(0).a) <= b[1] && min(l.get(0).b) > b[1];
+                top &= !l.isEmpty() && min(l.get(l.size() - 1).b) >= b[4] && max(l.get(l.size() - 1).a) < b[4];
+            }
+            if (bottom) out.add(new Quad(Direction.DOWN, flat(b[0], b[2], b[3], b[5], b[1], false), END, 1));
+            if (top) out.add(new Quad(Direction.UP, flat(b[0], b[2], b[3], b[5], b[4], true), END, 1));
+            for (int z = b[2]; z < b[5]; z++) for (int x = b[0]; x < b[3]; x++) for (Span s : solid.get(z * 16 + x)) {
+                lid(x, z, s, true, top);
+                lid(x, z, s, false, bottom);
+                for (Direction d : Direction.Plane.HORIZONTAL) side(x, z, s, d);
+            }
+            return out;
+        }
+
+        // ---------- верх і низ ----------
+
+        /** Верх (чи низ) цілого місця в клітинці: навскісний зріз у межах колоди, а де дерево йде далі за край — рівний торець */
+        private void lid(int x, int z, Span s, boolean up, boolean done) {
+            float[] f = up ? s.b : s.a, g = up ? s.a : s.b;           // f — ця поверхня, g — протилежна
+            float end = up ? b[4] : b[1], far = up ? b[1] : b[4], sg = up ? 1 : -1;
+            float fMax = up ? max(f) : -min(f), fMin = up ? min(f) : -max(f), gMax = up ? max(g) : -min(g);
+            if (fMax <= sg * far) return;
+            if (fMax <= sg * end && fMin >= sg * far) { slope(x, z, new float[][]{ { x, f[0], z }, { x, f[1], z + 1 }, { x + 1, f[2], z + 1 }, { x + 1, f[3], z } }, up); return; }
+            if (fMin >= sg * end && gMax <= sg * end) {
+                if (!done) end(new float[][]{ { x, end, z }, { x, end, z + 1 }, { x + 1, end, z + 1 }, { x + 1, end, z } }, up);
+                return;
+            }
+            for (int t = 0; t < 2; t++) {                             // ті самі два трикутники, на які гра ділить чотирикутник
+                List<float[]> p = new ArrayList<>();                  // x, f, z, g
+                for (int k : new int[]{ 0, 1 + t, 2 + t }) p.add(new float[]{ x + (k >= 2 ? 1 : 0), f[k], z + (k == 1 || k == 2 ? 1 : 0), g[k] });
+                fan(x, z, clip(clip(p, 1, sg, -sg * far), 1, -sg, sg * end), up, false, 0);
+                if (!done) fan(x, z, clip(clip(p, 1, sg, -sg * end), 3, -sg, sg * end), up, true, end);
+            }
+        }
+
+        /** Частина многокутника, де v[i] · k + c ≥ 0 */
+        private static List<float[]> clip(List<float[]> p, int i, float k, float c) {
+            List<float[]> o = new ArrayList<>();
+            for (int n = 0; n < p.size(); n++) {
+                float[] u = p.get(n), v = p.get((n + 1) % p.size());
+                float du = u[i] * k + c, dv = v[i] * k + c;
+                if (du >= 0) o.add(u);
+                if (du > 0 && dv < 0 || du < 0 && dv > 0) {
+                    float t = du / (du - dv);
+                    float[] m = new float[4];
+                    for (int j = 0; j < 4; j++) m[j] = u[j] + (v[j] - u[j]) * t;
+                    o.add(m);
+                }
+            }
+            return o;
+        }
+
+        private void fan(int x, int z, List<float[]> p, boolean up, boolean end, float y) {
+            if (end) p = p.stream().map(v -> new float[]{ v[0], y, v[2] }).toList();
+            for (int i = 1; i + 1 < p.size(); i += 2) {
+                float[][] q = { p.get(0), p.get(i), p.get(i + 1), p.get(Math.min(i + 2, p.size() - 1)) };
+                if (Math.abs((q[2][0] - q[0][0]) * (q[3][2] - q[1][2]) - (q[2][2] - q[0][2]) * (q[3][0] - q[1][0])) < 1e-4) continue;      // ниточка без площі
+                if (end) end(q, up); else slope(x, z, q, up);
+            }
+        }
+
+        private void end(float[][] v, boolean up) { out.add(new Quad(up ? Direction.UP : Direction.DOWN, up ? v : back(v), END, 1)); }
+
+        /** Навскісна грань: світлість — за справжнім нахилом */
+        private void slope(int x, int z, float[][] v, boolean up) {
+            float ax = v[2][0] - v[0][0], ay = v[2][1] - v[0][1], az = v[2][2] - v[0][2], bx = v[3][0] - v[1][0], by = v[3][1] - v[1][1], bz = v[3][2] - v[1][2];
+            float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, l = Math.max(1e-6F, (float) Math.sqrt(nx * nx + ny * ny + nz * nz));
+            float shade = 1 - FLOOR + (up ? FLOOR : -FLOOR) * Math.abs(ny) / l - SIDE * Math.abs(nx) / l;
+            boolean rim = bark(x, z) && !torn(secs, x, z, up);
+            out.add(new Quad(up ? Direction.UP : Direction.DOWN, up ? v : back(v), rim ? BARK : fresh(x, z), rim ? RIM * shade : shade * ring(x, z)));
+        }
+
+        private static float[][] back(float[][] v) { return new float[][]{ v[0], v[3], v[2], v[1] }; }
+
+        // ---------- боки ----------
+
+        /** Бік цілого місця: зовні — кора, усередині — лише те, чого не закриває сусідня клітинка (точно, хоч як перетинаються межі) */
+        private void side(int x, int z, Span s, Direction d) {
+            int nx = x + d.getStepX(), nz = z + d.getStepZ();
+            int ax = d == Direction.EAST ? x + 1 : x, az = d == Direction.SOUTH ? z + 1 : z;       // кут a — менший уздовж грані …
+            int bx = d == Direction.WEST ? x : x + 1, bz = d == Direction.NORTH ? z : z + 1;       // … b — більший
+            int ka = k(ax - x, az - z), kb = k(bx - x, bz - z);
+            boolean edge = nx < b[0] || nz < b[2] || nx >= b[3] || nz >= b[5];
+            boolean bark = nx < 0 || nz < 0 || nx > 15 || nz > 15;
+            List<Span> next = edge ? List.of() : solid.get(nz * 16 + nx);
+            int na = edge ? 0 : k(ax - nx, az - nz), nb = edge ? 0 : k(bx - nx, bz - nz);
+            float[][] m = new float[4 + next.size() * 2][];           // усі межі: {у куті a, у куті b}
+            m[0] = new float[]{ s.a[ka], s.a[kb] };
+            m[1] = new float[]{ s.b[ka], s.b[kb] };
+            m[2] = new float[]{ b[1], b[1] };
+            m[3] = new float[]{ b[4], b[4] };
+            for (int i = 0; i < next.size(); i++) {
+                m[4 + i * 2] = new float[]{ next.get(i).a[na], next.get(i).a[nb] };
+                m[5 + i * 2] = new float[]{ next.get(i).b[na], next.get(i).b[nb] };
+            }
+            java.util.TreeSet<Float> at = new java.util.TreeSet<>(List.of(0F, 1F));                 // де межі перетинаються — ділимо
+            for (int i = 0; i < m.length; i++) for (int j = 0; j < i; j++) {
+                float p = m[i][0] - m[j][0], q = m[i][1] - m[j][1];
+                if (p * q < 0) at.add(p / (p - q));
+            }
+            int kind = bark ? BARK : fresh(x, z);
+            float dim = bark ? 1 : edge ? wallShade(d) : wallShade(d) * ring(x, z);
+            float s0 = 0;
+            for (float s1 : at) {
+                if (s1 - s0 < 1e-4F) continue;
+                float mid = (s0 + s1) / 2;
+                float[] lo = y(m[0], mid) > b[1] ? m[0] : m[2], hi = y(m[1], mid) < b[4] ? m[1] : m[3];
+                for (int i = 4; i < m.length && y(lo, mid) < y(hi, mid); i += 2) {
+                    if (y(m[i + 1], mid) <= y(lo, mid)) continue;
+                    if (y(m[i], mid) >= y(hi, mid)) break;
+                    if (y(m[i], mid) > y(lo, mid)) wall(d, ax, az, bx, bz, s0, s1, lo, m[i], kind, dim, m[2], m[3]);
+                    lo = m[i + 1];
+                }
+                if (y(lo, mid) < y(hi, mid)) wall(d, ax, az, bx, bz, s0, s1, lo, hi, kind, dim, m[2], m[3]);
+                s0 = s1;
+            }
+        }
+
+        private static float y(float[] line, float s) { return line[0] + (line[1] - line[0]) * s; }
+
+        private void wall(Direction d, int ax, int az, int bx, int bz, float s0, float s1, float[] lo, float[] hi, int kind, float dim, float[] y0, float[] y1) {
+            float a0 = y(lo, s0), a1 = y(hi, s0), b0 = y(lo, s1), b1 = y(hi, s1);
+            if (a1 - a0 < 1e-3 && b1 - b0 < 1e-3) return;
+            if (kind != BARK) {                                       // на волосинку далі — щоб між гранями не блимали точки
+                if (lo != y0) { a0 -= LAP; b0 -= LAP; }
+                if (hi != y1) { a1 += LAP; b1 += LAP; }
+            }
+            float xa = ax + (bx - ax) * s0, za = az + (bz - az) * s0, xb = ax + (bx - ax) * s1, zb = az + (bz - az) * s1;
+            float[] la = { xa, a0, za }, ua = { xa, a1, za }, lb = { xb, b0, zb }, ub = { xb, b1, zb };
+            out.add(new Quad(d, d == Direction.NORTH || d == Direction.EAST ? new float[][]{ la, ua, ub, lb } : new float[][]{ la, lb, ub, ua }, kind, dim));
+        }
+
+        // ---------- вигляд ----------
+
+        private int fresh(int x, int z) {
+            int wob = (int) (Notch.noise(z / 3, 5, look) * 3);        // клаптики не по лінійці
+            return CUT + 3 * (int) Math.min(CUTS - 1, Notch.noise((x + wob) / PATCH, z / PATCH, 31 + look) * CUTS);
+        }
+
+        private static float ring(int x, int z) { return RINGS[Math.min(Math.min(x, 15 - x), Math.min(z, 15 - z))]; }
+
+        /** Чи по краю зарубки тут кора: де-не-де вона злетіла, а де-не-де лишилась товща */
+        private boolean bark(int x, int z) {
+            int r = Math.min(Math.min(x, 15 - x), Math.min(z, 15 - z));
+            float n = Notch.noise(x, z, 57 + look);
+            return r == 0 ? n >= BARK_OFF : r == 1 && n < BARK_IN;
+        }
+
+        // ---------- що ні за що не тримається ----------
+
+        /**
+         * Шматочки, обрубані з усіх боків, відпадають (Fij, 26.12: «летючі пікселі»): лишається те, що з'єднане з рештою стовбура вгорі чи внизу
+         * (межі зарубок тут ще не обрізані краєм колоди), а у відрубаного з обох кінців — найбільша частина.
+         */
+        private void dropLoose() {
+            float lo = b[1] > 0 ? b[1] : -FAR, hi = b[4] < 16 ? b[4] : FAR;
+            List<int[]> all = new ArrayList<>();                      // клітинка, номер
+            int[][] id = new int[256][];
+            for (int c = 0; c < 256; c++) {
+                id[c] = new int[solid.get(c).size()];
+                for (int i = 0; i < id[c].length; i++) { id[c][i] = all.size(); all.add(new int[]{ c, i }); }
+            }
+            int[] group = new int[all.size()];
+            java.util.Arrays.fill(group, -1);
+            List<float[]> size = new ArrayList<>();                   // об'єм, чи тримається кінця
+            for (int st = 0; st < group.length; st++) if (group[st] < 0) {
+                int g = size.size();
+                float[] sum = { 0, 0 };
+                size.add(sum);
+                java.util.ArrayDeque<Integer> q = new java.util.ArrayDeque<>(List.of(st));
+                group[st] = g;
+                while (!q.isEmpty()) {
+                    int[] e = all.get(q.poll());
+                    Span s = solid.get(e[0]).get(e[1]);
+                    sum[0] += Math.max(0, Math.min(16, mean(s.b)) - Math.max(0, mean(s.a)));
+                    if (lo == -FAR && mean(s.a) <= -FAR + 1 || hi == FAR && mean(s.b) >= FAR - 1) sum[1] = 1;
+                    int x = e[0] % 16, z = e[0] / 16;
+                    for (Direction d : Direction.Plane.HORIZONTAL) {
+                        int nx = x + d.getStepX(), nz = z + d.getStepZ();
+                        if (nx < 0 || nz < 0 || nx > 15 || nz > 15) continue;
+                        List<Span> l = solid.get(nz * 16 + nx);
+                        for (int i = 0; i < l.size(); i++) {
+                            int n = id[nz * 16 + nx][i];
+                            if (group[n] >= 0) continue;
+                            float over = Math.min(hi, Math.min(mean(s.b), mean(l.get(i).b))) - Math.max(lo, Math.max(mean(s.a), mean(l.get(i).a)));
+                            if (over < HOLDS) continue;
+                            group[n] = g;
+                            q.add(n);
+                        }
+                    }
+                }
+            }
+            int big = 0;
+            for (int g = 1; g < size.size(); g++) if (size.get(g)[0] > size.get(big)[0]) big = g;
+            for (int c = 0; c < 256; c++) {
+                List<Span> keep = new ArrayList<>(2);
+                for (int i = 0; i < id[c].length; i++) if (group[id[c][i]] == big || size.get(group[id[c][i]])[1] > 0) keep.add(solid.get(c).get(i));
+                solid.set(c, keep);
+            }
+        }
+    }
+
+    /** Що вирубано в клітинці, знизу вгору; деінде стирчить волокно, що не зрубалось (`Notch.sticks`) */
+    private static List<Span> voids(List<Sec> secs, int[] seeds, int x, int z) {
+        List<Span> l = new ArrayList<>();
+        for (int i = 0; i < seeds.length; i++) {
+            Sec s = secs.get(i);
+            boolean whole = s.whole(x, z);
+            if (whole && s.lo != null && s.hi != null) continue;
+            float[] a = s.lo == null ? all(-FAR) : whole ? all(torn(s.at, x, z, true, seeds[i])) : corners(s.lo, x, z);
+            float[] b = s.hi == null ? all(FAR) : whole ? all(torn(s.at, x, z, false, seeds[i])) : corners(s.hi, x, z);
+            if (!whole) for (int k = 0; k < 4; k++) {
+                float room = (b[k] - a[k]) * 0.4F;
+                if (s.lo != null) a[k] += Math.min(room, Notch.sticks(s.lo, x, z));
+                if (s.hi != null) b[k] -= Math.min(room, Notch.sticks(s.hi, x, z));
+            }
+            l.add(new Span(a, b));
+        }
+        if (l.size() < 2) return l;
+        l.sort(java.util.Comparator.comparingDouble(v -> mean(v.a)));
+        List<Span> out = new ArrayList<>();
+        Span now = l.get(0);
+        for (int i = 1; i < l.size(); i++) {
+            Span n = l.get(i);
+            if (mean(n.a) - mean(now.b) >= THIN) { out.add(now); now = n; continue; }
+            float[] a = new float[4], b = new float[4];
+            for (int k = 0; k < 4; k++) { a[k] = Math.min(now.a[k], n.a[k]); b[k] = Math.max(now.b[k], n.b[k]); }
+            now = new Span(a, b);
+        }
+        out.add(now);
+        return out;
+    }
+
+    /** Дерево, що лишилось у клітинці, — без обрізання краєм колоди (±FAR — стовбур іде далі) */
+    private static List<Span> left(List<Span> voids) {
+        List<Span> out = new ArrayList<>(2);
+        float[] from = all(-FAR);
+        for (Span v : voids) {
+            add(out, from, v.a);
+            from = v.b;
+        }
+        add(out, from, all(FAR));
+        return out;
+    }
+
+    private static void add(List<Span> out, float[] a, float[] b) {
+        if (mean(b) - mean(a) < 0.01F) return;
+        float[] h = new float[4];
+        for (int k = 0; k < 4; k++) h[k] = Math.max(a[k], b[k]);
+        out.add(new Span(a, h));
+    }
+
+    private static int k(int dx, int dz) { return dx == 0 ? dz : dz == 0 ? 3 : 2; }
+
+    private static float[] all(float y) { return new float[]{ y, y, y, y }; }
+
+    private static float mean(float[] c) { return (c[0] + c[1] + c[2] + c[3]) / 4; }
+
+    private static float[] corners(float[] p, int x, int z) { return new float[]{ p[z * 17 + x], p[z * 17 + 17 + x], p[z * 17 + 18 + x], p[z * 17 + 1 + x] }; }
+
+    private static float min(float[] c) { return Math.min(Math.min(c[0], c[1]), Math.min(c[2], c[3])); }
+
+    private static float max(float[] c) { return Math.max(Math.max(c[0], c[1]), Math.max(c[2], c[3])); }
+
+    private static float[][] flat(int x0, int z0, int x1, int z1, float y, boolean up) {
+        return up ? new float[][]{ { x0, y, z0 }, { x0, y, z1 }, { x1, y, z1 }, { x1, y, z0 } } : new float[][]{ { x0, y, z0 }, { x1, y, z0 }, { x1, y, z1 }, { x0, y, z1 } };
+    }
+
+    /** Чи цей край — порвані волокна (стовбур тут розділився), а не зріз кори сокирою */
+    private static boolean torn(List<Sec> secs, int x, int z, boolean up) {
+        for (Sec s : secs) if ((up ? s.hi : s.lo) == null && s.whole(x, z)) return true;
+        return false;
+    }
+
+    /** Порвані волокна: на пні стирчать угору, на стовбурі — донизу */
+    private static float torn(int at, int x, int z, boolean stump, int seed) {
+        float n = Notch.noise(x, z, 3 + seed);
+        return stump ? at + Notch.SPLINTERS * n * n : at - Notch.SPLINTERS * (1 - n) * (1 - n) * 0.6F;
+    }
+
+    private static float wallShade(Direction d) { return 1 - FLOOR - (d.getAxis() == Direction.Axis.X ? SIDE : 0); }
+
+    /** Місце на текстурі для точки грані (пікс.): бік — висота вздовж V, верх і низ — як лежить; трохи за краєм клітинки — край картинки */
+    static float u(Direction d, float[] v) { return in(d.getAxis() == Direction.Axis.X ? v[2] : v[0]); }
+
+    static float v(Direction d, float[] v) { return in(d.getAxis() == Direction.Axis.Y ? v[2] : 16 - v[1]); }
+
+    private static float in(float v) { return Math.max(0, Math.min(16, v)); }
+}

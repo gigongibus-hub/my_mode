@@ -1,0 +1,58 @@
+{
+  "mappings": {
+    "com/gigongibus/hungrycows/mixin/EntityMixin": {
+      "collide": "Lnet/minecraft/world/entity/Entity;m_20272_(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"
+    },
+    "com/gigongibus/hungrycows/mixin/ServerGamePacketListenerMixin": {
+      "noBlocksAround": "Lnet/minecraft/server/network/ServerGamePacketListenerImpl;m_9793_(Lnet/minecraft/world/entity/Entity;)Z"
+    },
+    "com/gigongibus/hungrycows/mixin/client/PlayerModelMixin": {
+      "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V": "Lnet/minecraft/client/model/PlayerModel;m_6973_(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V"
+    },
+    "com/gigongibus/hungrycows/mixin/client/ItemInHandLayerMixin": {
+      "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V": "Lnet/minecraft/client/renderer/entity/layers/ItemInHandLayer;m_6494_(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V"
+    },
+    "com/gigongibus/hungrycows/mixin/ItemStackMixin": {
+      "isSameItemSameTags": "Lnet/minecraft/world/item/ItemStack;m_150942_(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z",
+      "split": "Lnet/minecraft/world/item/ItemStack;m_41620_(I)Lnet/minecraft/world/item/ItemStack;"
+    },
+    "com/gigongibus/hungrycows/mixin/InventoryMixin": {
+      "addResource(ILnet/minecraft/world/item/ItemStack;)I": "Lnet/minecraft/world/entity/player/Inventory;m_36047_(ILnet/minecraft/world/item/ItemStack;)I"
+    },
+    "com/gigongibus/hungrycows/mixin/ContainerMenuMixin": {
+      "moveItemStackTo": "Lnet/minecraft/world/inventory/AbstractContainerMenu;m_38903_(Lnet/minecraft/world/item/ItemStack;IIZ)Z"
+    },
+    "com/gigongibus/hungrycows/mixin/BlockItemMixin": {
+      "canPlace": "Lnet/minecraft/world/item/BlockItem;m_40610_(Lnet/minecraft/world/item/context/BlockPlaceContext;Lnet/minecraft/world/level/block/state/BlockState;)Z"
+    }
+  },
+  "data": {
+    "searge": {
+      "com/gigongibus/hungrycows/mixin/EntityMixin": {
+        "collide": "Lnet/minecraft/world/entity/Entity;m_20272_(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;"
+      },
+      "com/gigongibus/hungrycows/mixin/ServerGamePacketListenerMixin": {
+        "noBlocksAround": "Lnet/minecraft/server/network/ServerGamePacketListenerImpl;m_9793_(Lnet/minecraft/world/entity/Entity;)Z"
+      },
+      "com/gigongibus/hungrycows/mixin/client/PlayerModelMixin": {
+        "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V": "Lnet/minecraft/client/model/PlayerModel;m_6973_(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V"
+      },
+      "com/gigongibus/hungrycows/mixin/client/ItemInHandLayerMixin": {
+        "render(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V": "Lnet/minecraft/client/renderer/entity/layers/ItemInHandLayer;m_6494_(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V"
+      },
+      "com/gigongibus/hungrycows/mixin/ItemStackMixin": {
+        "isSameItemSameTags": "Lnet/minecraft/world/item/ItemStack;m_150942_(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z",
+        "split": "Lnet/minecraft/world/item/ItemStack;m_41620_(I)Lnet/minecraft/world/item/ItemStack;"
+      },
+      "com/gigongibus/hungrycows/mixin/InventoryMixin": {
+        "addResource(ILnet/minecraft/world/item/ItemStack;)I": "Lnet/minecraft/world/entity/player/Inventory;m_36047_(ILnet/minecraft/world/item/ItemStack;)I"
+      },
+      "com/gigongibus/hungrycows/mixin/ContainerMenuMixin": {
+        "moveItemStackTo": "Lnet/minecraft/world/inventory/AbstractContainerMenu;m_38903_(Lnet/minecraft/world/item/ItemStack;IIZ)Z"
+      },
+      "com/gigongibus/hungrycows/mixin/BlockItemMixin": {
+        "canPlace": "Lnet/minecraft/world/item/BlockItem;m_40610_(Lnet/minecraft/world/item/context/BlockPlaceContext;Lnet/minecraft/world/level/block/state/BlockState;)Z"
+      }
+    }
+  }
+}

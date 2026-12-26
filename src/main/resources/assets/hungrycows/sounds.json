@@ -1,0 +1,437 @@
+{
+  "entity.cow.moo": {
+    "subtitle": "subtitles.hungrycows.moo",
+    "sounds": [
+      {
+        "name": "hungrycows:cow/moo1"
+      },
+      {
+        "name": "hungrycows:cow/moo1",
+        "pitch": 0.93
+      },
+      {
+        "name": "hungrycows:cow/moo1",
+        "pitch": 1.07
+      },
+      {
+        "name": "hungrycows:cow/moo2"
+      },
+      {
+        "name": "hungrycows:cow/moo2",
+        "pitch": 0.93
+      },
+      {
+        "name": "hungrycows:cow/moo2",
+        "pitch": 1.07
+      },
+      {
+        "name": "hungrycows:cow/moo3"
+      },
+      {
+        "name": "hungrycows:cow/moo3",
+        "pitch": 0.93
+      },
+      {
+        "name": "hungrycows:cow/moo3",
+        "pitch": 1.07
+      },
+      {
+        "name": "hungrycows:cow/moo4"
+      },
+      {
+        "name": "hungrycows:cow/moo4",
+        "pitch": 0.93
+      },
+      {
+        "name": "hungrycows:cow/moo5"
+      },
+      {
+        "name": "hungrycows:cow/moo5",
+        "pitch": 0.93
+      },
+      {
+        "name": "hungrycows:cow/moo6"
+      },
+      {
+        "name": "hungrycows:cow/moo6",
+        "pitch": 0.93
+      },
+      {
+        "name": "hungrycows:cow/moo7"
+      },
+      {
+        "name": "hungrycows:cow/moo7",
+        "pitch": 0.93
+      },
+      {
+        "name": "hungrycows:cow/moo8"
+      },
+      {
+        "name": "hungrycows:cow/moo8",
+        "pitch": 0.93
+      },
+      {
+        "name": "minecraft:mob/cow/say1"
+      },
+      {
+        "name": "minecraft:mob/cow/say3"
+      },
+      {
+        "name": "minecraft:mob/cow/say4"
+      }
+    ]
+  },
+  "entity.cow.hum": {
+    "subtitle": "subtitles.hungrycows.hum",
+    "sounds": [
+      {
+        "name": "hungrycows:cow/hum1"
+      },
+      {
+        "name": "hungrycows:cow/hum1",
+        "pitch": 0.92
+      },
+      {
+        "name": "hungrycows:cow/hum1",
+        "pitch": 1.08
+      }
+    ]
+  },
+  "cow.breath": {
+    "subtitle": "subtitles.hungrycows.breath",
+    "sounds": [
+      {
+        "name": "hungrycows:cow/breath1"
+      },
+      {
+        "name": "hungrycows:cow/breath2"
+      }
+    ]
+  },
+  "cow.bite": {
+    "subtitle": "subtitles.hungrycows.bite",
+    "sounds": [
+      {
+        "name": "hungrycows:cow/bite1"
+      },
+      {
+        "name": "hungrycows:cow/bite2"
+      },
+      {
+        "name": "hungrycows:cow/bite3"
+      },
+      {
+        "name": "hungrycows:cow/bite4"
+      }
+    ]
+  },
+  "wood.chop": {
+    "subtitle": "subtitles.hungrycows.chop",
+    "sounds": [
+      {
+        "name": "hungrycows:wood/chop7"
+      },
+      {
+        "name": "hungrycows:wood/chop8"
+      },
+      {
+        "name": "hungrycows:wood/chop9"
+      },
+      {
+        "name": "hungrycows:wood/chop10"
+      },
+      {
+        "name": "hungrycows:wood/chop11"
+      },
+      {
+        "name": "hungrycows:wood/chop12"
+      },
+      {
+        "name": "hungrycows:wood/chop13"
+      },
+      {
+        "name": "hungrycows:wood/chop14"
+      }
+    ]
+  },
+  "wood.split": {
+    "subtitle": "subtitles.hungrycows.split",
+    "sounds": [
+      {
+        "name": "hungrycows:wood/split1"
+      },
+      {
+        "name": "hungrycows:wood/split1",
+        "pitch": 0.9
+      },
+      {
+        "name": "hungrycows:wood/split1",
+        "pitch": 1.1
+      }
+    ]
+  },
+  "wood.crack": {
+    "subtitle": "subtitles.hungrycows.crack",
+    "sounds": [
+      {
+        "name": "hungrycows:wood/crack1"
+      },
+      {
+        "name": "hungrycows:wood/crack1",
+        "pitch": 0.92
+      },
+      {
+        "name": "hungrycows:wood/crack2"
+      },
+      {
+        "name": "hungrycows:wood/crack2",
+        "pitch": 0.92
+      }
+    ]
+  },
+  "wood.creak": {
+    "subtitle": "subtitles.hungrycows.creak",
+    "sounds": [
+      {
+        "name": "hungrycows:wood/creak1"
+      },
+      {
+        "name": "hungrycows:wood/creak2"
+      },
+      {
+        "name": "hungrycows:wood/creak3"
+      },
+      {
+        "name": "hungrycows:wood/creak4"
+      },
+      {
+        "name": "hungrycows:wood/creak5"
+      },
+      {
+        "name": "hungrycows:wood/creak6"
+      },
+      {
+        "name": "hungrycows:wood/creak7"
+      },
+      {
+        "name": "hungrycows:wood/creak8"
+      },
+      {
+        "name": "hungrycows:wood/creak9"
+      },
+      {
+        "name": "hungrycows:wood/creak10"
+      },
+      {
+        "name": "hungrycows:wood/creak11"
+      },
+      {
+        "name": "hungrycows:wood/creak12"
+      },
+      {
+        "name": "hungrycows:wood/creak13"
+      },
+      {
+        "name": "hungrycows:wood/creak14"
+      }
+    ]
+  },
+  "wood.knock": {
+    "subtitle": "subtitles.hungrycows.knock",
+    "sounds": [
+      {
+        "name": "hungrycows:wood/knock1"
+      },
+      {
+        "name": "hungrycows:wood/knock2"
+      },
+      {
+        "name": "hungrycows:wood/knock3"
+      },
+      {
+        "name": "hungrycows:wood/knock4"
+      }
+    ]
+  },
+  "nature.bird": {
+    "subtitle": "subtitles.hungrycows.bird",
+    "sounds": [
+      {
+        "name": "hungrycows:nature/bird1"
+      },
+      {
+        "name": "hungrycows:nature/bird2"
+      },
+      {
+        "name": "hungrycows:nature/bird3"
+      },
+      {
+        "name": "hungrycows:nature/bird4"
+      },
+      {
+        "name": "hungrycows:nature/bird5"
+      },
+      {
+        "name": "hungrycows:nature/bird6"
+      },
+      {
+        "name": "hungrycows:nature/bird7"
+      },
+      {
+        "name": "hungrycows:nature/bird8"
+      },
+      {
+        "name": "hungrycows:nature/bird9"
+      },
+      {
+        "name": "hungrycows:nature/bird10"
+      }
+    ]
+  },
+  "nature.cricket": {
+    "subtitle": "subtitles.hungrycows.cricket",
+    "sounds": [
+      {
+        "name": "hungrycows:nature/cricket1"
+      },
+      {
+        "name": "hungrycows:nature/cricket2"
+      },
+      {
+        "name": "hungrycows:nature/cricket3"
+      }
+    ]
+  },
+  "entity.cow.sick": {
+    "subtitle": "subtitles.hungrycows.sick",
+    "sounds": [
+      {
+        "name": "hungrycows:cow/sick1"
+      },
+      {
+        "name": "hungrycows:cow/sick1",
+        "pitch": 0.92
+      },
+      {
+        "name": "hungrycows:cow/sick1",
+        "pitch": 1.06
+      }
+    ]
+  },
+  "cow.rustle": {
+    "subtitle": "subtitles.hungrycows.rustle",
+    "sounds": [
+      {
+        "name": "hungrycows:cow/rustle1"
+      },
+      {
+        "name": "hungrycows:cow/rustle2"
+      },
+      {
+        "name": "hungrycows:cow/rustle3"
+      },
+      {
+        "name": "hungrycows:cow/rustle4"
+      },
+      {
+        "name": "hungrycows:cow/rustle5"
+      },
+      {
+        "name": "hungrycows:cow/rustle6"
+      },
+      {
+        "name": "hungrycows:cow/rustle7"
+      }
+    ]
+  },
+  "nature.howl": {
+    "subtitle": "subtitles.hungrycows.howl",
+    "sounds": [
+      {
+        "name": "hungrycows:nature/howl1",
+        "stream": true
+      },
+      {
+        "name": "hungrycows:nature/howl1",
+        "pitch": 0.92,
+        "stream": true
+      },
+      {
+        "name": "hungrycows:nature/howl1",
+        "pitch": 1.06,
+        "stream": true
+      }
+    ]
+  },
+  "nature.howl_pack": {
+    "subtitle": "subtitles.hungrycows.howl_pack",
+    "sounds": [
+      {
+        "name": "hungrycows:nature/howl2",
+        "stream": true
+      }
+    ]
+  },
+  "nature.geese": {
+    "subtitle": "subtitles.hungrycows.geese",
+    "sounds": [
+      {
+        "name": "hungrycows:nature/geese1"
+      }
+    ]
+  },
+  "nature.ducks": {
+    "subtitle": "subtitles.hungrycows.ducks",
+    "sounds": [
+      {
+        "name": "hungrycows:nature/ducks1"
+      },
+      {
+        "name": "hungrycows:nature/ducks2"
+      }
+    ]
+  },
+  "nature.chirp": {
+    "subtitle": "subtitles.hungrycows.flock",
+    "sounds": [
+      {
+        "name": "hungrycows:nature/chirp1"
+      },
+      {
+        "name": "hungrycows:nature/chirp2"
+      },
+      {
+        "name": "hungrycows:nature/chirp3"
+      }
+    ]
+  },
+  "nature.wings": {
+    "subtitle": "subtitles.hungrycows.flock",
+    "sounds": [
+      {
+        "name": "minecraft:mob/parrot/fly1"
+      },
+      {
+        "name": "minecraft:mob/parrot/fly2"
+      },
+      {
+        "name": "minecraft:mob/parrot/fly3"
+      },
+      {
+        "name": "minecraft:mob/parrot/fly4"
+      },
+      {
+        "name": "minecraft:mob/parrot/fly5"
+      },
+      {
+        "name": "minecraft:mob/parrot/fly6"
+      },
+      {
+        "name": "minecraft:mob/parrot/fly7"
+      },
+      {
+        "name": "minecraft:mob/parrot/fly8"
+      }
+    ]
+  }
+}
