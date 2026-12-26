@@ -75,7 +75,7 @@ public final class ChopClient {
         Minecraft mc = Minecraft.getInstance();
         BlockPos pos = lookedPos(mc);
         if (PlayerAnims.stuck() || charging || holdOff || mc.player != null && bodyTarget(mc) != null
-                || (pos != null && mc.player != null && (Chopping.canChop(mc.level, mc.player, pos) || nearCut(mc, pos) != null))) {
+                || (pos != null && mc.player != null && (Chopping.canChop(mc.level, mc.player, pos) || treeAt(mc, pos)))) {
             e.setCanceled(true);
             e.setSwingHand(false);
         }
@@ -116,9 +116,9 @@ public final class ChopClient {
         return bodyId >= 0 && mc.level != null && mc.level.getEntity(bodyId) instanceof WoodBodyEntity e && !e.isRemoved() ? e : null;
     }
 
-    /** Дивиться на зарубку чи зовсім поруч — рубає її, а не починає нову (Fij, 25.12: приціл з'їжджав, колода над зарубкою ламалась) */
-    private static Felling.Near nearCut(Minecraft mc, BlockPos pos) {
-        return Chopping.holdsAxe(mc.player) && !mc.player.isShiftKeyDown() && mc.hitResult != null ? Felling.nearCut(mc.level, pos, mc.hitResult.getLocation()) : null;
+    /** Дивиться на дерево, що стоїть, — рубати, а не ламати */
+    private static boolean treeAt(Minecraft mc, BlockPos pos) {
+        return Chopping.holdsAxe(mc.player) && !mc.player.isShiftKeyDown() && mc.hitResult != null && Felling.aimAt(mc.level, pos, mc.hitResult.getLocation()) != null;
     }
 
     private static BlockPos lookedPos(Minecraft mc) {
@@ -199,7 +199,7 @@ public final class ChopClient {
             if (p == null) return false;
             Direction f = Direction.from3DDataValue(bt[2]);
             Direction.Axis a = Chopping.chooseAxis(p, f, follow && bodyId == bt[0] ? axis : null, look, x -> BodyChop.axisWorld(be.body, x));
-            a = Chopping.onlyAcross(p, f, a, a != null && a != p.grain && BodyChop.held(be.body, bt[1]), x -> BodyChop.axisWorld(be.body, x));
+            a = Chopping.onlyAcross(p, f, a, a != p.grain && BodyChop.held(be.body, bt[1]), x -> BodyChop.axisWorld(be.body, x));
             if (a == null) return false;
             Vec3 hit = eye.add(look.scale(bt[3] / 1000.0));
             org.joml.Vector3d local = be.body.toLocal(new org.joml.Vector3d(hit.x, hit.y, hit.z), new org.joml.Vector3d()).sub(BodyChop.cellOf(part));
@@ -214,14 +214,14 @@ public final class ChopClient {
             return true;
         }
         BlockPos pos = lookedPos(mc);
-        Felling.Near near = pos == null ? null : nearCut(mc, pos);
-        if (near != null && mc.level.getBlockEntity(near.pos()) instanceof FellingCutBlockEntity cut) {
+        Felling.Near near = pos == null || !Chopping.holdsAxe(mc.player) || mc.player.isShiftKeyDown() ? null : Felling.aimAt(mc.level, pos, mc.hitResult.getLocation());
+        if (near != null) {
             if (follow && !tree) return false;
             bodyId = -1;
             target = near.pos();
             index = 0;
             face = Direction.NORTH;
-            axis = cut.axis();
+            axis = Felling.cutAxis(mc.level, near.pos());
             at = near.at();
             tree = true;
             branch = axis != Direction.Axis.Y;
@@ -231,26 +231,21 @@ public final class ChopClient {
         List<WoodPiece> pieces = Chopping.targetPieces(mc.level, pos);
         int[] hit = pieces == null ? null : Chopping.pick(pieces, pos, eye, look);
         if (hit == null) return false;
-        boolean stump = Felling.isStump(mc.level, pos), trunk = stump || Felling.isTrunk(mc.level, pos);
-        if (follow && trunk != tree) return false;
+        if (follow && tree) return false;
         WoodPiece p = pieces.get(hit[0]);
         Direction f = Direction.from3DDataValue(hit[1]);
-        Direction.Axis a = trunk ? Felling.cutAxis(mc.level, pos) : Chopping.chooseAxis(p, f, follow && bodyId < 0 ? axis : null, look, Chopping::unit);
-        if (!trunk) a = Chopping.onlyAcross(p, f, a, a != null && a != p.grain && com.gigongibus.hungrycows.phys.BlockSeam.held(mc.level, pos, p), Chopping::unit);
+        Direction.Axis a = Chopping.chooseAxis(p, f, follow && bodyId < 0 ? axis : null, look, Chopping::unit);
+        a = Chopping.onlyAcross(p, f, a, a != p.grain && com.gigongibus.hungrycows.phys.BlockSeam.held(mc.level, pos, p), Chopping::unit);
         if (a == null) return false;
         Vec3 px = eye.subtract(pos.getX(), pos.getY(), pos.getZ()).scale(16).add(look.scale(hit[2] / 1000.0));
-        int line = trunk ? Chopping.lineAt(p, a, a.choose(px.x, px.y, px.z)) : com.gigongibus.hungrycows.phys.BlockSeam.lineAt(mc.level, pos, p, a, a.choose(px.x, px.y, px.z));
-        // стовбур дерева: лише збоку, на висоті погляду (біля початої зарубки — у ній, див. вище)
-        if (stump) line += p.pos(a);
-        if (trunk) line = Math.max(Felling.MIN_AT, Math.min(Felling.MAX_AT, line));
+        int line = com.gigongibus.hungrycows.phys.BlockSeam.lineAt(mc.level, pos, p, a, a.choose(px.x, px.y, px.z));
         bodyId = -1;
         target = pos;
         index = hit[0];
         face = f;
         axis = a;
         at = line;
-        tree = trunk;
-        branch = trunk && a != Direction.Axis.Y;
+        tree = branch = false;
         return true;
     }
 

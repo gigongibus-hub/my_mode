@@ -221,6 +221,13 @@ public class HungryCowTrunkTests {
         return n;
     }
 
+    private static List<String> hanging(ServerLevel lvl, BlockPos b) {
+        List<String> l = new ArrayList<>();
+        for (BlockPos q : BlockPos.betweenClosed(b.offset(-8, 0, -8), b.offset(8, 36, 8))) if (wood(lvl.getBlockState(q)))
+            l.add(q.subtract(b).toShortString() + Felling.cutAxis(lvl, q) + (felled(lvl, q) ? "п" : ""));
+        return l;
+    }
+
     /** Колод, від яких колодами не дійти до низу стовбура */
     private static int loose(ServerLevel lvl, BlockPos b) {
         java.util.Set<BlockPos> seen = new java.util.HashSet<>(List.of(b));
@@ -523,10 +530,10 @@ public class HungryCowTrunkTests {
             for (var k = WoodPiece.load(q.piece.save()).carve; k != null; k = k.other) loaded++;
         }
         drop(lvl, b);
-        // пень 8 пікс. рубаємо далі: до 6, потім до 2
+        // пень 8 пікс. рубаємо далі: до 6, до 2, до 1
         StringBuilder log = new StringBuilder();
         boolean ok = true;
-        for (int at : new int[]{ 6, 2 }) {
+        for (int at : new int[]{ 6, 2, 1 }) {
             int from = be.to(), hits = chop(lvl, p, c, at, 90);
             double cut = wood(bodies(lvl, b));
             log.append(", пень ").append(from).append("→").append(be.to()).append(" ударів ").append(hits).append(" відрубано ").append(cut);
@@ -739,6 +746,148 @@ public class HungryCowTrunkTests {
         com.gigongibus.hungrycows.client.CarvedLog.LAP = 0.015F;
         LOG.info("[тест] noHolesInCutLog: променів {}, у дерево {}, крізь нього {}, торець на стику {} (найгірша {}: {}), граней на колоду {}", rays, hits, holes, seams, bad, worst, quads / logs);
         h.assertTrue(hits > 20000 && holes <= 5 && seams <= 5, "дірок " + holes + ", торців на стику " + seams + ": " + worst);
+        h.succeed();
+    }
+
+    private static final Direction[] SIDES = { Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST };
+
+    /**
+     * Fij (26.12): «на стику двох блоків неможливо рубати, також є місця, які не можливо розрубати». Б'ємо в кожну доступну точку дерева —
+     * густо біля стиків, на будь-якій висоті, досяжній для руки, у цілому дереві, між старими зарубками й на голих пнях: кожен удар мусить щось вирубати.
+     */
+    private static void everywhere(GameTestHelper h, String kind, net.minecraft.resources.ResourceKey<net.minecraft.world.level.levelgen.feature.ConfiguredFeature<?, ?>> tree, int seeds) {
+        BlockPos b = start(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        var rnd = RandomSource.create(5);
+        int strikes = 0, lost = 0, falls = 0, spots = 0, seamHits = 0;
+        java.util.Map<String, Integer> why = new java.util.TreeMap<>();
+        for (int seed = 0; seed < seeds; seed++) {
+            wipe(lvl, b);
+            for (int x = 0; x < 2; x++) for (int z = 0; z < 2; z++) lvl.setBlock(b.offset(x, -1, z), Blocks.GRASS_BLOCK.defaultBlockState(), 3);
+            lvl.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).getHolderOrThrow(tree).value()
+                    .place(lvl, lvl.getChunkSource().getGenerator(), RandomSource.create(seed), b);
+            for (int round = 0; round < 200; round++) {
+                List<BlockPos> logs = new ArrayList<>();
+                for (BlockPos q : BlockPos.betweenClosed(b.offset(-7, 0, -7), b.offset(7, 20, 7))) if (wood(lvl.getBlockState(q))) logs.add(q.immutable());
+                if (logs.isEmpty()) break;
+                // точка на бічній грані колоди: половина ударів — у межах 2 пікс. від стику
+                BlockPos c = logs.get(rnd.nextInt(3) == 0 ? rnd.nextInt(logs.size()) : logs.size() - 1 - rnd.nextInt(Math.min(3, logs.size())));
+                Direction.Axis axis = Felling.cutAxis(lvl, c);
+                Direction side = SIDES[rnd.nextInt(4)];
+                if (side.getAxis() == axis) continue;
+                double along = rnd.nextBoolean() ? rnd.nextDouble() : rnd.nextBoolean() ? rnd.nextDouble() * 0.125 : 1 - rnd.nextDouble() * 0.125, over = 0.1 + rnd.nextDouble() * 0.8;
+                double[] at = new double[3];
+                at[side.getAxis().ordinal()] = side.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0;
+                at[axis.ordinal()] = along;
+                at[3 - side.getAxis().ordinal() - axis.ordinal()] = over;
+                Vec3 hit = new Vec3(c.getX() + at[0], c.getY() + at[1], c.getZ() + at[2]);
+                if (!lvl.getBlockState(c.relative(side)).isAir()) continue;
+                // очі — збоку, до 4,4 бл. від точки (ноги можуть бути і значно нижче)
+                double far = 1.2 + rnd.nextDouble() * 1.8, low = axis == Direction.Axis.Y ? rnd.nextDouble() * 3 : -rnd.nextDouble() * 2;
+                Vec3 eye = hit.add(side.getStepX() * far, -low, side.getStepZ() * far), look = hit.subtract(eye).normalize();
+                var ray = lvl.clip(new net.minecraft.world.level.ClipContext(eye, hit.add(look.scale(0.05)), net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+                if (ray.getType() == net.minecraft.world.phys.HitResult.Type.MISS || !ray.getBlockPos().equals(c)) continue;
+                if (ray.getDirection().getAxis() == axis) continue;          // зріз пня — ламається
+                boolean thin = lvl.getBlockEntity(c) instanceof FellingCutBlockEntity be0 && be0.felled() && !be0.stumpChops() && Felling.aimAt(lvl, c, hit) == null;
+                if (thin) { lvl.setBlock(c, Blocks.AIR.defaultBlockState(), 3); continue; }       // останній піксель (на землі чи гілки) ламається
+                spots++;
+                p.moveTo(eye.x, eye.y - p.getEyeHeight(), eye.z, (float) Math.toDegrees(Math.atan2(-look.x, look.z)), (float) -Math.toDegrees(Math.asin(look.y)));
+                for (int again = rnd.nextInt(4) == 0 ? 45 : 1 + rnd.nextInt(6); again > 0 && !lvl.getBlockState(c).isAir(); again--) {
+                    Felling.Near n = Felling.aimAt(lvl, c, ray.getLocation());
+                    double was = n != null && lvl.getBlockEntity(n.pos()) instanceof FellingCutBlockEntity be ? be.cuts().stream().mapToDouble(FellingCutBlockEntity.Cut::depth).sum() : 0;
+                    var stood = hanging(lvl, b);
+                    var r = n == null ? Chopping.Result.NONE : Chopping.chop(lvl, p, n.pos(), 0, Felling.cutAxis(lvl, n.pos()), n.at(), 1F);
+                    strikes++;
+                    if (along < 0.13 || along > 0.87) seamHits++;
+                    boolean done = r == Chopping.Result.CLEAN || r == Chopping.Result.STUCK && lvl.getBlockEntity(n.pos()) instanceof FellingCutBlockEntity be
+                            && be.cuts().stream().mapToDouble(FellingCutBlockEntity.Cut::depth).sum() > was;
+                    if (r == Chopping.Result.CLEAN) {
+                        falls++;
+                        drop(lvl, b);
+                        if (loose(lvl, b) > 0) why.merge("висить після падіння: удар " + n + " " + axis + ", було " + stood + ", лишилось " + hanging(lvl, b), 1, Integer::sum);
+                    }
+                    if (!done && lvl.getBlockEntity(n == null ? c : n.pos()) instanceof FellingCutBlockEntity whole && whole.cuts().stream().anyMatch(q -> q.depth() >= 16)) break;   // велика ялина: цей стовбур перерубано, тримають інші
+                    if (!done) {
+                        lost++;
+                        var be = lvl.getBlockEntity(c) instanceof FellingCutBlockEntity f ? f : null;
+                        why.merge((n == null ? "нема куди" : String.valueOf(r)) + (be == null ? " колода" : be.felled() ? " пень" + (be.to() - be.from()) : " зарубка") + " вісь " + axis, 1, Integer::sum);
+                    }
+                    if (done && r == Chopping.Result.CLEAN || !done) break;
+                }
+            }
+        }
+        LOG.info("[тест] everywhere {}: точок {}, ударів {}, біля стиків {}, впало {}, пропало {} {}", kind, spots, strikes, seamHits, falls, lost, why);
+        wipe(lvl, b);
+        HungryCowFellTests.clear(h);
+        h.assertTrue(strikes > 100 && (falls > 0 || kind.startsWith("велика ялина")) && lost == 0 && why.isEmpty(), kind + ": пропало ударів " + lost + " з " + strikes + " " + why);
+        h.succeed();
+    }
+
+    private static void wipe(ServerLevel lvl, BlockPos b) {
+        drop(lvl, b);
+        for (BlockPos q : BlockPos.betweenClosed(b.offset(-7, 0, -7), b.offset(7, 34, 7))) {
+            BlockState s = lvl.getBlockState(q);
+            if (wood(s) || s.is(net.minecraft.tags.BlockTags.LEAVES)) lvl.setBlock(q, Blocks.AIR.defaultBlockState(), 18);
+        }
+    }
+
+    @GameTest(template = "arena", batch = "trunk_all_oak", timeoutTicks = 200)
+    public static void everywhereOak(GameTestHelper h) { everywhere(h, "дуб", TreeFeatures.OAK, 5); }
+
+    @GameTest(template = "arena", batch = "trunk_all_fancy", timeoutTicks = 200)
+    public static void everywhereFancyOak(GameTestHelper h) { everywhere(h, "великий дуб", TreeFeatures.FANCY_OAK, 5); }
+
+    @GameTest(template = "arena", batch = "trunk_all_spruce", timeoutTicks = 200)
+    public static void everywhereSpruce(GameTestHelper h) { everywhere(h, "ялина", TreeFeatures.SPRUCE, 5); }
+
+    @GameTest(template = "arena", batch = "trunk_all_mega", timeoutTicks = 200)
+    public static void everywhereBigSpruce(GameTestHelper h) { everywhere(h, "велика ялина", TreeFeatures.MEGA_SPRUCE, 2); }
+
+    /** Повалений стовбур рубається, хоч як він лежить: над ямкою, на гілках, похило; а стик, у який уже били, не губиться, коли приціл з'їхав */
+    @GameTest(template = "arena", batch = "trunk_all_lying", timeoutTicks = 100)
+    public static void lyingTrunkChopsAnywhere(GameTestHelper h) {
+        BlockPos b = start(h);
+        wipe(h.getLevel(), b);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        BlockState x = Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
+        StringBuilder bad = new StringBuilder();
+        var no = Chopping.Result.NONE;
+        // кожен піксель ряду, що висить над порожнечею
+        BlockPos r = b.offset(-2, 1, 0);
+        for (int i = 0; i < 4; i++) for (int at = i == 0 ? 1 : 0; at <= 16; at++) {
+            if (i == 3 && at == 16) continue;
+            for (int k = 0; k < 4; k++) { lvl.setBlock(r.east(k), x, 3); FallenLogs.get(lvl).mark(r.east(k)); }
+            p.moveTo(r.getX() + i + 0.5, r.getY() - 1, r.getZ() - 1.5, 0, 0);
+            var res = Chopping.chop(lvl, p, r.east(i), 0, Direction.Axis.X, at, 1F);
+            if (res == no || res == Chopping.Result.STUCK) bad.append(" висить ").append(i).append("/").append(at).append(" ").append(res);
+            drop(lvl, b);
+            for (int k = 0; k < 4; k++) lvl.setBlock(r.east(k), Blocks.AIR.defaultBlockState(), 3);
+        }
+        // два слабкі удари: у стик і за 2 пікс. від нього
+        for (int k = 0; k < 4; k++) lvl.setBlock(r.east(k), x, 3);
+        p.moveTo(r.getX() + 1.5, r.getY(), r.getZ() - 1.5, 0, 0);
+        var w1 = Chopping.chop(lvl, p, r.east(), 0, Direction.Axis.X, 16, 0.6F);
+        var w2 = Chopping.chop(lvl, p, r.east(2), 0, Direction.Axis.X, 2, 0.6F);
+        if (w1 != Chopping.Result.STUCK || w2 != Chopping.Result.CLEAN) bad.append(" стик ").append(w1).append(" ").append(w2);
+        drop(lvl, b);
+        for (int k = 0; k < 4; k++) lvl.setBlock(r.east(k), Blocks.AIR.defaultBlockState(), 3);
+        // фізичний стовбур за будь-якого нахилу, кожен піксель
+        for (int tilt : new int[]{ 0, 30, 50, 70, 90 }) for (int at = 0; at <= 16; at++) {
+            WoodBodyEntity body = Physics.spawnLog(lvl, r.above(2), 0, 3);
+            body.body.q.rotateLocalZ(Math.toRadians(tilt));
+            body.body.updateWorld();
+            var c = body.body.toWorld(body.body.parts.get(1).c.x, body.body.parts.get(1).c.y, body.body.parts.get(1).c.z, new org.joml.Vector3d());
+            p.moveTo(c.x, c.y - 1.6, c.z - 2, 0, 0);
+            var res = BodyChop.chop(lvl, p, body, 1, Direction.Axis.X, at, 1F);
+            var axis = Chopping.onlyAcross(BodyChop.pieceOf(Part.block(x, new org.joml.Vector3d(), 1, false)), Direction.NORTH, null, true, Chopping::unit);
+            if (res == no || res == Chopping.Result.STUCK || axis != Direction.Axis.X) bad.append(" нахил ").append(tilt).append("/").append(at).append(" ").append(res);
+            drop(lvl, b);
+            body.discard();
+        }
+        LOG.info("[тест] lyingTrunkChopsAnywhere: не рубається:{}", bad.isEmpty() ? " нічого" : bad);
+        h.assertTrue(bad.isEmpty(), "не рубається:" + bad);
         h.succeed();
     }
 }

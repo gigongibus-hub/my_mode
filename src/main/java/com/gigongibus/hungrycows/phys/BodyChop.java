@@ -80,14 +80,28 @@ public final class BodyChop {
         return Chopping.lineAt(w, axis, coord);
     }
 
+    /** Той самий стик — за місцем, з якої б із двох колод у нього не влучив */
+    private static int seamKey(Part p, int a, int sign) {
+        return java.util.Objects.hash(a, Math.round((p.c(a) + sign * p.h(a)) * 16), Math.round(p.c((a + 1) % 3) * 4), Math.round(p.c((a + 2) % 3) * 4));
+    }
+
+    /** Недорубаний стик поруч — рубаємо далі його (див. `BlockSeam.stay`) */
+    private static int stay(WoodBodyEntity e, int i, WoodPiece w, Direction.Axis axis, int at) {
+        int n = w.size(axis), a = axis.ordinal();
+        if (e.seamForce <= 0 || axis != w.grain || n < 4 * Chopping.NOTCH_SNAP) return at;
+        Part p = e.body.parts.get(i);
+        if (at <= Chopping.NOTCH_SNAP && e.seamKey == seamKey(p, a, -1) && seam(e.body, i, a, -1)) return 0;
+        if (at >= n - Chopping.NOTCH_SNAP && e.seamKey == seamKey(p, a, 1) && seam(e.body, i, a, 1)) return n;
+        return at;
+    }
+
     /** Розруб рівно по стику: колоди лишаються цілими блоками, стовбур роз'єднується. Слабкі удари в той самий стик додаються */
     private static Chopping.Result chopSeam(ServerLevel level, WoodBodyEntity e, int index, WoodPiece w, Direction.Axis axis, int at, float power) {
         int a = axis.ordinal(), sign = at == 0 ? -1 : 1;
         if (!seam(e.body, index, a, sign)) return Chopping.Result.NONE;
         Part p = e.body.parts.get(index);
         double plane = p.c(a) + sign * p.h(a);
-        // той самий стик — за місцем, з якої б із двох колод у нього не влучив
-        int key = java.util.Objects.hash(a, Math.round(plane * 16), Math.round(p.c((a + 1) % 3) * 4), Math.round(p.c((a + 2) % 3) * 4));
+        int key = seamKey(p, a, sign);
         float force = power + (e.seamKey == key ? e.seamForce : 0), need = Chopping.need(w, axis);
         if (force < need) {
             e.seamKey = key;
@@ -166,12 +180,13 @@ public final class BodyChop {
         Part target = b.parts.get(index);
         WoodPiece w = pieceOf(target);
         if (w == null) return Chopping.Result.NONE;
-        if (Chopping.flat(axisWorld(b, axis))) return Chopping.Result.NONE;      // пласко не рубається (Fij, 23.12)
+        if (Chopping.flat(axisWorld(b, axis)) && !(axis == w.grain && held(b, index))) return Chopping.Result.NONE;      // пласко не рубається (Fij, 23.12)
         Vector3d cell = cellOf(target);
         Vector3d mid = b.toWorld(cell.x + (w.x + w.sx / 2.0) / 16, cell.y + (w.y + w.sy / 2.0) / 16, cell.z + (w.z + w.sz / 2.0) / 16, new Vector3d());
-        if (player.distanceToSqr(mid.x, mid.y, mid.z) > Chopping.REACH * Chopping.REACH) return Chopping.Result.NONE;
+        if (player.getEyePosition().distanceToSqr(mid.x, mid.y, mid.z) > Chopping.REACH * Chopping.REACH) return Chopping.Result.NONE;
         if (axis != w.grain && held(b, index)) return Chopping.Result.NONE;      // посеред стовбура — лише впоперек
         power = Math.max(0, Math.min(1, power));
+        at = stay(e, index, w, axis, at);
         if (at == 0 || at == w.size(axis)) {
             Chopping.Result s = chopSeam(level, e, index, w, axis, at, power);
             if (s != Chopping.Result.NONE) Chopping.effects(level, new Vec3(mid.x, mid.y, mid.z), w.wood, s, player);

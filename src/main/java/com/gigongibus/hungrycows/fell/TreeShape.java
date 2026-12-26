@@ -166,7 +166,9 @@ public final class TreeShape {
                 }
             }
         if (reach.size() > MAX_LEAVES) return null;
-        if (reach.size() < MIN_LEAVES && !bare(level, t.logs)) return null;
+        // зарубка вже є — це дерево, хоч листя й обсипалось (інакше дорубав би, а верх висів у повітрі)
+        boolean begun = level.getBlockEntity(base) instanceof FellingCutBlockEntity be && !be.felled() && be.real();
+        if (reach.size() < MIN_LEAVES && !begun && !bare(level, t.logs) && !leafy(level, base, wood)) return null;
         // листя нижче зрубу лишається тому стовбуру, що стоїть далі
         if (!rest.isEmpty()) {
             Map<BlockPos, Integer> mine = leafCost(level, seeds, wood), low = leafCost(level, rest, wood);
@@ -219,6 +221,19 @@ public final class TreeShape {
                 if (one) return c;
             }
         return null;
+    }
+
+    /** Вище мало листя (верхівка ялини), та на всьому дереві його досить: росте — отже, рубається й тут (Fij, 26.12) */
+    private static boolean leafy(BlockGetter level, BlockPos base, String wood) {
+        if (!logAt(level, base, wood)) return false;
+        Set<BlockPos> all = flood(level, base, wood, n -> Math.abs(n.getX() - base.getX()) <= RADIUS && Math.abs(n.getZ() - base.getZ()) <= RADIUS
+                && Math.abs(n.getY() - base.getY()) <= HEIGHT), leaves = new HashSet<>();
+        if (all == null) return false;
+        for (BlockPos p : all) for (Direction d : Direction.values()) {
+            BlockPos n = p.relative(d);
+            if (isLeaf(level.getBlockState(n), wood) && leaves.add(n) && leaves.size() >= MIN_LEAVES) return true;
+        }
+        return false;
     }
 
     /** Голий стовбур, з якого верх уже зрубали: листя немає, але це дерево, а не стовп — угорі пень */
@@ -376,7 +391,7 @@ public final class TreeShape {
                     for (int dz = -1; dz <= 1; dz++) {
                         BlockPos n = p.offset(dx, dy, dz);
                         if (out.contains(n) || !where.test(n) || !logAt(level, n, wood)) continue;
-                        if (stump(level, n) && !(dx == 0 && dz == 0 && dy == 1)) continue;      // чужий пень поруч — не наше; пень угорі свого стовбура — наше
+                        if (stump(level, n) && axisAt(level, n) == Direction.Axis.Y && !(dx == 0 && dz == 0 && dy == 1)) continue;      // чужий пень поруч — не наше; пень угорі свого стовбура й цурпалок гілки — наше
                         if (out.size() >= MAX_NEAR_LOGS) return null;
                         out.add(n);
                         q.add(n);

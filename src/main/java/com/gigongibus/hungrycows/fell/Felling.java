@@ -162,19 +162,16 @@ public final class Felling {
     }
 
     // огляд дерева — недешевий; клієнт питає щотіку, поки дивишся на стовбур
-    private static BlockPos lastPos;
-    private static BlockGetter lastLevel;
-    private static long lastTime;
-    private static boolean lastResult;
+    private record Seen(BlockGetter level, BlockPos pos, long time, boolean tree) {}
+    // у грі для одного гравець і сервер — різні потоки: у кожного свій запис, інакше один підміняв відповідь іншому
+    private static final ThreadLocal<Seen> SEEN = new ThreadLocal<>();
 
     private static boolean cachedScan(BlockGetter level, BlockPos pos) {
         long now = level instanceof Level l ? l.getGameTime() : 0;
-        if (level == lastLevel && pos.equals(lastPos) && now - lastTime < 20) return lastResult;
-        lastLevel = level;
-        lastPos = pos.immutable();
-        lastTime = now;
-        lastResult = TreeShape.scan(level, pos) != null;
-        return lastResult;
+        Seen s = SEEN.get();
+        if (level instanceof ServerLevel || s == null || s.level != level || !s.pos.equals(pos) || now - s.time >= 20 || now < s.time)
+            SEEN.set(s = new Seen(level, pos.immutable(), now, TreeShape.scan(level, pos) != null));
+        return s.tree;
     }
 
     private static void startCut(Level level, BlockPos pos, Direction side, int at) {
@@ -524,6 +521,24 @@ public final class Felling {
             }
         }
         return best;
+    }
+
+    /**
+     * Куди влучить удар по дереву, що стоїть (hit — точка прицілу): у зарубку поруч або в новому місці; null — рубати тут нічого. На стовбурі
+     * немає місця, де б удар пропав (Fij, 26.12): тонкий залишок пня рубається разом із колодою під ним.
+     */
+    public static Near aimAt(BlockGetter level, BlockPos pos, Vec3 hit) {
+        Near near = nearCut(level, pos, hit);
+        if (near != null) return near;
+        if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity be && be.felled() && !be.stumpChops()) {
+            BlockPos next = pos.relative(be.axis(), be.hiStays() ? 1 : -1);
+            if (!isTrunk(level, next) || cutAxis(level, next) != be.axis()) return null;
+            return new Near(next, be.hiStays() ? MIN_AT : MAX_AT);
+        }
+        if (!isStump(level, pos) && !isTrunk(level, pos)) return null;
+        Direction.Axis a = cutAxis(level, pos);
+        double at = (hit.get(a) - pos.get(a)) * 16;
+        return new Near(pos, (int) Math.max(MIN_AT, Math.min(MAX_AT, Math.round(at))));
     }
 
     public static final double COLLAPSE_SPIN = 0.35;    // дерево без опори (зламали колоду під ним) починає хилитися з 0,35 рад/с

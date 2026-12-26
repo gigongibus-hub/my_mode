@@ -92,12 +92,25 @@ public final class BlockSeam {
         return Chopping.lineAt(w, axis, coord);
     }
 
+    private static long key(ServerLevel level, BlockPos pos, Direction.Axis axis, int sign) {
+        return (sign < 0 ? pos.relative(axis, -1) : pos).asLong() * 31 + level.dimension().location().hashCode();
+    }
+
+    /** У стик поруч уже били, та не дорубали: приціл з'їхав на піксель-два — рубаємо далі той самий стик, а не починаємо нове місце (Fij, 26.12) */
+    public static int stay(ServerLevel level, BlockPos pos, WoodPiece w, Direction.Axis axis, int at) {
+        int n = w.size(axis);
+        if (axis != w.grain || n < 4 * Chopping.NOTCH_SNAP) return at;
+        if (at <= Chopping.NOTCH_SNAP && FORCE.containsKey(key(level, pos, axis, -1)) && seam(level, pos, w, axis, -1)) return 0;
+        if (at >= n - Chopping.NOTCH_SNAP && FORCE.containsKey(key(level, pos, axis, 1)) && seam(level, pos, w, axis, 1)) return n;
+        return at;
+    }
+
     /** Удар по стику; слабкі удари в той самий стик (з обох колод) додаються */
     public static Chopping.Result chop(ServerLevel level, BlockPos pos, WoodPiece w, Direction.Axis axis, int at, float power) {
         int sign = at == 0 ? -1 : 1;
         if (!seam(level, pos, w, axis, sign)) return Chopping.Result.NONE;
         BlockPos other = pos.relative(axis, sign);
-        long key = (sign < 0 ? other : pos).asLong() * 31 + level.dimension().location().hashCode();
+        long key = key(level, pos, axis, sign);
         float force = power + FORCE.getOrDefault(key, 0F);
         if (force < Chopping.need(w, axis)) {
             FORCE.put(key, force);

@@ -113,7 +113,7 @@ public class FellingCutBlockEntity extends BlockEntity {
 
     public java.util.List<com.gigongibus.hungrycows.client.CarvedLog.Quad> mesh;     // грані для малювання (лише в грі гравця); null — порахувати знову
 
-    public static final int STUMP_MIN = 4;       // пень (цурпалок) нижчий за 4 пікс. уже не рубається — ламається сокирою
+    public static final int STUMP_MIN = 2;       // пень (цурпалок) у 1 пікс. уже не рубається — ламається сокирою (Fij, 26.12: «є місця, які не можливо розрубати»; було 4)
 
     private final java.util.List<Cut> cuts = new java.util.ArrayList<>(java.util.List.of(new Cut()));
     private Cut now = cuts.get(0);               // з якою зарубкою зараз працюємо; у пня — та, по якій упало
