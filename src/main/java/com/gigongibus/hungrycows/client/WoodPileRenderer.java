@@ -214,10 +214,21 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
                                    org.joml.Quaternionf turn, int light, boolean shaded) {
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
-        TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(FellingCutRenderer.fresh(w.wood)), atlas.apply(rl[2]) };
-        var carve = w.carve;
+        TextureAtlasSprite[] tex = { atlas.apply(rl[w.anyBark() ? 0 : 1]), atlas.apply(FellingCutRenderer.fresh(w.wood)), atlas.apply(rl[w.anyBark() ? 2 : 3]) };
+        var second = w.carve.other;
+        for (var carve = w.carve; carve != null; carve = carve == second ? null : second) carved(w, carve, second, tex, vc, p, lit, level, turn, light, shaded);
+    }
+
+    private static void carved(WoodPiece w, com.gigongibus.hungrycows.chop.Carve carve, com.gigongibus.hungrycows.chop.Carve second, TextureAtlasSprite[] tex, VertexConsumer vc,
+                               PoseStack.Pose p, BodyLight.Lit lit, net.minecraft.world.level.Level level, org.joml.Quaternionf turn, int light, boolean shaded) {
         boolean back = carve.mirrored();
-        CarvedLog.draw(carve.lo, carve.hi, carve.at, carve.box, (d0, q, kind, dim) -> {
+        int[] box = carve.box;
+        if (second != null) {                                        // зруби з обох кінців: кожен малює свою половину шматка
+            box = box.clone();
+            int mid = (box[1] + box[4]) / 2;
+            if (carve.lo != null) box[1] = mid; else box[4] = mid;
+        }
+        CarvedLog.draw(carve.lo, carve.hi, carve.at, box, (d0, q, kind, dim) -> {
             Direction d = carve.dir(d0);
             if (lit != null) { if (kind == CarvedLog.CUT) lit.carved(level, d, turn); else lit.face(level, d, turn); }
             for (int i = 0; i < 4; i++) {

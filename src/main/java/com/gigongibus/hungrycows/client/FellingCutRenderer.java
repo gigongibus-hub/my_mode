@@ -13,6 +13,7 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Стовбур із зарубкою (Fij, 25.12: рубати вкруг дерева): клин там, де вирубано, з будь-яких боків; усередині — свіже дерево
@@ -30,22 +31,27 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
     @Override
     public void render(FellingCutBlockEntity be, float partial, PoseStack pose, MultiBufferSource buf, int light, int overlay) {
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
-        String w = be.wood();
-        TextureAtlasSprite[] tex = { atlas.apply(new ResourceLocation("minecraft", "block/" + w + "_log")),
+        String w = be.wood(), log = (be.stripped() ? "block/stripped_" : "block/") + w;
+        TextureAtlasSprite[] tex = { atlas.apply(new ResourceLocation("minecraft", log + "_log")),
                 atlas.apply(fresh(w)),
-                atlas.apply(new ResourceLocation("minecraft", "block/" + w + "_log_top")) };
+                atlas.apply(new ResourceLocation("minecraft", log + "_log_top")) };
         VertexConsumer vc = buf.getBuffer(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS));
         PoseStack.Pose p = pose.last();
         float[] lo = be.profile()[0], hi = be.profile()[1];
-        CarvedLog.Out out = (d, q, kind, dim) -> {
+        boolean lies = be.axis() != Direction.Axis.Y;                                // гілка: та сама зарубка, повернута вздовж неї
+        CarvedLog.Out out = (d0, q, kind, dim) -> {
+            Vec3 to = lies ? be.dirFromLog(Vec3.atLowerCornerOf(d0.getNormal())) : null;
+            Direction d = lies ? Direction.getNearest(to.x, to.y, to.z) : d0;
             float c = dim * switch (d) { case UP -> 1F; case DOWN -> 0.5F; case NORTH, SOUTH -> 0.8F; default -> 0.6F; };
             if (kind == CarvedLog.CUT || dim < 1) c = dim;                       // у зарубці затінення вже пораховане за нахилом
             TextureAtlasSprite t = tex[kind];
-            for (float[] v : q)
-                vc.vertex(p.pose(), v[0] / 16F, v[1] / 16F, v[2] / 16F).color(c, c, c, 1F)
-                        .uv(t.getU(CarvedLog.u(d, v)), t.getV(CarvedLog.v(d, v))).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
+            for (float[] v : q) {
+                Vec3 at = lies ? be.fromLog(new Vec3(v[0], v[1], v[2])) : null;
+                vc.vertex(p.pose(), lies ? (float) at.x / 16F : v[0] / 16F, lies ? (float) at.y / 16F : v[1] / 16F, lies ? (float) at.z / 16F : v[2] / 16F).color(c, c, c, 1F)
+                        .uv(t.getU(CarvedLog.u(d0, v)), t.getV(CarvedLog.v(d0, v))).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
                         .normal(p.normal(), 0, 1, 0).endVertex();
+            }
         };
-        CarvedLog.draw(lo, be.felled() ? null : hi, be.at(), CarvedLog.ALL, out);
+        CarvedLog.draw(be.felled() && be.hiStays() ? null : lo, be.felled() && !be.hiStays() ? null : hi, be.at(), CarvedLog.ALL, out);
     }
 }

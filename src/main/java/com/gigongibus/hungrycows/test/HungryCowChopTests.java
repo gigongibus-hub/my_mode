@@ -440,7 +440,7 @@ public class HungryCowChopTests {
         }
         var box = new net.minecraft.world.phys.AABB(h.absolutePos(new BlockPos(-2, -40, -2)), h.absolutePos(new BlockPos(17, 30, 17)));
         for (var e : h.getLevel().getEntitiesOfClass(com.gigongibus.hungrycows.phys.WoodBodyEntity.class, box)) {
-            for (var p : e.body.parts) if (!p.gone && p.piece != null) sum += p.piece.fraction();
+            for (var p : e.body.parts) if (!p.gone && !p.leaf) sum += p.piece != null ? p.piece.fraction() : 1;       // ціла колода в тілі — теж дерево
             where.append(" тіло ").append(h.relativeVec(e.position())).append(" спить ").append(e.body.asleep);
         }
         for (var e : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, box)) {

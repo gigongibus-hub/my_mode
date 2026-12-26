@@ -446,7 +446,7 @@ public class HungryCowFellTests {
                     grown, secondAllowed, broke, bodies.size(), logsLeft);
             bodies.forEach(e -> e.discard());
             clear(h, 0);
-            h.assertTrue(grown && !secondAllowed, "другу зарубку над першою можна почати");
+            h.assertTrue(grown && secondAllowed, "другу зарубку над першою не можна почати (Fij, 26.12: де завгодно)");
             bodies.removeIf(b -> b.body.parts.size() == 1);            // сама зламана колода (24.12) — теж тілом, поруч
             h.assertTrue(broke && bodies.size() == 1 && !logsLeft, "дерево не впало, коли зламали колоду під ним");
             h.succeed();
@@ -635,7 +635,7 @@ public class HungryCowFellTests {
         clear(h);
         growOak(h, rel, 7 + seed);
         lvl.setBlock(abs, Felling.FELLING_CUT.get().defaultBlockState(), 3);
-        if (lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be) { be.start(side, at, "oak", 1); be.deepen(Felling.FELL_DEPTH); Felling.fell(lvl, abs, be); }
+        if (lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be) { be.start(side, at, "oak", 1, Direction.Axis.Y, false); be.deepen(Felling.FELL_DEPTH); Felling.fell(lvl, abs, be); }
         String[] log = { "", "", "" };
         boolean[] ok = new boolean[3];
         for (int k = 0; k < 3; k++) {
@@ -713,7 +713,7 @@ public class HungryCowFellTests {
 
     private static void cutTo(ServerLevel lvl, BlockPos abs, float depth) {
         lvl.setBlock(abs, Felling.FELLING_CUT.get().defaultBlockState(), 3);
-        if (lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be) { be.start(Direction.EAST, Felling.DEFAULT_AT, "oak", 1); be.deepen(depth); }
+        if (lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be) { be.start(Direction.EAST, Felling.DEFAULT_AT, "oak", 1, Direction.Axis.Y, false); be.deepen(depth); }
     }
 
     private static net.minecraftforge.common.util.FakePlayer puncher(GameTestHelper h, BlockPos abs, int from) {
@@ -752,7 +752,7 @@ public class HungryCowFellTests {
         growOak(h, base, 7);
         p.moveTo(abs.getX() + 2.5, abs.getY(), abs.getZ() + 0.5, 90, 0);
         for (int i = 0; i < 6; i++) Felling.cut(lvl, p, abs, 5, 1);
-        boolean under = abs.equals(Felling.cutUnder(lvl, abs.above()));
+        boolean under = abs.equals(Felling.nearCut(lvl, abs.above(), abs.getY() + 1.05));
         var e = Felling.collapse(lvl, abs, new Vec3(0, 0, 1));                 // штовхнуло інше дерево — ламається по зарубці, куди штовхнули
         ok[0] = e != null && e.body.hinged && e.body.fallDir.z > 0.8 && lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be && be.felled();
         clear(h);

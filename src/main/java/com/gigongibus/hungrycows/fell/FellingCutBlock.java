@@ -33,7 +33,10 @@ public class FellingCutBlock extends BaseEntityBlock {
     @SuppressWarnings("deprecation")
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
         if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity be && be.felled())
-            return box(0, 0, 0, 16, Math.max(1, be.at()), 16);
+        {
+            var w = be.rest();
+            return box(w.x, w.y, w.z, w.x + Math.max(1, w.sx), w.y + Math.max(1, w.sy), w.z + Math.max(1, w.sz));
+        }
         return Shapes.block();
     }
 
@@ -41,12 +44,12 @@ public class FellingCutBlock extends BaseEntityBlock {
     @SuppressWarnings("deprecation")
     public List<ItemStack> getDrops(BlockState state, LootParams.Builder b) {
         var be = b.getOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.BLOCK_ENTITY);
-        return List.of(new ItemStack(be instanceof FellingCutBlockEntity f ? com.gigongibus.hungrycows.chop.WoodPiece.block(f.wood(), false) : net.minecraft.world.level.block.Blocks.OAK_LOG));
+        return List.of(new ItemStack(be instanceof FellingCutBlockEntity f ? com.gigongibus.hungrycows.chop.WoodPiece.block(f.wood(), f.stripped()) : net.minecraft.world.level.block.Blocks.OAK_LOG));
     }
 
     @Override
     public ItemStack getCloneItemStack(BlockGetter level, BlockPos pos, BlockState state) {
-        return new ItemStack(level.getBlockEntity(pos) instanceof FellingCutBlockEntity f ? com.gigongibus.hungrycows.chop.WoodPiece.block(f.wood(), false) : net.minecraft.world.level.block.Blocks.OAK_LOG);
+        return new ItemStack(level.getBlockEntity(pos) instanceof FellingCutBlockEntity f ? com.gigongibus.hungrycows.chop.WoodPiece.block(f.wood(), f.stripped()) : net.minecraft.world.level.block.Blocks.OAK_LOG);
     }
 
     /** Наполовину дорубане з часом падає само (`Felling.weaken`) */

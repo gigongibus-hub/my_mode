@@ -38,13 +38,13 @@ public final class BlockSeam {
     }
 
     /** Чи продовжується колода (шматок) w у клітинці pos сусідньою колодою з боку sign — стовбур в один ряд */
-    private static boolean seam(BlockGetter level, BlockPos pos, WoodPiece w, Direction.Axis axis, int sign) {
-        if (axis != w.grain || axis == Direction.Axis.Y || (sign < 0 ? w.pos(axis) != 0 : w.pos(axis) + w.size(axis) != WoodPiece.FULL)) return false;
+    public static boolean seam(BlockGetter level, BlockPos pos, WoodPiece w, Direction.Axis axis, int sign) {
+        if (axis != w.grain || axis == Direction.Axis.Y || (sign < 0 ? w.pos(axis) != 0 : w.pos(axis) + w.size(axis) != WoodPiece.FULL) || WholeLogs.cut(w, axis, sign)) return false;
         BlockPos n = pos.relative(axis, sign);
         if (level.getBlockEntity(n) instanceof WoodPileBlockEntity pile) {
             if (pile.strings() > 0) return false;
             for (WoodPiece o : pile.pieces()) {
-                if (o.grain != axis || (sign < 0 ? o.pos(axis) + o.size(axis) != WoodPiece.FULL : o.pos(axis) != 0)) continue;
+                if (o.grain != axis || WholeLogs.cut(o, axis, -sign) || (sign < 0 ? o.pos(axis) + o.size(axis) != WoodPiece.FULL : o.pos(axis) != 0)) continue;
                 boolean over = true;
                 for (Direction.Axis a : Direction.Axis.values())
                     if (a != axis && (o.pos(a) + o.size(a) <= w.pos(a) || w.pos(a) + w.size(a) <= o.pos(a))) over = false;
@@ -82,14 +82,94 @@ public final class BlockSeam {
         boolean own = mine.size() <= theirs.size();
         Set<BlockPos> move = own ? mine : theirs;
         if (mine.contains(other) || move.size() > Physics.WAKE_MAX) { move = Set.of(pos); own = true; }   // тримаються ще десь — відходить лише ця колода
-        List<BlockPos> logs = List.copyOf(move);
-        WoodBodyEntity e = Physics.lift(level, logs, com.gigongibus.hungrycows.fell.TreeShape.hanging(level, logs, Set.of()), own ? pos : other);
+        WoodBodyEntity e = lift(level, move, own ? pos : other);
         Vec3 out = Chopping.unit(axis).scale(own ? -sign : sign);
         e.body.v.set(new Vector3d(out.x, 0, out.z).mul(PART_SPEED));
         e.parted = true;
         PhysicsWorld.of(level).wakeNear(pos);
         PhysicsWorld.of(level).wakeNear(other);
         return Chopping.Result.CLEAN;
+    }
+
+    /**
+     * Стовбур, що лежить блоками, перерубали посередині колоди pos (Fij, 26.12: стовбур — одне ціле): a — ближча вздовж осі частина цієї колоди,
+     * b — дальша; joinedA / joinedB — чи тримається вона за сусідню. Легша частина стовбура разом зі своєю половинкою відходить фізичним тілом,
+     * важча лишається. Половинки сусідніх колод складаються в цілу (`WholeLogs`).
+     */
+    public static void across(ServerLevel level, BlockPos pos, WoodPiece a, WoodPiece b, Direction.Axis axis, boolean joinedA, boolean joinedB) {
+        FallenLogs fallen = FallenLogs.get(level);
+        boolean mark = fallen.isFallen(level, pos);
+        level.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2 | 16);
+        fallen.unmark(pos);
+        BlockPos before = pos.relative(axis, -1), after = pos.relative(axis, 1);
+        Set<BlockPos> sa = joinedA ? new HashSet<>(side(level, before, Vec3.atCenterOf(pos), axis)) : new HashSet<>();
+        Set<BlockPos> sb = joinedB ? new HashSet<>(side(level, after, Vec3.atCenterOf(pos), axis)) : new HashSet<>();
+        if (sa.contains(after)) sb.clear();                                  // тримаються ще десь — відходить лише половинка
+        boolean aMoves = sa.size() * 16 + a.size(axis) <= sb.size() * 16 + b.size(axis);
+        Set<BlockPos> move = aMoves ? sa : sb, keep = aMoves ? sb : sa;
+        put(level, pos, aMoves ? a : b);
+        move.add(pos);
+        WoodBodyEntity e = lift(level, move, pos);
+        double sign = aMoves ? -1 : 1;
+        Vec3 out = Chopping.unit(axis).scale(sign * PART_SPEED);
+        e.body.v.set(out.x, 0, out.z);
+        e.parted = true;
+        e.turned = move.size() == 1 || e.body.parts.size() == 1;
+        put(level, pos, aMoves ? b : a);
+        if (mark) fallen.mark(pos);
+        keep.add(pos);
+        // і та частина, що лишилась, тепер може скластися в цілі колоди (її вже рубали з іншого кінця)
+        if (WholeLogs.join(Physics.bodyOf(level, keep, List.of(), pos))) {
+            WoodBodyEntity k = lift(level, keep, pos);
+            k.parted = true;
+            k.turned = k.body.parts.size() == 1;
+        }
+        PhysicsWorld.of(level).wakeNear(pos);
+    }
+
+    private static WoodBodyEntity lift(ServerLevel level, Set<BlockPos> cells, BlockPos o) {
+        List<BlockPos> logs = List.copyOf(cells);
+        // відрубаний раніше кінець, що ліг у ту саму клітинку, — уже не частина стовбура: лишається, де лежить
+        java.util.Map<BlockPos, List<WoodPiece>> loose = new java.util.HashMap<>();
+        for (BlockPos c : logs) {
+            Direction d = Direction.fromDelta(Integer.signum(c.getX() - o.getX()), Integer.signum(c.getY() - o.getY()), Integer.signum(c.getZ() - o.getZ()));
+            if (d == null || !o.relative(d, o.distManhattan(c)).equals(c) || !(level.getBlockEntity(c) instanceof WoodPileBlockEntity pile) || pile.pieces().size() < 2) continue;
+            if (!pile.pieces().stream().allMatch(w -> WholeLogs.full(w, d.getAxis()))) continue;
+            List<WoodPiece> held = chain(pile, d.getAxis(), d.getAxisDirection().getStep()), rest = new java.util.ArrayList<>(pile.pieces());
+            rest.removeAll(held);
+            if (held.isEmpty() || rest.isEmpty()) continue;
+            loose.put(c, rest);
+            pile.setPieces(held);
+        }
+        WoodBodyEntity e = Physics.lift(level, logs, com.gigongibus.hungrycows.fell.TreeShape.hanging(level, logs, Set.of()), o);
+        loose.forEach((c, l) -> {
+            level.setBlock(c, Chopping.WOOD_PILE.get().defaultBlockState(), 2 | 16);
+            if (level.getBlockEntity(c) instanceof WoodPileBlockEntity pile) pile.setPieces(l);
+        });
+        return e;
+    }
+
+    /** Шматки купи на всю товщину, що тримаються один за одного від ближчого краю клітинки (out — куди далі від стовбура) */
+    private static List<WoodPiece> chain(WoodPileBlockEntity pile, Direction.Axis axis, int out) {
+        List<WoodPiece> l = new java.util.ArrayList<>();
+        int at = out > 0 ? 0 : WoodPiece.FULL;
+        for (boolean more = true; more; ) {
+            more = false;
+            for (WoodPiece w : pile.pieces()) {
+                if (l.contains(w) || !WholeLogs.full(w, axis) || (out > 0 ? w.pos(axis) : w.pos(axis) + w.size(axis)) != at || WholeLogs.cut(w, axis, -out)
+                        || !l.isEmpty() && WholeLogs.cut(l.get(l.size() - 1), axis, out)) continue;
+                l.add(w);
+                at = out > 0 ? w.pos(axis) + w.size(axis) : w.pos(axis);
+                more = true;
+                break;
+            }
+        }
+        return l;
+    }
+
+    private static void put(ServerLevel level, BlockPos pos, WoodPiece w) {
+        level.setBlock(pos, Chopping.WOOD_PILE.get().defaultBlockState(), 2 | 16);
+        if (level.getBlockEntity(pos) instanceof WoodPileBlockEntity pile) pile.setPieces(new java.util.ArrayList<>(List.of(w)));
     }
 
     /** Усе повалене, що тримається за start, не переходячи через розруб; колоди, які поставив гравець, — весь ряд від розрубу до краю */
@@ -99,8 +179,17 @@ public final class BlockSeam {
         seen.add(start.immutable());
         if (!fallen.isFallen(level, start)) {
             Direction out = Direction.fromAxisAndDirection(axis, start.getCenter().subtract(plane).get(axis) < 0 ? Direction.AxisDirection.NEGATIVE : Direction.AxisDirection.POSITIVE);
-            for (BlockPos p = start.relative(out); seen.size() <= Physics.WAKE_MAX; p = p.relative(out)) {
+            for (BlockPos p = start; seen.size() <= Physics.WAKE_MAX; p = p.relative(out)) {
                 BlockState s = level.getBlockState(p);
+                if (level.getBlockEntity(p) instanceof WoodPileBlockEntity pile) {
+                    int step = out.getAxisDirection().getStep();
+                    List<WoodPiece> held = pile.strings() > 0 ? List.of() : chain(pile, axis, step);
+                    if (held.isEmpty()) break;
+                    seen.add(p.immutable());
+                    WoodPiece end = held.get(held.size() - 1);
+                    if ((step > 0 ? end.pos(axis) + end.size(axis) != WoodPiece.FULL : end.pos(axis) != 0) || WholeLogs.cut(end, axis, step)) break;      // відрубаний кінець
+                    continue;
+                }
                 if (Chopping.woodOf(s) == null || !s.hasProperty(RotatedPillarBlock.AXIS) || s.getValue(RotatedPillarBlock.AXIS) != axis) break;
                 seen.add(p);
             }

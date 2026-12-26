@@ -261,7 +261,7 @@ public final class Carrying {
         String wood = Chopping.woodOf(level.getBlockState(pos));
         BlockPos b = pos;
         while (wood != null && wood.equals(Chopping.woodOf(level.getBlockState(b.below()))) && !FallenLogs.get(level).isFallen(level, b.below())) b = b.below();
-        return level.getBlockState(b.below()).is(Felling.FELLING_CUT.get()) && level.getBlockEntity(b.below()) instanceof FellingCutBlockEntity f && !f.felled()
+        return Felling.isTrunk(level, pos) || level.getBlockState(b.below()).is(Felling.FELLING_CUT.get()) && level.getBlockEntity(b.below()) instanceof FellingCutBlockEntity f && !f.felled()
                 || Felling.isTrunk(level, b);
     }
 
@@ -373,7 +373,10 @@ public final class Carrying {
 
     @SubscribeEvent
     public static void onBreakSpeed(PlayerEvent.BreakSpeed e) {
-        if (isWood(e.getState()) && !Chopping.holdsAxe(e.getEntity())) e.setCanceled(true);
+        Player p = e.getEntity();
+        // дерево, що стоїть, і сокирою не ламається — лише рубається, на будь-якій висоті (Fij, 26.12)
+        if (isWood(e.getState()) && (!Chopping.holdsAxe(p) || !p.getAbilities().instabuild && e.getPosition().isPresent()
+                && Felling.isTrunk(p.level(), e.getPosition().get()))) e.setCanceled(true);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -408,11 +411,8 @@ public final class Carrying {
                 if (pile.strings() > 0) out.add(new ItemStack(Items.STRING, pile.strings()));
             }
         } else if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut) {
-            WoodPiece w = Chopping.pieceOfLog(WoodPiece.block(cut.wood(), false).defaultBlockState());
-            if (cut.felled() && w != null) { w.sy = Math.max(1, cut.at()); w.faces[Direction.UP.get3DDataValue()] = WoodPiece.END; }
-            // зруб лишається на зламаному пні й на недорубаній колоді (Fij, 25.12)
-            if (w != null) w.carve = com.gigongibus.hungrycows.chop.Carve.of(cut.profile()[0], cut.felled() ? null : cut.profile()[1], cut.at(), w);
-            if (w != null) out.add(stackOf(w));
+            out.add(stackOf(cut.rest()));                                          // зруб лишається на зламаному пні й на недорубаній колоді (Fij, 25.12)
+            q = grain(cut.axis());
         } else {
             out.add(new ItemStack(st.getBlock()));
             if (st.hasProperty(RotatedPillarBlock.AXIS)) q = grain(st.getValue(RotatedPillarBlock.AXIS));

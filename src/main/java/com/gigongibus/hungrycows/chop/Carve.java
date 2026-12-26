@@ -20,7 +20,15 @@ public final class Carve {
     public final int[] box;            // x0, y0, z0, x1, y1, z1 у колоді (волокна — y)
     public final int[] m;              // поворот: напрям j колоди → i шматка = m[3i + j] (0, 1, −1)
 
+    /** Зруб на другому кінці того самого шматка (Fij, 26.12: стовбур — одне ціле, колоди складаються з половинок); null — немає */
+    public final Carve other;
+
     private Carve(float[] lo, float[] hi, int at, int[] box, int[] m) {
+        this(lo, hi, at, box, m, null);
+    }
+
+    private Carve(float[] lo, float[] hi, int at, int[] box, int[] m, Carve other) {
+        this.other = other;
         this.lo = lo;
         this.hi = hi;
         this.at = at;
@@ -38,11 +46,11 @@ public final class Carve {
     Carve turned(int... r) {
         int[] n = new int[9];
         for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) for (int k = 0; k < 3; k++) n[i * 3 + j] += r[i * 3 + k] * m[k * 3 + j];
-        return new Carve(lo, hi, at, box, n);
+        return new Carve(lo, hi, at, box, n, other == null ? null : other.turned(r));
     }
 
     /** Від шматка завдовжки n уздовж осі axis лишилась частина від off завдовжки len; null — зрубу на ній немає */
-    Carve part(Direction.Axis axis, int n, int off, int len) {
+    public Carve part(Direction.Axis axis, int n, int off, int len) {
         int i = axis.ordinal();
         for (int j = 0; j < 3; j++) {
             int s = m[i * 3 + j];
@@ -50,9 +58,43 @@ public final class Carve {
             int[] b = box.clone();
             b[j] += s > 0 ? off : n - off - len;
             b[j + 3] = b[j] + len;
-            return new Carve(lo, hi, at, b, m).orNull();
+            Carve one = new Carve(lo, hi, at, b, m).fit(), two = other == null ? null : other.part(axis, n, off, len);
+            return one == null ? two : two == null ? one : new Carve(one.lo, one.hi, one.at, one.box, one.m, two);
         }
         return null;
+    }
+
+    /** Шматок подовжили вздовж осі: before пікселів перед ним і after за ним (далі `part` вибере, що лишиться) */
+    public Carve grown(Direction.Axis axis, int before, int after) {
+        int i = axis.ordinal();
+        int[] b = box.clone();
+        for (int j = 0; j < 3; j++) if (m[i * 3 + j] != 0) {
+            boolean same = m[i * 3 + j] > 0;
+            b[j] -= same ? before : after;
+            b[j + 3] += same ? after : before;
+        }
+        return new Carve(lo, hi, at, b, m);
+    }
+
+    public Carve with(Carve second) {
+        return new Carve(lo, hi, at, box, m, second);
+    }
+
+    /** Після подовження шматок може вийти за клітинку колоди — посунути зруб разом із ним назад у 0…16 */
+    private Carve fit() {
+        int d = box[1] < 0 ? -box[1] : box[4] > 16 ? 16 - box[4] : 0;
+        if (d == 0) return orNull();
+        int[] b = box.clone();
+        b[1] += d;
+        b[4] += d;
+        return new Carve(shift(lo, d), shift(hi, d), at + d, b, m).orNull();
+    }
+
+    private static float[] shift(float[] p, int d) {
+        if (p == null) return null;
+        float[] o = p.clone();
+        for (int i = 0; i < Notch.CORNERS; i++) o[i] = Math.max(-18, Math.min(18, o[i] + d));       // −18…18 — стільки влазить у збереження
+        return o;
     }
 
     /** Віддзеркалений (грані треба обходити навпаки) */
@@ -102,7 +144,8 @@ public final class Carve {
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof Carve c && at == c.at && Arrays.equals(box, c.box) && Arrays.equals(m, c.m) && Arrays.equals(lo, c.lo) && Arrays.equals(hi, c.hi);
+        return o instanceof Carve c && at == c.at && Arrays.equals(box, c.box) && Arrays.equals(m, c.m) && Arrays.equals(lo, c.lo) && Arrays.equals(hi, c.hi)
+                && java.util.Objects.equals(other, c.other);
     }
 
     @Override
@@ -121,6 +164,7 @@ public final class Carve {
         byte[] b = new byte[9];
         for (int i = 0; i < 9; i++) b[i] = (byte) m[i];
         t.putByteArray("M", b);
+        if (other != null) t.put("Other", other.save());
         return t;
     }
 
@@ -131,7 +175,8 @@ public final class Carve {
         if (lo == null && hi == null || box.length != 6 || b.length != 9) return null;
         for (int i = 0; i < 9; i++) m[i] = b[i];
         for (int i = 0; i < 3; i++) if (Math.abs(m[i * 3]) + Math.abs(m[i * 3 + 1]) + Math.abs(m[i * 3 + 2]) != 1) return null;
-        return new Carve(lo, hi, t.getByte("At"), box, m).orNull();
+        Carve c = new Carve(lo, hi, t.getByte("At"), box, m).orNull(), two = t.contains("Other") ? load(t.getCompound("Other")) : null;
+        return c == null ? two : two == null ? c : c.with(two);
     }
 
     private static byte[] pack(float[] f) {

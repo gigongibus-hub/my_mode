@@ -43,7 +43,7 @@ final class CrownPattern {
     static CrownPattern of(BlockGetter level, Collection<BlockPos> logs, String wood) {
         CrownPattern t = new CrownPattern();
         for (BlockPos l : logs) {
-            if (TreeShape.isLog(level.getBlockState(l.above()), wood)) continue;      // крона — від верхівок стовбура й гілок
+            if (TreeShape.logAt(level, l.above(), wood)) continue;      // крона — від верхівок стовбура й гілок
             if ("spruce".equals(wood)) { t.spruce(level, l, wood); continue; }
             Set<BlockPos> oak = new HashSet<>(), corners = new HashSet<>(), ball = new HashSet<>();
             // як `BlobFoliagePlacer` (радіус 2, висота 3): два верхні шари вузькі, два нижні — 5×5; кути навмання, вгорі їх немає
@@ -82,7 +82,7 @@ final class CrownPattern {
     private void spruce(BlockGetter level, BlockPos top, String wood) {
         BlockPos p = top.above(3);
         for (int down = 0; down < TreeShape.HEIGHT; down++, p = p.below()) {
-            boolean trunk = TreeShape.isLog(level.getBlockState(p), wood);
+            boolean trunk = TreeShape.logAt(level, p, wood);
             if (p.getY() <= top.getY() && !trunk) break;
             Set<BlockPos> best = null;
             for (int r = 0; r <= SPRUCE_MAX; r++) {
@@ -103,7 +103,7 @@ final class CrownPattern {
         int n = 0;
         for (BlockPos p : cells) {
             BlockState s = level.getBlockState(p);
-            if (TreeShape.isLeaf(s, wood) || TreeShape.isLog(s, wood)) n++;
+            if (TreeShape.isLeaf(s, wood) || TreeShape.logAt(level, p, wood)) n++;
         }
         return (double) n / cells.size();
     }

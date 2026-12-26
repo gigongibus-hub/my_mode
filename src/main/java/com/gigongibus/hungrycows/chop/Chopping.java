@@ -125,7 +125,7 @@ public final class Chopping {
         // стовбур дерева (Fij): ціла колода, рубати лише горизонтально (`Felling`)
         if (com.gigongibus.hungrycows.fell.Felling.isTrunk(level, pos)) {
             List<WoodPiece> l = new ArrayList<>();
-            l.add(WoodPiece.whole(Direction.Axis.Y, true, false, com.gigongibus.hungrycows.fell.Felling.woodAt(level, pos)));
+            l.add(WoodPiece.whole(com.gigongibus.hungrycows.fell.Felling.cutAxis(level, pos), true, false, com.gigongibus.hungrycows.fell.Felling.woodAt(level, pos)));
             return l;
         }
         if (level.getBlockEntity(pos) instanceof WoodPileBlockEntity pile) return pile.pieces().isEmpty() || pile.strings() > 0 ? null : pile.pieces();
@@ -255,7 +255,7 @@ public final class Chopping {
         if (!holdsAxe(player) || player.isShiftKeyDown() || player.distanceToSqr(Vec3.atCenterOf(pos)) > REACH * REACH) return Result.NONE;
         if (com.gigongibus.hungrycows.fell.AxeStuck.is(player)) { com.gigongibus.hungrycows.fell.AxeStuck.tug(player); return Result.STUCK; }   // сокира в стовбурі
         if (com.gigongibus.hungrycows.fell.Felling.isTrunk(level, pos))         // стовбур — зарубка, лише горизонтально
-            return axis == Direction.Axis.Y ? com.gigongibus.hungrycows.fell.Felling.cut(level, player, pos, at, power) : Result.NONE;
+            return axis == com.gigongibus.hungrycows.fell.Felling.cutAxis(level, pos) ? com.gigongibus.hungrycows.fell.Felling.cut(level, player, pos, at, power) : Result.NONE;
         if (flat(unit(axis))) return Result.NONE;                                // пласко — лише стовбур (Fij, 23.12)
         List<WoodPiece> pieces = targetPieces(level, pos);
         if (pieces == null) return Result.NONE;
@@ -272,6 +272,16 @@ public final class Chopping {
         }
         Result r = chopPieces(work, index, axis, at, power, level.random);
         if (r == Result.NONE) return r;
+        // перерубав упоперек колоду, що лежить у ряд з іншими, — це один стовбур: відходить уся легша частина (Fij, 26.12)
+        if (r != Result.STUCK && axis == target.grain && axis != Direction.Axis.Y && work.size() == 2 && target.cutArea(axis) == WoodPiece.FULL * WoodPiece.FULL) {
+            WoodPiece a = work.get(0), b = work.get(1);
+            boolean ja = com.gigongibus.hungrycows.phys.BlockSeam.seam(level, pos, a, axis, -1), jb = com.gigongibus.hungrycows.phys.BlockSeam.seam(level, pos, b, axis, 1);
+            if (ja || jb) {
+                com.gigongibus.hungrycows.phys.BlockSeam.across(level, pos, a, b, axis, ja, jb);
+                effects(level, Vec3.atCenterOf(pos), target.wood, r, player);
+                return r;
+            }
+        }
         // Fij (20.11): розрубані половинки розлітаються — фізичними тілами (`phys/WoodBodyEntity`), лягли — знову купа
         List<WoodPiece> halves = new ArrayList<>();
         WoodPiece stays = null;

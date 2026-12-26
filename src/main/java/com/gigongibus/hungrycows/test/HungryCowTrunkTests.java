@@ -1,0 +1,435 @@
+package com.gigongibus.hungrycows.test;
+
+import com.gigongibus.hungrycows.HungryCowsMod;
+import com.gigongibus.hungrycows.Wind;
+import com.gigongibus.hungrycows.chop.Chopping;
+import com.gigongibus.hungrycows.chop.WoodPiece;
+import com.gigongibus.hungrycows.chop.WoodPileBlockEntity;
+import com.gigongibus.hungrycows.fell.Felling;
+import com.gigongibus.hungrycows.fell.FellingCutBlockEntity;
+import com.gigongibus.hungrycows.phys.BodyChop;
+import com.gigongibus.hungrycows.phys.FallenLogs;
+import com.gigongibus.hungrycows.phys.Part;
+import com.gigongibus.hungrycows.phys.Physics;
+import com.gigongibus.hungrycows.phys.WoodBodyEntity;
+import com.mojang.logging.LogUtils;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.data.worldgen.features.TreeFeatures;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RotatedPillarBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import org.slf4j.Logger;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Дерево рубається де завгодно й скільки завгодно, обтесане — теж його частина, стовбур — одне ціле (Fij, 26.12) */
+@GameTestHolder(HungryCowsMod.MODID)
+@PrefixGameTestTemplate(false)
+public class HungryCowTrunkTests {
+    private static final Logger LOG = LogUtils.getLogger();
+    private static final BlockPos BASE = new BlockPos(7, 2, 7);
+
+    private static BlockPos start(GameTestHelper h) {
+        TestWorld.calm(h);
+        Wind.set(h.getLevel(), 0, true);
+        HungryCowFellTests.clear(h);
+        HungryCowFellTests.growOak(h, BASE, 7);
+        return h.absolutePos(BASE);
+    }
+
+    /** Рубає місце pos справжніми ударами, поки не впаде (або n ударів); скільки ударів */
+    private static int chop(ServerLevel lvl, Player p, BlockPos pos, int at, int n) {
+        Direction.Axis axis = Felling.cutAxis(lvl, pos);
+        p.moveTo(pos.getX() + 0.5 + (axis == Direction.Axis.Z ? 0 : 2.2), pos.getY() + (axis == Direction.Axis.Y ? 0 : 1), pos.getZ() + 0.5 + (axis == Direction.Axis.Z ? 2.2 : 0), axis == Direction.Axis.Z ? 180 : 90, 30);
+        if (axis == Direction.Axis.X) p.moveTo(pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 2.7, 180, 50);
+        if (axis == Direction.Axis.Z) p.moveTo(pos.getX() + 2.7, pos.getY() + 1, pos.getZ() + 0.5, 90, 50);
+        for (int i = 1; i <= n; i++) if (Chopping.chop(lvl, p, pos, 0, axis, at, 1F) == Chopping.Result.CLEAN) return i;
+        return n;
+    }
+
+    private static boolean wood(BlockState s) {
+        return s.is(Blocks.OAK_LOG) || s.is(Blocks.STRIPPED_OAK_LOG) || s.is(Blocks.SPRUCE_LOG) || s.is(Felling.FELLING_CUT.get());
+    }
+
+    private static int column(ServerLevel lvl, BlockPos base) {
+        int n = 0;
+        for (int y = 0; y < 30; y++) if (wood(lvl.getBlockState(base.above(y)))) n++;
+        return n;
+    }
+
+    private static boolean felled(ServerLevel lvl, BlockPos p) {
+        return lvl.getBlockEntity(p) instanceof FellingCutBlockEntity be && be.felled();
+    }
+
+    private static List<WoodBodyEntity> bodies(ServerLevel lvl, BlockPos c) {
+        return lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(c).inflate(14, 24, 14));
+    }
+
+    private static double wood(List<WoodBodyEntity> l) {
+        double v = 0;
+        for (WoodBodyEntity e : l) for (Part p : e.body.parts) if (!p.gone && !p.leaf) v += p.hx * p.hy * p.hz * 8;
+        return v;
+    }
+
+    private static void drop(ServerLevel lvl, BlockPos c) {
+        bodies(lvl, c).forEach(WoodBodyEntity::discard);
+    }
+
+    @GameTest(template = "arena", batch = "trunk_strip", timeoutTicks = 100)
+    public static void strippedFallsWithTree(GameTestHelper h) {
+        BlockPos b = start(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        int tall = column(lvl, b);
+        StringBuilder log = new StringBuilder();
+        boolean ok = true;
+        for (int k = 0; k < tall; k++) {                              // обтесати котрусь колоду — і звалити дерево
+            HungryCowFellTests.clear(h);
+            HungryCowFellTests.growOak(h, BASE, 7);
+            BlockPos s = b.above(k);
+            lvl.setBlock(s, Blocks.STRIPPED_OAK_LOG.withPropertiesOf(lvl.getBlockState(s)), 3);
+            int hits = chop(lvl, p, b, 5, 90);
+            int left = column(lvl, b);
+            boolean bare = false;
+            for (WoodBodyEntity e : bodies(lvl, b)) for (Part q : e.body.parts)
+                bare |= q.kind == Part.BLOCK ? q.state.is(Blocks.STRIPPED_OAK_LOG) : !q.piece.anyBark();
+            log.append(" ").append(k).append(": ударів ").append(hits).append(", лишилось ").append(left).append(", обтесана впала ").append(bare);
+            ok &= left == 1 && bare && felled(lvl, b);
+            drop(lvl, b);
+        }
+        LOG.info("[тест] strippedFallsWithTree: колод {};{}", tall, log);
+        HungryCowFellTests.clear(h);
+        h.assertTrue(tall >= 4 && ok, "обтесана лишилась висіти:" + log);
+        h.succeed();
+    }
+
+    @GameTest(template = "arena", batch = "trunk_any", timeoutTicks = 100)
+    public static void chopAnywhere(GameTestHelper h) {
+        BlockPos b = start(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        int tall = column(lvl, b);
+        StringBuilder log = new StringBuilder();
+        boolean ok = true;
+        for (int k = 0; k < tall; k++) {
+            HungryCowFellTests.clear(h);
+            HungryCowFellTests.growOak(h, BASE, 7);
+            float dig = p.getDigSpeed(lvl.getBlockState(b.above(k)), b.above(k));       // просто зламати сокирою — не можна
+            int hits = chop(lvl, p, b.above(k), 8, 90), left = column(lvl, b);
+            double fell = wood(bodies(lvl, b));
+            int air = HungryCowFellTests.floating(lvl, b, 7).size();
+            drop(lvl, b);
+            // те, що лишилось, — голий стовбур: теж рубається (з будь-якого місця)
+            int low = k == 0 ? 0 : chop(lvl, p, b, 5, 90);
+            double rest = wood(bodies(lvl, b));
+            drop(lvl, b);
+            log.append("\n  ").append(k).append(": ламається ").append(dig > 0).append(", ударів ").append(hits).append(", стоїть ").append(left).append(", упало ").append(fell)
+                    .append(", листя в повітрі ").append(air).append("; далі низ: ударів ").append(low).append(", упало ").append(rest).append(", стоїть ").append(column(lvl, b));
+            ok &= dig <= 0 && hits < 90 && left == k + 1 && Math.abs(fell - (tall - k - 0.5)) < 0.01 && air == 0
+                    && (k == 0 || low < 90 && column(lvl, b) == 1 && Math.abs(rest - (k + 0.5 - 5 / 16.0)) < 0.01);
+        }
+        LOG.info("[тест] chopAnywhere: колод {}{}", tall, log);
+        HungryCowFellTests.clear(h);
+        h.assertTrue(ok, "не рубається де завгодно:" + log);
+        h.succeed();
+    }
+
+    @GameTest(template = "arena", batch = "trunk_many", timeoutTicks = 100)
+    public static void manyNotches(GameTestHelper h) {
+        BlockPos b = start(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        int tall = column(lvl, b);
+        // три зарубки одна над одною; дорубали нижню — падає все, з зарубками
+        for (int k = 0; k < 3; k++) chop(lvl, p, b.above(k), 5, 8);
+        boolean three = true;
+        for (int k = 0; k < 3; k++) three &= lvl.getBlockEntity(b.above(k)) instanceof FellingCutBlockEntity be && !be.felled() && be.depth() > 2;
+        chop(lvl, p, b, 5, 90);
+        int left = column(lvl, b), notched = 0;
+        for (WoodBodyEntity e : bodies(lvl, b)) for (Part q : e.body.parts) if (q.kind == Part.PIECE && q.piece.sy == 16 && q.piece.carve != null) notched++;
+        double fell = wood(bodies(lvl, b));
+        drop(lvl, b);
+        HungryCowFellTests.clear(h);
+        HungryCowFellTests.growOak(h, BASE, 7);
+        // дорубали верхню — нижня зарубка лишається, потім падає й вона
+        chop(lvl, p, b, 5, 8);
+        chop(lvl, p, b.above(2), 5, 90);
+        boolean low = lvl.getBlockEntity(b) instanceof FellingCutBlockEntity be && !be.felled() && be.depth() > 2;
+        int stands = column(lvl, b);
+        drop(lvl, b);
+        chop(lvl, p, b, 5, 90);
+        int end = column(lvl, b);
+        LOG.info("[тест] manyNotches: три зарубки {}, після нижньої стоїть {}, упало {} з {}, із зарубками {}; верхня: нижня ціла {}, стоїть {}, потім {}",
+                three, left, fell, tall, notched, low, stands, end);
+        drop(lvl, b);
+        HungryCowFellTests.clear(h);
+        h.assertTrue(three && left == 1 && notched == 2 && Math.abs(fell - (tall - 5 / 16.0)) < 0.01, "зарубки вгорі загубились");
+        h.assertTrue(low && stands == 3 && end == 1, "нижня зарубка: " + low + " " + stands + " " + end);
+        h.succeed();
+    }
+
+    @GameTest(template = "arena", batch = "trunk_branch", timeoutTicks = 200)
+    public static void branchesChop(GameTestHelper h) {
+        BlockPos b = start(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        var feat = lvl.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).getHolderOrThrow(TreeFeatures.FANCY_OAK).value();
+        int cut = 0, bad = 0;
+        StringBuilder log = new StringBuilder();
+        for (int seed = 0; seed < 14; seed++) {
+            HungryCowFellTests.clear(h);
+            lvl.setBlock(b.below(), Blocks.GRASS_BLOCK.defaultBlockState(), 3);
+            feat.place(lvl, lvl.getChunkSource().getGenerator(), RandomSource.create(seed), b);
+            List<BlockPos> branch = new ArrayList<>();
+            for (BlockPos q : BlockPos.betweenClosed(b.offset(-7, 0, -7), b.offset(7, 18, 7)))
+                if (lvl.getBlockState(q).is(Blocks.OAK_LOG) && lvl.getBlockState(q).getValue(RotatedPillarBlock.AXIS) != Direction.Axis.Y) branch.add(q.immutable());
+            if (branch.isEmpty()) continue;
+            BlockPos c = branch.get(seed % branch.size());
+            int tall = column(lvl, b), logs = logs(lvl, b);
+            boolean can = Felling.isTrunk(lvl, c);
+            int hits = chop(lvl, p, c, 8, 90);
+            int now = logs(lvl, b), loose = loose(lvl, b), air = HungryCowFellTests.floating(lvl, b, 8).size();
+            double fell = wood(bodies(lvl, b));
+            boolean ok = can && hits < 90 && column(lvl, b) == tall && Math.abs(logs - now - fell + 0.5) < 0.01 && loose == 0 && air == 0 && felled(lvl, c);
+            cut++;
+            if (!ok) bad++;
+            log.append("\n  ").append(seed).append(": ").append(can).append(" ударів ").append(hits).append(", стовбур ").append(tall).append("→").append(column(lvl, b)).append(", колод ").append(logs).append("→").append(now)
+                    .append(", упало ").append(fell).append(", висить колод ").append(loose).append(", листя ").append(air);
+            drop(lvl, b);
+        }
+        LOG.info("[тест] branchesChop: гілок {}, погано {}{}", cut, bad, log);
+        HungryCowFellTests.clear(h);
+        h.assertTrue(cut >= 6 && bad == 0, "гілки: " + cut + ", погано " + bad);
+        h.succeed();
+    }
+
+    private static int logs(ServerLevel lvl, BlockPos b) {
+        int n = 0;
+        for (BlockPos q : BlockPos.betweenClosed(b.offset(-8, 0, -8), b.offset(8, 36, 8))) if (wood(lvl.getBlockState(q))) n++;
+        return n;
+    }
+
+    /** Колод, від яких колодами не дійти до низу стовбура */
+    private static int loose(ServerLevel lvl, BlockPos b) {
+        java.util.Set<BlockPos> seen = new java.util.HashSet<>(List.of(b));
+        java.util.ArrayDeque<BlockPos> q = new java.util.ArrayDeque<>(seen);
+        while (!q.isEmpty()) {
+            BlockPos c = q.poll();
+            for (BlockPos n : BlockPos.betweenClosed(c.offset(-1, -1, -1), c.offset(1, 1, 1))) if (wood(lvl.getBlockState(n)) && !seen.contains(n)) { seen.add(n.immutable()); q.add(n.immutable()); }
+        }
+        return logs(lvl, b) - seen.size();
+    }
+
+    @GameTest(template = "arena", batch = "trunk_spruce", timeoutTicks = 200)
+    public static void bigSpruceAtDifferentHeights(GameTestHelper h) {
+        BlockPos b = start(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        HungryCowFellTests.clear(h);
+        for (int x = 0; x < 2; x++) for (int z = 0; z < 2; z++) lvl.setBlock(b.offset(x, -1, z), Blocks.GRASS_BLOCK.defaultBlockState(), 3);
+        for (int s = 0; s < 6 && !lvl.getBlockState(b).is(Blocks.SPRUCE_LOG); s++)
+            lvl.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).getHolderOrThrow(TreeFeatures.MEGA_SPRUCE).value()
+                    .place(lvl, lvl.getChunkSource().getGenerator(), RandomSource.create(s), b);
+        int before = logs(lvl, b);
+        int[] up = { 1, 2, 3, 1 };
+        int kept = 0;
+        for (int i = 0; i < 4; i++) {
+            BlockPos c = b.offset(i & 1, up[i], i >> 1);
+            chop(lvl, p, c, 8, i == 3 ? 200 : 60);
+            kept += up[i] + 1;
+            if (i < 3) h.assertTrue(bodies(lvl, b).isEmpty(), "впала, хоч ще тримають стовбури: " + i);
+        }
+        int left = logs(lvl, b);
+        double fell = wood(bodies(lvl, b));
+        LOG.info("[тест] bigSpruce: колод {}, лишилось {} (має {}), упало {}, листя в повітрі {}", before, left, kept, fell, HungryCowFellTests.floating(lvl, b, 8).size());
+        drop(lvl, b);
+        HungryCowFellTests.clear(h);
+        for (BlockPos q : BlockPos.betweenClosed(b.offset(-9, 0, -9), b.offset(9, 34, 9))) if (wood(lvl.getBlockState(q)) || lvl.getBlockState(q).is(Blocks.SPRUCE_LEAVES)) lvl.setBlock(q, Blocks.AIR.defaultBlockState(), 18);
+        h.assertTrue(before > 30 && left == kept && Math.abs(fell - (before - kept + 2)) < 0.01, "велика ялина: лишилось " + left + " з " + kept + ", упало " + fell);
+        h.succeed();
+    }
+
+    /** Ряд колод на землі: перерубати дві сусідні посередині — між розрубами ціла колода */
+    @GameTest(template = "arena", batch = "trunk_whole", timeoutTicks = 700)
+    public static void twoHalvesMakeWholeLog(GameTestHelper h) {
+        BlockPos b = start(h);
+        HungryCowFellTests.clear(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        BlockState x = Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
+        BlockPos[] rows = { h.absolutePos(new BlockPos(4, 2, 3)), h.absolutePos(new BlockPos(4, 2, 7)), h.absolutePos(new BlockPos(4, 2, 11)) };
+        // 1 — повалене дерево блоками; 2 — колоди, які поклав гравець; 3 — повалене, на початку обрубок зі зрубом (11 пікс.)
+        for (int r = 0; r < 3; r++) for (int i = 0; i < 5; i++) {
+            lvl.setBlock(rows[r].east(i), x, 3);
+            if (r != 1) FallenLogs.get(lvl).mark(rows[r].east(i));
+        }
+        lvl.setBlock(rows[2], Felling.FELLING_CUT.get().defaultBlockState(), 3);
+        FellingCutBlockEntity cut = (FellingCutBlockEntity) lvl.getBlockEntity(rows[2]);
+        cut.start(Direction.NORTH, 5, "oak", 1, Direction.Axis.X, false);
+        cut.deepen(12);
+        WoodPiece butt = cut.part(true);
+        lvl.setBlock(rows[2], Chopping.WOOD_PILE.get().defaultBlockState(), 3);
+        ((WoodPileBlockEntity) lvl.getBlockEntity(rows[2])).setPieces(new ArrayList<>(List.of(butt)));
+        FallenLogs.get(lvl).mark(rows[2]);
+        String r0 = "", r1 = "";
+        for (int r = 0; r < 3; r++) {
+            p.moveTo(rows[r].getX() + 1, rows[r].getY(), rows[r].getZ() + 2);
+            if (r < 2) r0 += Chopping.chop(lvl, p, rows[r], 0, Direction.Axis.X, 8, 1F) + " ";
+            r1 += Chopping.chop(lvl, p, rows[r].east(), 0, Direction.Axis.X, r < 2 ? 8 : 5, 1F) + " ";
+        }
+        // фізичний стовбур: те саме
+        BlockPos f = h.absolutePos(new BlockPos(4, 4, 5));
+        WoodBodyEntity log = Physics.spawnLog(lvl, f, 0, 5);
+        p.moveTo(log.getX() + 2, log.getY(), log.getZ() + 1);
+        var c1 = BodyChop.chop(lvl, p, log, 0, Direction.Axis.X, 8, 1F);
+        WoodBodyEntity big = lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(f).inflate(5, 0.9, 0.9)).stream().filter(e -> !e.isRemoved())
+                .max(java.util.Comparator.comparingDouble(e -> e.body.mass)).orElseThrow();
+        int from = big.body.parts.size();
+        int second = 0;
+        for (int i = 0; i < from; i++) if (big.body.parts.get(i).c.x < big.body.parts.get(second).c.x) second = i;
+        for (int i = 0, first = second; i < from; i++) if (i != first && (second == first || big.body.parts.get(i).c.x < big.body.parts.get(second).c.x)) second = i;
+        var c2 = BodyChop.chop(lvl, p, big, second, Direction.Axis.X, 8, 1F);
+        int wholeBodies = 0;
+        StringBuilder phys = new StringBuilder();
+        for (WoodBodyEntity e : lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(f).inflate(5, 0.9, 0.9))) {
+            if (e.isRemoved()) continue;
+            phys.append(" [");
+            for (Part q : e.body.parts) phys.append(q.kind == Part.BLOCK ? "B" : String.valueOf(q.piece.sx)).append(" ");
+            phys.append("]");
+            if (e.body.parts.size() == 1 && e.body.parts.get(0).kind == Part.BLOCK) wholeBodies++;
+        }
+        lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(f).inflate(5, 0.9, 0.9)).forEach(WoodBodyEntity::discard);
+        final String cuts = r0 + "| " + r1 + "| " + c1 + " " + c2;
+        final int wholeF = wholeBodies;
+        h.runAfterDelay(30, () -> {
+            StringBuilder s = new StringBuilder();
+            boolean ok = true;
+            for (int r = 0; r < 3; r++) {
+                BlockPos c = rows[r];
+                double v = 0;
+                boolean whole = false, carved = false;
+                s.append("\n  ряд ").append(r + 1).append(":");
+                for (int i = -2; i < 8; i++) {
+                    BlockState st = lvl.getBlockState(c.east(i));
+                    if (st.is(Blocks.OAK_LOG)) { v++; s.append(" B").append(i); }
+                    else if (lvl.getBlockEntity(c.east(i)) instanceof WoodPileBlockEntity pile) for (WoodPiece w : pile.pieces()) { v += w.fraction(); s.append(" ").append(w.sx).append("@").append(i); }
+                }
+                for (WoodBodyEntity e : lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(c).inflate(6, 1.5, 1.6))) {
+                    s.append(" тіло[");
+                    for (Part q : e.body.parts) {
+                        v += q.hx * q.hy * q.hz * 8;
+                        s.append(q.kind == Part.BLOCK ? "B" : q.piece.sx + (q.piece.carve != null ? "зруб" : "")).append(" ");
+                        if (e.body.parts.size() == 1 && q.hx == 0.5 && q.hy == 0.5) whole = true;
+                        if (q.kind == Part.PIECE && q.piece.carve != null) carved = true;
+                    }
+                    s.append("]");
+                }
+                double must = r < 2 ? 5 : 4 + 11 / 16.0;
+                s.append(" разом ").append(v);
+                ok &= Math.abs(v - must) < 0.01 && whole && (r < 2 || carved);
+            }
+            LOG.info("[тест] twoHalves: удари {}; фізичне:{}{}", cuts, phys, s);
+            drop(lvl, b);
+            HungryCowFellTests.clear(h);
+            h.assertTrue(wholeF >= 1, "фізичне: між розрубами не ціла колода:" + phys);
+            h.assertTrue(ok, "блоки: між розрубами не ціла колода:" + s);
+            h.succeed();
+        });
+    }
+
+    /** Відрубав кінець, він ліг упритул — другий розруб не «зрощує» перший */
+    @GameTest(template = "arena", batch = "trunk_heal", timeoutTicks = 400)
+    public static void cutNeverHeals(GameTestHelper h) {
+        BlockPos b = start(h);
+        HungryCowFellTests.clear(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        BlockPos[] rows = { h.absolutePos(new BlockPos(4, 2, 4)), h.absolutePos(new BlockPos(4, 2, 10)) };
+        for (int r = 0; r < 2; r++) for (int i = 0; i < 5; i++) {
+            lvl.setBlock(rows[r].east(i), Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X), 3);
+            if (r == 0) FallenLogs.get(lvl).mark(rows[r].east(i));
+        }
+        for (BlockPos r : rows) { p.moveTo(r.getX() + 1, r.getY(), r.getZ() + 2); Chopping.chop(lvl, p, r, 0, Direction.Axis.X, 12, 1F); }
+        h.runAfterDelay(100, () -> {
+            StringBuilder s = new StringBuilder();
+            for (BlockPos r : rows) { s.append(" до:").append(look(lvl, r)); p.moveTo(r.getX() + 1, r.getY(), r.getZ() + 2); Chopping.chop(lvl, p, r.east(), 0, Direction.Axis.X, 12, 1F); }
+            h.runAfterDelay(20, () -> {
+                boolean ok = true;
+                for (BlockPos r : rows) {
+                    String l = look(lvl, r);
+                    s.append(" після:").append(l);
+                    ok &= l.contains("12 ") && l.contains("[B]") && l.contains("4 ") && l.endsWith(" 5.0");
+                }
+                LOG.info("[тест] cutNeverHeals:{}", s);
+                drop(lvl, b);
+                HungryCowFellTests.clear(h);
+                h.assertTrue(ok, "розруб зрісся:" + s);
+                h.succeed();
+            });
+        });
+    }
+
+    private static String look(ServerLevel lvl, BlockPos r) {
+        StringBuilder s = new StringBuilder();
+        double v = 0;
+        for (int i = -2; i < 8; i++) {
+            if (lvl.getBlockState(r.east(i)).is(Blocks.OAK_LOG)) { v++; s.append("B "); }
+            else if (lvl.getBlockEntity(r.east(i)) instanceof WoodPileBlockEntity pile) for (WoodPiece w : pile.pieces()) { v += w.fraction(); s.append(w.sx).append(" "); }
+        }
+        for (WoodBodyEntity e : lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(r).inflate(7, 1.5, 1.6))) {
+            if (e.isRemoved() || e.left()) continue;
+            s.append("[");
+            for (int i = 0; i < e.body.parts.size(); i++) { Part q = e.body.parts.get(i); v += q.hx * q.hy * q.hz * 8; s.append(i > 0 ? " " : "").append(q.kind == Part.BLOCK ? "B" : q.piece.sx + " "); }
+            s.append("]");
+        }
+        return s + " " + v;
+    }
+
+    /** Три колоди в ряд, перерубав середню (де попало): за 8 с усе лягло й нічого не пропало */
+    @GameTest(template = "arena", batch = "trunk_three", timeoutTicks = 900)
+    public static void threeInRowNothingLost(GameTestHelper h) {
+        BlockPos b = start(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        int[] bad = new int[1];
+        StringBuilder log = new StringBuilder();
+        for (int round = 0; round < 5; round++) {
+            int n = round;
+            BlockPos[] rows = { h.absolutePos(new BlockPos(6, 2, 3)), h.absolutePos(new BlockPos(6, 2, 7)), h.absolutePos(new BlockPos(6, 2, 11)) };
+            h.runAfterDelay(1 + n * 170, () -> {
+                HungryCowFellTests.clear(h);
+                for (int r = 0; r < 3; r++) {
+                    for (int i = 0; i < 3; i++) lvl.setBlock(rows[r].east(i), Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X), 3);
+                    p.moveTo(rows[r].getX() + 1.5, rows[r].getY() + 1, rows[r].getZ() - 1.5, 0, 30);
+                    Chopping.chop(lvl, p, rows[r].east(), 0, Direction.Axis.X, 2 + n * 3 + r - (n == 4 ? 1 : 0), 0.97F);
+                }
+            });
+            h.runAfterDelay(n * 170 + 165, () -> {
+                for (BlockPos r : rows) {
+                    String l = look(lvl, r);
+                    if (!l.endsWith(" 3.0")) bad[0]++;
+                    log.append(" | ").append(l);
+                }
+                log.append("\n");
+            });
+        }
+        h.runAfterDelay(860, () -> {
+            LOG.info("[тест] threeInRow: погано {}\n{}", bad[0], log);
+            HungryCowFellTests.clear(h);
+            h.assertTrue(bad[0] == 0, "дерево пропало: " + bad[0]);
+            h.succeed();
+        });
+    }
+}

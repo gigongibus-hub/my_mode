@@ -72,7 +72,7 @@ public final class Physics {
         Vec3 from = e.getPlayer() != null ? e.getPlayer().position() : Vec3.atCenterOf(pos);
         // наступного тіку: подія ламання — ДО того, як блок зникає (`execute` на потоці сервера виконується одразу)
         level.getServer().tell(new net.minecraft.server.TickTask(level.getServer().getTickCount() + 1, () -> {
-            if (trunk && level.getBlockState(pos).isAir() && com.gigongibus.hungrycows.fell.TreeShape.woodOf(level.getBlockState(up)) != null)
+            if (trunk && level.getBlockState(pos).isAir() && com.gigongibus.hungrycows.fell.TreeShape.woodAt(level, up) != null)
                 com.gigongibus.hungrycows.fell.Felling.collapse(level, pos, Vec3.atCenterOf(pos).subtract(from));
             else if (FallenLogs.get(level).isFallen(level, up) && !level.getBlockState(up.below()).isFaceSturdy(level, up.below(), Direction.UP))
                 wake(level, up, new Vec3(0, 0, 0), Vec3.atCenterOf(up));
@@ -152,25 +152,30 @@ public final class Physics {
         return ent;
     }
 
+    /** Тіло з цих колод, куп і листя (світ не міняється) */
+    static RigidBody bodyOf(ServerLevel level, java.util.Collection<BlockPos> logs, List<BlockPos> leaves, BlockPos o) {
+        RigidBody b = new RigidBody();
+        for (BlockPos p : logs) {
+            Vector3d at = new Vector3d(p.getX() - o.getX(), p.getY() - o.getY(), p.getZ() - o.getZ());
+            if (level.getBlockEntity(p) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity pile)
+                for (com.gigongibus.hungrycows.chop.WoodPiece w : pile.pieces()) b.parts.add(Part.piece(w, at, PhysicsWorld.LOG_MASS));
+            else b.parts.add(Part.block(level.getBlockState(p), at, PhysicsWorld.LOG_MASS, false));
+        }
+        for (BlockPos p : leaves) b.parts.add(Part.block(level.getBlockState(p), new Vector3d(p.getX() - o.getX(), p.getY() - o.getY(), p.getZ() - o.getZ()), PhysicsWorld.LEAF_MASS, true));
+        b.pos.set(o.getX(), o.getY(), o.getZ());
+        return b;
+    }
+
     /** Ці колоди, купи й листя зі світу — одним фізичним тілом, на тому самому місці */
     static WoodBodyEntity lift(ServerLevel level, List<BlockPos> logs, List<BlockPos> leaves, BlockPos o) {
         FallenLogs fallen = FallenLogs.get(level);
         BlockState air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
-        RigidBody b = new RigidBody();
         List<BlockPos> piles = new ArrayList<>();
+        for (BlockPos p : logs) if (level.getBlockEntity(p) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity) piles.add(p);
+        RigidBody b = bodyOf(level, logs, leaves, o);
+        WholeLogs.join(b);
         boolean whole = false;
-        for (BlockPos p : logs) {
-            Vector3d at = new Vector3d(p.getX() - o.getX(), p.getY() - o.getY(), p.getZ() - o.getZ());
-            if (level.getBlockEntity(p) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity pile) {
-                piles.add(p);
-                for (com.gigongibus.hungrycows.chop.WoodPiece w : pile.pieces()) b.parts.add(Part.piece(w, at, PhysicsWorld.LOG_MASS));
-            } else {
-                whole = true;
-                b.parts.add(Part.block(level.getBlockState(p), at, PhysicsWorld.LOG_MASS, false));
-            }
-        }
-        for (BlockPos p : leaves) b.parts.add(Part.block(level.getBlockState(p), new Vector3d(p.getX() - o.getX(), p.getY() - o.getY(), p.getZ() - o.getZ()), PhysicsWorld.LEAF_MASS, true));
-        b.pos.set(o.getX(), o.getY(), o.getZ());
+        for (Part p : b.parts) whole |= p.kind == Part.BLOCK && !p.leaf;
         b.recompute();
         for (BlockPos p : leaves) level.setBlock(p, air, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         for (BlockPos p : piles) { fallen.unmark(p); level.setBlock(p, air, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE); }   // спершу купи: без опори вони розсипаються

@@ -53,15 +53,49 @@ public final class TreeShape {
     /** Місця, де сусідньому бракує його листка (там були колоди чи крона дерева, що падає) */
     public final List<BlockPos> fill = new ArrayList<>();
 
-    public static boolean isOakLog(BlockState s) {
-        return s.is(Blocks.OAK_LOG) || s.is(Blocks.OAK_WOOD);
-    }
+    /** Котра частина колоди-зарубки падає: true — та, що далі вздовж осі (у стовбура — верх) */
+    public boolean hiFalls = true;
+    /** Гілка (або стовбур, що не стоїть на землі сам): падає вільно, без шарніра */
+    public boolean branch;
+    // Fij (26.12): «немає обмежень, можна рубати де завгодно на дереві»
+    public static final int BIG_SPAN = 6;            // велика ялина: зарубки на 4 стовбурах можуть бути на різній висоті, до 6 бл.
 
     /** Вид дерева колоди-стовбура: «oak», «spruce»; null — такі не валимо */
     public static String woodOf(BlockState s) {
-        if (s.is(Blocks.OAK_LOG) || s.is(Blocks.OAK_WOOD)) return "oak";
-        if (s.is(Blocks.SPRUCE_LOG) || s.is(Blocks.SPRUCE_WOOD)) return "spruce";
+        // обтесана, поки дерево стоїть, — теж його частина (Fij, 26.12: «цей блок залишиться, а дерево впаде з нього»)
+        if (s.is(Blocks.OAK_LOG) || s.is(Blocks.OAK_WOOD) || s.is(Blocks.STRIPPED_OAK_LOG) || s.is(Blocks.STRIPPED_OAK_WOOD)) return "oak";
+        if (s.is(Blocks.SPRUCE_LOG) || s.is(Blocks.SPRUCE_WOOD) || s.is(Blocks.STRIPPED_SPRUCE_LOG) || s.is(Blocks.STRIPPED_SPRUCE_WOOD)) return "spruce";
         return null;
+    }
+
+    /** Те саме за місцем: колода або зарубка (пень теж — він лишається й угорі на стовбурі) */
+    public static String woodAt(BlockGetter level, BlockPos pos) {
+        BlockState s = level.getBlockState(pos);
+        String w = woodOf(s);
+        if (w != null) return lying(level, pos, s) ? null : w;
+        return s.is(Felling.FELLING_CUT.get()) && level.getBlockEntity(pos) instanceof FellingCutBlockEntity be ? be.wood() : null;
+    }
+
+    public static boolean logAt(BlockGetter level, BlockPos pos, String wood) {
+        return wood.equals(woodAt(level, pos));
+    }
+
+    /** Колода поваленого дерева, що лежить (сервер пам'ятає), — не частина того, що стоїть поруч */
+    private static boolean lying(BlockGetter level, BlockPos pos, BlockState s) {
+        return s.getValue(RotatedPillarBlock.AXIS) != Direction.Axis.Y && level instanceof net.minecraft.server.level.ServerLevel l
+                && com.gigongibus.hungrycows.phys.FallenLogs.get(l).isFallen(l, pos);
+    }
+
+    /** Зарубка, з якої верх уже впав (пень) */
+    private static boolean stump(BlockGetter level, BlockPos pos) {
+        return level.getBlockState(pos).is(Felling.FELLING_CUT.get()) && level.getBlockEntity(pos) instanceof FellingCutBlockEntity be && be.felled();
+    }
+
+    /** Уздовж чого йде колода чи зарубка; не колода — угору */
+    public static Direction.Axis axisAt(BlockGetter level, BlockPos pos) {
+        BlockState s = level.getBlockState(pos);
+        if (woodOf(s) != null) return s.getValue(RotatedPillarBlock.AXIS);
+        return s.is(Felling.FELLING_CUT.get()) && level.getBlockEntity(pos) instanceof FellingCutBlockEntity be ? be.axis() : Direction.Axis.Y;
     }
 
     public static boolean isLog(BlockState s, String wood) {
@@ -79,23 +113,33 @@ public final class TreeShape {
      * до чиєї колоди ближче через листя; порівну — тому, що стоїть.
      */
     public static TreeShape scan(BlockGetter level, BlockPos base) {
+        // гілка — або колода, що стоїть, але не на землі: рахуємо, що тримається за неї
+        boolean solid = woodAt(level, base) != null;
+        if (solid && (axisAt(level, base) != Direction.Axis.Y || !grounded(level, base))) {
+            TreeShape t = scanBranch(level, base);
+            if (t != null || axisAt(level, base) != Direction.Axis.Y) return t;
+        }
         TreeShape t = new TreeShape();
         BlockPos first = base.above();
-        String wood = woodOf(level.getBlockState(first));
+        String wood = woodAt(level, first);
+        boolean top = wood == null;                                  // найвища колода стовбура: падає її верх з листям
+        if (top && solid && logAt(level, base.below(), woodAt(level, base))) wood = woodAt(level, base);
         if (wood == null) return null;
         t.wood = wood;
         Set<BlockPos> trunk = ownTrunk(level, base, wood);
-        Set<BlockPos> all = flood(level, first, wood, n -> n.getY() > base.getY() && n.getY() <= base.getY() + HEIGHT
+        Set<BlockPos> all = top ? Set.of() : flood(level, first, wood, n -> n.getY() > base.getY() && n.getY() <= base.getY() + HEIGHT
                 && Math.abs(n.getX() - base.getX()) <= RADIUS && Math.abs(n.getZ() - base.getZ()) <= RADIUS);
         if (all == null) return null;
-        Set<BlockPos> foreign = new HashSet<>();
-        splitLogs(level, base, trunk, all, foreign, t.logs);
+        Set<BlockPos> foreign = new HashSet<>(), rest = new HashSet<>();     // сусідні дерева; те, що лишиться стояти від самого цього
+        List<BlockPos> up = new ArrayList<>();
+        for (BlockPos r : trunk) up.add(r.above());
+        splitLogs(level, roots(level, all, trunk), up, true, all, foreign, t.logs, wood);
         if (t.logs.size() > MAX_LOGS) return null;
 
         // листя, до якого дістають свої колоди (і далі — чи немає там колод сусіднього дерева)
-        Set<BlockPos> own = new HashSet<>(t.logs), seen = new HashSet<>(own), checked = new HashSet<>(all);
+        Set<BlockPos> own = new HashSet<>(t.logs), seeds = top ? Set.of(base) : own, seen = new HashSet<>(seeds), checked = new HashSet<>(all);
         List<BlockPos> reach = new ArrayList<>();
-        ArrayDeque<BlockPos> q = new ArrayDeque<>(t.logs);
+        ArrayDeque<BlockPos> q = new ArrayDeque<>(seeds);
         for (int step = 1; step <= LEAF_STEPS * 2 + BARE_TRUNK && !q.isEmpty() && seen.size() < MAX_LEAVES * 2; step++)
             for (int k = q.size(); k > 0; k--) {
                 BlockPos p = q.poll();
@@ -106,24 +150,34 @@ public final class TreeShape {
                     if (isLeaf(s, wood)) {
                         seen.add(n);
                         q.add(n);
-                        if (step <= LEAF_STEPS && n.getY() > base.getY()) reach.add(n);
-                    } else if (isLog(s, wood) && !checked.contains(n) && !trunk.contains(n)) {
+                        if (step <= LEAF_STEPS && (n.getY() > base.getY() || top && n.getY() == base.getY())) reach.add(n);
+                    } else if (!checked.contains(n) && !trunk.contains(n) && logAt(level, n, wood)) {
                         Set<BlockPos> near = flood(level, n, wood, m -> !own.contains(m) && !trunk.contains(m)
                                 && Math.abs(m.getX() - base.getX()) <= NEAR_RADIUS && Math.abs(m.getZ() - base.getZ()) <= NEAR_RADIUS);
                         if (near == null) { checked.add(n); continue; }
                         checked.addAll(near);
-                        if (!roots(level, near, Set.of()).isEmpty()) foreign.addAll(near);   // стоїть на землі — сусіднє дерево
+                        boolean mine = false;
+                        List<BlockPos> down = new ArrayList<>();
+                        for (BlockPos r : trunk) { down.add(r.below()); mine |= near.contains(r.below()); }
+                        Set<BlockPos> others = roots(level, near, trunk);
+                        if (mine) splitLogs(level, others, down, false, near, foreign, rest, wood);
+                        else if (!others.isEmpty()) foreign.addAll(near);                    // стоїть на землі — сусіднє дерево
                     }
                 }
             }
         if (reach.size() > MAX_LEAVES) return null;
-        if (reach.size() < MIN_LEAVES) return null;
+        if (reach.size() < MIN_LEAVES && !bare(level, t.logs)) return null;
+        // листя нижче зрубу лишається тому стовбуру, що стоїть далі
+        if (!rest.isEmpty()) {
+            Map<BlockPos, Integer> mine = leafCost(level, seeds, wood), low = leafCost(level, rest, wood);
+            reach.removeIf(l -> low.getOrDefault(l, 99) < mine.getOrDefault(l, 99));
+        }
         if (foreign.isEmpty()) t.leaves.addAll(reach);
         else {
             CrownPattern myCrown = CrownPattern.of(level, t.logs, wood), crown = CrownPattern.of(level, foreign, wood);
             List<BlockPos> odd = new ArrayList<>();                      // сусідні колоди без упізнаного малюнка (обстрижена крона, велика ялина)
             for (BlockPos l : foreign) if (!crown.covers(l)) odd.add(l);
-            Map<BlockPos, Integer> mine = leafCost(level, t.logs, wood), other = leafCost(level, foreign, wood),
+            Map<BlockPos, Integer> mine = leafCost(level, seeds, wood), other = leafCost(level, foreign, wood),
                     oddCost = odd.isEmpty() ? Map.of() : leafCost(level, odd, wood);
             int bias = reach.size() >= BIG_CROWN ? KEEP_BIAS_BIG : KEEP_BIAS;
             for (BlockPos l : reach) {
@@ -137,24 +191,104 @@ public final class TreeShape {
             for (BlockPos l : crown.sure)
                 if (own.contains(l) || myCrown.has(l) && level.getBlockState(l).isAir()) t.fill.add(l);
         }
-        // ліани й какао — на своїх колодах і листі
-        List<BlockPos> hosts = new ArrayList<>(t.logs);
-        hosts.addAll(t.leaves);
+        t.vines(level, base.getY());
+        // що під деревом на рівні зарубки: інші зарубки (велика ялина) або ще цілі стовбури
+        for (BlockPos under : trunk) {
+            if (under.equals(base) || !own.contains(under.above())) continue;
+            if (level.getBlockEntity(under) instanceof FellingCutBlockEntity be && !be.felled()) t.cuts.add(under);
+            else if (woodOf(level.getBlockState(under)) != null) {
+                BlockPos c = otherCut(level, under, wood);
+                if (c == null) { t.holders.add(under); continue; }
+                t.cuts.add(c);                                       // цей стовбур підрубано вище чи нижче — він порветься там
+                for (BlockPos p = under.above(); p.getY() <= c.getY(); p = p.above()) t.logs.remove(p);
+                for (BlockPos p = c.above(); p.getY() <= under.getY(); p = p.above()) t.logs.add(p);
+            }
+        }
+        t.cuts.add(0, base);
+        return t;
+    }
+
+    /** Найближча за висотою зарубка на тому самому стовбурі; null — немає */
+    private static BlockPos otherCut(BlockGetter level, BlockPos from, String wood) {
+        for (int d = 1; d <= BIG_SPAN; d++)
+            for (int sg = -1; sg <= 1; sg += 2) {
+                BlockPos c = from.above(d * sg);
+                if (!(level.getBlockEntity(c) instanceof FellingCutBlockEntity be) || be.felled()) continue;
+                boolean one = true;
+                for (int i = 1; i < d; i++) one &= upright(level, from.above(i * sg), wood);
+                if (one) return c;
+            }
+        return null;
+    }
+
+    /** Голий стовбур, з якого верх уже зрубали: листя немає, але це дерево, а не стовп — угорі пень */
+    private static boolean bare(BlockGetter level, java.util.Collection<BlockPos> logs) {
+        for (BlockPos p : logs) if (stump(level, p)) return true;
+        return false;
+    }
+
+    /** Чи колода стоїть на стовбурі, що йде до землі */
+    private static boolean grounded(BlockGetter level, BlockPos pos) {
+        String wood = woodAt(level, pos);
+        while (upright(level, pos.below(), wood)) pos = pos.below();
+        BlockPos u = pos.below();
+        return level.getBlockState(u).isFaceSturdy(level, u, Direction.UP) && woodAt(level, u) == null && !(level.getBlockState(u).getBlock() instanceof LeavesBlock);
+    }
+
+    /** Гілка: падає все, що без колоди base ні за що не тримається (не дійти колодами до жодного стовбура на землі) */
+    private static TreeShape scanBranch(BlockGetter level, BlockPos base) {
+        TreeShape t = new TreeShape();
+        t.branch = true;
+        String wood = t.wood = woodAt(level, base);
+        Set<BlockPos> all = flood(level, base, wood, n -> Math.abs(n.getX() - base.getX()) <= NEAR_RADIUS && Math.abs(n.getZ() - base.getZ()) <= NEAR_RADIUS
+                && Math.abs(n.getY() - base.getY()) <= HEIGHT);
+        if (all == null) return null;
+        Set<BlockPos> held = new HashSet<>(roots(level, all, Set.of()));
+        held.remove(base);
+        if (held.isEmpty()) return null;
+        ArrayDeque<BlockPos> q = new ArrayDeque<>(held);
+        while (!q.isEmpty()) {
+            BlockPos p = q.poll();
+            for (BlockPos m : BlockPos.betweenClosed(p.offset(-1, -1, -1), p.offset(1, 1, 1)))
+                if (!m.equals(base) && all.contains(m) && !held.contains(m)) { BlockPos n = m.immutable(); held.add(n); q.add(n); }
+        }
+        for (BlockPos p : all) if (!held.contains(p) && !p.equals(base)) t.logs.add(p);
+        if (t.logs.size() > MAX_LOGS) return null;
+        // котра половина самої колоди падає: та, що далі від решти дерева
+        Direction.Axis axis = axisAt(level, base);
+        int near = 0;
+        for (BlockPos m : BlockPos.betweenClosed(base.offset(-1, -1, -1), base.offset(1, 1, 1))) {
+            if (held.contains(m)) near += m.get(axis) - base.get(axis);
+            else if (t.logs.contains(m)) near -= m.get(axis) - base.get(axis);
+        }
+        t.hiFalls = near <= 0;
+        Set<BlockPos> seeds = new HashSet<>(t.logs);
+        seeds.add(base);
+        Map<BlockPos, Integer> mine = leafCost(level, seeds, wood), other = leafCost(level, held, wood);
+        for (Map.Entry<BlockPos, Integer> e : mine.entrySet())
+            if (e.getValue() <= LEAF_STEPS && e.getValue() < other.getOrDefault(e.getKey(), 99)) t.leaves.add(e.getKey());
+        if (mine.size() + other.size() < MIN_LEAVES) return null;
+        t.vines(level, Integer.MIN_VALUE);
+        t.cuts.add(base);
+        return t;
+    }
+
+    /** Ліани й какао — на своїх колодах і листі */
+    private void vines(BlockGetter level, int above) {
+        List<BlockPos> hosts = new ArrayList<>(logs);
+        hosts.addAll(leaves);
         Set<BlockPos> vines = new HashSet<>();
         for (BlockPos p : hosts)
             for (Direction d : Direction.values()) {
                 BlockPos n = p.relative(d);
                 BlockState s = level.getBlockState(n);
-                if ((s.is(Blocks.VINE) || s.is(Blocks.COCOA)) && n.getY() > base.getY() && vines.add(n)) t.leaves.add(n);
+                if ((s.is(Blocks.VINE) || s.is(Blocks.COCOA)) && n.getY() > above && vines.add(n)) leaves.add(n);
             }
-        // що під деревом на рівні зарубки: інші зарубки (велика ялина) або ще цілі стовбури
-        for (BlockPos under : trunk) {
-            if (under.equals(base) || !own.contains(under.above())) continue;
-            if (level.getBlockEntity(under) instanceof FellingCutBlockEntity be && !be.felled()) t.cuts.add(under);
-            else if (isLog(level.getBlockState(under), wood)) t.holders.add(under);
-        }
-        t.cuts.add(0, base);
-        return t;
+    }
+
+    /** Колоди, що падають; самої лише половини колоди-зарубки замало — вона сама */
+    private java.util.Collection<BlockPos> seeds() {
+        return logs.isEmpty() ? cuts : logs;
     }
 
     /** Перед самим падінням: листя, якого без цього дерева ніщо не тримає, падає разом із ним */
@@ -162,7 +296,7 @@ public final class TreeShape {
         Set<BlockPos> going = new HashSet<>(leaves);
         going.removeAll(shared);
         Set<BlockPos> have = new HashSet<>(leaves);
-        for (BlockPos p : hanging(level, logs, going)) {
+        for (BlockPos p : hanging(level, seeds(), going)) {
             shared.remove(p);                                            // сусіднє його не втримає — копії в повітрі не лишаємо
             if (isLeaf(level.getBlockState(p), wood) && have.add(p)) leaves.add(p);
         }
@@ -226,8 +360,7 @@ public final class TreeShape {
     }
 
     private static boolean upright(BlockGetter level, BlockPos p, String wood) {
-        BlockState s = level.getBlockState(p);
-        return isLog(s, wood) && s.getValue(RotatedPillarBlock.AXIS) == Direction.Axis.Y;
+        return logAt(level, p, wood) && axisAt(level, p) == Direction.Axis.Y && !stump(level, p);
     }
 
     /** Колоди, з'єднані з from (і навскіс); null — забагато */
@@ -242,7 +375,8 @@ public final class TreeShape {
                 for (int dy = -1; dy <= 1; dy++)
                     for (int dz = -1; dz <= 1; dz++) {
                         BlockPos n = p.offset(dx, dy, dz);
-                        if (out.contains(n) || !where.test(n) || !isLog(level.getBlockState(n), wood)) continue;
+                        if (out.contains(n) || !where.test(n) || !logAt(level, n, wood)) continue;
+                        if (stump(level, n) && !(dx == 0 && dz == 0 && dy == 1)) continue;      // чужий пень поруч — не наше; пень угорі свого стовбура — наше
                         if (out.size() >= MAX_NEAR_LOGS) return null;
                         out.add(n);
                         q.add(n);
@@ -255,7 +389,7 @@ public final class TreeShape {
     private static Set<BlockPos> roots(BlockGetter level, Set<BlockPos> logs, Set<BlockPos> skip) {
         Set<BlockPos> out = new HashSet<>();
         for (BlockPos p : logs) {
-            String wood = woodOf(level.getBlockState(p));
+            String wood = woodAt(level, p);
             if (wood == null || !upright(level, p, wood)) continue;
             BlockPos b = p;
             while (upright(level, b.below(), wood)) b = b.below();
@@ -272,18 +406,20 @@ public final class TreeShape {
         return out;
     }
 
-    /** Дерева торкаються колодами: стовбур — кому належить, гілки — найближчому стовбуру; порівну — тому, що стоїть */
-    private static void splitLogs(BlockGetter level, BlockPos base, Set<BlockPos> trunk, Set<BlockPos> all, Set<BlockPos> foreign, List<BlockPos> own) {
-        Set<BlockPos> others = roots(level, all, trunk);
+    /**
+     * Дерева торкаються колодами: стовбур — кому належить, гілки — найближчому стовбуру; порівну — тому, що стоїть. mine — звідки йде
+     * свій стовбур (угору від зарубки, коли up, інакше — униз)
+     */
+    private static void splitLogs(BlockGetter level, Set<BlockPos> others, List<BlockPos> mine, boolean up, Set<BlockPos> all, Set<BlockPos> foreign,
+                                  java.util.Collection<BlockPos> own, String wood) {
         if (others.isEmpty()) { own.addAll(all); return; }
         Map<BlockPos, Boolean> owner = new HashMap<>();
         ArrayDeque<BlockPos> q = new ArrayDeque<>();
-        String wood = woodOf(level.getBlockState(base.above()));
         for (BlockPos r : others)
             for (BlockPos p = r; upright(level, p, wood); p = p.above())
                 if (all.contains(p) && owner.putIfAbsent(p, false) == null) q.add(p);
-        for (BlockPos r : trunk)
-            for (BlockPos p = r.above(); all.contains(p) && (p.equals(base.above()) || upright(level, p, wood)); p = p.above())
+        for (BlockPos r : mine)
+            for (BlockPos p = r; all.contains(p) && (p.equals(r) || upright(level, p, wood)); p = up ? p.above() : p.below())
                 if (owner.putIfAbsent(p, true) == null) q.add(p);
         while (!q.isEmpty()) {
             BlockPos p = q.poll();
@@ -303,7 +439,7 @@ public final class TreeShape {
         List<BlockPos> bare = new ArrayList<>(), now = new ArrayList<>();
         for (BlockPos l : logs) {
             int up = 0;
-            while (up < BARE_TRUNK && isLog(level.getBlockState(l.above(up + 1)), wood)) up++;
+            while (up < BARE_TRUNK && logAt(level, l.above(up + 1), wood)) up++;
             (up >= BARE_TRUNK && "oak".equals(wood) ? bare : now).add(l);
         }
         for (int c = 1; c <= LEAF_STEPS + BARE_TRUNK; c++) {

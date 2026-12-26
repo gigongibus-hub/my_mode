@@ -64,6 +64,7 @@ public final class ChopClient {
     private static Direction.Axis axis;
     private static float power;
     private static boolean tree;          // рубає стовбур дерева (замах збоку) — інакше колоду / шматок (замах згори)
+    private static boolean branch;        // …але це гілка: рубають згори, поперек неї
     // фізичне тіло (Fij, 21.11: «рубається фізичним»): котре тіло й котра частина; рамка й осі — у системі тіла
     private static int bodyId = -1, bodyPart;
 
@@ -74,7 +75,7 @@ public final class ChopClient {
         Minecraft mc = Minecraft.getInstance();
         BlockPos pos = lookedPos(mc);
         if (PlayerAnims.stuck() || charging || holdOff || mc.player != null && bodyTarget(mc) != null
-                || (pos != null && mc.player != null && (Chopping.canChop(mc.level, mc.player, pos) || aboveCut(mc, pos) != null))) {
+                || (pos != null && mc.player != null && (Chopping.canChop(mc.level, mc.player, pos) || nearCut(mc, pos) != null))) {
             e.setCanceled(true);
             e.setSwingHand(false);
         }
@@ -115,9 +116,9 @@ public final class ChopClient {
         return bodyId >= 0 && mc.level != null && mc.level.getEntity(bodyId) instanceof WoodBodyEntity e && !e.isRemoved() ? e : null;
     }
 
-    /** Дивиться на колоду просто над зарубкою — рубає зарубку (Fij, 25.12: приціл з'їжджав, колода над зарубкою ламалась) */
-    private static BlockPos aboveCut(Minecraft mc, BlockPos pos) {
-        return Chopping.holdsAxe(mc.player) && !mc.player.isShiftKeyDown() ? Felling.cutUnder(mc.level, pos) : null;
+    /** Дивиться на зарубку чи зовсім поруч — рубає її, а не починає нову (Fij, 25.12: приціл з'їжджав, колода над зарубкою ламалась) */
+    private static BlockPos nearCut(Minecraft mc, BlockPos pos) {
+        return Chopping.holdsAxe(mc.player) && !mc.player.isShiftKeyDown() && mc.hitResult != null ? Felling.nearCut(mc.level, pos, mc.hitResult.getLocation().y) : null;
     }
 
     private static BlockPos lookedPos(Minecraft mc) {
@@ -145,7 +146,7 @@ public final class ChopClient {
             charging = true;
             away = 0;
             power = 0;
-            PlayerAnims.playLocal(tree ? PlayerAnim.CHOP_TREE_CHARGE : PlayerAnim.CHOP_LOG_CHARGE);
+            PlayerAnims.playLocal(tree && !branch ? PlayerAnim.CHOP_TREE_CHARGE : PlayerAnim.CHOP_LOG_CHARGE);
             return;
         }
         WoodPiece p = current(mc);
@@ -164,8 +165,8 @@ public final class ChopClient {
         else ModNetwork.CHANNEL.sendToServer(new ChopPacket(target, index, axis.ordinal(), at, power));
         mc.player.swing(InteractionHand.MAIN_HAND);
         charging = false;
-        if (tree) PlayerAnims.cutAt(cutPoint(mc));
-        PlayerAnims.playLocal(tree ? PlayerAnim.CHOP_TREE_STRIKE : PlayerAnim.CHOP_LOG_STRIKE);
+        if (tree && !branch) PlayerAnims.cutAt(cutPoint(mc));
+        PlayerAnims.playLocal(tree && !branch ? PlayerAnim.CHOP_TREE_STRIKE : PlayerAnim.CHOP_LOG_STRIKE);
     }
 
     /** Місце зарубки, куди влучить сокира: під прицілом, на висоті зарубки */
@@ -205,20 +206,21 @@ public final class ChopClient {
             face = f;
             axis = a;
             at = BodyChop.lineAt(be.body, bt[1], a, a.choose(local.x, local.y, local.z) * 16);
-            tree = false;
+            tree = branch = false;
             return true;
         }
         BlockPos pos = lookedPos(mc);
-        BlockPos cutAt = pos == null ? null : aboveCut(mc, pos);
+        BlockPos cutAt = pos == null ? null : nearCut(mc, pos);
         if (cutAt != null && mc.level.getBlockEntity(cutAt) instanceof FellingCutBlockEntity cut) {
             if (follow && !tree) return false;
             bodyId = -1;
             target = cutAt;
             index = 0;
             face = Direction.NORTH;
-            axis = Direction.Axis.Y;
+            axis = cut.axis();
             at = cut.at();
             tree = true;
+            branch = axis != Direction.Axis.Y;
             return true;
         }
         if (pos == null || !Chopping.canChop(mc.level, mc.player, pos)) return false;
@@ -229,7 +231,7 @@ public final class ChopClient {
         if (follow && trunk != tree) return false;
         WoodPiece p = pieces.get(hit[0]);
         Direction f = Direction.from3DDataValue(hit[1]);
-        Direction.Axis a = trunk ? Direction.Axis.Y : Chopping.chooseAxis(p, f, follow && bodyId < 0 ? axis : null, look, Chopping::unit);
+        Direction.Axis a = trunk ? Felling.cutAxis(mc.level, pos) : Chopping.chooseAxis(p, f, follow && bodyId < 0 ? axis : null, look, Chopping::unit);
         if (a == null) return false;
         Vec3 px = eye.subtract(pos.getX(), pos.getY(), pos.getZ()).scale(16).add(look.scale(hit[2] / 1000.0));
         int line = trunk ? Chopping.lineAt(p, a, a.choose(px.x, px.y, px.z)) : com.gigongibus.hungrycows.phys.BlockSeam.lineAt(mc.level, pos, p, a, a.choose(px.x, px.y, px.z));
@@ -243,6 +245,7 @@ public final class ChopClient {
         axis = a;
         at = line;
         tree = trunk;
+        branch = trunk && a != Direction.Axis.Y;
         return true;
     }
 
@@ -358,7 +361,7 @@ public final class ChopClient {
      */
     public static Float lineTurn(float yaw) {
         Minecraft mc = Minecraft.getInstance();
-        if (!charging || axis == null || tree) return null;
+        if (!charging || axis == null || tree && !branch) return null;
         WoodBodyEntity be = body(mc);
         Vec3 n = be != null ? BodyChop.axisWorld(be.body, axis) : Chopping.unit(axis);
         // слід площини на землі ⟂ n; кут від погляду до нього

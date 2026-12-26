@@ -206,6 +206,10 @@ public final class BodyChop {
                 nb.parts.add(p);
                 if (p.kind == Part.BLOCK && !p.leaf) logs = true;
             }
+            if (apart && !old.hinged && WholeLogs.join(nb)) {                    // стовбур — одне ціле: половинки сусідніх колод стають цілою (Fij, 26.12)
+                logs = false;
+                for (Part p : nb.parts) if (p.kind == Part.BLOCK && !p.leaf) logs = true;
+            }
             nb.pos.set(old.pos);
             nb.q.set(old.q);
             nb.w.set(old.w);

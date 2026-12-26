@@ -53,8 +53,11 @@ final class Lattice {
             Part p = b.parts.get(i);
             if (p.gone) continue;
             Vector3d c = BodyChop.cellOf(p), d = new Vector3d(c).sub(first);
-            if (Math.abs(d.x - Math.rint(d.x)) + Math.abs(d.y - Math.rint(d.y)) + Math.abs(d.z - Math.rint(d.z)) > 0.05) return null;
-            d.set(Math.rint(d.x), Math.rint(d.y), Math.rint(d.z));
+            boolean even = Math.abs(d.x - Math.rint(d.x)) + Math.abs(d.y - Math.rint(d.y)) + Math.abs(d.z - Math.rint(d.z)) <= 0.05;
+            if (!even && p.kind == Part.PIECE) return null;
+            // межі колод у стовбурі зсунулись (`WholeLogs`), а гілки й листя — ні: їх усі разом посунути до найближчої клітинки
+            if (even) d.set(Math.rint(d.x), Math.rint(d.y), Math.rint(d.z));
+            else d.set(Math.floor(d.x + 0.499), Math.floor(d.y + 0.499), Math.floor(d.z + 0.499));
             turn.transform(d);
             off[i] = new int[]{ (int) Math.round(d.x), (int) Math.round(d.y), (int) Math.round(d.z) };
             if (p.leaf) continue;
