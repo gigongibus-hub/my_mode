@@ -110,6 +110,15 @@ public final class Felling {
                 }
             });
 
+    /** Листок дуба, що падає (Fij, 26.12, 9 текстур) — `client/OakLeafParticle` */
+    public static final RegistryObject<net.minecraft.core.particles.SimpleParticleType> OAK_LEAF =
+            com.gigongibus.hungrycows.glue.Glue.PARTICLES.register("oak_leaf", () -> new net.minecraft.core.particles.SimpleParticleType(false));
+
+    /** Чим сиплеться крона: дуб — справжніми листками, решта (ялина) — старими частинками гри old */
+    public static net.minecraft.core.particles.ParticleOptions leafFx(BlockState leaf, net.minecraft.core.particles.ParticleType<BlockParticleOption> old) {
+        return leaf.is(Blocks.OAK_LEAVES) ? OAK_LEAF.get() : new BlockParticleOption(old, leaf);
+    }
+
     public static void init() {
     }
 
@@ -259,7 +268,7 @@ public final class Felling {
             BlockPos p = pos.offset(level.random.nextInt(7) - 3, 3 + level.random.nextInt(6), level.random.nextInt(7) - 3);
             BlockState s = level.getBlockState(p);
             if (!s.is(net.minecraft.tags.BlockTags.LEAVES)) continue;
-            level.sendParticles(new BlockParticleOption(ParticleTypes.FALLING_DUST, s), p.getX() + 0.5, p.getY() - 0.1, p.getZ() + 0.5, 1, 0.4, 0, 0.4, 0);
+            level.sendParticles(leafFx(s, ParticleTypes.FALLING_DUST), p.getX() + 0.5, p.getY() - 0.1, p.getZ() + 0.5, 1, 0.4, 0, 0.4, 0);
             n--;
         }
     }

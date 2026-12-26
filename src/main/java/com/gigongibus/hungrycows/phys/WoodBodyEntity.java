@@ -68,6 +68,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     public static final double PUNCH = 0.9;            // ЛКМ по шматку: поштовх (маса × бл./с; Fij «важче»: було 1,5)
     public static final int CREAK_EVERY = 9;           // поки хилиться на пні — тріщить
     public static final double LEAF_SHED = 0.25;       // листя обривається в польоті: частинок за тік на рад/с
+    public static final int LEAF_SHED_TIMES = 12;    // …і стільки разів за тік: листя видно, поки дерево летить (Fij, 26.12: справжні листки; було 4)
     public static final int MAX_AGE = 20 * 120;        // 2 хв і досі рухається — однаково стає блоками
     public static final double BESIDE = 1.5;           // відрубана колода ближче стількох блоків до стовбура — ще «біля нього»
     public static final byte TREE = 0, PIECE = 1;
@@ -249,7 +250,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                 Part p = b.parts.get(i);
                 if (p.gone || p.state == null) continue;
                 Vector3d c = b.toWorld(p.c.x, p.c.y, p.c.z, new Vector3d());
-                level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, p.state), c.x, c.y, c.z, 3, 0.3, 0.3, 0.3, 0.05);
+                level.sendParticles(com.gigongibus.hungrycows.fell.Felling.leafFx(p.state, ParticleTypes.BLOCK), c.x, c.y, c.z, 3, 0.3, 0.3, 0.3, 0.05);
             }
             discard();
             return;
@@ -755,12 +756,13 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         if (body.parts.isEmpty() || kind != TREE) return;
         float speed = prevQ.angle() == curQ.angle() && prevQ.equals(curQ) ? 0 : new Quaternionf(curQ).mul(new Quaternionf(prevQ).invert()).angle() * 20;
         if (speed < 0.2F) return;
-        int n = (int) (speed * LEAF_SHED * 4) + (random.nextFloat() < speed * LEAF_SHED ? 1 : 0);
+        int n = (int) (speed * LEAF_SHED * LEAF_SHED_TIMES) + (random.nextFloat() < speed * LEAF_SHED ? 1 : 0);
         for (int k = 0; k < n; k++) {
             Part p = body.parts.get(random.nextInt(body.parts.size()));
             if (!p.leaf || p.gone || p.state == null) continue;
+            if (!p.state.is(net.minecraft.world.level.block.Blocks.OAK_LEAVES) && random.nextInt(3) > 0) continue;      // ялина — старі частинки, як було
             Vector3d c = body.toWorld(p.c.x, p.c.y, p.c.z, new Vector3d());
-            level().addParticle(new BlockParticleOption(ParticleTypes.FALLING_DUST, p.state), c.x + random.nextGaussian() * 0.4,
+            level().addParticle(com.gigongibus.hungrycows.fell.Felling.leafFx(p.state, ParticleTypes.FALLING_DUST), c.x + random.nextGaussian() * 0.4,
                     c.y + random.nextGaussian() * 0.4, c.z + random.nextGaussian() * 0.4, 0, 0, 0);
         }
     }

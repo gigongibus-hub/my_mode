@@ -1075,7 +1075,7 @@ public final class PhysicsWorld {
         if (p.state != null && p.state.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock && level.random.nextFloat() < 0.5F)
             Block.dropResources(p.state, level, pos, null);
         if (p.state != null && level.random.nextInt(3) == 0)
-            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, p.state), at.x, at.y + LEAF_R, at.z, 4, 0.3, 0.3, 0.3, 0.05);
+            level.sendParticles(com.gigongibus.hungrycows.fell.Felling.leafFx(p.state, ParticleTypes.BLOCK), at.x, at.y + LEAF_R, at.z, 4, 0.3, 0.3, 0.3, 0.05);
     }
 
     // ---------- гупання ----------
@@ -1188,7 +1188,7 @@ public final class PhysicsWorld {
                     // гальмує (кожен листок раз); решту листя (повалених дерев, поставлене) ламає, як було
                     if (!owner.brushed.add(pos.asLong())) continue;
                     if (com.gigongibus.hungrycows.fell.TreeShape.standingLeaf(level, pos, q -> FallenLogs.get(level).isFallen(level, q))) {
-                        level.sendParticles(new net.minecraft.core.particles.BlockParticleOption(net.minecraft.core.particles.ParticleTypes.BLOCK, s),
+                        level.sendParticles(com.gigongibus.hungrycows.fell.Felling.leafFx(s, net.minecraft.core.particles.ParticleTypes.BLOCK),
                                 p.x, p.y, p.z, 3, 0.3, 0.3, 0.3, 0.02);
                         if (n % 6 == 0) level.playSound(null, pos, net.minecraft.sounds.SoundEvents.GRASS_BREAK, net.minecraft.sounds.SoundSource.BLOCKS, 0.7F, 0.7F);
                     } else level.destroyBlock(pos, level.random.nextFloat() < LEAF_DROP);
