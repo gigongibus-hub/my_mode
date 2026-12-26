@@ -824,6 +824,70 @@ public class HungryCowTrunkTests {
         h.succeed();
     }
 
+    /** Голий пень на 2–3 колоди (Fij, 26.12): сам від часу не падає (крони, що тягне вниз, немає); перерубав — верх злітає й лягає, а не зависає навскіс */
+    @GameTest(template = "arena", batch = "trunk_bare", timeoutTicks = 700)
+    public static void bareStumpFallsOnlyWhenCut(GameTestHelper h) {
+        BlockPos b = start(h);
+        HungryCowFellTests.clear(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        var rnd = RandomSource.create(11);
+        BlockPos[] at = { b.offset(-4, 0, -4), b.offset(4, 0, -4), b.offset(-4, 0, 4), b.offset(4, 0, 4) };
+        int early = 0;
+        for (int i = 0; i < 4; i++) {
+            int tall = 2 + i % 2;
+            // пень — як після падіння: дерево росло, верх зрубано; лишились голі колоди із зарубкою
+            for (int y = 0; y < tall; y++) lvl.setBlock(at[i].above(y), Blocks.OAK_LOG.defaultBlockState(), 3);
+            lvl.setBlock(at[i].below(), Blocks.GRASS_BLOCK.defaultBlockState(), 3);
+            lvl.setBlock(at[i], Felling.FELLING_CUT.get().defaultBlockState(), 3);
+            var be = (FellingCutBlockEntity) lvl.getBlockEntity(at[i]);
+            be.start(Direction.EAST, 8, "oak", 1, Direction.Axis.Y, false);
+            while (be.depth() < 11.3F) {
+                around(p, at[i], rnd.nextDouble() * 6.28);
+                float was = be.depth();
+                if (Chopping.chop(lvl, p, at[i], 0, Direction.Axis.Y, 8, 0.6F) == Chopping.Result.CLEAN || be.depth() <= was) { early++; break; }
+            }
+            be.standFor(1);
+        }
+        int early1 = early;
+        h.runAfterDelay(100, () -> {
+            int alone = 0;
+            for (BlockPos q : at) if (felled(lvl, q)) alone++;
+            for (BlockPos q : at) for (int k = 0; k < 40 && !felled(lvl, q); k++) { around(p, q, k); Chopping.chop(lvl, p, q, 0, Direction.Axis.Y, 8, 1F); }
+            p.moveTo(b.getX() + 0.5, b.getY(), b.getZ() + 0.5);
+            int before = early0(lvl, at);
+            int al = alone;
+            h.runAfterDelay(400, () -> {
+                StringBuilder log = new StringBuilder();
+                int hang = 0;
+                for (WoodBodyEntity e : bodies(lvl, b)) {
+                    double flat = 0, low = e.getY() - b.getY();                    // котрась грань рівно донизу — лежить чи стоїть
+                    for (int k = 0; k < 3; k++) flat = Math.max(flat, Math.abs(e.body.q.transform(new org.joml.Vector3d(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0)).y));
+                    double tilt = Math.toDegrees(Math.acos(Math.min(1, flat)));
+                    log.append(String.format(" [нахил %.0f°, висота %.2f, спить %s, шарнір %s]", tilt, low, e.body.asleep, e.body.hinged));
+                    if (tilt > 12) hang++;
+                }
+                LOG.info("[тест] bareStumpFallsOnlyWhenCut: зарано {}, саме впало {}, перерубано {}, косо лежать {}:{}", early1, al, before, hang, log);
+                drop(lvl, b);
+                HungryCowFellTests.clear(h);
+                for (BlockPos q : at) for (int y = 0; y < 3; y++) lvl.setBlock(q.above(y), Blocks.AIR.defaultBlockState(), 3);
+                h.assertTrue(early1 == 0 && al == 0 && before == 4, "пень упав сам: " + early1 + " " + al + " " + before);
+                h.assertTrue(hang == 0, "висить навскіс:" + log);
+                h.succeed();
+            });
+        });
+    }
+
+    private static int early0(ServerLevel lvl, BlockPos[] at) {
+        int n = 0;
+        for (BlockPos q : at) if (felled(lvl, q)) n++;
+        return n;
+    }
+
+    private static void around(Player p, BlockPos c, double a) {
+        p.moveTo(c.getX() + 0.5 + Math.cos(a) * 2, c.getY(), c.getZ() + 0.5 + Math.sin(a) * 2, (float) Math.toDegrees(Math.atan2(Math.cos(a), -Math.sin(a))), 30);
+    }
+
     private static void wipe(ServerLevel lvl, BlockPos b) {
         drop(lvl, b);
         for (BlockPos q : BlockPos.betweenClosed(b.offset(-7, 0, -7), b.offset(7, 34, 7))) {

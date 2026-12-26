@@ -117,6 +117,7 @@ public class FellingCutBlockEntity extends BlockEntity {
 
     private final java.util.List<Cut> cuts = new java.util.ArrayList<>(java.util.List.of(new Cut()));
     private Cut now = cuts.get(0);               // з якою зарубкою зараз працюємо; у пня — та, по якій упало
+    boolean bare;                                // вище немає крони — само не падає (`Felling.bare`); не зберігається
     public long lastPush = -100;
     private boolean felled;                      // дерево впало — лишився пень заввишки at
     private String wood = "oak";                 // вид дерева (дуб, ялина)

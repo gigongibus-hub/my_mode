@@ -80,6 +80,7 @@ public final class Felling {
     public static final float PUSH_TIRED = 0.1F;     // стомлює
     public static final double STRAIGHT = 0.35;      // лягає майже рівно вздовж блоків: від відхилення лишається 35% (Fij: «падає не рівно»)
     public static final int MIN_AT = 1, MAX_AT = 15; // висота розрубу в колоді (пікс.): будь-яка (Fij, 26.12: «рубати де завгодно»; було 3–13)
+    public static final int SLIDE_LOGS = 4;          // голий верх до 4 колод над зарубкою, упавши, з'їжджає з пня геть, а не спирається на нього навскіс (`WoodBodyEntity.slideOff`)
     public static final double SLICE_SPEED = 1.2;    // відрубане від пня відсувається від гравця (бл./с)
     public static final int DEFAULT_AT = 5;          // спершу рамка низько — пень невисокий
     public static final double NOTCH_WEIGHT = 1.0;   // напрям падіння: бік зарубки …
@@ -245,7 +246,7 @@ public final class Felling {
             player.getMainHandItem().hurtAndBreak(1, player, pl -> pl.broadcastBreakEvent(EquipmentSlot.MAINHAND));
         com.gigongibus.hungrycows.axe.HandAxe.splinter(player);          // шорсткий держак — часом скалка
         boolean gives = be.depth() >= FELL_DEPTH
-                || level.random.nextFloat() < GIVE_CHANCE * power * (be.depth() - GIVE_FROM) / (FELL_DEPTH - GIVE_FROM);
+                || !bare(level, pos) && level.random.nextFloat() < GIVE_CHANCE * power * (be.depth() - GIVE_FROM) / (FELL_DEPTH - GIVE_FROM);
         if (stump) {
             if (!gives) return Chopping.Result.STUCK;
             level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.SPLIT.get(), SoundSource.BLOCKS, 1F, 0.9F);
@@ -306,6 +307,8 @@ public final class Felling {
 
     private static void weakenOne(ServerLevel level, BlockPos pos, FellingCutBlockEntity be) {
         if (be.depth() < WEAK_DEPTH) return;
+        if ((level.getGameTime() + pos.asLong()) % 20 == 0) be.bare = bare(level, pos);
+        if (be.bare) return;
         if (be.standFor() <= 0) be.standFor(standTicks(be.depth(), level.random));
         be.pushed(Math.max(0, be.pushed() - PUSH_CALM));
         float before = be.standFor();
@@ -321,8 +324,15 @@ public final class Felling {
         be.standFor(1);                                                      // нікого поруч — чекає
         if (level.getGameTime() % 20 != 0 || !level.players().isEmpty()
                 && !level.hasNearbyAlivePlayer(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, WEAK_PLAYER)) return;
+        if (be.bare = bare(level, pos)) return;
         if (readyToFall(level, pos, WEAK_DEPTH)) fell(level, pos, be);
         else be.standFor(0);                                                 // ще тримають інші стовбури — відлік знову
+    }
+
+    /** Вище лише голий стовбур, без крони, — тягнути його донизу нема чому: стоїть, поки не перерубають (Fij, 26.12: пень з двох колод падав сам) */
+    static boolean bare(ServerLevel level, BlockPos pos) {
+        TreeShape t = TreeShape.scan(level, pos);
+        return t == null || !t.branch && t.leaves.isEmpty();
     }
 
     /** Гравець штовхнув кулаком підрубане дерево (`Pushing`): хитається, тріщить, сипле листям — і врешті падає від нього */
@@ -436,6 +446,7 @@ public final class Felling {
         body.hingeRelease = Math.toRadians(HINGE_RELEASE_DEG + HINGE_PER_PX * Math.max(0, 16 - Math.max(FELL_DEPTH, maxDepth)));
         body.recompute();
         WoodBodyEntity e = new WoodBodyEntity(level, body, WoodBodyEntity.TREE);
+        if (tree.leaves.isEmpty() && tree.logs.size() <= SLIDE_LOGS) e.slideOff(cx, cz, dir, half);
         level.addFreshEntity(e);
         level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CRACK.get(), SoundSource.BLOCKS, 1.5F, 0.7F + level.random.nextFloat() * 0.15F);
         level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CREAK.get(), SoundSource.BLOCKS, 1.5F, 0.6F);

@@ -281,20 +281,15 @@ public final class CarvedLog {
         }
     }
 
-    /** Що вирубано в клітинці, знизу вгору; деінде стирчить волокно, що не зрубалось (`Notch.sticks`) */
+    /** Що вирубано в клітинці, знизу вгору */
     private static List<Span> voids(List<Sec> secs, int[] seeds, int x, int z) {
         List<Span> l = new ArrayList<>();
         for (int i = 0; i < seeds.length; i++) {
             Sec s = secs.get(i);
             boolean whole = s.whole(x, z);
             if (whole && s.lo != null && s.hi != null) continue;
-            float[] a = s.lo == null ? all(-FAR) : whole ? all(torn(s.at, x, z, true, seeds[i])) : corners(s.lo, x, z);
-            float[] b = s.hi == null ? all(FAR) : whole ? all(torn(s.at, x, z, false, seeds[i])) : corners(s.hi, x, z);
-            if (!whole) for (int k = 0; k < 4; k++) {
-                float room = (b[k] - a[k]) * 0.4F;
-                if (s.lo != null) a[k] += Math.min(room, Notch.sticks(s.lo, x, z));
-                if (s.hi != null) b[k] -= Math.min(room, Notch.sticks(s.hi, x, z));
-            }
+            float[] a = s.lo == null ? all(-FAR) : whole ? broken(s.lo, s.at, x, z, true, seeds[i]) : corners(s.lo, x, z);
+            float[] b = s.hi == null ? all(FAR) : whole ? broken(s.hi, s.at, x, z, false, seeds[i]) : corners(s.hi, x, z);
             l.add(new Span(a, b));
         }
         if (l.size() < 2) return l;
@@ -353,9 +348,15 @@ public final class CarvedLog {
         return false;
     }
 
-    /** Порвані волокна: на пні стирчать угору, на стовбурі — донизу */
-    private static float torn(int at, int x, int z, boolean stump, int seed) {
-        float n = Notch.noise(x, z, 3 + seed);
+    /** Злам, де не дорубали: суцільна нерівна поверхня — висоти в кутах, спільних для сусідніх клітинок, а не окремі стовпчики (Fij, 26.12: «дивні пікселі») */
+    private static float[] broken(float[] p, int at, int x, int z, boolean stump, int seed) {
+        return new float[]{ torn(p, at, x, z, stump, seed), torn(p, at, x, z + 1, stump, seed), torn(p, at, x + 1, z + 1, stump, seed), torn(p, at, x + 1, z, stump, seed) };
+    }
+
+    private static float torn(float[] p, int at, int cx, int cz, boolean stump, int seed) {
+        for (int z = cz - 1; z <= cz; z++) for (int x = cx - 1; x <= cx; x++)
+            if (x >= 0 && z >= 0 && x < 16 && z < 16 && !Notch.whole(p, x, z)) return p[cz * 17 + cx];      // край зламу сходиться із зарубкою
+        float n = Notch.noise(cx, cz, 3 + seed);
         return stump ? at + Notch.SPLINTERS * n * n : at - Notch.SPLINTERS * (1 - n) * (1 - n) * 0.6F;
     }
 

@@ -27,9 +27,8 @@ public final class Notch {
     public static final int FACETS_MIN = 6, FACETS_MAX = 18;           // скільки плескатих слідів сокири на кожному боці
     public static final float FACET_MIN = 0.7F, FACET_MAX = 2.4F;      // які вони глибокі (пікс.)
     public static final float TILT = 0.22F;                            // кожен слід ще й нахилений по-своєму (пікс. на піксель)
-    public static final float STICKS_MIN = 0.01F, STICKS_MAX = 0.05F;  // частка клітинок, де стирчить незрубане волокно …
-    public static final float STICK = 2.2F;                            // … заввишки до 2,2 пікс.
-    public static final float SPLINTERS = 3F;        // на пні й на стовбурі стирчать волокна, що порвались (до 3 пікс.), щоразу інші (Fij, 26.12: «ламалось рандомно»)
+    public static final float SPLINTERS = 2.2F;      // де стовбур не дорубали, а він зламався, — нерівний злам (зубці до 2,2 пікс.), щоразу інший (Fij, 26.12: «ламалось рандомно»; окремі стовпчики-пікселі прибрано)
+    public static final int ALONE = 1;               // клітинка, що тримається лише за одну сусідню, відлітає разом з ударом — не стирчить стовпчиком
 
     private final long[] cut = new long[4];
     private int removed;
@@ -103,7 +102,23 @@ public final class Notch {
             mx += best % N + 0.5F;
             mz += best / N + 0.5F;
         }
+        trim();
         return got == 0 ? null : new Vec2(mx / got, mz / got);
+    }
+
+    /** Тоненьке, що лишилось стирчати, відламується */
+    private void trim() {
+        for (boolean more = true; more && removed < N * N; ) {
+            more = false;
+            for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) if (!isCut(x, z)) {
+                int near = 0;
+                for (Direction d : Direction.Plane.HORIZONTAL) {
+                    int nx = x + d.getStepX(), nz = z + d.getStepZ();
+                    if (nx >= 0 && nz >= 0 && nx < N && nz < N && !isCut(nx, nz)) near++;
+                }
+                if (near <= ALONE) { set(x, z); more = true; }
+            }
+        }
     }
 
     /** Де промінь входить у квадрат стовбура; null — повз */
@@ -119,7 +134,7 @@ public final class Notch {
         return t0 > t1 ? null : new double[]{ px + dx * t0, pz + dz * t0 };
     }
 
-    /** Кутів сітки 17×17, далі — чи ціла кожна з 16×16 клітинок (1 — ціла; менше нуля — вирубана, але стирчить волокно) */
+    /** Кутів сітки 17×17, далі — чи ціла кожна з 16×16 клітинок (1 — ціла) */
     public static final int CORNERS = 17 * 17, PROFILE = CORNERS + N * N;
 
     public static boolean whole(float[] profile, int x, int z) { return profile[CORNERS + z * N + x] > 0.5F; }
@@ -141,7 +156,7 @@ public final class Notch {
         float lack = 1 - up / MAX_UP, down = Math.min(MAX_DOWN + (MAX_UP - MAX_DOWN) * lack, room);
         float slope = OPEN_DOWN + (OPEN_UP - OPEN_DOWN) * lack;
         java.util.Random rnd = new java.util.Random(seed * 0x9E3779B97F4A7C15L);
-        float wide = seed == 0 ? 1 : lerp(rnd, WIDE_MIN, WIDE_MAX), deep = lerp(rnd, FACET_MIN, FACET_MAX), stick = lerp(rnd, STICKS_MIN, STICKS_MAX);
+        float wide = seed == 0 ? 1 : lerp(rnd, WIDE_MIN, WIDE_MAX), deep = lerp(rnd, FACET_MIN, FACET_MAX);
         float[][] low = facets(rnd), high = facets(rnd);
         for (int z = 0; z <= N; z++) for (int x = 0; x <= N; x++) {
             float d2 = 24 * 24;                               // до найближчої цілої клітинки (до її краю)
@@ -155,15 +170,9 @@ public final class Notch {
             hi[z * 17 + x] = Math.max(-18, Math.min(18, at + h - Math.min(h * 0.7F, f * facet(high, x, z))));    // ±18 — стільки влазить у збереження
             lo[z * 17 + x] = Math.max(-18, Math.min(18, at - l + Math.min(l * 0.7F, f * facet(low, x, z))));
         }
-        for (int i = 0; i < N * N; i++) for (int k = 0; k < 2; k++) {
-            boolean one = noise(i % N, i / N, 71 + seed + k) < stick;
-            (k == 0 ? lo : hi)[CORNERS + i] = !isCut(i % N, i / N) ? 1 : one ? -STICK * (0.3F + 0.7F * noise(i % N, i / N, 91 + seed + k)) : 0;
-        }
+        for (int i = 0; i < N * N; i++) lo[CORNERS + i] = hi[CORNERS + i] = isCut(i % N, i / N) ? 0 : 1;
         return new float[][]{ lo, hi };
     }
-
-    /** На скільки пікселів у цій (вирубаній) клітинці стирчить незрубане волокно */
-    public static float sticks(float[] profile, int x, int z) { return Math.max(0, -profile[CORNERS + z * N + x]); }
 
     private static float lerp(java.util.Random r, float a, float b) { return a + (b - a) * r.nextFloat(); }
 

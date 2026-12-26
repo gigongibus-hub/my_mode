@@ -235,6 +235,38 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         return leaving == 0 && super.shouldBeSaved();
     }
 
+    private static final double SLIDE_SPEED = 1.6;      // з'їжджає з пня (бл./с) …
+    private static final int SLIDE_TICKS = 60;          // … щонайдовше 3 с
+    private static final double SLIDE_CLEAR = 0.1;      // … поки не відійде від нього на 0,1 бл.
+    private int slide;
+    private double slideX, slideZ, slideDx, slideDz, slideHalf;
+
+    /** Голий верх пня впав — хай не зависає, спершись на пень: з'їжджає в бік падіння, поки весь не опиниться поруч (Fij, 26.12) */
+    public void slideOff(double x, double z, net.minecraft.world.phys.Vec3 dir, double half) {
+        slide = SLIDE_TICKS;
+        slideX = x;
+        slideZ = z;
+        slideDx = dir.x;
+        slideDz = dir.z;
+        slideHalf = half;
+    }
+
+    private void slide() {
+        if (slide <= 0 || body.hinged) return;
+        slide--;
+        Vector3d w = new Vector3d();
+        double near = 1e9;
+        for (Part p : body.parts) if (!p.gone && !p.leaf) for (int k = 0; k < 8; k++) {
+            body.toWorld(p.c.x + ((k & 1) == 0 ? -p.hx : p.hx), p.c.y + ((k & 2) == 0 ? -p.hy : p.hy), p.c.z + ((k & 4) == 0 ? -p.hz : p.hz), w);
+            near = Math.min(near, (w.x - slideX) * slideDx + (w.z - slideZ) * slideDz);
+        }
+        if (near > slideHalf + SLIDE_CLEAR) { slide = 0; return; }
+        double add = SLIDE_SPEED - body.v.x * slideDx - body.v.z * slideDz;
+        if (add > 0) body.v.add(slideDx * add, 0, slideDz * add);
+        body.asleep = false;
+        body.still = 0;
+    }
+
     /** Після кроку фізики (з `PhysicsWorld.tick`): сон, блоки, істоти, звуки, передача гравцям */
     void afterPhysics() {
         ServerLevel level = (ServerLevel) level();
@@ -255,6 +287,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             discard();
             return;
         }
+        slide();
         if (!b.asleep) {
             world.crushPlants(this);
             if (b.v.length() < PhysicsWorld.SLEEP_V && b.w.length() < PhysicsWorld.SLEEP_W && !b.hinged) {
