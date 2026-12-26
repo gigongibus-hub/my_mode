@@ -1,1 +1,16 @@
-{"replace": false, "values": ["hungrycows:salt_lick", "hungrycows:salt_ore", "hungrycows:salt_pan", "hungrycows:salt_block"]}
+{
+  "replace": false,
+  "values": [
+    "hungrycows:salt_lick",
+    "hungrycows:salt_ore",
+    "hungrycows:salt_pan",
+    "hungrycows:salt_block",
+    "hungrycows:pumice_gray",
+    "hungrycows:pumice_red",
+    "hungrycows:pumice_blue",
+    "hungrycows:pumice_ash",
+    "hungrycows:pumice_black",
+    "hungrycows:pumice_brown",
+    "hungrycows:pumice_light"
+  ]
+}

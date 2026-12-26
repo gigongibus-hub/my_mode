@@ -113,5 +113,20 @@
   "subtitles.hungrycows.sick": "Корова хрипко мукає",
   "subtitles.hungrycows.rustle": "Шелестить трава",
   "subtitles.hungrycows.howl": "Виє вовк",
-  "subtitles.hungrycows.howl_pack": "Виє зграя вовків"
+  "subtitles.hungrycows.howl_pack": "Виє зграя вовків",
+  "block.hungrycows.pumice_gray": "Сіра пемза",
+  "item.hungrycows.pumice_gray_piece": "Шматок сірої пемзи",
+  "block.hungrycows.pumice_red": "Червонувата пемза",
+  "item.hungrycows.pumice_red_piece": "Шматок червонуватої пемзи",
+  "block.hungrycows.pumice_blue": "Синювата пемза",
+  "item.hungrycows.pumice_blue_piece": "Шматок синюватої пемзи",
+  "block.hungrycows.pumice_ash": "Попеляста пемза",
+  "item.hungrycows.pumice_ash_piece": "Шматок попелястої пемзи",
+  "block.hungrycows.pumice_black": "Чорна пемза",
+  "item.hungrycows.pumice_black_piece": "Шматок чорної пемзи",
+  "block.hungrycows.pumice_brown": "Бура пемза",
+  "item.hungrycows.pumice_brown_piece": "Шматок бурої пемзи",
+  "block.hungrycows.pumice_light": "Світла пемза",
+  "item.hungrycows.pumice_light_piece": "Шматок світлої пемзи",
+  "entity.hungrycows.pumice": "Пемза"
 }

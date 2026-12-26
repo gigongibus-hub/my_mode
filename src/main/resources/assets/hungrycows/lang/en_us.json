@@ -113,5 +113,20 @@
   "subtitles.hungrycows.sick": "Cow moos hoarsely",
   "subtitles.hungrycows.rustle": "Grass rustles",
   "subtitles.hungrycows.howl": "Wolf howls",
-  "subtitles.hungrycows.howl_pack": "Wolf pack howls"
+  "subtitles.hungrycows.howl_pack": "Wolf pack howls",
+  "block.hungrycows.pumice_gray": "Gray Pumice",
+  "item.hungrycows.pumice_gray_piece": "Gray Pumice Piece",
+  "block.hungrycows.pumice_red": "Reddish Pumice",
+  "item.hungrycows.pumice_red_piece": "Reddish Pumice Piece",
+  "block.hungrycows.pumice_blue": "Bluish Pumice",
+  "item.hungrycows.pumice_blue_piece": "Bluish Pumice Piece",
+  "block.hungrycows.pumice_ash": "Ash Pumice",
+  "item.hungrycows.pumice_ash_piece": "Ash Pumice Piece",
+  "block.hungrycows.pumice_black": "Black Pumice",
+  "item.hungrycows.pumice_black_piece": "Black Pumice Piece",
+  "block.hungrycows.pumice_brown": "Brown Pumice",
+  "item.hungrycows.pumice_brown_piece": "Brown Pumice Piece",
+  "block.hungrycows.pumice_light": "Light Pumice",
+  "item.hungrycows.pumice_light_piece": "Light Pumice Piece",
+  "entity.hungrycows.pumice": "Pumice"
 }
