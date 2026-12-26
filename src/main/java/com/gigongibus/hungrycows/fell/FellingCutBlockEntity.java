@@ -106,6 +106,8 @@ public class FellingCutBlockEntity extends BlockEntity {
         changed();
     }
 
+    public java.util.List<com.gigongibus.hungrycows.client.CarvedLog.Quad> mesh;     // грані для малювання (лише в грі гравця); null — порахувати знову
+
     public static final int STUMP_MIN = 4;       // пень (цурпалок) нижчий за 4 пікс. уже не рубається — ламається сокирою
 
     private final java.util.List<Cut> cuts = new java.util.ArrayList<>(java.util.List.of(new Cut()));
@@ -284,6 +286,7 @@ public class FellingCutBlockEntity extends BlockEntity {
     }
 
     public void changed() {
+        mesh = null;
         for (Cut c : cuts) c.profile = null;
         for (Cut c : spills) c.profile = null;
         setChanged();
@@ -322,6 +325,7 @@ public class FellingCutBlockEntity extends BlockEntity {
         cuts.add(Cut.load(tag));
         if (tag.contains("Second")) cuts.add(Cut.load(tag.getCompound("Second")));      // 1.0.26
         for (var one : tag.getList("More", net.minecraft.nbt.Tag.TAG_COMPOUND)) cuts.add(Cut.load((CompoundTag) one));
+        mesh = null;
         spills.clear();
         for (var one : tag.getList("Spills", net.minecraft.nbt.Tag.TAG_COMPOUND)) spills.add(Cut.load((CompoundTag) one));
         now = cuts.get(0);

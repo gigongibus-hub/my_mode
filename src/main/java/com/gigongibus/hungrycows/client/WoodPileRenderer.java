@@ -225,25 +225,26 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
         TextureAtlasSprite[] tex = { atlas.apply(rl[w.anyBark() ? 0 : 1]), atlas.apply(FellingCutRenderer.fresh(w.wood)), atlas.apply(rl[w.anyBark() ? 2 : 3]) };
-        // зруби з тієї самої колоди — межі між ними для кожної клітинки (`CarvedLog.splits`); складено з різних колод — до середини, як було
+        // зруби з тієї самої колоди — разом (`CarvedLog.build`); складено з різних колод — кожен до середини між ними
         java.util.List<com.gigongibus.hungrycows.chop.Carve> all = new java.util.ArrayList<>();
         boolean one = true;
         for (var c = w.carve; c != null; c = c.other) { all.add(c); one &= java.util.Arrays.equals(c.box, w.carve.box) && java.util.Arrays.equals(c.m, w.carve.m); }
-        if (!one || all.size() < 2) { for (var c : all) carved(w, c, c.shareAll(w.carve), null, null, tex, vc, p, lit, level, turn, light, shaded); return; }
-        all.sort(java.util.Comparator.comparingInt(c -> c.at));
-        int n = all.size();
-        int[] ats = new int[n];
-        java.util.List<float[]> los = new java.util.ArrayList<>(), his = new java.util.ArrayList<>();
-        for (int i = 0; i < n; i++) { ats[i] = all.get(i).at; los.add(all.get(i).lo); his.add(all.get(i).hi); }
-        float[][] split = CarvedLog.splits(los, his, ats, w.carve.box[1], w.carve.box[4]);
-        for (int i = 0; i < n; i++) carved(w, all.get(i), w.carve.box, i == 0 ? null : split[i], i == n - 1 ? null : split[i + 1], tex, vc, p, lit, level, turn, light, shaded);
+        if (one) {
+            if (w.carve.mesh == null) w.carve.mesh = CarvedLog.build(all.stream().map(c -> new CarvedLog.Sec(c.lo, c.hi, c.at)).toList(), w.carve.box);
+            carved(w, w.carve, w.carve.mesh, tex, vc, p, lit, level, turn, light, shaded);
+            return;
+        }
+        for (var c : all) {
+            int[] box = c.shareAll(w.carve);
+            if (c.mesh == null) c.mesh = box[1] >= box[4] ? java.util.List.of() : CarvedLog.build(java.util.List.of(new CarvedLog.Sec(c.lo, c.hi, c.at)), box);
+            carved(w, c, c.mesh, tex, vc, p, lit, level, turn, light, shaded);
+        }
     }
 
-    private static void carved(WoodPiece w, com.gigongibus.hungrycows.chop.Carve carve, int[] box, float[] from, float[] to, TextureAtlasSprite[] tex, VertexConsumer vc,
+    private static void carved(WoodPiece w, com.gigongibus.hungrycows.chop.Carve carve, java.util.List<CarvedLog.Quad> mesh, TextureAtlasSprite[] tex, VertexConsumer vc,
                                PoseStack.Pose p, FaceLight lit, net.minecraft.world.level.Level level, org.joml.Quaternionf turn, int light, boolean shaded) {
         boolean back = carve.mirrored();
-        if (box[1] >= box[4]) return;
-        CarvedLog.draw(carve.lo, carve.hi, carve.at, box, from, to, (d0, q, kind, dim) -> {
+        CarvedLog.draw(mesh, (d0, q, kind, dim) -> {
             Direction d = carve.dir(d0);
             if (lit != null) { if (kind == CarvedLog.CUT) lit.carved(level, d, turn); else lit.face(level, d, turn); }
             for (int i = 0; i < 4; i++) {

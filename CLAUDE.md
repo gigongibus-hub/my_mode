@@ -1857,6 +1857,9 @@
   своя (`CarvedLog.splits/between`; рівна межа лишала на пні «половинку рівного дерева»), тонше `THIN` 3 пікс. між ними — відламалось. 3) Частина довшого стовбура (хоч з ОДНОГО кінця тримається за сусідню — і крайня, і половинка після розрубу посеред
   блока; 1.0.30) уздовж НЕ колеться, лінія лише впоперек (`BlockSeam.held`, `BodyChop.held`, `Chopping.onlyAcross`); спершу відрубати. 4) Клин угору й униз однаковий (`OPEN_*` 1,05, `MAX_*` 6),
   сокира б'є рівно в приціл (`ChopClient.cutPoint`; Fij: «рубить трохи вище мишки»). Тести notchCrossesSeam ("trunk_seam"), trunkNotSplitAlong ("trunk_held"), felledTrunkNotSplitAlong ("trunk_held_tree"). У грі видно.
+- КРІЗЬ СИЛЬНО ЗРУБАНЕ ДЕРЕВО БУЛО ВИДНО (Fij, 26.12, фото; 1.0.30): кожна зарубка малювалась окремо, а межі між сусідніми не збігались — дірки. Тепер `client/CarvedLog.build(зарубки, межі)`
+  рахує всі зарубки разом: для кожної клітинки 16×16 — де по висоті лишилось дерево (`voids` → `left`), і закриває кожну відкриту грань (`open`). Спільне для колоди, пня, фізичного й шматка;
+  грані рахуються раз (`mesh` у `FellingCutBlockEntity` і `Carve`). Тест noHolesInCutLog (партія "trunk_solid": 400 колод з випадковими зарубками, 60000 променів, крізь дерево 3).
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

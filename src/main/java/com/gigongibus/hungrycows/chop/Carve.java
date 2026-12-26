@@ -22,6 +22,7 @@ public final class Carve {
 
     /** Наступний зруб на тому самому шматку: другий кінець, інші зарубки — скільки завгодно (Fij, 26.12: стовбур — одне ціле, колоди складаються з половинок); null — немає */
     public final Carve other;
+    public java.util.List<com.gigongibus.hungrycows.client.CarvedLog.Quad> mesh;      // грані для малювання (зруб незмінний — рахується раз)
 
     private Carve(float[] lo, float[] hi, int at, int[] box, int[] m) {
         this(lo, hi, at, box, m, null);

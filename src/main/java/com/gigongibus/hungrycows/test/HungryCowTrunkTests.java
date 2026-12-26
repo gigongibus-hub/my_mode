@@ -665,4 +665,58 @@ public class HungryCowTrunkTests {
             h.succeed();
         });
     }
+
+    /** Як не рубай — крізь дерево нічого не видно (Fij, 26.12): промінь ззовні завжди впирається в лицьовий бік грані, а не у вивернутий */
+    @GameTest(template = "arena", batch = "trunk_solid", timeoutTicks = 100)
+    public static void noHolesInCutLog(GameTestHelper h) {
+        var rnd = net.minecraft.util.RandomSource.create(7);
+        int rays = 0, hits = 0, holes = 0, bad = 0, quads = 0;
+        String worst = "";
+        for (int k = 0; k < 400; k++) {
+            var secs = new ArrayList<com.gigongibus.hungrycows.client.CarvedLog.Sec>();
+            int n = 1 + rnd.nextInt(5), split = rnd.nextInt(3);              // 0 — ціла колода, 1 — пень, 2 — низ того, що впало
+            StringBuilder log = new StringBuilder("вид " + split);
+            int first = 1 + rnd.nextInt(15);
+            for (int i = 0; i < n; i++) {
+                int at = i == 0 ? first : rnd.nextInt(24) - 4;
+                if (i > 0 && (split == 1 && at >= first || split == 2 && at <= first) || at == 0 || at == 16) continue;
+                var notch = new com.gigongibus.hungrycows.fell.Notch();
+                double turn = rnd.nextDouble() * 6.28, spread = rnd.nextBoolean() ? 0.3 : 3;
+                int strikes = i == 0 && split > 0 ? 26 : 1 + rnd.nextInt(26);
+                for (int j = 0; j < strikes; j++) {
+                    double a = turn + rnd.nextGaussian() * spread;
+                    notch.strike(8 + Math.cos(a) * 40, 8 + Math.sin(a) * 40, -Math.cos(a), -Math.sin(a), 8, rnd);
+                }
+                float[][] pr = notch.profile(at, 6, 6, rnd.nextInt(999));
+                secs.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(at < 0 || i == 0 && split == 2 ? null : pr[0], at > 16 || i == 0 && split == 1 ? null : pr[1], at));
+                log.append(", ").append(at).append("×").append(strikes);
+            }
+            int y0 = split == 2 ? rnd.nextInt(Math.max(1, first)) : 0, y1 = split == 1 ? 16 - rnd.nextInt(3) : 16;
+            var mesh = com.gigongibus.hungrycows.client.CarvedLog.build(secs, new int[]{ 0, y0, 0, 16, y1, 16 });
+            quads += mesh.size();
+            int here = 0;
+            for (int r = 0; r < 150; r++) {
+                double a = rnd.nextDouble() * 6.283, up = rnd.nextDouble() * 2 - 1, c = Math.sqrt(1 - up * up);
+                org.joml.Vector3d o = new org.joml.Vector3d(8 + Math.cos(a) * c * 60, 8 + up * 60, 8 + Math.sin(a) * c * 60);
+                org.joml.Vector3d d = new org.joml.Vector3d(rnd.nextDouble() * 16, y0 + rnd.nextDouble() * (y1 - y0), rnd.nextDouble() * 16).sub(o).normalize();
+                double best = 1e9;
+                boolean front = true;
+                for (var q : mesh) for (int t = 0; t < 2; t++) {
+                    float[] p0 = q.v()[0], p1 = q.v()[1 + t], p2 = q.v()[2 + t];
+                    org.joml.Vector3d v0 = new org.joml.Vector3d(p0[0], p0[1], p0[2]), v1 = new org.joml.Vector3d(p1[0], p1[1], p1[2]), v2 = new org.joml.Vector3d(p2[0], p2[1], p2[2]);
+                    double at = org.joml.Intersectiond.intersectRayTriangle(o, d, v0, v1, v2, 1e-9);
+                    if (at < 0 || at >= best - 1e-4) continue;
+                    best = at;
+                    front = v1.sub(v0).cross(v2.sub(v0)).dot(d) < 0;
+                }
+                rays++;
+                if (best < 1e8) hits++;
+                if (!front) { holes++; here++; }
+            }
+            if (here > bad) { bad = here; worst = log.toString(); }
+        }
+        LOG.info("[тест] noHolesInCutLog: променів {}, у дерево {}, крізь нього {} (найгірша колода {}: {}), граней на колоду {}", rays, hits, holes, bad, worst, quads / 400);
+        h.assertTrue(hits > 20000 && holes <= 5, "дірок " + holes + ": " + worst);
+        h.succeed();
+    }
 }

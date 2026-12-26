@@ -54,21 +54,18 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
                         .normal(p.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
             }
         };
-        var cuts = new java.util.ArrayList<>(be.cuts());
-        if (!be.real() && !be.spills().isEmpty()) cuts.clear();
-        cuts.addAll(be.spills());                                                    // краї зарубок сусідніх колод: дерево — одне ціле
-        cuts.sort(java.util.Comparator.comparingInt(FellingCutBlockEntity.Cut::at));
-        int n = cuts.size();
-        int[] ats = new int[n], box = CarvedLog.ALL;
-        java.util.List<float[]> los = new java.util.ArrayList<>(), his = new java.util.ArrayList<>();
-        for (int i = 0; i < n; i++) {
-            var c = cuts.get(i);
-            ats[i] = c.at();
-            boolean end = be.felled() && c == be.cuts().get(0);                       // тут стовбур розділився
-            los.add(end && be.hiStays() || c.at() < 0 ? null : c.profile()[0]);
-            his.add(end && !be.hiStays() || c.at() > 16 ? null : c.profile()[1]);
+        if (be.mesh == null) be.mesh = CarvedLog.build(sections(be), CarvedLog.ALL);
+        CarvedLog.draw(be.mesh, out);
+    }
+
+    /** Усі зарубки колоди разом із краями сусідніх (дерево — одне ціле); у пня перша — та, по якій упало */
+    private static java.util.List<CarvedLog.Sec> sections(FellingCutBlockEntity be) {
+        java.util.List<CarvedLog.Sec> l = new java.util.ArrayList<>();
+        for (var c : be.cuts()) {
+            boolean end = be.felled() && c == be.cuts().get(0);
+            l.add(new CarvedLog.Sec(end && be.hiStays() ? null : c.profile()[0], end && !be.hiStays() ? null : c.profile()[1], c.at()));
         }
-        float[][] split = CarvedLog.splits(los, his, ats, 0, 16);
-        for (int i = 0; i < n; i++) CarvedLog.draw(los.get(i), his.get(i), ats[i], box, i == 0 ? null : split[i], i == n - 1 ? null : split[i + 1], out);
+        for (var c : be.spills()) l.add(new CarvedLog.Sec(c.at() < 0 ? null : c.profile()[0], c.at() > 16 ? null : c.profile()[1], c.at()));
+        return l;
     }
 }
