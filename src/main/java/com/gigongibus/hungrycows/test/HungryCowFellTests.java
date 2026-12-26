@@ -476,7 +476,7 @@ public class HungryCowFellTests {
             for (int i = 0; i < e.body.parts.size(); i++) if (e.body.parts.get(i).piece != null) low = i;
             var r = com.gigongibus.hungrycows.phys.BodyChop.chop(lvl, p, e, low, Direction.Axis.X, 8, t == 18 ? 1F : 0.2F);
             var n = trees(h, abs, 6);
-            seen[t / 6 - 1] = was && r != Chopping.Result.NONE && e.isRemoved() && !n.isEmpty() && n.get(0).body.hinged;
+            seen[t / 6 - 1] = was && r == Chopping.Result.NONE && !e.isRemoved() && !n.isEmpty() && n.get(0).body.hinged;      // уздовж стовбур не колеться (Fij, 26.12) — удар не заважає падати
         });
         h.runAfterDelay(110, () -> {
             var l = trees(h, abs, 12);

@@ -64,10 +64,10 @@ public final class BodyChop {
         return (int) Math.round(sum);
     }
 
-    /** Колода посеред фізичного стовбура (див. `BlockSeam.held`) */
+    /** Колода — частина довшого фізичного стовбура (див. `BlockSeam.held`) */
     public static boolean held(RigidBody b, int i) {
         Direction.Axis grain = pieceOf(b.parts.get(i)).grain;
-        return beyond(b, i, grain, -1) > 0 && beyond(b, i, grain, 1) > 0;
+        return beyond(b, i, grain, -1) > 0 || beyond(b, i, grain, 1) > 0;
     }
 
     /** Де лінія на частині тіла: як на колоді (`Chopping.lineAt`), а біля стику з сусідньою колодою — рівно на стику (0 або вся довжина) */

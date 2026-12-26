@@ -172,11 +172,11 @@ public final class ChopClient {
         PlayerAnims.playLocal(tree && !branch ? PlayerAnim.CHOP_TREE_STRIKE : PlayerAnim.CHOP_LOG_STRIKE);
     }
 
-    /** Місце зарубки, куди влучить сокира: під прицілом, на висоті зарубки */
+    /** Місце, куди влучить сокира: рівно під прицілом (Fij, 26.12: «рубить трохи вище мишки») */
     private static Vec3 cutPoint(Minecraft mc) {
         AABB box = new AABB(target);
         Vec3 hit = mc.hitResult == null ? box.getCenter() : mc.hitResult.getLocation();
-        return new Vec3(Math.max(box.minX, Math.min(box.maxX, hit.x)), box.minY + at / 16.0, Math.max(box.minZ, Math.min(box.maxZ, hit.z)));
+        return new Vec3(Math.max(box.minX, Math.min(box.maxX, hit.x)), mc.hitResult == null ? box.minY + at / 16.0 : hit.y, Math.max(box.minZ, Math.min(box.maxZ, hit.z)));
     }
 
     /** Перестав замахуватись без удару — сокиру опустити */

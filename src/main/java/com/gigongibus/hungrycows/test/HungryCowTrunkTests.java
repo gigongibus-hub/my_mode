@@ -594,37 +594,75 @@ public class HungryCowTrunkTests {
         h.succeed();
     }
 
-    /** Колода посеред ряду (з обох боків сусідні) вздовж не колеться, крайня — так; те саме у фізичного стовбура (Fij, 26.12) */
+    /** Частина стовбура вздовж не колеться — ні середня, ні крайня, ні цурпалок після розрубу посеред блока; відрубана — так (Fij, 26.12) */
     @GameTest(template = "arena", batch = "trunk_held", timeoutTicks = 100)
-    public static void middleLogNotSplit(GameTestHelper h) {
+    public static void trunkNotSplitAlong(GameTestHelper h) {
         start(h);
         HungryCowFellTests.clear(h);
         var lvl = h.getLevel();
         var p = HungryCowFellTests.axePlayer(h);
         BlockPos r = h.absolutePos(new BlockPos(5, 2, 7));
-        for (int i = 0; i < 3; i++) lvl.setBlock(r.east(i), Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X), 3);
+        for (int i = 0; i < 4; i++) lvl.setBlock(r.east(i), Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X), 3);
         p.moveTo(r.getX() + 1.5, r.getY(), r.getZ() - 1.5, 0, 30);
         var mid = Chopping.chop(lvl, p, r.east(), 0, Direction.Axis.Z, 8, 1F);
-        boolean same = lvl.getBlockState(r.east()).is(Blocks.OAK_LOG);
-        var end = Chopping.chop(lvl, p, r.east(2), 0, Direction.Axis.Z, 8, 1F);
+        var end = Chopping.chop(lvl, p, r, 0, Direction.Axis.Z, 8, 1F);
+        // розрубали посеред блока: половинка, що лишилась на стовбурі, — теж його частина; відрубане — вже ні
+        var across = Chopping.chop(lvl, p, r.east(1), 0, Direction.Axis.X, 8, 1F);
+        var left = lvl.getBlockEntity(r.east(1)) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity ? Chopping.chop(lvl, p, r.east(1), 0, Direction.Axis.Z, 8, 1F) : null;
         for (WoodBodyEntity e : bodies(lvl, r)) e.discard();
-        for (int i = 0; i < 3; i++) lvl.setBlock(r.east(i), Blocks.AIR.defaultBlockState(), 3);
+        for (int i = 0; i < 4; i++) lvl.setBlock(r.east(i), Blocks.AIR.defaultBlockState(), 3);
+        lvl.setBlock(r.east(), Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X), 3);
+        var alone = Chopping.chop(lvl, p, r.east(), 0, Direction.Axis.Z, 8, 1F);
+        for (WoodBodyEntity e : bodies(lvl, r)) e.discard();
+        lvl.setBlock(r.east(), Blocks.AIR.defaultBlockState(), 3);
         WoodBodyEntity body = Physics.spawnLog(lvl, r, 0, 3);
-        int m = 0, side = 0;
-        for (int i = 0; i < 3; i++) {
-            double x = body.body.parts.get(i).c.x;
-            boolean less = false, more = false;
-            for (Part o : body.body.parts) { less |= o.c.x < x - 0.1; more |= o.c.x > x + 0.1; }
-            if (less && more) m = i; else side = i;
-        }
-        var midBody = BodyChop.chop(lvl, p, body, m, Direction.Axis.Z, 8, 1F);
-        boolean lives = !body.isRemoved();
-        var across = lives ? Chopping.onlyAcross(BodyChop.pieceOf(body.body.parts.get(m)), Direction.UP, Direction.Axis.Z, BodyChop.held(body.body, m), Chopping::unit) : null;
-        var endBody = BodyChop.chop(lvl, p, body, side, Direction.Axis.Z, 8, 1F);
-        LOG.info("[тест] middleLogNotSplit: середня {} (ціла {}), крайня {}; фізична середня {}, лінія {}, крайня {}", mid, same, end, midBody, across, endBody);
+        boolean held = true;
+        for (int i = 0; i < 3; i++) held &= BodyChop.chop(lvl, p, body, i, Direction.Axis.Z, 8, 1F) == Chopping.Result.NONE && !body.isRemoved()
+                && Chopping.onlyAcross(BodyChop.pieceOf(body.body.parts.get(i)), Direction.UP, Direction.Axis.Z, BodyChop.held(body.body, i), Chopping::unit) == Direction.Axis.X;
+        body.discard();
+        WoodBodyEntity one = Physics.spawnLog(lvl, r, 0, 1);
+        var oneBody = BodyChop.chop(lvl, p, one, 0, Direction.Axis.Z, 8, 1F);
+        LOG.info("[тест] trunkNotSplitAlong: середня {}, крайня {}, упоперек {}, половинка на стовбурі {}, сама {}; фізичний стовбур тримається {}, фізична сама {}", mid, end, across, left, alone, held, oneBody);
         for (WoodBodyEntity e : bodies(lvl, r)) e.discard();
-        h.assertTrue(mid == Chopping.Result.NONE && same && end != Chopping.Result.NONE && midBody == Chopping.Result.NONE && lives && across == Direction.Axis.X && endBody != Chopping.Result.NONE,
-                mid + " " + same + " " + end + " " + midBody + " " + across + " " + endBody);
+        var no = Chopping.Result.NONE;
+        h.assertTrue(mid == no && end == no && across != no && left == no && alone != no && held && oneBody != no, mid + " " + end + " " + across + " " + left + " " + alone + " " + held + " " + oneBody);
         h.succeed();
+    }
+
+    /** Справжній дуб зрубали посеред колоди: жодна частина стовбура не колеться вздовж — ні поки він фізичний, ні коли став блоками */
+    @GameTest(template = "arena", batch = "trunk_held_tree", timeoutTicks = 900)
+    public static void felledTrunkNotSplitAlong(GameTestHelper h) {
+        BlockPos b = start(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        chop(lvl, p, b, 8, 90);
+        StringBuilder log = new StringBuilder();
+        boolean[] ok = { true };
+        for (WoodBodyEntity e : bodies(lvl, b)) for (int i = 0; i < e.body.parts.size(); i++) {
+            WoodPiece w = BodyChop.pieceOf(e.body.parts.get(i));
+            if (w == null) continue;
+            boolean held = BodyChop.held(e.body, i);
+            log.append(" тіло ").append(w.size(w.grain)).append(held ? "+" : "−");
+            ok[0] &= held;
+        }
+        p.moveTo(p.getX() + 6, p.getY(), p.getZ() + 6);
+        h.runAfterDelay(700, () -> {
+            int n = 0;
+            for (BlockPos q : BlockPos.betweenClosed(b.offset(-8, 0, -8), b.offset(8, 3, 8))) {
+                if (Felling.isStump(lvl, q)) continue;
+                List<WoodPiece> l = Chopping.targetPieces(lvl, q);
+                if (l != null) for (WoodPiece w : l) {
+                    boolean held = com.gigongibus.hungrycows.phys.BlockSeam.held(lvl, q, w);
+                    log.append(" блок ").append(q.toShortString()).append(" ").append(w.size(w.grain)).append(w.grain).append(held ? "+" : "−");
+                    ok[0] &= held;
+                    n++;
+                }
+            }
+            LOG.info("[тест] felledTrunkNotSplitAlong: лежить {}, тіл ще {}:{}", n, bodies(lvl, b).size(), log);
+            for (WoodBodyEntity e : bodies(lvl, b)) e.discard();
+            HungryCowFellTests.clear(h);
+            h.assertTrue(ok[0] && n > 2, "колеться вздовж:" + log);
+            h.succeed();
+        });
     }
 }

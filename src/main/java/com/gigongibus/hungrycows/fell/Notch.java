@@ -20,8 +20,8 @@ public final class Notch {
     public static final float FREE_DEPTH = 5;        // до 5 пікс. углиб сокира йде вільно …
     public static final float JAM = 0.13F;           // … далі в вузькій зарубці застрягає: кожен піксель — на 13% довше (обійти — швидше)
     public static final float OPEN_BASE = 0.35F;     // клин: на самому дні щілина ±0,35 пікс. …
-    public static final float OPEN_UP = 1.4F, OPEN_DOWN = 0.7F;        // … і на стільки ширше за кожен піксель до кори (вгору круто, вниз полого)
-    public static final float MAX_UP = 8, MAX_DOWN = 4;                // але не більше
+    public static final float OPEN_UP = 1.05F, OPEN_DOWN = 1.05F;      // … і на стільки ширше за кожен піксель до кори: вгору й униз однаково, середина — там, куди цілився (Fij, 26.12: «рубить вище мишки»; було 1,4 / 0,7)
+    public static final float MAX_UP = 6, MAX_DOWN = 6;                // але не більше
     public static final float FACET = 1.0F;         // плескаті сліди сокири на навскісних площинах (пікс.)
     public static final int FACET_SIZE = 4;          // завбільшки 4 пікс.
     public static final float SPLINTERS = 3F;        // на пні й на стовбурі стирчать волокна, що порвались (до 3 пікс.), щоразу інші (Fij, 26.12: «ламалось рандомно»)
