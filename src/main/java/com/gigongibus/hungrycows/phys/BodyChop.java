@@ -64,6 +64,12 @@ public final class BodyChop {
         return (int) Math.round(sum);
     }
 
+    /** Колода посеред фізичного стовбура (див. `BlockSeam.held`) */
+    public static boolean held(RigidBody b, int i) {
+        Direction.Axis grain = pieceOf(b.parts.get(i)).grain;
+        return beyond(b, i, grain, -1) > 0 && beyond(b, i, grain, 1) > 0;
+    }
+
     /** Де лінія на частині тіла: як на колоді (`Chopping.lineAt`), а біля стику з сусідньою колодою — рівно на стику (0 або вся довжина) */
     public static int lineAt(RigidBody b, int i, Direction.Axis axis, double coord) {
         WoodPiece w = pieceOf(b.parts.get(i));
@@ -164,6 +170,7 @@ public final class BodyChop {
         Vector3d cell = cellOf(target);
         Vector3d mid = b.toWorld(cell.x + (w.x + w.sx / 2.0) / 16, cell.y + (w.y + w.sy / 2.0) / 16, cell.z + (w.z + w.sz / 2.0) / 16, new Vector3d());
         if (player.distanceToSqr(mid.x, mid.y, mid.z) > Chopping.REACH * Chopping.REACH) return Chopping.Result.NONE;
+        if (axis != w.grain && held(b, index)) return Chopping.Result.NONE;      // посеред стовбура — лише впоперек
         power = Math.max(0, Math.min(1, power));
         if (at == 0 || at == w.size(axis)) {
             Chopping.Result s = chopSeam(level, e, index, w, axis, at, power);

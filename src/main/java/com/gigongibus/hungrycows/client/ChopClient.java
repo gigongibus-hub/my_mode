@@ -199,6 +199,7 @@ public final class ChopClient {
             if (p == null) return false;
             Direction f = Direction.from3DDataValue(bt[2]);
             Direction.Axis a = Chopping.chooseAxis(p, f, follow && bodyId == bt[0] ? axis : null, look, x -> BodyChop.axisWorld(be.body, x));
+            a = Chopping.onlyAcross(p, f, a, a != null && a != p.grain && BodyChop.held(be.body, bt[1]), x -> BodyChop.axisWorld(be.body, x));
             if (a == null) return false;
             Vec3 hit = eye.add(look.scale(bt[3] / 1000.0));
             org.joml.Vector3d local = be.body.toLocal(new org.joml.Vector3d(hit.x, hit.y, hit.z), new org.joml.Vector3d()).sub(BodyChop.cellOf(part));
@@ -235,6 +236,7 @@ public final class ChopClient {
         WoodPiece p = pieces.get(hit[0]);
         Direction f = Direction.from3DDataValue(hit[1]);
         Direction.Axis a = trunk ? Felling.cutAxis(mc.level, pos) : Chopping.chooseAxis(p, f, follow && bodyId < 0 ? axis : null, look, Chopping::unit);
+        if (!trunk) a = Chopping.onlyAcross(p, f, a, a != null && a != p.grain && com.gigongibus.hungrycows.phys.BlockSeam.held(mc.level, pos, p), Chopping::unit);
         if (a == null) return false;
         Vec3 px = eye.subtract(pos.getX(), pos.getY(), pos.getZ()).scale(16).add(look.scale(hit[2] / 1000.0));
         int line = trunk ? Chopping.lineAt(p, a, a.choose(px.x, px.y, px.z)) : com.gigongibus.hungrycows.phys.BlockSeam.lineAt(mc.level, pos, p, a, a.choose(px.x, px.y, px.z));
@@ -270,6 +272,7 @@ public final class ChopClient {
         WoodPiece p = current(mc);
         if (p == null || mc.player == null) return;
         WoodBodyEntity be = body(mc);
+        if (axis == p.grain && (be != null ? BodyChop.held(be.body, bodyPart) : com.gigongibus.hungrycows.phys.BlockSeam.held(mc.level, target, p))) return;    // посеред стовбура — лише впоперек
         for (Direction.Axis a : Direction.Axis.values())
             if (a != axis && Chopping.axisFits(p, face, a, x -> be != null ? BodyChop.axisWorld(be.body, x) : Chopping.unit(x))) {
                 axis = a;

@@ -1851,6 +1851,11 @@
 - ЛИСТЯ ДУБА ПАДАЄ (Fij, 26.12; 1.0.28): 9 текстур Fij (`models_todo/oak_leaves/1L…9L.png` → `textures/particle/oak_leaf_N.png`) замість частинок гри — усюди, де сиплеться дубова крона
   (`Felling.leafFx`: тріщить, штовхають, летить, ламається об землю). `client/OakLeafParticle`: пласка площинка, гойдається й перекидається, лягає на землю чи воду, 3–10 с лежить.
   Зелені частіше (`OFTEN`). Ялина — старі частинки (текстур ще немає). Біла рамка розрубу: на дереві, що стоїть, — немає, на лежачому — лишається (Fij підтвердив). У грі видно.
+- ЗАРУБКА ЧЕРЕЗ СТИК КОЛОД (Fij, 26.12: «рубиш на стику двох блоків — воно просто не робиться»; 1.0.29): 1) клин більше не обрізається краєм блока: `Felling.spread` після удару вирізає його край
+  у сусідній колоді (`FellingCutBlockEntity.spills`, NBT `Spills` — лише вигляд; рубають і падає по справжній). Сусідня колода теж стає `felling_cut`, але `real()` = false — для дерева це ціла
+  колода (перевіряти `real()`, а не лише `!felled()`). Сліди сокири й порвані волокна в кожної зарубки свої (`Cut.seed`, `Notch.seed`). 2) Близькі зарубки: межа між ними — для кожної клітинки
+  своя (`CarvedLog.splits/between`; рівна межа лишала на пні «половинку рівного дерева»), тонше `THIN` 3 пікс. між ними — відламалось. 3) Колода посеред стовбура (з обох боків сусідні) уздовж
+  НЕ колеться, лінія лише впоперек (`BlockSeam.held`, `BodyChop.held`, `Chopping.onlyAcross`); крайня — колеться. Тести notchCrossesSeam ("trunk_seam"), middleLogNotSplit ("trunk_held"). У грі видно.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

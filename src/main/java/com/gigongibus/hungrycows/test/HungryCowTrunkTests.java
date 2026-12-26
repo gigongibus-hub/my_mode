@@ -540,4 +540,91 @@ public class HungryCowTrunkTests {
         h.assertTrue(ok && low, "пень:" + log);
         h.succeed();
     }
+
+    /** Зарубка на стику двох колод розкривається в обидві (Fij, 26.12: «рубиш на стику двох блоків — воно просто не робиться») */
+    @GameTest(template = "arena", batch = "trunk_seam", timeoutTicks = 100)
+    public static void notchCrossesSeam(GameTestHelper h) {
+        BlockPos b = start(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        int tall = column(lvl, b);
+        StringBuilder log = new StringBuilder();
+        boolean ok = true;
+        for (int at : new int[]{ 1, 15 }) {                                 // колода b.above(): стик під нею і над нею
+            HungryCowFellTests.clear(h);
+            HungryCowFellTests.growOak(h, BASE, 7);
+            BlockPos c = b.above(), n = at == 1 ? b : c.above();
+            chop(lvl, p, c, at, 12);
+            var be = (FellingCutBlockEntity) lvl.getBlockEntity(c);
+            boolean open = lvl.getBlockEntity(n) instanceof FellingCutBlockEntity o && !o.real() && o.spills().size() == 1 && o.rest().carve != null;
+            // краї збігаються: висота в сусідній колоді — та сама поверхня, зсунута на 16
+            float gap = 0, width = 0;
+            if (lvl.getBlockEntity(n) instanceof FellingCutBlockEntity o && open) {
+                o.load(o.saveWithoutMetadata());
+                float[][] a = be.cuts().get(0).profile(), q = o.spills().get(0).profile();
+                int k = at == 1 ? 0 : 1, sh = at == 1 ? 16 : -16;
+                for (int i = 0; i < com.gigongibus.hungrycows.fell.Notch.CORNERS; i++) {
+                    if (Math.abs(q[k][i]) < 17.9F && Math.abs(a[k][i]) < 17.9F) gap = Math.max(gap, Math.abs(a[k][i] + sh - q[k][i]));
+                    width = Math.max(width, a[1][i] - a[0][i]);
+                }
+            }
+            // приціл у розкритий край на сусідній колоді — та сама зарубка
+            var near = Felling.nearCut(lvl, n, new Vec3(b.getX() + 1, c.getY() + at / 16.0 + (at == 1 ? -0.15 : 0.15), b.getZ() + 0.5));
+            boolean whole = Felling.isTrunk(lvl, n);
+            int more = chop(lvl, p, c, at, 90);
+            double fell = wood(bodies(lvl, b));
+            boolean goes = false;
+            for (WoodBodyEntity e : bodies(lvl, b)) for (Part x : e.body.parts) if (x.kind == Part.PIECE && x.piece.sy == 16) goes |= x.piece.carve != null;
+            log.append("\n  висота ").append(at).append(": сусідня відкрита ").append(open).append(", розбіжність ").append(gap).append(", ширина ").append(width)
+                    .append(", приціл ").append(near).append(", ще ударів ").append(more).append(", упало ").append(fell).append(", край на дереві ").append(goes);
+            ok &= open && gap < 0.01 && width > 4.5 && new Felling.Near(c, at).equals(near) && whole && more < 90 && Math.abs(fell - (tall - 1 - at / 16.0)) < 0.01 && goes == (at == 15);
+            // колода, куди лише зайшов край, рубається далі, як звичайна
+            if (at == 1) {
+                drop(lvl, b);
+                int hits = chop(lvl, p, b, 6, 90);
+                double low = wood(bodies(lvl, b));
+                log.append(", нижче: ударів ").append(hits).append(", упало ").append(low);
+                ok &= hits < 90 && low >= 0.6;
+            }
+            drop(lvl, b);
+        }
+        LOG.info("[тест] notchCrossesSeam: колод {}{}", tall, log);
+        HungryCowFellTests.clear(h);
+        h.assertTrue(ok, "стик:" + log);
+        h.succeed();
+    }
+
+    /** Колода посеред ряду (з обох боків сусідні) вздовж не колеться, крайня — так; те саме у фізичного стовбура (Fij, 26.12) */
+    @GameTest(template = "arena", batch = "trunk_held", timeoutTicks = 100)
+    public static void middleLogNotSplit(GameTestHelper h) {
+        start(h);
+        HungryCowFellTests.clear(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        BlockPos r = h.absolutePos(new BlockPos(5, 2, 7));
+        for (int i = 0; i < 3; i++) lvl.setBlock(r.east(i), Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X), 3);
+        p.moveTo(r.getX() + 1.5, r.getY(), r.getZ() - 1.5, 0, 30);
+        var mid = Chopping.chop(lvl, p, r.east(), 0, Direction.Axis.Z, 8, 1F);
+        boolean same = lvl.getBlockState(r.east()).is(Blocks.OAK_LOG);
+        var end = Chopping.chop(lvl, p, r.east(2), 0, Direction.Axis.Z, 8, 1F);
+        for (WoodBodyEntity e : bodies(lvl, r)) e.discard();
+        for (int i = 0; i < 3; i++) lvl.setBlock(r.east(i), Blocks.AIR.defaultBlockState(), 3);
+        WoodBodyEntity body = Physics.spawnLog(lvl, r, 0, 3);
+        int m = 0, side = 0;
+        for (int i = 0; i < 3; i++) {
+            double x = body.body.parts.get(i).c.x;
+            boolean less = false, more = false;
+            for (Part o : body.body.parts) { less |= o.c.x < x - 0.1; more |= o.c.x > x + 0.1; }
+            if (less && more) m = i; else side = i;
+        }
+        var midBody = BodyChop.chop(lvl, p, body, m, Direction.Axis.Z, 8, 1F);
+        boolean lives = !body.isRemoved();
+        var across = lives ? Chopping.onlyAcross(BodyChop.pieceOf(body.body.parts.get(m)), Direction.UP, Direction.Axis.Z, BodyChop.held(body.body, m), Chopping::unit) : null;
+        var endBody = BodyChop.chop(lvl, p, body, side, Direction.Axis.Z, 8, 1F);
+        LOG.info("[тест] middleLogNotSplit: середня {} (ціла {}), крайня {}; фізична середня {}, лінія {}, крайня {}", mid, same, end, midBody, across, endBody);
+        for (WoodBodyEntity e : bodies(lvl, r)) e.discard();
+        h.assertTrue(mid == Chopping.Result.NONE && same && end != Chopping.Result.NONE && midBody == Chopping.Result.NONE && lives && across == Direction.Axis.X && endBody != Chopping.Result.NONE,
+                mid + " " + same + " " + end + " " + midBody + " " + across + " " + endBody);
+        h.succeed();
+    }
 }

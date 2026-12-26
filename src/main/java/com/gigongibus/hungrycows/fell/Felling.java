@@ -189,6 +189,27 @@ public final class Felling {
             be.start(side, Math.max(MIN_AT, Math.min(MAX_AT, at)), wood, tough, axis, log != null && !log.anyBark());
     }
 
+    /** Та сама колода йде далі вздовж осі (hi — угору) — клин може розкритись через стик */
+    private static boolean goesOn(ServerLevel level, BlockPos pos, FellingCutBlockEntity be, boolean hi) {
+        if (be.felled() && hi != be.hiStays()) return false;
+        BlockPos n = pos.relative(be.axis(), hi ? 1 : -1);
+        return be.wood().equals(TreeShape.woodAt(level, n)) && cutAxis(level, n) == be.axis()
+                && !(level.getBlockEntity(n) instanceof FellingCutBlockEntity o && o.felled());
+    }
+
+    /** Зарубка розкривається через стик колод (Fij, 26.12: «дерево — одне ціле»): її край вирізається й у сусідній колоді */
+    static void spread(ServerLevel level, BlockPos pos, FellingCutBlockEntity be) {
+        boolean up = goesOn(level, pos, be, true), down = goesOn(level, pos, be, false);
+        be.open(up, down);
+        for (int k = 0; k < 2; k++) {
+            boolean hi = k == 0;
+            if (!(hi ? up : down) || !be.crosses(hi)) continue;
+            BlockPos n = pos.relative(be.axis(), hi ? 1 : -1);
+            if (!(level.getBlockEntity(n) instanceof FellingCutBlockEntity)) startCut(level, n, be.side(), 8);
+            if (level.getBlockEntity(n) instanceof FellingCutBlockEntity o) o.spill(be, hi ? -16 : 16);
+        }
+    }
+
     /** Удар сокирою по стовбуру (з `Chopping.chop`): зарубка глибшає; досить глибока — дерево падає */
     public static Chopping.Result cut(ServerLevel level, Player player, BlockPos pos, int at, float power) {
         boolean stump = isStump(level, pos);
@@ -464,7 +485,7 @@ public final class Felling {
 
     /** Дерева над зарубкою вже немає: лишається пень, а верх колоди над зарубкою відвалюється окремим шматком */
     private static void tearStump(ServerLevel level, BlockPos cut) {
-        if (!(level.getBlockEntity(cut) instanceof FellingCutBlockEntity be) || be.felled()) return;
+        if (!(level.getBlockEntity(cut) instanceof FellingCutBlockEntity be) || be.felled() || !be.real()) return;
         if (be.axis() != Direction.Axis.Y) return;                       // гілка нікуди не ділась
         WoodPiece butt = be.deepest().part(true);
         be.fell();
@@ -492,6 +513,7 @@ public final class Felling {
             int corner = Math.max(0, Math.min(16, (int) Math.round(in.z))) * 17 + Math.max(0, Math.min(16, (int) Math.round(in.x)));
             for (int i = be.felled() ? 1 : 0; i < be.cuts().size(); i++) {      // у пня перша — та, по якій упало
                 FellingCutBlockEntity.Cut cut = be.cuts().get(i);
+                if (cut.depth() <= 0) continue;
                 double off = in.y - cut.at();
                 float[][] open = cut.profile();
                 if (off > Math.max(NEAR_CUT, open[1][corner] - cut.at()) || off < -Math.max(NEAR_CUT, cut.at() - open[0][corner]) || Math.abs(off) >= dist) continue;
@@ -512,7 +534,7 @@ public final class Felling {
         TreeShape tree = TreeShape.scan(level, base);
         if (tree == null) return null;
         // Fij (25.12): підрубане дерево падало, а колода з зарубкою лишалась цілою стояти — тепер ламається там, де підрубано
-        if (level.getBlockEntity(base) instanceof FellingCutBlockEntity be && !be.felled()) {
+        if (level.getBlockEntity(base) instanceof FellingCutBlockEntity be && !be.felled() && be.real()) {
             Vec3 flat = push.multiply(1, 0, 1);
             if (tree.holders.isEmpty()) return fell(level, base, be.deepest(), flat.lengthSqr() < 1e-6 ? null : flat.normalize());
             tearStump(level, base);

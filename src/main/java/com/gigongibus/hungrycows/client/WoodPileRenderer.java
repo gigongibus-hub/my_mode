@@ -225,15 +225,25 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
         TextureAtlasSprite[] tex = { atlas.apply(rl[w.anyBark() ? 0 : 1]), atlas.apply(FellingCutRenderer.fresh(w.wood)), atlas.apply(rl[w.anyBark() ? 2 : 3]) };
-        for (var carve = w.carve; carve != null; carve = carve.other) carved(w, carve, tex, vc, p, lit, level, turn, light, shaded);
+        // зруби з тієї самої колоди — межі між ними для кожної клітинки (`CarvedLog.splits`); складено з різних колод — до середини, як було
+        java.util.List<com.gigongibus.hungrycows.chop.Carve> all = new java.util.ArrayList<>();
+        boolean one = true;
+        for (var c = w.carve; c != null; c = c.other) { all.add(c); one &= java.util.Arrays.equals(c.box, w.carve.box) && java.util.Arrays.equals(c.m, w.carve.m); }
+        if (!one || all.size() < 2) { for (var c : all) carved(w, c, c.shareAll(w.carve), null, null, tex, vc, p, lit, level, turn, light, shaded); return; }
+        all.sort(java.util.Comparator.comparingInt(c -> c.at));
+        int n = all.size();
+        int[] ats = new int[n];
+        java.util.List<float[]> los = new java.util.ArrayList<>(), his = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) { ats[i] = all.get(i).at; los.add(all.get(i).lo); his.add(all.get(i).hi); }
+        float[][] split = CarvedLog.splits(los, his, ats, w.carve.box[1], w.carve.box[4]);
+        for (int i = 0; i < n; i++) carved(w, all.get(i), w.carve.box, i == 0 ? null : split[i], i == n - 1 ? null : split[i + 1], tex, vc, p, lit, level, turn, light, shaded);
     }
 
-    private static void carved(WoodPiece w, com.gigongibus.hungrycows.chop.Carve carve, TextureAtlasSprite[] tex, VertexConsumer vc,
+    private static void carved(WoodPiece w, com.gigongibus.hungrycows.chop.Carve carve, int[] box, float[] from, float[] to, TextureAtlasSprite[] tex, VertexConsumer vc,
                                PoseStack.Pose p, FaceLight lit, net.minecraft.world.level.Level level, org.joml.Quaternionf turn, int light, boolean shaded) {
         boolean back = carve.mirrored();
-        int[] box = carve.shareAll(w.carve);                         // кілька зрубів: кожен малює свою частину шматка
         if (box[1] >= box[4]) return;
-        CarvedLog.draw(carve.lo, carve.hi, carve.at, box, (d0, q, kind, dim) -> {
+        CarvedLog.draw(carve.lo, carve.hi, carve.at, box, from, to, (d0, q, kind, dim) -> {
             Direction d = carve.dir(d0);
             if (lit != null) { if (kind == CarvedLog.CUT) lit.carved(level, d, turn); else lit.face(level, d, turn); }
             for (int i = 0; i < 4; i++) {

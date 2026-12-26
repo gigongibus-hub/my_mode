@@ -195,8 +195,8 @@ public final class TreeShape {
         // що під деревом на рівні зарубки: інші зарубки (велика ялина) або ще цілі стовбури
         for (BlockPos under : trunk) {
             if (under.equals(base) || !own.contains(under.above())) continue;
-            if (level.getBlockEntity(under) instanceof FellingCutBlockEntity be && !be.felled()) t.cuts.add(under);
-            else if (woodOf(level.getBlockState(under)) != null) {
+            if (level.getBlockEntity(under) instanceof FellingCutBlockEntity be && !be.felled() && be.real()) t.cuts.add(under);
+            else if (logAt(level, under, wood) && !stump(level, under)) {
                 BlockPos c = otherCut(level, under, wood);
                 if (c == null) { t.holders.add(under); continue; }
                 t.cuts.add(c);                                       // цей стовбур підрубано вище чи нижче — він порветься там
@@ -213,7 +213,7 @@ public final class TreeShape {
         for (int d = 1; d <= BIG_SPAN; d++)
             for (int sg = -1; sg <= 1; sg += 2) {
                 BlockPos c = from.above(d * sg);
-                if (!(level.getBlockEntity(c) instanceof FellingCutBlockEntity be) || be.felled()) continue;
+                if (!(level.getBlockEntity(c) instanceof FellingCutBlockEntity be) || be.felled() || !be.real()) continue;
                 boolean one = true;
                 for (int i = 1; i < d; i++) one &= upright(level, from.above(i * sg), wood);
                 if (one) return c;

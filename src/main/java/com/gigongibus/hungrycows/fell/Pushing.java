@@ -26,8 +26,8 @@ public final class Pushing {
     /** Зарубка дерева, на стовбур якого дивиться гравець; null — не підрубане */
     public static BlockPos cutOf(BlockGetter level, BlockPos pos) {
         for (int i = 0; i <= REACH_UP; i++, pos = pos.below()) {
-            if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity be) return be.felled() ? null : pos;
-            if (TreeShape.woodOf(level.getBlockState(pos)) == null) return null;
+            if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity be && be.real()) return be.felled() ? null : pos;
+            if (TreeShape.woodAt(level, pos) == null) return null;
         }
         return null;
     }

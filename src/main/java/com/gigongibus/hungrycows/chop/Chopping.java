@@ -216,6 +216,11 @@ public final class Chopping {
         return best;
     }
 
+    /** Колода посеред стовбура (held) — лінія лише впоперек волокон; ніяк — null */
+    public static Direction.Axis onlyAcross(WoodPiece p, Direction face, Direction.Axis a, boolean held, java.util.function.Function<Direction.Axis, Vec3> world) {
+        return a == null || !held || a == p.grain ? a : axisFits(p, face, p.grain, world) ? p.grain : null;
+    }
+
     /** Де лінія: піксель під прицілом (coord — у пікселях клітинки вздовж axis); біля засічки — точно на ній */
     public static int lineAt(WoodPiece p, Direction.Axis axis, double coord) {
         int at = (int) Math.round(coord - p.pos(axis));
@@ -270,6 +275,7 @@ public final class Chopping {
         WoodPiece target = index >= 0 && index < work.size() ? work.get(index).copy() : null;
         if (target == null) return Result.NONE;
         work.set(index, target);
+        if (axis != target.grain && com.gigongibus.hungrycows.phys.BlockSeam.held(level, pos, target)) return Result.NONE;     // посеред стовбура — лише впоперек
         if (at == 0 || at == target.size(axis)) {                                 // рівно по стику колод (Fij, 25.12)
             Result s = com.gigongibus.hungrycows.phys.BlockSeam.chop(level, pos, target, axis, at, power);
             if (s != Result.NONE) effects(level, Vec3.atCenterOf(pos), target.wood, s, player);

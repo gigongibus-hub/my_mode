@@ -54,15 +54,21 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
                         .normal(p.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
             }
         };
-        var cuts = be.cuts();
-        for (var c : cuts) {
-            int[] box = CarvedLog.ALL.clone();
-            for (var o : cuts) if (o != c) {                                         // кілька зарубок: кожна малює колоду до середини між ними
-                int mid = (c.at() + o.at()) / 2;
-                if (c.at() < o.at()) box[4] = Math.min(box[4], mid); else box[1] = Math.max(box[1], mid);
-            }
-            boolean end = be.felled() && c == cuts.get(0);                          // тут стовбур розділився
-            CarvedLog.draw(end && be.hiStays() ? null : c.profile()[0], end && !be.hiStays() ? null : c.profile()[1], c.at(), box, out);
+        var cuts = new java.util.ArrayList<>(be.cuts());
+        if (!be.real() && !be.spills().isEmpty()) cuts.clear();
+        cuts.addAll(be.spills());                                                    // краї зарубок сусідніх колод: дерево — одне ціле
+        cuts.sort(java.util.Comparator.comparingInt(FellingCutBlockEntity.Cut::at));
+        int n = cuts.size();
+        int[] ats = new int[n], box = CarvedLog.ALL;
+        java.util.List<float[]> los = new java.util.ArrayList<>(), his = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            var c = cuts.get(i);
+            ats[i] = c.at();
+            boolean end = be.felled() && c == be.cuts().get(0);                       // тут стовбур розділився
+            los.add(end && be.hiStays() || c.at() < 0 ? null : c.profile()[0]);
+            his.add(end && !be.hiStays() || c.at() > 16 ? null : c.profile()[1]);
         }
+        float[][] split = CarvedLog.splits(los, his, ats, 0, 16);
+        for (int i = 0; i < n; i++) CarvedLog.draw(los.get(i), his.get(i), ats[i], box, i == 0 ? null : split[i], i == n - 1 ? null : split[i + 1], out);
     }
 }

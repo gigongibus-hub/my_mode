@@ -78,6 +78,11 @@ public final class BlockSeam {
         return sum;
     }
 
+    /** Колода посеред стовбура: з обох кінців тримають сусідні — уздовж не розколеться, спершу відрубай (Fij, 26.12) */
+    public static boolean held(BlockGetter level, BlockPos pos, WoodPiece w) {
+        return beyond(level, pos, w, w.grain, -1) > 0 && beyond(level, pos, w, w.grain, 1) > 0;
+    }
+
     /** Де лінія: як завжди (`Chopping.lineAt`), а біля стику — рівно на ньому (0 або вся довжина) */
     public static int lineAt(BlockGetter level, BlockPos pos, WoodPiece w, Direction.Axis axis, double coord) {
         int n = w.size(axis);

@@ -13,7 +13,7 @@ import java.util.Arrays;
  */
 public final class Carve {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
-    public static final float KEEP_FROM = 0.25F, KEEP_TO = 0.985F;   // дерева в бруску менше 25% (одна скалка) або майже весь — малюється рівним
+    public static final float KEEP_FROM = 0.25F, KEEP_TO = 0.998F;   // дерева в бруску менше 25% (одна скалка) або майже весь — малюється рівним
 
     public final float[] lo, hi;       // верх нижньої частини, низ верхньої (null — немає; обидва — стовбур ще не розділений)
     public final int at;               // висота зарубки (пікс.)
