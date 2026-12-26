@@ -136,6 +136,10 @@
   "item.hungrycows.wood_piece.handle": "Держак",
   "item.hungrycows.wood_piece.handle_smooth": "Гладкий держак",
   "item.hungrycows.rough_handle": "Держак шорсткий",
+  "gui.hungrycows.sand.smooth": "Уже гладенький",
+  "gui.hungrycows.sand.thick": "Затовста…",
+  "gui.hungrycows.sand.long": "Задовга…",
+  "gui.hungrycows.sand.short": "Закоротка…",
   "gui.hungrycows.turn_over": "Розвернути",
   "death.attack.hungrycows.splinter": "%1$s загинув від скалок",
   "death.attack.hungrycows.splinter.player": "%1$s загинув від скалок"

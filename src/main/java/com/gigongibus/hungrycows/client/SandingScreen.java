@@ -4,7 +4,9 @@ import com.gigongibus.hungrycows.HungryCowsMod;
 import com.gigongibus.hungrycows.anim.PlayerAnim;
 import com.gigongibus.hungrycows.axe.HandAxe;
 import com.gigongibus.hungrycows.chop.WoodPiece;
-import com.gigongibus.hungrycows.chop.WoodPieceItem;
+import com.gigongibus.hungrycows.chop.WoodPileBlockEntity;
+import com.gigongibus.hungrycows.phys.BodyCollision;
+import com.gigongibus.hungrycows.phys.WoodBodyEntity;
 import com.gigongibus.hungrycows.pumice.Pumice;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
@@ -14,14 +16,20 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.InputEvent;
@@ -33,8 +41,8 @@ import net.minecraftforge.fml.common.Mod;
 import org.joml.Vector3f;
 
 /**
- * Шліфування держака (міні-гра Fij, 26.12): присів з держаком в одній руці й пемзою в другій —
- * держак перед ним, а пемзу веде мишкою вгору й униз.
+ * Шліфування держака (міні-гра Fij, 26.12): держак лежить на блоці, ПКМ по ньому пемзою —
+ * гравець нахиляється: держак великий перед очима, а пемзу веде мишкою вгору й униз.
  * Шість разів — бік гладкий (світліє на очах) і з'являється «Розвернути»; держак повертається, і так чотири боки. Вікно прозоре: усе
  * видно в руках гравця, інші бачать анімацію Fij (`sand`). Рахує сервер (`HandAxe.pass`).
  */
@@ -44,13 +52,16 @@ public class SandingScreen extends Screen {
     // місця — у просторі погляду (x праворуч, y угору, z до гравця)
     static final float SCALE = 0.95F;                                // розмір держака
     static final Vector3f STICK = new Vector3f(0.0F, 0.02F, -0.95F);  // де його середина
-    static final float LEAN = -12F, TILT = -20F;                     // нахил держака: верх праворуч і верх від себе (градуси)
+    static final float LEAN = -12F, TILT = -48F;                     // нахил держака: верх праворуч і верх від себе (градуси)
     static final float FROM = -2F, TO = 5.5F;                        // докуди ходить пемза (пікс. від середини держака)
     static final float LEFT_AT = -5.2F;                              // де тримає ліва рука
     static final float PUMICE = 0.3F;                                // розмір пемзи
     static final float EDGE = 0.2F;                                  // рух зараховано, коли пемза дійшла до крайньої п'ятої
     static final float MOUSE_TOP = 0.3F, MOUSE_BOTTOM = 0.7F;        // мишка: від цієї до цієї частки висоти вікна — уся довжина
     static final double TURN_SECONDS = 0.4, DONE_SECONDS = 0.7;      // повертає держак; готово — мить дивиться й закриває
+
+    static final int LAY_WAIT = 20;                                  // косий держак вирівнюється — чекати до секунди
+    static final double LAY_NEAR = 1.5;                              // …і шукати його не далі стількох блоків
 
     private int passes;                // рухів по цьому боці
     private int end;                   // де був востаннє: 1 — вгорі, −1 — внизу
@@ -63,44 +74,91 @@ public class SandingScreen extends Screen {
     private Button turn;
     private final Vec3 stood;
 
-    private SandingScreen() {
+    private final BlockPos pos;        // держак: купа й номер у ній
+    private final int index;
+
+    private SandingScreen(BlockPos pos, int index, WoodPiece placed) {
         super(Component.empty());
-        var p = Minecraft.getInstance().player;
-        ItemStack handle = p.getItemInHand(HandAxe.handleHand(p));
-        stick = WoodPieceItem.piece(handle).canonical();
-        side = HandAxe.nextSide(handle);
+        this.pos = pos;
+        this.index = index;
+        stick = placed.canonical();
+        side = HandAxe.nextSide(stick);
         turnFrom = turnTo = angle(side);
-        stood = p.position();
+        stood = Minecraft.getInstance().player.position();
     }
 
-    public static void open() {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.screen != null || mc.player.isSpectator() || !HandAxe.canSand(mc.player)) return;
-        HandAxe.send(HandAxe.START);
+    private static boolean open(Minecraft mc, int[] at) {
+        if (at == null || mc.screen != null) return false;
+        BlockPos pos = new BlockPos(at[0], at[1], at[2]);
+        WoodPiece w = HandAxe.placed(mc.level, pos, at[3]);
+        if (w == null) return false;
+        HandAxe.send(HandAxe.START, pos, at[3]);
         PlayerAnims.playLocal(PlayerAnim.SAND);
-        mc.setScreen(new SandingScreen());
+        mc.setScreen(new SandingScreen(pos, at[3], w));
+        return true;
     }
 
-    private static boolean was;        // уже присів готовий — удруге саме не відкриється, поки не встане
+    private static Vec3 waitAt;        // держак лежав косо: чекаємо, поки ляже рівно, — і починаємо
+    private static int waitTicks;
 
-    /** Присів (або присівши взяв друге) з пемзою й держаком — починає (Fij, 26.12) */
-    @SubscribeEvent
-    public static void onTick(TickEvent.ClientTickEvent e) {
-        Minecraft mc = Minecraft.getInstance();
-        if (e.phase != TickEvent.Phase.END || mc.screen != null) return;
-        boolean ready = mc.player != null && mc.player.isShiftKeyDown() && HandAxe.canSand(mc.player);
-        if (ready && !was) open();
-        was = ready;
-    }
-
-    /** ПКМ з пемзою й держаком теж починає — інакше котресь із них ставилось би на землю */
+    /** ПКМ пемзою (шматком чи блоком, у будь-якій руці) по держаку, що лежить на блоці, — починає (Fij, 26.12) */
     @SubscribeEvent
     public static void onClick(InputEvent.InteractionKeyMappingTriggered e) {
         Minecraft mc = Minecraft.getInstance();
-        if (!e.isUseItem() || mc.player == null || !HandAxe.canSand(mc.player)) return;
+        if (!e.isUseItem() || e.getHand() != InteractionHand.MAIN_HAND || mc.player == null || mc.player.isSpectator() || mc.hitResult == null
+                || mc.hitResult.getType() == HitResult.Type.MISS || HandAxe.pumice(mc.player) == null) return;
+        Vec3 at = mc.hitResult.getLocation();
+        if (open(mc, HandAxe.find(mc.level, at, HandAxe.AIM_NEAR, HandAxe::isRough))) { taken(e); return; }
+        Entity loose = looseNear(mc, at);
+        if (loose != null) {
+            HandAxe.send(HandAxe.LAY, loose.blockPosition(), loose.getId());
+            waitAt = loose.position();
+            waitTicks = LAY_WAIT;
+            taken(e);
+            return;
+        }
+        // навівся на те, що не прошліфуєш, — сказати чому, а не мовчати
+        if (!Pumice.is(mc.player.getMainHandItem())) return;
+        int[] f = HandAxe.find(mc.level, at, 0.03, w -> true);
+        if (f == null || !(mc.level.getBlockEntity(new BlockPos(f[0], f[1], f[2])) instanceof WoodPileBlockEntity be)) return;
+        WoodPiece w = be.pieces().get(f[3]);
+        int len = w.size(w.grain), thick = w.volume() / len;
+        boolean block = mc.player.getMainHandItem().getItem() instanceof BlockItem;
+        if (block && thick > 4) return;                    // блоком пемзи по дровах — звичайне будування
+        taken(e);
+        mc.player.displayClientMessage(Component.translatable("gui.hungrycows.sand." + (HandAxe.isHandle(w) ? "smooth" : thick > 1 ? "thick"
+                : len > HandAxe.HANDLE_LONG ? "long" : "short")), true);
+        mc.player.playSound(com.gigongibus.hungrycows.ModSounds.KNOCK.get(), 0.25F, 1.5F);
+    }
+
+    private static void taken(InputEvent.InteractionKeyMappingTriggered e) {
         e.setCanceled(true);
         e.setSwingHand(false);
-        open();
+    }
+
+    /** Держак, що лежить косо (фізичне тіло), біля прицілу */
+    private static Entity looseNear(Minecraft mc, Vec3 at) {
+        if (mc.hitResult instanceof EntityHitResult eh) return rough(eh.getEntity());
+        for (WoodBodyEntity b : BodyCollision.near(mc.level, new AABB(at, at).inflate(HandAxe.AIM_NEAR))) if (rough(b) != null) return b;
+        return null;
+    }
+
+    private static Entity rough(Entity e) {
+        WoodPiece w = HandAxe.loose(e);
+        return w != null && HandAxe.isRough(w) ? e : null;
+    }
+
+    @SubscribeEvent
+    public static void onTick(TickEvent.ClientTickEvent e) {
+        if (e.phase != TickEvent.Phase.END || waitAt == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null || mc.screen != null || waitTicks-- <= 0 || HandAxe.pumice(mc.player) == null
+                || open(mc, HandAxe.find(mc.level, waitAt, LAY_NEAR, HandAxe::isRough))) waitAt = null;
+    }
+
+    /** Цей держак зараз «у руках» (великий, перед очима) — на блоці його не малювати */
+    public static boolean takes(BlockPos at, int i) {
+        return Minecraft.getInstance().screen instanceof SandingScreen s && s.index == i && s.pos.equals(at);
     }
 
     /** На скільки повернути держак, щоб бік d дивився на гравця */
@@ -151,7 +209,7 @@ public class SandingScreen extends Screen {
         end = e;
         if (!moved) return;
         var p = Minecraft.getInstance().player;
-        HandAxe.send(HandAxe.PASS);
+        HandAxe.send(HandAxe.PASS, pos, index);
         p.playSound(SoundEvents.BRUSH_GENERIC, 0.6F, (e > 0 ? 1.35F : 1.15F) + p.getRandom().nextFloat() * 0.1F);
         if (++passes < 2 * HandAxe.STROKES) return;
         stick.sand(side);
@@ -176,13 +234,13 @@ public class SandingScreen extends Screen {
     @Override
     public void tick() {
         var p = Minecraft.getInstance().player;
-        boolean holds = p != null && HandAxe.handleHand(p) != null;
+        boolean holds = p != null && HandAxe.pumice(p) != null && HandAxe.handleAt(p.level(), pos, index) != null;
         if (!holds || p.hurtTime > 0 || p.position().distanceToSqr(stood) > 0.25 || all && now() - doneAt > DONE_SECONDS) onClose();
     }
 
     @Override
     public void removed() {
-        HandAxe.send(HandAxe.STOP);
+        HandAxe.send(HandAxe.STOP, pos, index);
         PlayerAnims.playLocal(PlayerAnim.NONE);
     }
 
@@ -215,10 +273,9 @@ public class SandingScreen extends Screen {
         // пемза — на держаку, там, куди веде мишка; коли бік готовий чи держак повертається — трохи відведена
         float off = sideDone ? 0.1F : 0.1F * (1 - k);
         Vector3f on = new Vector3f(dir).mul(Mth.lerp(at, FROM, TO) * px).add(STICK).add(off, 0, px * 1.4F);
-        InteractionHand handle = HandAxe.handleHand(mc.player);
-        if (handle == null) return;
-        // блок пемзи в руці виглядає як його шматок
-        ItemStack stone = new ItemStack(Pumice.of(mc.player.getItemInHand(handle == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND)).piece.get());
+        ItemStack held = HandAxe.pumice(mc.player);
+        if (held == null) return;
+        ItemStack stone = new ItemStack(Pumice.of(held).piece.get());   // блок пемзи в руці виглядає як його шматок
         pose.pushPose();
         pose.translate(on.x, on.y, on.z);
         pose.mulPose(Axis.ZP.rotationDegrees(LEAN));

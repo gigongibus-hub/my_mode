@@ -48,6 +48,7 @@ public final class ChopClient {
 
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final float LINE_R = 1F, LINE_G = 0.95F, LINE_B = 0.8F, LINE_A = 0.9F;   // рамка — світла, ледь тепла
+    public static final int SIZE_COLOR = 0xFFFFFFFF, SIZE_LINE = 0xFFFFC040;                // цифри над шкалою (розміри обох шматків) і риска між ними
     public static final int BAR_W = 3, BAR_H = 24, BAR_DX = 9;                              // шкала праворуч від прицілу
 
     // відвернувся посеред замаху (Fij, 23.12): стільки тіків чекає (погляд лише зіскочив з краю), далі опускає сокиру
@@ -310,7 +311,7 @@ public final class ChopClient {
         buf.endBatch(RenderType.lines());
     }
 
-    /** Шкала сили біля прицілу (без цифр): знизу вгору, колір від зеленого до червоного */
+    /** Шкала сили біля прицілу (сама сила — без цифр): знизу вгору, колір від зеленого до червоного */
     public static void registerOverlay(RegisterGuiOverlaysEvent e) {
         e.registerAbove(VanillaGuiOverlay.CROSSHAIR.id(), "chop_gauge", (gui, g, partial, w, h) -> {
             if (!charging || away > 0) return;
@@ -318,7 +319,37 @@ public final class ChopClient {
             g.fill(x - 1, y - 1, x + BAR_W + 1, y + BAR_H + 1, 0xA0000000);
             int r = (int) (255 * Math.min(1, power * 2)), gr = (int) (255 * Math.min(1, 2 - power * 2));
             g.fill(x, y + BAR_H - fill, x + BAR_W, y + BAR_H, 0xFF000000 | r << 16 | gr << 8 | 0x30);
+            sizes(Minecraft.getInstance(), g, x + BAR_W / 2F + 0.5F, y - 3);
         });
+    }
+
+    /**
+     * Над шкалою — скільки пікселів лишиться в обох шматках (Fij, 26.12): поруч — лівий і правий, один над одним — дальший і
+     * ближчий, тобто так, як вони й лежать перед очима. Стовбур дерева — без цифр.
+     */
+    private static void sizes(Minecraft mc, net.minecraft.client.gui.GuiGraphics g, float x, int bottom) {
+        WoodPiece p = tree || mc.player == null ? null : current(mc);
+        if (p == null || axis == null) return;
+        int n = p.size(axis);
+        if (at <= 0 || at >= n) return;                     // рівно по стику колод: нічого не ділиться
+        WoodBodyEntity be = body(mc);
+        Vec3 dir = be != null ? BodyChop.axisWorld(be.body, axis) : Chopping.unit(axis);
+        double yaw = Math.toRadians(mc.player.getYRot());
+        double right = -dir.x * Math.cos(yaw) - dir.z * Math.sin(yaw), ahead = -dir.x * Math.sin(yaw) + dir.z * Math.cos(yaw);
+        var font = mc.font;
+        if (Math.abs(right) >= Math.abs(ahead)) {
+            String l = String.valueOf(right > 0 ? at : n - at), r = String.valueOf(right > 0 ? n - at : at);
+            int y = bottom - font.lineHeight, cx = Math.round(x);
+            g.drawString(font, l, cx - 3 - font.width(l), y, SIZE_COLOR);
+            g.fill(cx, y - 1, cx + 1, y + font.lineHeight - 1, SIZE_LINE);
+            g.drawString(font, r, cx + 4, y, SIZE_COLOR);
+        } else {
+            String far = String.valueOf(ahead > 0 ? n - at : at), near = String.valueOf(ahead > 0 ? at : n - at);
+            int y = bottom - font.lineHeight, cx = Math.round(x);
+            g.drawString(font, near, cx - font.width(near) / 2, y, SIZE_COLOR);
+            g.fill(cx - 6, y - 3, cx + 6, y - 2, SIZE_LINE);
+            g.drawString(font, far, cx - font.width(far) / 2, y - 4 - font.lineHeight, SIZE_COLOR);
+        }
     }
 
     /**

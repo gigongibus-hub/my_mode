@@ -61,26 +61,36 @@ public class HungryCowAxeTests {
         if (!rough.is(Items.IRON_AXE) || HandAxe.rough(rough) != 4) h.fail("шорстка сокира: " + rough + " " + rough.getTag());
         if (!craft(h, head, shorter).isEmpty() || !craft(h, raw).isEmpty() || !craft(h, head, raw, raw.copy()).isEmpty()) h.fail("зайвий рецепт");
 
-        raw.setCount(3);
-        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Pumice.Kind.RED.piece.get()));
-        p.setItemInHand(InteractionHand.OFF_HAND, raw);
-        if (!HandAxe.canSand(p)) h.fail("не шліфує");
-        p.setItemInHand(InteractionHand.MAIN_HAND, raw);                                   // навпаки й блоком — теж
+        // держак кладуть на блок звичайним ПКМ, пемза (блок) — у другій руці
+        var floor = at.below();
+        p.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 2);
+        p.setItemInHand(InteractionHand.MAIN_HAND, raw.copy());
         p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Pumice.Kind.ASH.item.get()));
-        if (HandAxe.handleHand(p) != InteractionHand.MAIN_HAND || !HandAxe.canSand(p)) h.fail("навпаки не шліфує");
-        HandAxe.start(p);
-        if (p.getMainHandItem().getCount() != 1) h.fail("у правій руці не один держак");
-        p.getInventory().clearContent();
-        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Pumice.Kind.RED.piece.get()));
-        raw.setCount(3);
-        p.setItemInHand(InteractionHand.OFF_HAND, raw);
-        HandAxe.start(p);
-        if (p.getOffhandItem().getCount() != 1) h.fail("у лівій руці не один держак");
+        var hit = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(floor).add(0, 0.5, 0), Direction.UP, floor, false);
+        p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, hit.getLocation());
+        if (!com.gigongibus.hungrycows.phys.WoodPlacing.place(p, p.getMainHandItem(), hit)) h.fail("держак не ліг");
+        // навівся на 3 пікселі повз — однаково знаходить; далеко — ні
+        int[] f = HandAxe.find(h.getLevel(), hit.getLocation().add(0.2, 0, 0), HandAxe.AIM_NEAR, HandAxe::isRough);
+        if (f == null || HandAxe.find(h.getLevel(), hit.getLocation().add(0.6, 0, 0.6), HandAxe.AIM_NEAR, HandAxe::isRough) != null) h.fail("не знайшов держак");
+        var pos = new net.minecraft.core.BlockPos(f[0], f[1], f[2]);
+        ItemStack stone = p.getOffhandItem();
+        p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        if (HandAxe.start(p, pos, f[3])) h.fail("шліфує без пемзи");
+        p.setItemInHand(InteractionHand.MAIN_HAND, stone);
+        if (!HandAxe.start(p, pos, f[3])) h.fail("не шліфує");
+        // держак, що лежить фізичним тілом (косо після розрубу): від пемзи вирівнюється в купу й тоді шліфується
+        var spot = at.offset(-4, 0, 3);
+        var body = com.gigongibus.hungrycows.phys.WoodBodyEntity.spawnPiece(h.getLevel(), cutHandle(h, 13), new org.joml.Vector3d(spot.getX(), spot.getY(), spot.getZ()), new org.joml.Vector3d(), new org.joml.Vector3d());
+        if (HandAxe.loose(body) == null) h.fail("фізичний держак не впізнав");
+        HandAxe.lay(p, body);
+        var near = net.minecraft.world.phys.Vec3.atBottomCenterOf(spot);
+        if (!body.isRemoved() || HandAxe.find(h.getLevel(), near, 1.5, HandAxe::isRough) == null) h.fail("фізичний держак не ліг");
+        h.getLevel().removeBlock(spot, false);
         int[] passes = { 0 }, sides = { 0 };
         boolean[] done = { false };
         h.onEachTick(() -> {
             if (done[0]) return;
-            if (HandAxe.canSand(p)) {
+            if (HandAxe.placed(h.getLevel(), pos, f[3]) != null) {
                 if (HandAxe.pass(p)) sides[0]++;
                 HandAxe.pass(p);                               // надто швидко — не зараховується
                 passes[0]++;
@@ -88,7 +98,7 @@ public class HungryCowAxeTests {
             }
             done[0] = true;
             if (sides[0] != 4 || passes[0] < 4 * 2 * HandAxe.STROKES * HandAxe.PASS_EVERY - 2) h.fail("боків " + sides[0] + " за " + passes[0] + " тіків");
-            ItemStack smooth = p.getOffhandItem(), axe = craft(h, smooth, head);
+            ItemStack smooth = WoodPieceItem.of(HandAxe.handleAt(h.getLevel(), pos, f[3])), axe = craft(h, smooth, head);
             if (!axe.is(Items.IRON_AXE) || axe.hasTag() && HandAxe.rough(axe) != 0) h.fail("гладка сокира: " + axe.getTag());
             WoodPiece saved = WoodPiece.load(WoodPieceItem.piece(smooth).save());
             if (saved.sandedSides() != 4 || saved.reoriented(new int[]{ 1, 0, 2 }).sandedSides() != 4 || WoodPieceItem.stacks(smooth, raw)) h.fail("гладкість не зберігається");
@@ -99,6 +109,7 @@ public class HungryCowAxeTests {
             pig.hurt(HandAxe.splinterSource(h.getLevel()), HandAxe.SPLINTER_DAMAGE);     // сам вид урону є і б'є на ½ серця
             if (hp - pig.getHealth() != 1) h.fail("скалка: " + (hp - pig.getHealth()));
             pig.discard();
+            h.getLevel().removeBlock(pos, false);
             h.succeed();
         });
     }

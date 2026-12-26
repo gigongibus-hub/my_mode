@@ -7,8 +7,12 @@ import com.gigongibus.hungrycows.anim.PlayerAnim;
 import com.gigongibus.hungrycows.anim.PlayerAnimPacket;
 import com.gigongibus.hungrycows.chop.WoodPiece;
 import com.gigongibus.hungrycows.chop.WoodPieceItem;
+import com.gigongibus.hungrycows.chop.WoodPileBlockEntity;
 import com.gigongibus.hungrycows.fell.Felling;
+import com.gigongibus.hungrycows.phys.Part;
+import com.gigongibus.hungrycows.phys.WoodBodyEntity;
 import com.gigongibus.hungrycows.pumice.Pumice;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.FriendlyByteBuf;
@@ -19,15 +23,17 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.SimpleCraftingRecipeSerializer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.player.ItemTooltipEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -37,15 +43,17 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.NetworkEvent;
 import net.minecraftforge.registries.RegistryObject;
+import org.joml.Matrix3d;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
  * СОКИРА СВОЇМИ РУКАМИ (план Fij, 26.12): вирубати з дерева тонкий держак (1 × 1 × 13 пікс. уздовж волокон) → за бажання
- * прошліфувати пемзою з чотирьох боків (пемза в одній руці, держак у другій, присісти → `client/SandingScreen`) →
+ * прошліфувати пемзою з чотирьох боків (держак покласти на блок, ПКМ по ньому пемзою → `client/SandingScreen`) →
  * з'єднати з рубилом (`AxeRecipe`). Непрошліфований держак часом заганяє скалки: −½ серця. Витягати скалки — «на потім» (Fij).
  */
 @Mod.EventBusSubscriber(modid = HungryCowsMod.MODID)
@@ -55,6 +63,8 @@ public final class HandAxe {
 
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final int HANDLE_THICK = 1, HANDLE_LONG = 13;   // держак: товщина й довжина (пікс.)
+    public static final double REACH = 6;                 // блоків до держака
+    public static final double AIM_NEAR = 0.25;           // держак тонкий: досить навестись ближче 4 пікс. до нього
     public static final int STROKES = 6;                  // скільки разів провести пемзою вгору-вниз по одному боку
     public static final int PASS_EVERY = 2;               // один рух (угору чи вниз) — не швидше, ніж за стільки тіків
     public static final float SPLINTER_CHANCE = 0.05F;    // зовсім шорсткий держак: скалка з шансом 5% за удар чи зламаний блок (прошліфовано ½ боків — удвічі рідше)
@@ -82,74 +92,116 @@ public final class HandAxe {
         return s.getItem() instanceof WoodPieceItem && isHandle(WoodPieceItem.piece(s));
     }
 
-    /** Котрий бік держака шліфувати далі; null — усі гладкі */
-    public static Direction nextSide(ItemStack s) {
-        WoodPiece p = WoodPieceItem.piece(s).canonical();
-        for (Direction d : SIDES) if (!p.isSanded(d)) return d;
+    /** Котрий бік держака, що стоїть, шліфувати далі; null — усі гладкі */
+    public static Direction nextSide(WoodPiece upright) {
+        for (Direction d : SIDES) if (!upright.isSanded(d)) return d;
         return null;
     }
 
-    /** У котрій руці держак, коли в другій — пемза (шматок чи блок, будь-яка); null — чогось бракує */
-    public static InteractionHand handleHand(Player p) {
-        if (Pumice.is(p.getMainHandItem()) && isHandle(p.getOffhandItem())) return InteractionHand.OFF_HAND;
-        if (Pumice.is(p.getOffhandItem()) && isHandle(p.getMainHandItem())) return InteractionHand.MAIN_HAND;
-        return null;
+    /** Держак, який ще є що шліфувати */
+    public static boolean isRough(WoodPiece p) {
+        return isHandle(p) && p.sandedSides() < SIDES.length;
     }
 
-    /** Чи може зараз шліфувати: в одній руці пемза, у другій — шорсткий держак */
-    public static boolean canSand(Player p) {
-        InteractionHand h = handleHand(p);
-        return h != null && nextSide(p.getItemInHand(h)) != null;
+    /** Пемза в руці (шматок чи блок, будь-яка): спершу права рука, тоді ліва; null — немає */
+    public static ItemStack pumice(Player p) {
+        return Pumice.is(p.getMainHandItem()) ? p.getMainHandItem() : Pumice.is(p.getOffhandItem()) ? p.getOffhandItem() : null;
+    }
+
+    /** Шорсткий держак, що лежить у купі pos під номером index; null — його там немає */
+    public static WoodPiece placed(Level level, BlockPos pos, int index) {
+        WoodPiece w = handleAt(level, pos, index);
+        return w != null && isRough(w) ? w : null;
+    }
+
+    public static WoodPiece handleAt(Level level, BlockPos pos, int index) {
+        if (!level.isLoaded(pos) || !(level.getBlockEntity(pos) instanceof WoodPileBlockEntity be) || be.strings() > 0 || index < 0 || index >= be.pieces().size()) return null;
+        WoodPiece w = be.pieces().get(index);
+        return isHandle(w) ? w : null;
+    }
+
+    /**
+     * Шматок біля точки, куди навівся гравець (держак завтовшки в піксель — влучити важко): {клітинка x, y, z, номер у купі} або null.
+     * near — не далі стількох блоків; ok — які шматки годяться.
+     */
+    public static int[] find(Level level, Vec3 at, double near, Predicate<WoodPiece> ok) {
+        int[] best = null;
+        double d = near * near;
+        for (BlockPos b : BlockPos.betweenClosed(BlockPos.containing(at.x - near, at.y - near, at.z - near), BlockPos.containing(at.x + near, at.y + near, at.z + near))) {
+            if (!(level.getBlockEntity(b) instanceof WoodPileBlockEntity be) || be.strings() > 0) continue;
+            for (int i = 0; i < be.pieces().size(); i++) {
+                WoodPiece w = be.pieces().get(i);
+                if (!ok.test(w)) continue;
+                double r = new AABB(w.x / 16.0, w.y / 16.0, w.z / 16.0, (w.x + w.sx) / 16.0, (w.y + w.sy) / 16.0, (w.z + w.sz) / 16.0).move(b).distanceToSqr(at);
+                if (r <= d) { d = r; best = new int[]{ b.getX(), b.getY(), b.getZ(), i }; }
+            }
+        }
+        return best;
     }
 
     // ---------- шліфування ----------
 
     private static final class Work {
-        int passes;
+        BlockPos pos;
+        int index, passes;
         long last;
     }
 
     private static final Map<UUID, Work> WORK = new HashMap<>();
 
-    /** Почав шліфувати (сервер): у руці лишається один держак, решта стосу — в інвентар */
-    public static void start(Player p) {
-        if (!canSand(p)) return;
-        single(p);
-        WORK.put(p.getUUID(), new Work());
-    }
-
-    /** У руці лишити один держак (решту — у вільну клітинку, а не `add`: той доклав би її назад у руку) */
-    private static void single(Player p) {
-        InteractionHand hand = handleHand(p);
-        ItemStack all = p.getItemInHand(hand);
-        if (all.getCount() > 1) {
-            ItemStack one = all.split(1);
-            p.setItemInHand(hand, one);
-            int free = p.getInventory().getFreeSlot();
-            if (free >= 0) p.getInventory().setItem(free, all); else p.drop(all, false);
-        }
+    /** Почав шліфувати держак, що лежить (сервер) */
+    public static boolean start(Player p, BlockPos pos, int index) {
+        if (p.isSpectator() || pumice(p) == null || !p.mayBuild() || p.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) > REACH * REACH || placed(p.level(), pos, index) == null) return false;
+        Work w = new Work();
+        w.pos = pos.immutable();
+        w.index = index;
+        WORK.put(p.getUUID(), w);
+        return true;
     }
 
     /** Провів пемзою вгору чи вниз; true — цей бік уже гладкий */
     public static boolean pass(Player p) {
         Work w = WORK.get(p.getUUID());
-        if (w == null || !canSand(p) || !(p.level() instanceof ServerLevel level)) return false;
+        if (w == null || !(p.level() instanceof ServerLevel level) || pumice(p) == null || p.getEyePosition().distanceToSqr(Vec3.atCenterOf(w.pos)) > REACH * REACH) return false;
+        WoodPiece piece = placed(level, w.pos, w.index);
+        if (piece == null) return false;
         long now = level.getGameTime();
         if (now - w.last < PASS_EVERY) return false;
         w.last = now;
-        single(p);
-        InteractionHand hand = handleHand(p);
-        ItemStack s = p.getItemInHand(hand);
-        WoodPiece piece = WoodPieceItem.piece(s).canonical();
-        Vec3 look = p.getLookAngle(), at = p.getEyePosition().add(look.scale(0.7)).add(0, -0.3, 0);
-        level.playSound(p, p.blockPosition(), SoundEvents.BRUSH_GENERIC, SoundSource.PLAYERS, 0.5F, 1.2F + level.random.nextFloat() * 0.3F);
-        Felling.sawdust(level, piece.wood, at, look.scale(0.15), 0);
+        WoodPileBlockEntity be = (WoodPileBlockEntity) level.getBlockEntity(w.pos);
+        // цей бік уже гладкий — перекотити держак на наступний
+        if (piece.isSanded(front(piece))) {
+            piece = rolled(piece);
+            be.pieces().set(w.index, piece);
+            be.changed();
+        }
+        Vec3 at = new Vec3(w.pos.getX() + (piece.x + piece.sx / 2.0) / 16, w.pos.getY() + (piece.y + piece.sy) / 16.0, w.pos.getZ() + (piece.z + piece.sz / 2.0) / 16);
+        level.playSound(p, w.pos, SoundEvents.BRUSH_GENERIC, SoundSource.PLAYERS, 0.5F, 1.2F + level.random.nextFloat() * 0.3F);
+        Felling.sawdust(level, piece.wood, at, Vec3.ZERO, 0);
         if (++w.passes < 2 * STROKES) return false;
         w.passes = 0;
-        piece.sand(nextSide(s));
-        ItemStack out = WoodPieceItem.of(piece);
-        p.setItemInHand(hand, out);
+        piece.sand(front(piece));
+        be.changed();
         return true;
+    }
+
+    /** Бік, який треться: у держака, що лежить, — верхній */
+    private static Direction front(WoodPiece p) {
+        return p.grain == Direction.Axis.Y ? Direction.NORTH : Direction.UP;
+    }
+
+    /** Перекотити на місці, поки шорсткий бік не опиниться спереду (зверху) */
+    private static WoodPiece rolled(WoodPiece p) {
+        Matrix3d turn = new Matrix3d();
+        switch (p.grain) { case X -> turn.rotationX(Math.PI / 2); case Y -> turn.rotationY(Math.PI / 2); default -> turn.rotationZ(Math.PI / 2); }
+        for (int i = 0; i < SIDES.length && p.isSanded(front(p)); i++) {
+            WoodPiece r = p.rotated(turn);
+            r.x = p.x;
+            r.y = p.y;
+            r.z = p.z;
+            p = r;
+        }
+        return p;
     }
 
     public static void stop(Player p) {
@@ -161,32 +213,48 @@ public final class HandAxe {
         stop(e.getEntity());
     }
 
-    /** Гравець → сервер: почав / провів пемзою / перестав */
-    public record Packet(byte what) {
-        public static void encode(Packet m, FriendlyByteBuf b) { b.writeByte(m.what); }
-        public static Packet decode(FriendlyByteBuf b) { return new Packet(b.readByte()); }
+    /**
+     * Гравець → сервер: почав (pos, index — держак у купі) / провів пемзою / перестав / вирівняй держак, що лежить косо фізичним
+     * тілом (index — його номер), — ляже купою, тоді можна шліфувати
+     */
+    public record Packet(byte what, BlockPos pos, int index) {
+        public static void encode(Packet m, FriendlyByteBuf b) { b.writeByte(m.what); b.writeBlockPos(m.pos); b.writeVarInt(m.index); }
+        public static Packet decode(FriendlyByteBuf b) { return new Packet(b.readByte(), b.readBlockPos(), b.readVarInt()); }
         public static void handle(Packet m, Supplier<NetworkEvent.Context> ctx) {
             ctx.get().enqueueWork(() -> {
                 ServerPlayer p = ctx.get().getSender();
                 if (p == null) return;
-                if (m.what == PASS) { HandAxe.pass(p); return; }
-                if (m.what == START) {
-                    if (!canSand(p) || p.isSpectator()) return;
-                    start(p);
-                    PlayerAnimPacket.sendOthers(p, PlayerAnimPacket.Play.of(p.getId(), PlayerAnim.SAND));
-                    return;
+                switch (m.what) {
+                    case PASS -> HandAxe.pass(p);
+                    case START -> {
+                        if (start(p, m.pos, m.index)) PlayerAnimPacket.sendOthers(p, PlayerAnimPacket.Play.of(p.getId(), PlayerAnim.SAND));
+                    }
+                    case LAY -> lay(p, p.level().getEntity(m.index));
+                    default -> {
+                        stop(p);
+                        PlayerAnimPacket.sendOthers(p, PlayerAnimPacket.Play.of(p.getId(), PlayerAnim.NONE));
+                    }
                 }
-                stop(p);
-                PlayerAnimPacket.sendOthers(p, PlayerAnimPacket.Play.of(p.getId(), PlayerAnim.NONE));
             });
             ctx.get().setPacketHandled(true);
         }
     }
 
-    public static final byte START = 0, PASS = 1, STOP = 2;
+    /** Держак, що лежить фізичним тілом: сам шматок; null — це не він */
+    public static WoodPiece loose(Entity e) {
+        if (!(e instanceof WoodBodyEntity b) || !b.isPiece() || b.isRemoved() || b.left() || b.holderId() >= 0) return null;
+        for (Part q : b.body.parts) if (!q.gone && q.kind == Part.PIECE) return isHandle(q.piece) ? q.piece : null;
+        return null;
+    }
 
-    public static void send(byte what) {
-        ModNetwork.CHANNEL.sendToServer(new Packet(what));
+    public static void lay(Player p, Entity e) {
+        if (pumice(p) != null && loose(e) != null && p.distanceToSqr(e) < REACH * REACH) ((WoodBodyEntity) e).toBlocks();
+    }
+
+    public static final byte START = 0, PASS = 1, STOP = 2, LAY = 3;
+
+    public static void send(byte what, BlockPos pos, int index) {
+        ModNetwork.CHANNEL.sendToServer(new Packet(what, pos, index));
     }
 
     // ---------- сокира ----------

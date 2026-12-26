@@ -61,6 +61,12 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
             lying = new java.util.ArrayList<>(be.pieces());
             lying.removeAll(moving);
         }
+        for (int i = 0; i < be.pieces().size(); i++) if (SandingScreen.takes(be.getBlockPos(), i)) {   // держак шліфують — він перед очима, не тут
+            WoodPiece taken = be.pieces().get(i);
+            lying = new java.util.ArrayList<>(lying);
+            lying.removeIf(w -> w == taken);
+            moving.removeIf(w -> w == taken);
+        }
         if (!lying.isEmpty()) drawPile(lying, be.strings(), pose, buf, light, true, true);
         for (WoodPiece w : moving) {
             float k = 1 - WoodBodyRenderer.smooth(((now - w.fromNanos) / 5.0E7F - WoodPileBlockEntity.HOLD_TICKS) / WoodPileBlockEntity.GLIDE_TICKS);

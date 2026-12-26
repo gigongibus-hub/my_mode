@@ -136,6 +136,10 @@
   "item.hungrycows.wood_piece.handle": "Handle",
   "item.hungrycows.wood_piece.handle_smooth": "Smooth Handle",
   "item.hungrycows.rough_handle": "The handle is rough",
+  "gui.hungrycows.sand.smooth": "Already smooth",
+  "gui.hungrycows.sand.thick": "Too thick…",
+  "gui.hungrycows.sand.long": "Too long…",
+  "gui.hungrycows.sand.short": "Too short…",
   "gui.hungrycows.turn_over": "Turn over",
   "death.attack.hungrycows.splinter": "%1$s died of splinters",
   "death.attack.hungrycows.splinter.player": "%1$s died of splinters"
