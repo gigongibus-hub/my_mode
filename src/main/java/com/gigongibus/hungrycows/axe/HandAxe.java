@@ -9,7 +9,6 @@ import com.gigongibus.hungrycows.anim.SandPose;
 import com.gigongibus.hungrycows.chop.WoodPiece;
 import com.gigongibus.hungrycows.chop.WoodPieceItem;
 import com.gigongibus.hungrycows.chop.WoodPileBlockEntity;
-import com.gigongibus.hungrycows.fell.Felling;
 import com.gigongibus.hungrycows.phys.Part;
 import com.gigongibus.hungrycows.phys.WoodBodyEntity;
 import com.gigongibus.hungrycows.pumice.Pumice;
@@ -145,6 +144,7 @@ public final class HandAxe {
     private static final class Work {
         BlockPos pos;
         int index, passes;
+        boolean smooth;                                   // дошліфував усі боки
         long last;
     }
 
@@ -187,12 +187,11 @@ public final class HandAxe {
             be.pieces().set(w.index, piece);
             be.changed();
         }
-        Vec3 at = new Vec3(w.pos.getX() + (piece.x + piece.sx / 2.0) / 16, w.pos.getY() + (piece.y + piece.sy) / 16.0, w.pos.getZ() + (piece.z + piece.sz / 2.0) / 16);
         level.playSound(p, w.pos, SoundEvents.BRUSH_GENERIC, SoundSource.PLAYERS, 0.5F, 1.2F + level.random.nextFloat() * 0.3F);
-        Felling.sawdust(level, piece.wood, at, Vec3.ZERO, 0);
         if (++w.passes < 2 * STROKES) return false;
         w.passes = 0;
         piece.sand(front(piece));
+        w.smooth = !isRough(piece);
         be.changed();
         return true;
     }
@@ -220,6 +219,14 @@ public final class HandAxe {
         WORK.remove(p.getUUID());
     }
 
+    /** Закінчив: прошліфований з усіх боків держак — одразу в інвентар (Fij, 26.12), недошліфований лишається, де лежав */
+    public static void finish(Player p) {
+        Work w = WORK.remove(p.getUUID());
+        if (w == null || !w.smooth || p.getEyePosition().distanceToSqr(Vec3.atCenterOf(w.pos)) > REACH * REACH) return;
+        WoodPiece piece = handleAt(p.level(), w.pos, w.index);
+        if (piece != null && !isRough(piece)) ((WoodPileBlockEntity) p.level().getBlockEntity(w.pos)).give(p, w.index);
+    }
+
     @SubscribeEvent
     public static void onLeave(PlayerEvent.PlayerLoggedOutEvent e) {
         stop(e.getEntity());
@@ -244,7 +251,7 @@ public final class HandAxe {
                     }
                     case LAY -> lay(p, p.level().getEntity(m.index));
                     default -> {
-                        stop(p);
+                        finish(p);
                         PlayerAnimPacket.sendOthers(p, PlayerAnimPacket.Play.of(p.getId(), PlayerAnim.NONE));
                     }
                 }

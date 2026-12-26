@@ -98,7 +98,12 @@ public class HungryCowAxeTests {
             }
             done[0] = true;
             if (sides[0] != 4 || passes[0] < 4 * 2 * HandAxe.STROKES * HandAxe.PASS_EVERY - 2) h.fail("боків " + sides[0] + " за " + passes[0] + " тіків");
-            ItemStack smooth = WoodPieceItem.of(HandAxe.handleAt(h.getLevel(), pos, f[3])), axe = craft(h, smooth, head);
+            // дошліфував — держак сам в інвентарі, на землі його вже немає (Fij, 26.12)
+            HandAxe.finish(p);
+            ItemStack smooth = ItemStack.EMPTY;
+            for (ItemStack s : p.getInventory().items) if (HandAxe.isHandle(s)) smooth = s;
+            if (smooth.isEmpty() || HandAxe.handleAt(h.getLevel(), pos, f[3]) != null) h.fail("гладкий держак не в інвентарі");
+            ItemStack axe = craft(h, smooth, head);
             if (!axe.is(Items.IRON_AXE) || axe.hasTag() && HandAxe.rough(axe) != 0) h.fail("гладка сокира: " + axe.getTag());
             WoodPiece saved = WoodPiece.load(WoodPieceItem.piece(smooth).save());
             if (saved.sandedSides() != 4 || saved.reoriented(new int[]{ 1, 0, 2 }).sandedSides() != 4 || WoodPieceItem.stacks(smooth, raw)) h.fail("гладкість не зберігається");

@@ -20,18 +20,32 @@ public class SawdustParticle extends TextureSheetParticle {
     public static final int FADE = 12;                                   // наприкінці маліє
     public static final float SPIN = 0.5F;                               // трісочка крутиться (рад/тік)
 
+    // з-під пемзи (Fij, 26.12: «більше, менші й більш рандомні»): здебільшого порох, зрідка крупинка чи завиток
+    public static final float FINE_MIN = 0.002F, FINE_MAX = 0.009F, FINE_FLAKES = 0.04F, FINE_FLAKE = 0.013F;
+    public static final int FINE_LIFE_MIN = 25, FINE_LIFE_MAX = 160;     // 1–8 с: дещо лишається лежати
+
     private final float u, v, spin, size;
 
+    /** Дрібна тирса від шліфування: кожна частинка — свого розміру, відтінку, ваги */
+    static SawdustParticle fine(ClientLevel level, double x, double y, double z, double dx, double dy, double dz, String wood) {
+        return new SawdustParticle(level, x, y, z, dx, dy, dz, wood, true);
+    }
+
     protected SawdustParticle(ClientLevel level, double x, double y, double z, double dx, double dy, double dz, String wood) {
+        this(level, x, y, z, dx, dy, dz, wood, false);
+    }
+
+    private SawdustParticle(ClientLevel level, double x, double y, double z, double dx, double dy, double dz, String wood, boolean fine) {
         super(level, x, y, z);
         xd = dx; yd = dy; zd = dz;
-        boolean flake = random.nextFloat() < FLAKES;
-        size = quadSize = flake ? FLAKE_MIN + random.nextFloat() * (FLAKE_MAX - FLAKE_MIN) : DUST_MIN + random.nextFloat() * (DUST_MAX - DUST_MIN);
-        gravity = flake ? 0.9F : 0.6F;
-        friction = flake ? 0.97F : 0.93F;
+        boolean flake = random.nextFloat() < (fine ? FINE_FLAKES : FLAKES);
+        float r = random.nextFloat();
+        size = quadSize = fine ? flake ? FINE_FLAKE * (0.7F + 0.6F * r) : FINE_MIN + r * r * (FINE_MAX - FINE_MIN) : flake ? FLAKE_MIN + random.nextFloat() * (FLAKE_MAX - FLAKE_MIN) : DUST_MIN + random.nextFloat() * (DUST_MAX - DUST_MIN);
+        gravity = flake ? 0.9F : fine ? 0.12F + random.nextFloat() * 0.5F : 0.6F;
+        friction = flake ? 0.97F : fine ? 0.82F + random.nextFloat() * 0.13F : 0.93F;
         spin = flake ? (random.nextFloat() * 2 - 1) * SPIN : 0;
-        lifetime = LIFE_MIN + random.nextInt(LIFE_MAX - LIFE_MIN);
-        float c = 0.85F + random.nextFloat() * 0.15F;
+        lifetime = fine ? FINE_LIFE_MIN + random.nextInt(FINE_LIFE_MAX - FINE_LIFE_MIN) : LIFE_MIN + random.nextInt(LIFE_MAX - LIFE_MIN);
+        float c = fine ? 0.68F + random.nextFloat() * 0.32F : 0.85F + random.nextFloat() * 0.15F;
         setColor(c, c, c);
         setSprite(Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(FellingCutRenderer.fresh(wood)));
         u = random.nextFloat() * 3;

@@ -71,6 +71,15 @@ public class WoodPileBlockEntity extends BlockEntity {
         }
     }
 
+    /** Шматок i — з купи гравцеві в інвентар (не влазить — під ноги) */
+    public void give(net.minecraft.world.entity.player.Player player, int i) {
+        net.minecraft.world.item.ItemStack got = WoodPieceItem.of(pieces().remove(i));
+        if (!player.getInventory().add(got)) player.drop(got, false);
+        level.playSound(null, worldPosition, com.gigongibus.hungrycows.ModSounds.KNOCK.get(), net.minecraft.sounds.SoundSource.BLOCKS, 0.8F, 1.1F);
+        if (pieces().isEmpty()) level.removeBlock(worldPosition, false);
+        else changed();
+    }
+
     public void changed() {
         settle();
         shape = null;

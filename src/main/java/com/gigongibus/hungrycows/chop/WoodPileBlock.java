@@ -91,12 +91,7 @@ public class WoodPileBlock extends BaseEntityBlock {
                 com.gigongibus.hungrycows.carry.Carrying.creak((net.minecraft.server.level.ServerLevel) level, pos);
                 return InteractionResult.CONSUME;
             }
-            WoodPiece p = be.pieces().remove(i);
-            ItemStack got = WoodPieceItem.of(p);
-            if (!player.getInventory().add(got)) player.drop(got, false);
-            level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.KNOCK.get(), SoundSource.BLOCKS, 0.8F, 1.1F);
-            if (be.pieces().isEmpty()) level.removeBlock(pos, false);
-            else be.changed();
+            be.give(player, i);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }

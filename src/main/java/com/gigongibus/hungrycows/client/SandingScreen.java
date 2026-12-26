@@ -40,17 +40,14 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import com.gigongibus.hungrycows.anim.SandPose;
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.event.RenderHighlightEvent;
 import net.minecraftforge.client.event.ViewportEvent;
@@ -86,17 +83,16 @@ public class SandingScreen extends Screen {
     static final double NEAR = 1.2, STEP = 0.13;                     // спершу підходить до держака: ближче стількох блоків, стільки бл. за тік
     static final int WALK_TICKS = 25;                                // …не довше
     static final float LOOK_DOWN = 33F, LOOK_STAND = 42F, LOOK_TIME = 0.15F;   // дивиться на держак сидячи / стоячи (градуси донизу; с — плавність)
-    // вигляд збоку (F5): звідки дивиться камера, скільки повертає мишка вбік, відстань
-    static final float SIDE_BACK = -70F, SIDE_FRONT = 140F, SIDE_MOUSE = 200F, SIDE_PITCH = 18F;
-    static final float SIDE_DEAD = 0.06F, SIDE_TIME = 0.2F;          // мишка біля середини — камера стоїть; с — плавність
+    // вигляд збоку (F5): звідки дивиться камера спершу; A/D — довкола, W/S — вище/нижче (Fij, 26.12: «мишкою незручно»); градусів за секунду
+    static final float SIDE_BACK = -70F, SIDE_FRONT = 140F, SIDE_PITCH = 18F, SIDE_TURN = 110F, SIDE_RISE = 70F;
+    static final float SIDE_LOW = -8F, SIDE_HIGH = 85F, SIDE_TIME = 0.12F;   // найнижче й найвище; с — плавність
     static final double SIDE_DISTANCE = 2.6;
     static final float PUMICE_UP = 1.4F;                             // пемза над держаком (пікс. моделі)
 
     private boolean started;           // підійшов і почав
     private int walked, blocked;
     private final CameraType camera = Minecraft.getInstance().options.getCameraType();   // яким був вигляд — повернути
-    private double mouseX = 0.5;
-    private float sideYaw = Float.NaN;
+    private float sideYaw = Float.NaN, sidePitch, wantYaw, wantPitch;
     private long frame = System.nanoTime();
     private int passes;                // рухів по цьому боці
     private int end;                   // де був востаннє: 1 — вгорі, −1 — внизу
@@ -188,9 +184,18 @@ public class SandingScreen extends Screen {
                 || open(mc, HandAxe.find(mc.level, waitAt, LAY_NEAR, HandAxe::isRough))) waitAt = null;
     }
 
+    // щойно дошліфований держак іде в інвентар: поки сервер його забирає, на землі він не блимає
+    private static BlockPos given;
+    private static int givenIndex;
+    private static long givenUntil;
+    static final long GIVE_NANOS = 500_000_000L;
+
     /** Цей держак зараз «у руках» (великий, перед очима) — на блоці його не малювати */
     public static boolean takes(BlockPos at, int i) {
-        return PlayerAnims.sands(at, i);
+        if (PlayerAnims.sands(at, i)) return true;
+        if (!at.equals(given) || i != givenIndex || System.nanoTime() > givenUntil) return false;
+        WoodPiece w = HandAxe.handleAt(Minecraft.getInstance().level, at, i);
+        return w != null && !HandAxe.isRough(w);
     }
 
     /** Вікно, в якому вже шліфують; null — ні */
@@ -201,6 +206,18 @@ public class SandingScreen extends Screen {
     float at() { return at; }
 
     WoodPiece stick() { return stick; }
+
+    /** Пемза зараз на держаку (не розвертає, бік ще не готовий) */
+    boolean rubbing() { return !sideDone && now() - turnAt >= TURN_SECONDS; }
+
+    /** Де на держаку пемза (0…1) від першої особи стоячи — простір погляду */
+    static Vector3f stickPoint(float at) {
+        return stickDir().mul(Mth.lerp(at, FROM, TO) * SCALE / 16F).add(STICK);
+    }
+
+    private static Vector3f stickDir() {
+        return new Vector3f(0, 1, 0).rotateX(TILT * Mth.DEG_TO_RAD).rotateZ(LEAN * Mth.DEG_TO_RAD);
+    }
 
     /** На скільки повернути держак, щоб бік d дивився на гравця */
     private static float angle(Direction d) {
@@ -242,7 +259,6 @@ public class SandingScreen extends Screen {
     @Override
     public void mouseMoved(double mx, double my) {
         at = 1 - (float) Mth.clamp((my / height - MOUSE_TOP) / (MOUSE_BOTTOM - MOUSE_TOP), 0, 1);
-        mouseX = mx / width;
         if (!started || sideDone || now() - turnAt < TURN_SECONDS) return;
         int e = at >= 1 - EDGE ? 1 : at <= EDGE ? -1 : 0;
         if (e == 0 || e == end) return;
@@ -321,10 +337,26 @@ public class SandingScreen extends Screen {
             p.xRotO = p.getXRot();
         }
         float base = Minecraft.getInstance().options.getCameraType() == CameraType.THIRD_PERSON_FRONT ? SIDE_FRONT : SIDE_BACK;
-        double m = mouseX - 0.5;
-        float want = base + (float) (Math.signum(m) * Math.max(0, Math.abs(m) - SIDE_DEAD)) * SIDE_MOUSE;
-        sideYaw = Float.isNaN(sideYaw) ? want : sideYaw + (want - sideYaw) * (1 - (float) Math.exp(-dt / SIDE_TIME));
+        if (Float.isNaN(sideYaw)) {
+            sideYaw = wantYaw = base;
+            sidePitch = wantPitch = SIDE_PITCH;
+        }
+        var o = Minecraft.getInstance().options;
+        if (!o.getCameraType().isFirstPerson()) {
+            wantYaw += (held(o.keyLeft) - held(o.keyRight)) * SIDE_TURN * dt;
+            wantPitch = Mth.clamp(wantPitch + (held(o.keyUp) - held(o.keyDown)) * SIDE_RISE * dt, SIDE_LOW, SIDE_HIGH);
+        }
+        float near = 1 - (float) Math.exp(-dt / SIDE_TIME);
+        sideYaw += (wantYaw - sideYaw) * near;
+        sidePitch += (wantPitch - sidePitch) * near;
         super.render(g, mx, my, pt);
+    }
+
+    /** 1 — клавіша затиснута (у вікні гра сама їх не рахує) */
+    private static int held(net.minecraft.client.KeyMapping k) {
+        var key = k.getKey();
+        return key.getType() == InputConstants.Type.KEYSYM && key.getValue() >= 0
+                && InputConstants.isKeyDown(Minecraft.getInstance().getWindow().getWindow(), key.getValue()) ? 1 : 0;
     }
 
     /** Клавіша вигляду (F5; F3 — теж) — подивитись на себе збоку, не припиняючи шліфувати */
@@ -337,7 +369,7 @@ public class SandingScreen extends Screen {
         return true;
     }
 
-    /** Камера збоку: мишка вбік — обходить довкола гравця (вгору-вниз — пемза, як завжди) */
+    /** Камера збоку: A/D — обходить довкола гравця, W/S — вище й нижче (мишка — пемза, як завжди) */
     static void sideView(ViewportEvent.ComputeCameraAngles e) {
         SandingScreen s = active();
         Minecraft mc = Minecraft.getInstance();
@@ -346,12 +378,12 @@ public class SandingScreen extends Screen {
         boolean sit = HandAxe.kind(p, s.pos, s.index) == PlayerAnim.SAND_SIT;
         float yaw = p.getYRot() + s.sideYaw;
         Vec3 mid = p.getPosition((float) e.getPartialTick()).add(Vec3.directionFromRotation(0, p.getYRot()).scale(0.4)).add(0, sit ? 0.6 : 1.1, 0);
-        Vec3 to = mid.subtract(Vec3.directionFromRotation(SIDE_PITCH, yaw).scale(SIDE_DISTANCE));
+        Vec3 to = mid.subtract(Vec3.directionFromRotation(s.sidePitch, yaw).scale(SIDE_DISTANCE));
         var hit = mc.level.clip(new ClipContext(mid, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, p));
         if (hit.getType() != HitResult.Type.MISS) to = mid.add(hit.getLocation().subtract(mid).scale(0.9));
         PlayerAnims.moveCamera(e.getCamera(), to);
         e.setYaw(yaw);
-        e.setPitch(SIDE_PITCH);
+        e.setPitch(s.sidePitch);
     }
 
     // рамка держака на землі (його там уже немає — він у руках) і приціл — зайві (Fij, 26.12: «видно обводку, коли шліфуєш»)
@@ -369,6 +401,11 @@ public class SandingScreen extends Screen {
     public void removed() {
         Minecraft.getInstance().options.setCameraType(camera);
         if (!started) return;
+        if (all) {
+            given = pos;
+            givenIndex = index;
+            givenUntil = System.nanoTime() + GIVE_NANOS;
+        }
         HandAxe.send(HandAxe.STOP, pos, index);
         PlayerAnims.playLocal(PlayerAnim.NONE);
     }
@@ -392,7 +429,7 @@ public class SandingScreen extends Screen {
         float k = (float) Mth.clamp((now() - turnAt) / TURN_SECONDS, 0, 1);
         k = k * k * (3 - 2 * k);
         float px = SCALE / 16F, rub = sideDone ? 1 : Math.min(1, passes / (2F * HandAxe.STROKES));
-        Vector3f dir = new Vector3f(0, 1, 0).rotateX(TILT * Mth.DEG_TO_RAD).rotateZ(LEAN * Mth.DEG_TO_RAD);
+        Vector3f dir = stickDir();
         // держак
         pose.pushPose();
         pose.translate(STICK.x, STICK.y, STICK.z);
@@ -406,7 +443,7 @@ public class SandingScreen extends Screen {
         pose.popPose();
         // пемза — на держаку, там, куди веде мишка; коли бік готовий чи держак повертається — трохи відведена
         float off = sideDone ? 0.1F : 0.1F * (1 - k);
-        Vector3f on = new Vector3f(dir).mul(Mth.lerp(at, FROM, TO) * px).add(STICK).add(off, 0, px * 1.4F);
+        Vector3f on = stickPoint(at).add(off, 0, px * 1.4F);
         ItemStack held = HandAxe.pumice(mc.player);
         if (held == null) return;
         ItemStack stone = new ItemStack(Pumice.of(held).piece.get());   // блок пемзи в руці виглядає як його шматок
@@ -423,10 +460,11 @@ public class SandingScreen extends Screen {
     }
 
     /**
-     * Держак, пемза й грудка землі довкола воткнутого кінця за `SandPose`: у третій особі й від першої, коли сидить. s — моє вікно
-     * (null — шліфує інший гравець); at — точка моделі → де малювати, turn — напрям; one — блок у цих одиницях.
+     * Держак і пемза за `SandPose`: у третій особі й від першої, коли сидить. s — моє вікно
+     * (null — шліфує інший гравець); at — точка моделі → де малювати, turn — напрям; one — блок у цих одиницях; hide — стільки пікселів воткнутого кінця не
+     * малювати (від першої особи руки малюються поверх землі).
      */
-    static void drawAll(Player p, SandingScreen s, WoodPiece piece, SandPose g, PoseStack pose, MultiBufferSource buf, int light, boolean soil,
+    static void drawAll(Player p, SandingScreen s, WoodPiece piece, SandPose g, PoseStack pose, MultiBufferSource buf, int light, int hide,
                         UnaryOperator<Vector3f> at, UnaryOperator<Vector3f> turn, float one) {
         if (s != null) piece = s.stick;
         Vector3f y = turn.apply(new Vector3f(g.dir)), z = turn.apply(new Vector3f(g.face));
@@ -441,6 +479,11 @@ public class SandingScreen extends Screen {
             pose.mulPose(Axis.YP.rotationDegrees(s == null ? angle(Direction.SOUTH) : Mth.lerp(k, s.turnFrom, s.turnTo)));
             pose.scale(one, one, one);
             pose.translate(-(piece.x + piece.sx / 2F) / 16, -(piece.y + piece.sy / 2F) / 16, -(piece.z + piece.sz / 2F) / 16);
+            if (hide > 0) {
+                piece = piece.copy();
+                piece.y += hide;
+                piece.sy -= hide;
+            }
             WoodPileRenderer.drawPiece(piece, buf.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS)), pose.last(), light, false);
             if (s != null && !s.sideDone && s.passes > 0) WoodPileRenderer.drawSanding(piece, s.side, buf.getBuffer(RenderType.entityTranslucentCull(InventoryMenu.BLOCK_ATLAS)),
                     pose.last(), light, Math.min(1, s.passes / (2F * HandAxe.STROKES)));
@@ -456,40 +499,6 @@ public class SandingScreen extends Screen {
             Minecraft.getInstance().getItemRenderer().renderStatic(p, new ItemStack(Pumice.of(held).piece.get()), ItemDisplayContext.NONE, false, pose, buf, p.level(),
                     light, OverlayTexture.NO_OVERLAY, 0);
             pose.popPose();
-        }
-        if (soil) clod(p, g, pose, buf, light, at, turn);
-    }
-
-    static final float CLOD = 1.7F, CLOD_UP = 1.1F;                  // грудка землі довкола воткнутого кінця: пів ширини й висота (пікс. моделі)
-
-    private static void clod(Player p, SandPose g, PoseStack pose, MultiBufferSource buf, int light, UnaryOperator<Vector3f> at, UnaryOperator<Vector3f> turn) {
-        Vec3 spot = p.position().add(Vec3.directionFromRotation(0, p.getYRot()).scale(-g.far.z * SandPose.PX));
-        BlockPos under = BlockPos.containing(spot.x, p.getY() - 0.1, spot.z);
-        BlockState st = p.level().getBlockState(under);
-        if (st.isAir() || st.getCollisionShape(p.level(), under).isEmpty()) return;
-        var tex = Minecraft.getInstance().getBlockRenderer().getBlockModelShaper().getParticleIcon(st);
-        VertexConsumer out = buf.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));
-        float ground = g.far.y - SandPose.IN_GROUND, x = g.far.x, z = g.far.z + 0.5F;
-        for (int step = 0; step < 2; step++) {             // два шари: ширший унизу, вужчий згори
-            float w = CLOD * (step == 0 ? 1 : 0.6F), y0 = ground - CLOD_UP * step * 0.5F, y1 = y0 - CLOD_UP * 0.5F;
-            for (Direction d : Direction.values()) {
-                if (d == Direction.UP) continue;           // y моделі — донизу: UP тут дно
-                face(out, pose, tex, light, d, x - w, y1, z - w, x + w, y0, z + w, at, turn);
-            }
-        }
-    }
-
-    private static void face(VertexConsumer out, PoseStack pose, TextureAtlasSprite tex, int light, Direction d, float x0, float y0, float z0, float x1, float y1, float z1,
-                             UnaryOperator<Vector3f> at, UnaryOperator<Vector3f> turn) {
-        Vector3f n = turn.apply(new Vector3f(d.getStepX(), -d.getStepY(), d.getStepZ()));
-        for (int i = 0; i < 4; i++) {
-            boolean a = i == 1 || i == 2, b = i >= 2;
-            float x = d.getAxis() == Direction.Axis.X ? (d.getStepX() > 0 ? x1 : x0) : a ? x1 : x0;
-            float y = d.getAxis() == Direction.Axis.Y ? (d == Direction.DOWN ? y0 : y1) : b ? y1 : y0;
-            float z = d.getAxis() == Direction.Axis.Z ? (d.getStepZ() > 0 ? z1 : z0) : (d.getAxis() == Direction.Axis.X ? a : b) ? z1 : z0;
-            Vector3f v = at.apply(new Vector3f(x, y, z));
-            out.vertex(pose.last().pose(), v.x, v.y, v.z).color(255, 255, 255, 255).uv(tex.getU(a ? 7 : 3), tex.getV(b ? 7 : 3)).overlayCoords(OverlayTexture.NO_OVERLAY)
-                    .uv2(light).normal(pose.last().normal(), n.x, n.y, n.z).endVertex();
         }
     }
 
