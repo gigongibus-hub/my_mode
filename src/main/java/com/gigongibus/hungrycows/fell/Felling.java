@@ -80,6 +80,7 @@ public final class Felling {
     public static final float PUSH_TIRED = 0.1F;     // стомлює
     public static final double STRAIGHT = 0.35;      // лягає майже рівно вздовж блоків: від відхилення лишається 35% (Fij: «падає не рівно»)
     public static final int MIN_AT = 1, MAX_AT = 15; // висота розрубу в колоді (пікс.): будь-яка (Fij, 26.12: «рубати де завгодно»; було 3–13)
+    public static final double SLICE_SPEED = 1.2;    // відрубане від пня відсувається від гравця (бл./с)
     public static final int DEFAULT_AT = 5;          // спершу рамка низько — пень невисокий
     public static final double NOTCH_WEIGHT = 1.0;   // напрям падіння: бік зарубки …
     public static final double LEAN_WEIGHT = 0.6;    // … + нахил крони (на кожен блок зсуву центру ваги) …
@@ -134,6 +135,11 @@ public final class Felling {
         return cachedScan(level, pos);
     }
 
+    /** Пень чи цурпалок гілки, від якого ще можна відрубати (Fij, 26.12: «скільки завгодно»); Shift + ЛКМ чи по зрізу — ламається сокирою */
+    public static boolean isStump(BlockGetter level, BlockPos pos) {
+        return level.getBlockEntity(pos) instanceof FellingCutBlockEntity be && be.stumpChops();
+    }
+
     /** Поперек чого рубають це місце дерева: стовбур — угору, гілка — уздовж неї */
     public static Direction.Axis cutAxis(BlockGetter level, BlockPos pos) {
         return TreeShape.axisAt(level, pos);
@@ -176,7 +182,8 @@ public final class Felling {
 
     /** Удар сокирою по стовбуру (з `Chopping.chop`): зарубка глибшає; досить глибока — дерево падає */
     public static Chopping.Result cut(ServerLevel level, Player player, BlockPos pos, int at, float power) {
-        if (!isTrunk(level, pos)) return Chopping.Result.NONE;
+        boolean stump = isStump(level, pos);
+        if (!stump && !isTrunk(level, pos)) return Chopping.Result.NONE;
         if (!(level.getBlockEntity(pos) instanceof FellingCutBlockEntity)) {
             Vec3 to = player.position().subtract(Vec3.atCenterOf(pos));
             startCut(level, pos, Direction.getNearest(to.x, 0, to.z), at);
@@ -210,6 +217,13 @@ public final class Felling {
         com.gigongibus.hungrycows.axe.HandAxe.splinter(player);          // шорсткий держак — часом скалка
         boolean gives = be.depth() >= FELL_DEPTH
                 || level.random.nextFloat() < GIVE_CHANCE * power * (be.depth() - GIVE_FROM) / (FELL_DEPTH - GIVE_FROM);
+        if (stump) {
+            if (!gives) return Chopping.Result.STUCK;
+            level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.SPLIT.get(), SoundSource.BLOCKS, 1F, 0.9F);
+            Vector3d out = new Vector3d(look.x, 0.5, look.z).mul(SLICE_SPEED);
+            WoodBodyEntity.spawnPiece(level, be.slice(), new Vector3d(pos.getX(), pos.getY() + 0.02, pos.getZ()), out, new Vector3d());
+            return Chopping.Result.CLEAN;
+        }
         if (!gives || !readyToFall(level, pos, be.depth() >= FELL_DEPTH ? FELL_DEPTH : GIVE_FROM)) {
             if (be.depth() > FELL_DEPTH * 0.6F) {        // уже тріщить — попередження
                 level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CREAK.get(), SoundSource.BLOCKS, 0.6F, 0.8F);
@@ -445,10 +459,10 @@ public final class Felling {
         if (be.axis() != Direction.Axis.Y) return;                       // гілка нікуди не ділась
         WoodPiece butt = be.deepest().part(true);
         be.fell();
-        WoodBodyEntity.spawnPiece(level, butt, new Vector3d(cut.getX(), cut.getY() + be.at() / 16.0 + 0.02, cut.getZ()), new Vector3d(), new Vector3d());
+        WoodBodyEntity.spawnPiece(level, butt, new Vector3d(cut.getX(), cut.getY() + 0.02, cut.getZ()), new Vector3d(), new Vector3d());
     }
 
-    public static final double NEAR_UP = 7, NEAR_DOWN = 5;     // дивишся не вище 7 і не нижче 5 пікс. від зарубки (там розкрито клин) — рубаєш її, далі — нову
+    public static final double NEAR_CUT = 3;           // дивишся в саму зарубку (де вона розкрита) чи ближче 3 пікс. до неї — рубаєш її; на кору — починаєш нову
 
     /** Зарубка й колода, в якій вона */
     public record Near(BlockPos pos, int at) {}
@@ -464,11 +478,14 @@ public final class Felling {
         double dist = 1e9;
         for (int d = -1; d <= 1; d++) {
             BlockPos c = pos.relative(axis, d);
-            if (!(level.getBlockEntity(c) instanceof FellingCutBlockEntity be) || be.felled() || be.axis() != axis) continue;
-            boolean full = d == 0 && be.cuts().size() >= FellingCutBlockEntity.MAX_CUTS;
-            for (FellingCutBlockEntity.Cut cut : be.cuts()) {
-                double off = (hit.get(axis) - c.get(axis)) * 16 - cut.at();
-                if (!full && (off > NEAR_UP || off < -NEAR_DOWN) || Math.abs(off) >= dist) continue;
+            if (!(level.getBlockEntity(c) instanceof FellingCutBlockEntity be) || be.axis() != axis) continue;
+            Vec3 in = be.toLog(hit.subtract(c.getX(), c.getY(), c.getZ()).scale(16));
+            int corner = Math.max(0, Math.min(16, (int) Math.round(in.z))) * 17 + Math.max(0, Math.min(16, (int) Math.round(in.x)));
+            for (int i = be.felled() ? 1 : 0; i < be.cuts().size(); i++) {      // у пня перша — та, по якій упало
+                FellingCutBlockEntity.Cut cut = be.cuts().get(i);
+                double off = in.y - cut.at();
+                float[][] open = cut.profile();
+                if (off > Math.max(NEAR_CUT, open[1][corner] - cut.at()) || off < -Math.max(NEAR_CUT, cut.at() - open[0][corner]) || Math.abs(off) >= dist) continue;
                 dist = Math.abs(off);
                 best = new Near(c, cut.at());
             }

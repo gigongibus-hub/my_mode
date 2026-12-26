@@ -122,7 +122,10 @@ public final class ChopClient {
     }
 
     private static BlockPos lookedPos(Minecraft mc) {
-        return mc.hitResult instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK ? bh.getBlockPos() : null;
+        if (!(mc.hitResult instanceof BlockHitResult bh) || bh.getType() != HitResult.Type.BLOCK) return null;
+        // зріз пня (не бік) — не рубається, а ламається, як завжди
+        return mc.level != null && mc.level.getBlockEntity(bh.getBlockPos()) instanceof FellingCutBlockEntity be && be.felled()
+                && bh.getDirection().getAxis() == be.axis() ? null : bh.getBlockPos();
     }
 
     @SubscribeEvent
@@ -227,7 +230,7 @@ public final class ChopClient {
         List<WoodPiece> pieces = Chopping.targetPieces(mc.level, pos);
         int[] hit = pieces == null ? null : Chopping.pick(pieces, pos, eye, look);
         if (hit == null) return false;
-        boolean trunk = Felling.isTrunk(mc.level, pos);
+        boolean stump = Felling.isStump(mc.level, pos), trunk = stump || Felling.isTrunk(mc.level, pos);
         if (follow && trunk != tree) return false;
         WoodPiece p = pieces.get(hit[0]);
         Direction f = Direction.from3DDataValue(hit[1]);
@@ -236,6 +239,7 @@ public final class ChopClient {
         Vec3 px = eye.subtract(pos.getX(), pos.getY(), pos.getZ()).scale(16).add(look.scale(hit[2] / 1000.0));
         int line = trunk ? Chopping.lineAt(p, a, a.choose(px.x, px.y, px.z)) : com.gigongibus.hungrycows.phys.BlockSeam.lineAt(mc.level, pos, p, a, a.choose(px.x, px.y, px.z));
         // стовбур дерева: лише збоку, на висоті погляду (біля початої зарубки — у ній, див. вище)
+        if (stump) line += p.pos(a);
         if (trunk) line = Math.max(Felling.MIN_AT, Math.min(Felling.MAX_AT, line));
         bodyId = -1;
         target = pos;
@@ -284,7 +288,7 @@ public final class ChopClient {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
         BlockPos pos = e.getTarget().getBlockPos();
-        if (mc.level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut) { if (!cut.felled()) e.setCanceled(true); return; }
+        if (mc.level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut) { e.setCanceled(true); return; }
         if (mc.player.getMainHandItem().getItem() instanceof net.minecraft.world.item.BlockItem) return;
         WoodPiece w = Chopping.pieceOfLog(mc.level.getBlockState(pos));
         if (w == null && mc.level.getBlockEntity(pos) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity pile && pile.pieces().size() == 1) w = pile.pieces().get(0);

@@ -128,6 +128,11 @@ public final class Chopping {
             l.add(WoodPiece.whole(com.gigongibus.hungrycows.fell.Felling.cutAxis(level, pos), true, false, com.gigongibus.hungrycows.fell.Felling.woodAt(level, pos)));
             return l;
         }
+        if (com.gigongibus.hungrycows.fell.Felling.isStump(level, pos)) {        // пень — те, що від колоди лишилось
+            List<WoodPiece> l = new ArrayList<>();
+            l.add(((com.gigongibus.hungrycows.fell.FellingCutBlockEntity) level.getBlockEntity(pos)).rest());
+            return l;
+        }
         if (level.getBlockEntity(pos) instanceof WoodPileBlockEntity pile) return pile.pieces().isEmpty() || pile.strings() > 0 ? null : pile.pieces();
         if (!loggable(level, pos)) return null;
         BlockState s = level.getBlockState(pos);
@@ -254,7 +259,7 @@ public final class Chopping {
     public static Result chop(ServerLevel level, Player player, BlockPos pos, int index, Direction.Axis axis, int at, float power) {
         if (!holdsAxe(player) || player.isShiftKeyDown() || player.distanceToSqr(Vec3.atCenterOf(pos)) > REACH * REACH) return Result.NONE;
         if (com.gigongibus.hungrycows.fell.AxeStuck.is(player)) { com.gigongibus.hungrycows.fell.AxeStuck.tug(player); return Result.STUCK; }   // сокира в стовбурі
-        if (com.gigongibus.hungrycows.fell.Felling.isTrunk(level, pos))         // стовбур — зарубка, лише горизонтально
+        if (com.gigongibus.hungrycows.fell.Felling.isStump(level, pos) || com.gigongibus.hungrycows.fell.Felling.isTrunk(level, pos))         // стовбур — зарубка, лише горизонтально
             return axis == com.gigongibus.hungrycows.fell.Felling.cutAxis(level, pos) ? com.gigongibus.hungrycows.fell.Felling.cut(level, player, pos, at, power) : Result.NONE;
         if (flat(unit(axis))) return Result.NONE;                                // пласко — лише стовбур (Fij, 23.12)
         List<WoodPiece> pieces = targetPieces(level, pos);

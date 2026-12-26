@@ -476,7 +476,7 @@ public class HungryCowTrunkTests {
         HungryCowFellTests.growOak(h, BASE, 7);
         chop(lvl, p, b, 14, 5);
         Vec3 bark = new Vec3(b.getX() + 1, b.getY(), b.getZ() + 0.5);
-        var above = Felling.nearCut(lvl, b.above(), bark.add(0, 18 / 16.0, 0));
+        var above = Felling.nearCut(lvl, b.above(), bark.add(0, 17 / 16.0, 0));
         var far = Felling.nearCut(lvl, b.above(), bark.add(0, 23 / 16.0, 0));
         var below = Felling.nearCut(lvl, b, bark.add(0, 6 / 16.0, 0));
         log.append("\n  приціл: над стиком ").append(above).append(", вище ").append(far).append(", нижче ").append(below);
@@ -498,6 +498,46 @@ public class HungryCowTrunkTests {
         HungryCowFellTests.clear(h);
         for (int i = 0; i < 5; i++) lvl.setBlock(r.east(i), Blocks.AIR.defaultBlockState(), 3);
         h.assertTrue(ok, "обмеження в рубці:" + log);
+        h.succeed();
+    }
+
+    /** Зарубок на одній колоді — скільки завгодно; і від пня можна відрубувати далі (Fij, 26.12: «рубати можна скільки завгодно, не два») */
+    @GameTest(template = "arena", batch = "trunk_unlimited", timeoutTicks = 100)
+    public static void anyNumberOfNotches(GameTestHelper h) {
+        BlockPos b = start(h), c = b.above();
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        int tall = column(lvl, b);
+        int[] ats = { 2, 4, 6, 8, 10, 12, 14 };
+        for (int at : ats) chop(lvl, p, c, at, 3);
+        var be = (FellingCutBlockEntity) lvl.getBlockEntity(c);
+        int many = be.cuts().size();
+        be.load(be.saveWithoutMetadata());
+        int saved = be.cuts().size();
+        chop(lvl, p, c, 8, 90);                                             // дорубали середню: 3 лишились на пні, 3 поїхали з деревом
+        double fell = wood(bodies(lvl, b));
+        int onStump = 0, onTree = 0, loaded = 0;
+        for (var k = be.rest().carve; k != null; k = k.other) onStump++;
+        for (WoodBodyEntity e : bodies(lvl, b)) for (Part q : e.body.parts) if (q.kind == Part.PIECE) {
+            for (var k = q.piece.carve; k != null; k = k.other) onTree++;
+            for (var k = WoodPiece.load(q.piece.save()).carve; k != null; k = k.other) loaded++;
+        }
+        drop(lvl, b);
+        // пень 8 пікс. рубаємо далі: до 6, потім до 2
+        StringBuilder log = new StringBuilder();
+        boolean ok = true;
+        for (int at : new int[]{ 6, 2 }) {
+            int from = be.to(), hits = chop(lvl, p, c, at, 90);
+            double cut = wood(bodies(lvl, b));
+            log.append(", пень ").append(from).append("→").append(be.to()).append(" ударів ").append(hits).append(" відрубано ").append(cut);
+            ok &= hits < 90 && be.to() == at && Math.abs(cut - (from - at) / 16.0) < 0.01;
+            drop(lvl, b);
+        }
+        boolean low = !Felling.isStump(lvl, c);
+        LOG.info("[тест] anyNumberOfNotches: зарубок {} / після збереження {}, упало {} з {}, зрубів на пні {}, на дереві {} (збережено {}){}, низький уже ні {}", many, saved, fell, tall, onStump, onTree, loaded, log, low);
+        HungryCowFellTests.clear(h);
+        h.assertTrue(many == 7 && saved == 7 && Math.abs(fell - (tall - 1.5)) < 0.01 && onStump == 4 && onTree == 4 && loaded == 4, "зарубок не скільки завгодно: " + many + " " + saved + " " + onStump + " " + onTree);
+        h.assertTrue(ok && low, "пень:" + log);
         h.succeed();
     }
 }

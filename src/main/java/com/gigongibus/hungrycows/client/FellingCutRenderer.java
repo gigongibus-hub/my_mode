@@ -57,9 +57,9 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
         var cuts = be.cuts();
         for (var c : cuts) {
             int[] box = CarvedLog.ALL.clone();
-            for (var o : cuts) if (o != c) {                                         // дві зарубки: кожна малює свою половину колоди
+            for (var o : cuts) if (o != c) {                                         // кілька зарубок: кожна малює колоду до середини між ними
                 int mid = (c.at() + o.at()) / 2;
-                if (c.at() < o.at()) box[4] = mid; else box[1] = mid;
+                if (c.at() < o.at()) box[4] = Math.min(box[4], mid); else box[1] = Math.max(box[1], mid);
             }
             boolean end = be.felled() && c == cuts.get(0);                          // тут стовбур розділився
             CarvedLog.draw(end && be.hiStays() ? null : c.profile()[0], end && !be.hiStays() ? null : c.profile()[1], c.at(), box, out);

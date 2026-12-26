@@ -11,7 +11,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** Зарубка на стовбурі (Fij): з якого боку рубають, на якій висоті й наскільки глибоко; після падіння — пень (`felled`) */
 public class FellingCutBlockEntity extends BlockEntity {
-    /** Одна зарубка. Колода — частина цілого стовбура, тож їх може бути дві (Fij, 26.12: «рубати скільки і де завгодно») */
+    /** Одна зарубка. Колода — частина цілого стовбура, тож їх може бути скільки завгодно (Fij, 26.12) */
     public static final class Cut {
         private Direction side = Direction.NORTH;   // бік, з якого рубають (куди дивиться зарубка)
         private int at = 8;                          // висота розрубу, пікс. від низу колоди
@@ -54,8 +54,7 @@ public class FellingCutBlockEntity extends BlockEntity {
         }
     }
 
-    public static final int MAX_CUTS = 2;        // зарубок на одній колоді (клин розкривається на половину її висоти — більше не влазить)
-    public static final int SAME_CUT = 4;        // удар ближче 4 пікс. до зарубки — у неї ж
+    public static final int STUMP_MIN = 4;       // пень (цурпалок) нижчий за 4 пікс. уже не рубається — ламається сокирою
 
     private final java.util.List<Cut> cuts = new java.util.ArrayList<>(java.util.List.of(new Cut()));
     private Cut now = cuts.get(0);               // з якою зарубкою зараз працюємо; у пня — та, по якій упало
@@ -92,20 +91,37 @@ public class FellingCutBlockEntity extends BlockEntity {
         return this;
     }
 
-    /** Зарубка, у яку влучив удар на висоті at; далеко від інших — починається нова */
+    /**
+     * Зарубка, у яку влучив удар на висоті at; там ще немає — починається нова. Скільки їх на колоді — не обмежено (Fij, 26.12: «рубати можна
+     * скільки завгодно»); котру рубає гравець, вирішує приціл (`Felling.nearCut`).
+     */
     public void aim(int at) {
-        Cut best = null;
-        for (Cut c : cuts) if (best == null || Math.abs(c.at - at) < Math.abs(best.at - at)) best = c;
-        if (Math.abs(best.at - at) > SAME_CUT && cuts.size() < MAX_CUTS && !felled) {
-            Cut c = new Cut();
-            c.side = best.side;
-            c.at = Math.max(Felling.MIN_AT, Math.min(Felling.MAX_AT, at));
-            c.tough = best.tough;
-            cuts.add(c);
-            best = c;
-        }
-        now = best;
+        at = Math.max(from() + 1, Math.min(to() - 1, at));
+        Cut like = cuts.get(0);
+        for (Cut c : cuts) if (Math.abs(c.at - at) <= 1 && !(felled && c == like)) { now = c; if (c.at == at) return; }
+        if (Math.abs(now.at - at) <= 1 && !(felled && now == like)) return;
+        Cut c = new Cut();
+        c.side = like.side;
+        c.at = at;
+        c.tough = like.tough;
+        cuts.add(c);
+        now = c;
     }
+
+    /** Котра частина колоди тут стоїть (пікс. уздовж неї): ціла — 0…16, у пня — до розрубу */
+    public int from() { return felled && hiStays ? cuts.get(0).at : 0; }
+    public int to() { return felled && !hiStays ? cuts.get(0).at : 16; }
+
+    /** Пень, від якого ще можна відрубати */
+    public boolean stumpChops() { return felled && to() - from() >= STUMP_MIN; }
+
+    /** Верх пня над зарубкою, яку щойно дорубали, — окремим шматком; пень стає нижчим */
+    public com.gigongibus.hungrycows.chop.WoodPiece slice() {
+        var w = hiStays ? piece(from(), now.at) : piece(now.at, to());
+        fell(hiStays);
+        return w;
+    }
+
     public boolean felled() { return felled; }
     public String wood() { return wood; }
 
@@ -137,16 +153,16 @@ public class FellingCutBlockEntity extends BlockEntity {
 
     /** Частина колоди по один бік розрубу (hi — далі вздовж осі), зі зрубами, на своєму місці в клітинці */
     public com.gigongibus.hungrycows.chop.WoodPiece part(boolean hi) {
-        return piece(hi ? now.at : 0, hi ? 16 : now.at, now);
+        return piece(hi ? now.at : 0, hi ? 16 : now.at);
     }
 
     /** Те, що зараз стоїть у клітинці: колода із зарубками або пень */
     public com.gigongibus.hungrycows.chop.WoodPiece rest() {
-        return felled ? part(hiStays) : piece(0, 16, null);
+        return piece(from(), to());
     }
 
-    /** end — зарубка, по якій розділили (null — ціла колода); решта зарубок, що влучили у відрізок, лишаються на ньому */
-    private com.gigongibus.hungrycows.chop.WoodPiece piece(int y0, int y1, Cut end) {
+    /** Відрізок колоди від y0 до y1: зарубки, що влучили в нього, лишаються на ньому, по крайніх — розділено */
+    private com.gigongibus.hungrycows.chop.WoodPiece piece(int y0, int y1) {
         var w = com.gigongibus.hungrycows.chop.WoodPiece.whole(Direction.Axis.Y, !stripped, false, wood);
         w.y = y0;
         w.sy = y1 - y0;
@@ -155,8 +171,8 @@ public class FellingCutBlockEntity extends BlockEntity {
             w.faces[d.get3DDataValue()] = com.gigongibus.hungrycows.chop.WoodPiece.END;
         }
         for (Cut c : cuts) {
-            if (c != end && (c.at <= y0 || c.at >= y1)) continue;
-            boolean lo = c != end || y0 == 0, hi = c != end || y0 > 0;
+            if (c.at < y0 || c.at > y1) continue;
+            boolean lo = c.at > y0, hi = c.at < y1;
             var one = com.gigongibus.hungrycows.chop.Carve.of(lo ? c.profile()[0] : null, hi ? c.profile()[1] : null, c.at, w);
             if (one != null) w.carve = w.carve == null ? one : w.carve.with(one);
         }
@@ -196,7 +212,7 @@ public class FellingCutBlockEntity extends BlockEntity {
     public void fell(boolean hiStays) {
         this.hiStays = hiStays;
         felled = true;
-        cuts.removeIf(c -> c != now && (hiStays ? c.at <= now.at : c.at >= now.at));      // друга зарубка — на тій частині, де була
+        cuts.removeIf(c -> c != now && (hiStays ? c.at <= now.at : c.at >= now.at));      // решта зарубок — на тих частинах, де були
         cuts.remove(now);
         cuts.add(0, now);
         changed();
@@ -212,11 +228,13 @@ public class FellingCutBlockEntity extends BlockEntity {
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
         cuts.get(0).save(tag);
-        if (cuts.size() > 1) {
-            CompoundTag second = new CompoundTag();
-            cuts.get(1).save(second);
-            tag.put("Second", second);
+        net.minecraft.nbt.ListTag more = new net.minecraft.nbt.ListTag();
+        for (Cut c : cuts.subList(1, cuts.size())) {
+            CompoundTag one = new CompoundTag();
+            c.save(one);
+            more.add(one);
         }
+        if (!more.isEmpty()) tag.put("More", more);
         tag.putBoolean("Felled", felled);
         tag.putString("Wood", wood);
         tag.putString("Axis", axis.getName());
@@ -229,7 +247,8 @@ public class FellingCutBlockEntity extends BlockEntity {
         super.load(tag);
         cuts.clear();
         cuts.add(Cut.load(tag));
-        if (tag.contains("Second")) cuts.add(Cut.load(tag.getCompound("Second")));
+        if (tag.contains("Second")) cuts.add(Cut.load(tag.getCompound("Second")));      // 1.0.26
+        for (var one : tag.getList("More", net.minecraft.nbt.Tag.TAG_COMPOUND)) cuts.add(Cut.load((CompoundTag) one));
         now = cuts.get(0);
         felled = tag.getBoolean("Felled");
         wood = tag.contains("Wood") ? tag.getString("Wood") : "oak";

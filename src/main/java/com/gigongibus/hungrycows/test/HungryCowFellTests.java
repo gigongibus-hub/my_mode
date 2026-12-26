@@ -752,7 +752,7 @@ public class HungryCowFellTests {
         growOak(h, base, 7);
         p.moveTo(abs.getX() + 2.5, abs.getY(), abs.getZ() + 0.5, 90, 0);
         for (int i = 0; i < 6; i++) Felling.cut(lvl, p, abs, 5, 1);
-        boolean under = new Felling.Near(abs, 5).equals(Felling.nearCut(lvl, abs, new Vec3(abs.getX() + 1, abs.getY() + 11 / 16.0, abs.getZ() + 0.5)));
+        boolean under = new Felling.Near(abs, 5).equals(Felling.nearCut(lvl, abs, new Vec3(abs.getX() + 1, abs.getY() + 8 / 16.0, abs.getZ() + 0.5)));
         var e = Felling.collapse(lvl, abs, new Vec3(0, 0, 1));                 // штовхнуло інше дерево — ламається по зарубці, куди штовхнули
         ok[0] = e != null && e.body.hinged && e.body.fallDir.z > 0.8 && lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be && be.felled();
         clear(h);

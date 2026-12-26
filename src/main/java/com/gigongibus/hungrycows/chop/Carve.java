@@ -20,7 +20,7 @@ public final class Carve {
     public final int[] box;            // x0, y0, z0, x1, y1, z1 у колоді (волокна — y)
     public final int[] m;              // поворот: напрям j колоди → i шматка = m[3i + j] (0, 1, −1)
 
-    /** Зруб на другому кінці того самого шматка (Fij, 26.12: стовбур — одне ціле, колоди складаються з половинок); null — немає */
+    /** Наступний зруб на тому самому шматку: другий кінець, інші зарубки — скільки завгодно (Fij, 26.12: стовбур — одне ціле, колоди складаються з половинок); null — немає */
     public final Carve other;
 
     private Carve(float[] lo, float[] hi, int at, int[] box, int[] m) {
@@ -77,7 +77,7 @@ public final class Carve {
     }
 
     public Carve with(Carve second) {
-        return new Carve(lo, hi, at, box, m, second);
+        return new Carve(lo, hi, at, box, m, other == null ? second : other.with(second));
     }
 
     /** Після подовження шматок може вийти за клітинку колоди — посунути зруб разом із ним назад у 0…16 */
@@ -124,8 +124,19 @@ public final class Carve {
 
     private boolean forward() { return m[1] + m[4] + m[7] > 0; }
 
-    /** Два зруби на одному шматку: яку частину колоди (box) малює цей, щоб не перекрити другий, — до середини між ними */
-    public int[] share(Carve second) {
+    /** Кілька зрубів на одному шматку (first — перший у ланцюжку): яку частину колоди (box) малює цей */
+    public int[] shareAll(Carve first) {
+        int[] b = box.clone();
+        for (Carve c = first; c != null; c = c.other) if (c != this) {
+            int[] s = share(c);
+            b[1] = Math.max(b[1], s[1]);
+            b[4] = Math.min(b[4], s[4]);
+        }
+        return b;
+    }
+
+    /** Поруч ще один зруб — кожен малює до середини між ними */
+    private int[] share(Carve second) {
         int[] b = box.clone();
         int me = along(), two = second.along(), mid = Math.max(1, Math.min(b[4] - b[1] - 1, (me + two) / 2));
         boolean first = me < two || me == two && lo == null;

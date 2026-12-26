@@ -225,15 +225,14 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
         TextureAtlasSprite[] tex = { atlas.apply(rl[w.anyBark() ? 0 : 1]), atlas.apply(FellingCutRenderer.fresh(w.wood)), atlas.apply(rl[w.anyBark() ? 2 : 3]) };
-        var second = w.carve.other;
-        for (var carve = w.carve; carve != null; carve = carve == second ? null : second) carved(w, carve, second, tex, vc, p, lit, level, turn, light, shaded);
+        for (var carve = w.carve; carve != null; carve = carve.other) carved(w, carve, tex, vc, p, lit, level, turn, light, shaded);
     }
 
-    private static void carved(WoodPiece w, com.gigongibus.hungrycows.chop.Carve carve, com.gigongibus.hungrycows.chop.Carve second, TextureAtlasSprite[] tex, VertexConsumer vc,
+    private static void carved(WoodPiece w, com.gigongibus.hungrycows.chop.Carve carve, TextureAtlasSprite[] tex, VertexConsumer vc,
                                PoseStack.Pose p, FaceLight lit, net.minecraft.world.level.Level level, org.joml.Quaternionf turn, int light, boolean shaded) {
         boolean back = carve.mirrored();
-        int[] box = carve.box;
-        if (second != null) box = carve.share(carve == second ? w.carve : second);      // два зруби: кожен малює свою частину шматка
+        int[] box = carve.shareAll(w.carve);                         // кілька зрубів: кожен малює свою частину шматка
+        if (box[1] >= box[4]) return;
         CarvedLog.draw(carve.lo, carve.hi, carve.at, box, (d0, q, kind, dim) -> {
             Direction d = carve.dir(d0);
             if (lit != null) { if (kind == CarvedLog.CUT) lit.carved(level, d, turn); else lit.face(level, d, turn); }
