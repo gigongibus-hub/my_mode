@@ -203,10 +203,12 @@ public final class Felling {
         be.open(up, down);
         for (int k = 0; k < 2; k++) {
             boolean hi = k == 0;
-            if (!(hi ? up : down) || !be.crosses(hi)) continue;
+            if (!(hi ? up : down)) continue;
             BlockPos n = pos.relative(be.axis(), hi ? 1 : -1);
-            if (!(level.getBlockEntity(n) instanceof FellingCutBlockEntity)) startCut(level, n, be.side(), 8);
-            if (level.getBlockEntity(n) instanceof FellingCutBlockEntity o) o.spill(be, hi ? -16 : 16);
+            if (!(level.getBlockEntity(n) instanceof FellingCutBlockEntity) && be.crosses(hi)) startCut(level, n, be.side(), 8);
+            if (!(level.getBlockEntity(n) instanceof FellingCutBlockEntity o)) continue;
+            o.share(be, hi ? -16 : 16);
+            be.share(o, hi ? 16 : -16);
         }
     }
 

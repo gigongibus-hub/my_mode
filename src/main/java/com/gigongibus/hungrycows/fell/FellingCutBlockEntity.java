@@ -92,17 +92,22 @@ public class FellingCutBlockEntity extends BlockEntity {
         return false;
     }
 
-    /** Сюди зайшов край зарубки from (з колоди далі вздовж осі — shift 16, ближче — −16) */
-    void spill(FellingCutBlockEntity from, int shift) {
-        Cut c = new Cut();
-        c.side = from.now.side;
-        c.at = from.now.at + shift;
-        c.notch.load(from.now.notch.data());
-        c.up = from.now.up;
-        c.down = from.now.down;
-        c.seed = from.now.seed;
-        spills.removeIf(o -> o.at == c.at);
-        spills.add(c);
+    /**
+     * Усі зарубки сусідньої колоди from (далі вздовж осі — shift 16, ближче — −16), не лише ті, що зайшли сюди: обидві колоди мусять однаково
+     * рахувати, що лишилось біля стику (Fij, 26.12: смужки й щілини посеред зрубу).
+     */
+    void share(FellingCutBlockEntity from, int shift) {
+        spills.removeIf(o -> o.at > 8 == shift > 0);
+        for (Cut n : from.cuts) if (n.depth() > 0) {
+            Cut c = new Cut();
+            c.side = n.side;
+            c.at = n.at + shift;
+            c.notch.load(n.notch.data());
+            c.up = n.up;
+            c.down = n.down;
+            c.seed = n.seed;
+            spills.add(c);
+        }
         changed();
     }
 

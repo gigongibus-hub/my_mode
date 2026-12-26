@@ -666,57 +666,79 @@ public class HungryCowTrunkTests {
         });
     }
 
-    /** Як не рубай — крізь дерево нічого не видно (Fij, 26.12): промінь ззовні завжди впирається в лицьовий бік грані, а не у вивернутий */
+    /** Як не рубай — крізь дерево нічого не видно (Fij, 26.12): промінь ззовні завжди впирається в лицьовий бік грані, а не у вивернутий; на стику двох колод — ні щілин, ні торців */
     @GameTest(template = "arena", batch = "trunk_solid", timeoutTicks = 100)
     public static void noHolesInCutLog(GameTestHelper h) {
         var rnd = net.minecraft.util.RandomSource.create(7);
-        int rays = 0, hits = 0, holes = 0, bad = 0, quads = 0;
+        int rays = 0, hits = 0, holes = 0, seams = 0, bad = 0, quads = 0, logs = 300;
         String worst = "";
-        for (int k = 0; k < 400; k++) {
-            var secs = new ArrayList<com.gigongibus.hungrycows.client.CarvedLog.Sec>();
-            int n = 1 + rnd.nextInt(5), split = rnd.nextInt(3);              // 0 — ціла колода, 1 — пень, 2 — низ того, що впало
+        com.gigongibus.hungrycows.client.CarvedLog.LAP = 0;              // напуск граней зі звороту гра не малює, а промінь його бачить
+        for (int k = 0; k < logs; k++) {
+            int split = rnd.nextInt(4), first = 1 + rnd.nextInt(15), n = 1 + rnd.nextInt(6);      // 0 — ціла колода, 1 — пень, 2 — низ того, що впало, 3 — дві колоди одна на одній
+            var one = new ArrayList<com.gigongibus.hungrycows.client.CarvedLog.Sec>();
+            var two = new ArrayList<com.gigongibus.hungrycows.client.CarvedLog.Sec>();
             StringBuilder log = new StringBuilder("вид " + split);
-            int first = 1 + rnd.nextInt(15);
             for (int i = 0; i < n; i++) {
-                int at = i == 0 ? first : rnd.nextInt(24) - 4;
+                int at = i == 0 ? first : split == 3 ? 1 + rnd.nextInt(31) : rnd.nextInt(24) - 4;
+                if (split == 3 && i > 0 && rnd.nextBoolean()) at = 12 + rnd.nextInt(9);
                 if (i > 0 && (split == 1 && at >= first || split == 2 && at <= first) || at == 0 || at == 16) continue;
                 var notch = new com.gigongibus.hungrycows.fell.Notch();
                 double turn = rnd.nextDouble() * 6.28, spread = rnd.nextBoolean() ? 0.3 : 3;
-                int strikes = i == 0 && split > 0 ? 26 : 1 + rnd.nextInt(26);
+                int strikes = i == 0 && split > 0 && split < 3 ? 26 : 1 + rnd.nextInt(26);
                 for (int j = 0; j < strikes; j++) {
                     double a = turn + rnd.nextGaussian() * spread;
                     notch.strike(8 + Math.cos(a) * 40, 8 + Math.sin(a) * 40, -Math.cos(a), -Math.sin(a), 8, rnd);
                 }
-                float[][] pr = notch.profile(at, 6, 6, rnd.nextInt(999));
-                secs.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(at < 0 || i == 0 && split == 2 ? null : pr[0], at > 16 || i == 0 && split == 1 ? null : pr[1], at));
+                int seed = 1 + rnd.nextInt(9999);
+                float[][] pr = notch.profile(at, 6, 6, seed), hi = split == 3 ? notch.profile(at - 16, 6, 6, seed) : null;
+                if (split < 3 || at <= 18) one.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(i == 0 && split == 2 ? null : pr[0], i == 0 && split == 1 ? null : pr[1], at));
+                else { pr = notch.profile(16, 6, 6, seed); for (int c = 0; c < com.gigongibus.hungrycows.fell.Notch.CORNERS; c++) { pr[0][c] += at - 16; pr[1][c] += at - 16; }
+                    one.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(pr[0], pr[1], at)); }
+                if (split == 3) {
+                    float[][] lowest = notch.profile(0, 6, 6, seed);
+                    for (int c = 0; c < com.gigongibus.hungrycows.fell.Notch.CORNERS; c++) { lowest[0][c] += at - 16; lowest[1][c] += at - 16; }
+                    two.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(lowest[0], lowest[1], at - 16));
+                }
                 log.append(", ").append(at).append("×").append(strikes);
             }
             int y0 = split == 2 ? rnd.nextInt(Math.max(1, first)) : 0, y1 = split == 1 ? 16 - rnd.nextInt(3) : 16;
-            var mesh = com.gigongibus.hungrycows.client.CarvedLog.build(secs, new int[]{ 0, y0, 0, 16, y1, 16 });
+            var mesh = new ArrayList<>(com.gigongibus.hungrycows.client.CarvedLog.build(one, new int[]{ 0, y0, 0, 16, y1, 16 }));
             quads += mesh.size();
+            if (split == 3) {
+                for (var q : com.gigongibus.hungrycows.client.CarvedLog.build(two, com.gigongibus.hungrycows.client.CarvedLog.ALL)) {
+                    float[][] v = new float[4][];
+                    for (int i = 0; i < 4; i++) v[i] = new float[]{ q.v()[i][0], q.v()[i][1] + 16, q.v()[i][2] };
+                    mesh.add(new com.gigongibus.hungrycows.client.CarvedLog.Quad(q.d(), v, q.kind(), q.dim()));
+                }
+                y1 = 32;
+            }
             int here = 0;
             for (int r = 0; r < 150; r++) {
                 double a = rnd.nextDouble() * 6.283, up = rnd.nextDouble() * 2 - 1, c = Math.sqrt(1 - up * up);
-                org.joml.Vector3d o = new org.joml.Vector3d(8 + Math.cos(a) * c * 60, 8 + up * 60, 8 + Math.sin(a) * c * 60);
+                org.joml.Vector3d o = new org.joml.Vector3d(8 + Math.cos(a) * c * 70, 8 + up * 70, 8 + Math.sin(a) * c * 70);
                 org.joml.Vector3d d = new org.joml.Vector3d(rnd.nextDouble() * 16, y0 + rnd.nextDouble() * (y1 - y0), rnd.nextDouble() * 16).sub(o).normalize();
-                double best = 1e9;
-                boolean front = true;
+                double best = 1e9, face = 1e9;
+                boolean seam = false;
                 for (var q : mesh) for (int t = 0; t < 2; t++) {
                     float[] p0 = q.v()[0], p1 = q.v()[1 + t], p2 = q.v()[2 + t];
                     org.joml.Vector3d v0 = new org.joml.Vector3d(p0[0], p0[1], p0[2]), v1 = new org.joml.Vector3d(p1[0], p1[1], p1[2]), v2 = new org.joml.Vector3d(p2[0], p2[1], p2[2]);
                     double at = org.joml.Intersectiond.intersectRayTriangle(o, d, v0, v1, v2, 1e-9);
-                    if (at < 0 || at >= best - 1e-4) continue;
+                    if (at < 0) continue;
+                    if (v1.sub(v0, new org.joml.Vector3d()).cross(v2.sub(v0, new org.joml.Vector3d())).dot(d) < 0) face = Math.min(face, at);
+                    if (at >= best - 1e-4) continue;
                     best = at;
-                    front = v1.sub(v0).cross(v2.sub(v0)).dot(d) < 0;
+                    seam = split == 3 && q.kind() == 2 && p0[1] == 16;
                 }
                 rays++;
                 if (best < 1e8) hits++;
-                if (!front) { holes++; here++; }
+                if (best < 1e8 && face > best + 1e-3) {  holes++; here++; }
+                if (seam) { seams++; here++; }
             }
             if (here > bad) { bad = here; worst = log.toString(); }
         }
-        LOG.info("[тест] noHolesInCutLog: променів {}, у дерево {}, крізь нього {} (найгірша колода {}: {}), граней на колоду {}", rays, hits, holes, bad, worst, quads / 400);
-        h.assertTrue(hits > 20000 && holes <= 5, "дірок " + holes + ": " + worst);
+        com.gigongibus.hungrycows.client.CarvedLog.LAP = 0.015F;
+        LOG.info("[тест] noHolesInCutLog: променів {}, у дерево {}, крізь нього {}, торець на стику {} (найгірша {}: {}), граней на колоду {}", rays, hits, holes, seams, bad, worst, quads / logs);
+        h.assertTrue(hits > 20000 && holes <= 5 && seams <= 5, "дірок " + holes + ", торців на стику " + seams + ": " + worst);
         h.succeed();
     }
 }

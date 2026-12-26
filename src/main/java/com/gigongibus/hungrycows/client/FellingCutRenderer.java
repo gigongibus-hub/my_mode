@@ -25,6 +25,14 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
         return new ResourceLocation(com.gigongibus.hungrycows.HungryCowsMod.MODID, "block/fresh_cut/" + wood);
     }
 
+    /** Різні текстури того самого свіжого дерева (Fij, 26.12: «вони всі якісь однакові») */
+    static TextureAtlasSprite[] freshAll(String wood) {
+        var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+        TextureAtlasSprite[] t = new TextureAtlasSprite[CarvedLog.CUTS];
+        for (int i = 0; i < t.length; i++) t[i] = atlas.apply(i == 0 ? fresh(wood) : fresh(wood + "_" + i));
+        return t;
+    }
+
     public FellingCutRenderer(BlockEntityRendererProvider.Context ctx) {
     }
 
@@ -35,6 +43,7 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
         TextureAtlasSprite[] tex = { atlas.apply(new ResourceLocation("minecraft", log + "_log")),
                 atlas.apply(fresh(w)),
                 atlas.apply(new ResourceLocation("minecraft", log + "_log_top")) };
+        TextureAtlasSprite[] cut = freshAll(w);
         VertexConsumer vc = buf.getBuffer(RenderType.solid());
         PoseStack.Pose p = pose.last();
         // те саме світло, що й у сусідніх колод: стовбур — одне ціле, межі блоків не видно (Fij, 26.12)
@@ -43,8 +52,8 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
         CarvedLog.Out out = (d0, q, kind, dim) -> {
             Vec3 to = lies ? be.dirFromLog(Vec3.atLowerCornerOf(d0.getNormal())) : null;
             Direction d = lies ? Direction.getNearest(to.x, to.y, to.z) : d0;
-            if (kind == CarvedLog.CUT || dim < 1) lit.carved(null, d, null); else lit.face(null, d, null);      // у зарубці затінення вже пораховане за нахилом
-            TextureAtlasSprite t = tex[kind];
+            if (CarvedLog.isCut(kind) || dim < 1) lit.carved(null, d, null); else lit.face(null, d, null);      // у зарубці затінення вже пораховане за нахилом
+            TextureAtlasSprite t = CarvedLog.isCut(kind) ? cut[CarvedLog.texture(kind)] : tex[kind];
             for (float[] v : q) {
                 Vec3 at = lies ? be.fromLog(new Vec3(v[0], v[1], v[2])) : null;
                 lit.at(lies ? (float) at.x / 16F : v[0] / 16F, lies ? (float) at.y / 16F : v[1] / 16F, lies ? (float) at.z / 16F : v[2] / 16F);
@@ -65,7 +74,7 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
             boolean end = be.felled() && c == be.cuts().get(0);
             l.add(new CarvedLog.Sec(end && be.hiStays() ? null : c.profile()[0], end && !be.hiStays() ? null : c.profile()[1], c.at()));
         }
-        for (var c : be.spills()) l.add(new CarvedLog.Sec(c.at() < 0 ? null : c.profile()[0], c.at() > 16 ? null : c.profile()[1], c.at()));
+        for (var c : be.spills()) l.add(new CarvedLog.Sec(c.profile()[0], c.profile()[1], c.at()));
         return l;
     }
 }

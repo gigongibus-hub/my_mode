@@ -244,9 +244,11 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
     private static void carved(WoodPiece w, com.gigongibus.hungrycows.chop.Carve carve, java.util.List<CarvedLog.Quad> mesh, TextureAtlasSprite[] tex, VertexConsumer vc,
                                PoseStack.Pose p, FaceLight lit, net.minecraft.world.level.Level level, org.joml.Quaternionf turn, int light, boolean shaded) {
         boolean back = carve.mirrored();
+        TextureAtlasSprite[] fresh = FellingCutRenderer.freshAll(w.wood);
         CarvedLog.draw(mesh, (d0, q, kind, dim) -> {
+            TextureAtlasSprite t = CarvedLog.isCut(kind) ? fresh[CarvedLog.texture(kind)] : tex[kind];
             Direction d = carve.dir(d0);
-            if (lit != null) { if (kind == CarvedLog.CUT) lit.carved(level, d, turn); else lit.face(level, d, turn); }
+            if (lit != null) { if (CarvedLog.isCut(kind)) lit.carved(level, d, turn); else lit.face(level, d, turn); }
             for (int i = 0; i < 4; i++) {
                 float[] o = q[back ? 3 - i : i], v = carve.point(w, o);
                 float c = dim;
@@ -258,7 +260,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
                 } else if (shaded && dim == 1) c *= shade(d);        // навскісні грані вже затінені за нахилом
                 boolean flat = lit == null && shaded;
                 vc.vertex(p.pose(), v[0] / 16F, v[1] / 16F, v[2] / 16F).color(c, c, c, 1F)
-                        .uv(tex[kind].getU(CarvedLog.u(d0, o)), tex[kind].getV(CarvedLog.v(d0, o)))
+                        .uv(t.getU(CarvedLog.u(d0, o)), t.getV(CarvedLog.v(d0, o)))
                         .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(l)
                         .normal(p.normal(), flat ? 0 : d.getStepX(), flat ? 1 : d.getStepY(), flat ? 0 : d.getStepZ()).endVertex();
             }
