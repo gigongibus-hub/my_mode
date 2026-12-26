@@ -33,6 +33,11 @@ public final class ModSounds {
     // природа (лише в грі гравця — `client/NatureSounds`)
     public static final RegistryObject<SoundEvent> BIRD = sound("nature.bird");
     public static final RegistryObject<SoundEvent> CRICKET = sound("nature.cricket");
+    // пролітають десь у небі над гравцем (Fij, 26.12)
+    public static final RegistryObject<SoundEvent> GEESE = sound("nature.geese");
+    public static final RegistryObject<SoundEvent> DUCKS = sound("nature.ducks");
+    public static final RegistryObject<SoundEvent> CHIRP = sound("nature.chirp");
+    public static final RegistryObject<SoundEvent> WINGS = sound("nature.wings");        // лопотять крила
 
     // вовки: виють справжні дикі вовки світу (`WolfHowl`)
     public static final RegistryObject<SoundEvent> HOWL = sound("nature.howl");

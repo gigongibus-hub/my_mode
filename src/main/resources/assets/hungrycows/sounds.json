@@ -129,24 +129,6 @@
     "subtitle": "subtitles.hungrycows.chop",
     "sounds": [
       {
-        "name": "hungrycows:wood/chop1"
-      },
-      {
-        "name": "hungrycows:wood/chop2"
-      },
-      {
-        "name": "hungrycows:wood/chop3"
-      },
-      {
-        "name": "hungrycows:wood/chop4"
-      },
-      {
-        "name": "hungrycows:wood/chop5"
-      },
-      {
-        "name": "hungrycows:wood/chop6"
-      },
-      {
         "name": "hungrycows:wood/chop7"
       },
       {
@@ -251,9 +233,6 @@
       },
       {
         "name": "hungrycows:wood/creak14"
-      },
-      {
-        "name": "hungrycows:wood/creak15"
       }
     ]
   },
@@ -390,6 +369,68 @@
       {
         "name": "hungrycows:nature/howl2",
         "stream": true
+      }
+    ]
+  },
+  "nature.geese": {
+    "subtitle": "subtitles.hungrycows.geese",
+    "sounds": [
+      {
+        "name": "hungrycows:nature/geese1"
+      }
+    ]
+  },
+  "nature.ducks": {
+    "subtitle": "subtitles.hungrycows.ducks",
+    "sounds": [
+      {
+        "name": "hungrycows:nature/ducks1"
+      },
+      {
+        "name": "hungrycows:nature/ducks2"
+      }
+    ]
+  },
+  "nature.chirp": {
+    "subtitle": "subtitles.hungrycows.flock",
+    "sounds": [
+      {
+        "name": "hungrycows:nature/chirp1"
+      },
+      {
+        "name": "hungrycows:nature/chirp2"
+      },
+      {
+        "name": "hungrycows:nature/chirp3"
+      }
+    ]
+  },
+  "nature.wings": {
+    "subtitle": "subtitles.hungrycows.flock",
+    "sounds": [
+      {
+        "name": "minecraft:mob/parrot/fly1"
+      },
+      {
+        "name": "minecraft:mob/parrot/fly2"
+      },
+      {
+        "name": "minecraft:mob/parrot/fly3"
+      },
+      {
+        "name": "minecraft:mob/parrot/fly4"
+      },
+      {
+        "name": "minecraft:mob/parrot/fly5"
+      },
+      {
+        "name": "minecraft:mob/parrot/fly6"
+      },
+      {
+        "name": "minecraft:mob/parrot/fly7"
+      },
+      {
+        "name": "minecraft:mob/parrot/fly8"
       }
     ]
   }
