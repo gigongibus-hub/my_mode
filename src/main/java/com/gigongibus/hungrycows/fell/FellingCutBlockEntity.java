@@ -11,14 +11,54 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** Зарубка на стовбурі (Fij): з якого боку рубають, на якій висоті й наскільки глибоко; після падіння — пень (`felled`) */
 public class FellingCutBlockEntity extends BlockEntity {
-    private Direction side = Direction.NORTH;   // бік, з якого рубають (куди дивиться зарубка)
-    private int at = 8;                          // висота розрубу, пікс. від низу колоди
-    private final Notch notch = new Notch();     // що вже вирубано в перерізі стовбура (з усіх боків)
-    private float tough = 1;                     // у скільки разів довше рубати (велике дерево — більше 1)
-    private int hits;                            // скільки разів ударили (знос сокири)
-    private float[][] profile;                   // форма зарубки для малювання; null — порахувати знову
-    public float standFor;                              // скільки ще простоїть наполовину дорубане дерево (тіки; 0 — ще не пораховано)
-    public float pushed;                      // розхитали руками (0…1, 1 — падає); не зберігається
+    /** Одна зарубка. Колода — частина цілого стовбура, тож їх може бути дві (Fij, 26.12: «рубати скільки і де завгодно») */
+    public static final class Cut {
+        private Direction side = Direction.NORTH;   // бік, з якого рубають (куди дивиться зарубка)
+        private int at = 8;                          // висота розрубу, пікс. від низу колоди
+        private final Notch notch = new Notch();     // що вже вирубано в перерізі стовбура (з усіх боків)
+        private float tough = 1;                     // у скільки разів довше рубати (велике дерево — більше 1)
+        private int hits;                            // скільки разів ударили (знос сокири)
+        private float standFor;                      // скільки ще простоїть наполовину дорубане дерево (тіки; 0 — ще не пораховано)
+        private float pushed;                        // розхитали руками (0…1, 1 — падає); не зберігається
+        private float[][] profile;                   // форма зарубки для малювання; null — порахувати знову
+
+        public int at() { return at; }
+        public float depth() { return notch.removed() / 16F; }
+
+        /** Форма зарубки (див. `Notch.profile`); рахується раз на зміну */
+        public float[][] profile() {
+            if (profile == null) profile = notch.profile(at);
+            return profile;
+        }
+
+        private void save(CompoundTag tag) {
+            tag.putString("Side", side.getName());
+            tag.putInt("At", at);
+            tag.putLongArray("Notch", notch.data());
+            tag.putFloat("Tough", tough);
+            tag.putInt("Hits", hits);
+            tag.putFloat("StandFor", standFor);
+        }
+
+        private static Cut load(CompoundTag tag) {
+            Cut c = new Cut();
+            Direction d = Direction.byName(tag.getString("Side"));
+            c.side = d == null || d.getAxis().isVertical() ? Direction.NORTH : d;
+            c.at = tag.contains("At") ? tag.getInt("At") : 8;
+            if (tag.contains("Notch")) c.notch.load(tag.getLongArray("Notch"));
+            else { c.notch.load(new long[4]); c.notch.slab(c.side, tag.getFloat("Depth")); }    // збережено до 1.0.8
+            c.tough = tag.contains("Tough") ? tag.getFloat("Tough") : 1;
+            c.hits = tag.getInt("Hits");
+            c.standFor = tag.getFloat("StandFor");
+            return c;
+        }
+    }
+
+    public static final int MAX_CUTS = 2;        // зарубок на одній колоді (клин розкривається на половину її висоти — більше не влазить)
+    public static final int SAME_CUT = 4;        // удар ближче 4 пікс. до зарубки — у неї ж
+
+    private final java.util.List<Cut> cuts = new java.util.ArrayList<>(java.util.List.of(new Cut()));
+    private Cut now = cuts.get(0);               // з якою зарубкою зараз працюємо; у пня — та, по якій упало
     public long lastPush = -100;
     private boolean felled;                      // дерево впало — лишився пень заввишки at
     private String wood = "oak";                 // вид дерева (дуб, ялина)
@@ -30,18 +70,41 @@ public class FellingCutBlockEntity extends BlockEntity {
         super(Felling.FELLING_CUT_BE.get(), pos, state);
     }
 
-    public Direction side() { return side; }
-    public int at() { return at; }
+    public Direction side() { return now.side; }
+    public int at() { return now.at; }
     /** Скільки вирубано, як «глибина» 0…16 (16 — увесь переріз) */
-    public float depth() { return notch.removed() / 16F; }
-    public Notch notch() { return notch; }
-    public float tough() { return tough; }
-    public int hits() { return hits; }
+    public float depth() { return now.depth(); }
+    public Notch notch() { return now.notch; }
+    public float tough() { return now.tough; }
+    public int hits() { return now.hits; }
+    public float standFor() { return now.standFor; }
+    public void standFor(float v) { now.standFor = v; }
+    public float pushed() { return now.pushed; }
+    public void pushed(float v) { now.pushed = v; }
 
-    /** Форма зарубки (див. `Notch.profile`); рахується раз на зміну */
-    public float[][] profile() {
-        if (profile == null) profile = notch.profile(at);
-        return profile;
+    public java.util.List<Cut> cuts() { return cuts; }
+
+    public void select(Cut c) { now = c; }
+
+    /** Найглибша зарубка — по ній дерево й порветься */
+    public FellingCutBlockEntity deepest() {
+        if (!felled) for (Cut c : cuts) if (c.depth() > now.depth()) now = c;
+        return this;
+    }
+
+    /** Зарубка, у яку влучив удар на висоті at; далеко від інших — починається нова */
+    public void aim(int at) {
+        Cut best = null;
+        for (Cut c : cuts) if (best == null || Math.abs(c.at - at) < Math.abs(best.at - at)) best = c;
+        if (Math.abs(best.at - at) > SAME_CUT && cuts.size() < MAX_CUTS && !felled) {
+            Cut c = new Cut();
+            c.side = best.side;
+            c.at = Math.max(Felling.MIN_AT, Math.min(Felling.MAX_AT, at));
+            c.tough = best.tough;
+            cuts.add(c);
+            best = c;
+        }
+        now = best;
     }
     public boolean felled() { return felled; }
     public String wood() { return wood; }
@@ -72,17 +135,18 @@ public class FellingCutBlockEntity extends BlockEntity {
     public net.minecraft.world.phys.Vec3 fromLog(net.minecraft.world.phys.Vec3 v) { return dirFromLog(v.subtract(8, 8, 8)).add(8, 8, 8); }
     public net.minecraft.world.phys.Vec3 toLog(net.minecraft.world.phys.Vec3 v) { return dirToLog(v.subtract(8, 8, 8)).add(8, 8, 8); }
 
-    /** Частина колоди по один бік розрубу (hi — далі вздовж осі), зі зрубом, на своєму місці в клітинці */
+    /** Частина колоди по один бік розрубу (hi — далі вздовж осі), зі зрубами, на своєму місці в клітинці */
     public com.gigongibus.hungrycows.chop.WoodPiece part(boolean hi) {
-        return piece(hi ? at : 0, hi ? 16 : at, !hi, hi);
+        return piece(hi ? now.at : 0, hi ? 16 : now.at, now);
     }
 
-    /** Те, що зараз стоїть у клітинці: колода із зарубкою або пень */
+    /** Те, що зараз стоїть у клітинці: колода із зарубками або пень */
     public com.gigongibus.hungrycows.chop.WoodPiece rest() {
-        return felled ? part(hiStays) : piece(0, 16, true, true);
+        return felled ? part(hiStays) : piece(0, 16, null);
     }
 
-    private com.gigongibus.hungrycows.chop.WoodPiece piece(int y0, int y1, boolean lo, boolean hi) {
+    /** end — зарубка, по якій розділили (null — ціла колода); решта зарубок, що влучили у відрізок, лишаються на ньому */
+    private com.gigongibus.hungrycows.chop.WoodPiece piece(int y0, int y1, Cut end) {
         var w = com.gigongibus.hungrycows.chop.WoodPiece.whole(Direction.Axis.Y, !stripped, false, wood);
         w.y = y0;
         w.sy = y1 - y0;
@@ -90,7 +154,12 @@ public class FellingCutBlockEntity extends BlockEntity {
             w.cut |= (byte) (1 << d.get3DDataValue());
             w.faces[d.get3DDataValue()] = com.gigongibus.hungrycows.chop.WoodPiece.END;
         }
-        w.carve = com.gigongibus.hungrycows.chop.Carve.of(lo ? profile()[0] : null, hi ? profile()[1] : null, at, w);
+        for (Cut c : cuts) {
+            if (c != end && (c.at <= y0 || c.at >= y1)) continue;
+            boolean lo = c != end || y0 == 0, hi = c != end || y0 > 0;
+            var one = com.gigongibus.hungrycows.chop.Carve.of(lo ? c.profile()[0] : null, hi ? c.profile()[1] : null, c.at, w);
+            if (one != null) w.carve = w.carve == null ? one : w.carve.with(one);
+        }
         if (axis == Direction.Axis.Y) return w;
         var o = w.rotated(turn());
         if (axis == Direction.Axis.X) o.x = y0; else o.z = y0;
@@ -100,24 +169,24 @@ public class FellingCutBlockEntity extends BlockEntity {
     public void start(Direction side, int at, String wood, float tough, Direction.Axis axis, boolean stripped) {
         this.axis = axis;
         this.stripped = stripped;
-        this.side = side;
-        this.at = at;
         this.wood = wood;
-        this.tough = tough;
+        now.side = side;
+        now.at = at;
+        now.tough = tough;
         changed();
     }
 
-    /** Рівно на px пікселів з боку side (команда) */
+    /** Рівно на px пікселів з боку зарубки (команда) */
     public void deepen(float px) {
-        notch.slab(side, px);
+        now.notch.slab(now.side, px);
         changed();
     }
 
     /** Удар сокирою (див. `Notch.strike`) */
     public net.minecraft.world.phys.Vec2 strike(double px, double pz, double dx, double dz, float force, net.minecraft.util.RandomSource rnd) {
-        var chip = notch.strike(px, pz, dx, dz, force, rnd);
-        hits++;
-        standFor = 0;                                // вирубано більше — відлік наново
+        var chip = now.notch.strike(px, pz, dx, dz, force, rnd);
+        now.hits++;
+        now.standFor = 0;                            // вирубано більше — відлік наново
         changed();
         return chip;
     }
@@ -127,11 +196,14 @@ public class FellingCutBlockEntity extends BlockEntity {
     public void fell(boolean hiStays) {
         this.hiStays = hiStays;
         felled = true;
+        cuts.removeIf(c -> c != now && (hiStays ? c.at <= now.at : c.at >= now.at));      // друга зарубка — на тій частині, де була
+        cuts.remove(now);
+        cuts.add(0, now);
         changed();
     }
 
     public void changed() {
-        profile = null;
+        for (Cut c : cuts) c.profile = null;
         setChanged();
         if (level != null && !level.isClientSide) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
     }
@@ -139,12 +211,12 @@ public class FellingCutBlockEntity extends BlockEntity {
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
-        tag.putString("Side", side.getName());
-        tag.putInt("At", at);
-        tag.putLongArray("Notch", notch.data());
-        tag.putFloat("Tough", tough);
-        tag.putInt("Hits", hits);
-        tag.putFloat("StandFor", standFor);
+        cuts.get(0).save(tag);
+        if (cuts.size() > 1) {
+            CompoundTag second = new CompoundTag();
+            cuts.get(1).save(second);
+            tag.put("Second", second);
+        }
         tag.putBoolean("Felled", felled);
         tag.putString("Wood", wood);
         tag.putString("Axis", axis.getName());
@@ -155,15 +227,10 @@ public class FellingCutBlockEntity extends BlockEntity {
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
-        Direction d = Direction.byName(tag.getString("Side"));
-        side = d == null || d.getAxis().isVertical() ? Direction.NORTH : d;
-        at = tag.contains("At") ? tag.getInt("At") : 8;
-        if (tag.contains("Notch")) notch.load(tag.getLongArray("Notch"));
-        else { notch.load(new long[4]); notch.slab(side, tag.getFloat("Depth")); }    // збережено до 1.0.8
-        tough = tag.contains("Tough") ? tag.getFloat("Tough") : 1;
-        hits = tag.getInt("Hits");
-        standFor = tag.getFloat("StandFor");
-        profile = null;
+        cuts.clear();
+        cuts.add(Cut.load(tag));
+        if (tag.contains("Second")) cuts.add(Cut.load(tag.getCompound("Second")));
+        now = cuts.get(0);
         felled = tag.getBoolean("Felled");
         wood = tag.contains("Wood") ? tag.getString("Wood") : "oak";
         Direction.Axis a = Direction.Axis.byName(tag.getString("Axis"));

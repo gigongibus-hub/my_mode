@@ -116,6 +116,24 @@ public final class Carve {
         return o;
     }
 
+    /** Де зарубка на шматку: відстань уздовж нього (пікс.) від того кінця, що ближче до початку осі */
+    private int along() {
+        int d = Math.max(0, Math.min(box[4] - box[1], at - box[1]));
+        return forward() ? d : box[4] - box[1] - d;
+    }
+
+    private boolean forward() { return m[1] + m[4] + m[7] > 0; }
+
+    /** Два зруби на одному шматку: яку частину колоди (box) малює цей, щоб не перекрити другий, — до середини між ними */
+    public int[] share(Carve second) {
+        int[] b = box.clone();
+        int me = along(), two = second.along(), mid = Math.max(1, Math.min(b[4] - b[1] - 1, (me + two) / 2));
+        boolean first = me < two || me == two && lo == null;
+        if (first == forward()) b[4] = b[1] + (forward() ? mid : b[4] - b[1] - mid);
+        else b[1] = forward() ? b[1] + mid : b[4] - mid;
+        return b;
+    }
+
     /** Скільки дерева в бруску (частка) */
     public float filled() {
         float sum = 0;

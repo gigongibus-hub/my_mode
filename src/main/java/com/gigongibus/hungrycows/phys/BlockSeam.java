@@ -25,6 +25,7 @@ import java.util.Set;
 public final class BlockSeam {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final double PART_SPEED = 1.7;      // відділена частина відходить так швидко (бл./с) — щілина у кілька пікселів
+    private static final int MAX_ROW = 64;             // довшого стовбура не міряємо
     private static final int REMEMBER = 64;            // стільки недорубаних стиків пам'ятає світ
 
     private static final java.util.Map<Long, Float> FORCE = new java.util.LinkedHashMap<>() {
@@ -54,6 +55,27 @@ public final class BlockSeam {
         }
         BlockState s = level.getBlockState(n);
         return Chopping.woodOf(s) != null && s.hasProperty(RotatedPillarBlock.AXIS) && s.getValue(RotatedPillarBlock.AXIS) == axis;
+    }
+
+    /**
+     * Скільки пікселів стовбура ще лежить за шматком w у бік sign, не рахуючи його самого (Fij, 26.12: стовбур — одне ціле, тож і розміри
+     * відрубаного — від краю стовбура, а не від краю блока)
+     */
+    public static int beyond(BlockGetter level, BlockPos pos, WoodPiece w, Direction.Axis axis, int sign) {
+        int sum = 0;
+        for (int i = 0; i < MAX_ROW && WholeLogs.full(w, axis) && seam(level, pos, w, axis, sign); i++) {
+            pos = pos.relative(axis, sign);
+            if (level.getBlockEntity(pos) instanceof WoodPileBlockEntity pile) {
+                List<WoodPiece> held = chain(pile, axis, sign);
+                if (held.isEmpty()) break;
+                for (WoodPiece o : held) sum += o.size(axis);
+                w = held.get(held.size() - 1);
+            } else {
+                w = Chopping.pieceOfLog(level.getBlockState(pos));
+                sum += WoodPiece.FULL;
+            }
+        }
+        return sum;
     }
 
     /** Де лінія: як завжди (`Chopping.lineAt`), а біля стику — рівно на ньому (0 або вся довжина) */

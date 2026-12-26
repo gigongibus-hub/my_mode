@@ -67,7 +67,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
             lying.removeIf(w -> w == taken);
             moving.removeIf(w -> w == taken);
         }
-        if (!lying.isEmpty()) drawPile(lying, be.strings(), pose, buf, light, true, true);
+        if (!lying.isEmpty()) drawPile(lying, be.strings(), pose, buf, light, true, true, be.getLevel() == null ? null : new BlockLight(be.getLevel(), be.getBlockPos()), be.getLevel());
         for (WoodPiece w : moving) {
             float k = 1 - WoodBodyRenderer.smooth(((now - w.fromNanos) / 5.0E7F - WoodPileBlockEntity.HOLD_TICKS) / WoodPileBlockEntity.GLIDE_TICKS);
             float cx = (w.x + w.sx / 2F) / 16, cy = (w.y + w.sy / 2F) / 16, cz = (w.z + w.sz / 2F) / 16;
@@ -83,9 +83,19 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
 
     /** Уся купа: шматки, нитки, стики, засічки (і в світі, і в'язанка в руці чи інвентарі — `WoodItemRenderer`) */
     public static void drawPile(List<WoodPiece> all, int strings, PoseStack pose, MultiBufferSource buf, int light, boolean shaded, boolean seams) {
-        VertexConsumer vc = buf.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));
+        drawPile(all, strings, pose, buf, light, shaded, seams, null, null);
+    }
+
+    /** lit — купа стоїть у світі: світло й тіні, як у сусідніх блоків */
+    private static void drawPile(List<WoodPiece> all, int strings, PoseStack pose, MultiBufferSource buf, int light, boolean shaded, boolean seams, BlockLight lit,
+                                 net.minecraft.world.level.Level level) {
         PoseStack.Pose p = pose.last();
-        for (WoodPiece w : all) drawPiece(w, vc, p, light, shaded);
+        if (lit != null) {
+            VertexConsumer solid = buf.getBuffer(RenderType.solid());
+            for (WoodPiece w : all) drawPiece(w, solid, p, lit, level, new org.joml.Quaternionf());
+        }
+        VertexConsumer vc = buf.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));
+        if (lit == null) for (WoodPiece w : all) drawPiece(w, vc, p, light, shaded);
         if (strings > 0) strings(all, strings, vc, p, light);   // до ліній: інший буфер закінчує цей
         if (!seams) return;
         // стики (Fij): де шматок торкається іншого або це грань розрубу — чорна лінія по краю грані
@@ -93,7 +103,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
             int seams6 = w.cut;
             for (Direction d : Direction.values())
                 for (int i = 0; (seams6 >> d.get3DDataValue() & 1) == 0 && i < all.size(); i++)
-                    if (all.get(i) != w && touches(w, all.get(i), d)) seams6 |= 1 << d.get3DDataValue();
+                    if (all.get(i) != w && touches(w, all.get(i), d) && !oneLog(w, all.get(i), d)) seams6 |= 1 << d.get3DDataValue();
             ink(w, seams6, pose, buf, light);
         }
     }
@@ -195,13 +205,13 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
     }
 
     /** Шматок фізичного тіла: світло й тіні кожної точки — з `BodyLight` (як у блоків), turn — як він повернутий у світі */
-    static void drawPiece(WoodPiece w, VertexConsumer vc, PoseStack.Pose p, BodyLight.Lit lit, net.minecraft.world.level.Level level, org.joml.Quaternionf turn) {
+    static void drawPiece(WoodPiece w, VertexConsumer vc, PoseStack.Pose p, FaceLight lit, net.minecraft.world.level.Level level, org.joml.Quaternionf turn) {
         if (w.carve != null) { drawCarved(w, vc, p, lit, level, turn, 0, false); return; }
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
         TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[w.anyBark() ? 2 : 3]) };
         for (Direction d : Direction.values()) {
-            lit.face(level, d, turn);
+            if (lit instanceof BlockLight b && !onEdge(w, d)) b.inner(d); else lit.face(level, d, turn);
             face(vc, p, d, w, w.isSanded(d) ? atlas.apply(FellingCutRenderer.fresh(w.wood)) : tex[Math.max(0, Math.min(2, w.faces[d.get3DDataValue()]))], 1F, 0, false, lit);
         }
     }
@@ -210,7 +220,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
      * Шматок зі зрубом (`WoodPiece.carve`; Fij, 25.12): стовбур, що падає чи лежить, зламаний пень. lit — у фізичному тілі, null — у купі,
      * в руці (тоді light і shaded).
      */
-    private static void drawCarved(WoodPiece w, VertexConsumer vc, PoseStack.Pose p, BodyLight.Lit lit, net.minecraft.world.level.Level level,
+    private static void drawCarved(WoodPiece w, VertexConsumer vc, PoseStack.Pose p, FaceLight lit, net.minecraft.world.level.Level level,
                                    org.joml.Quaternionf turn, int light, boolean shaded) {
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
@@ -220,14 +230,10 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
     }
 
     private static void carved(WoodPiece w, com.gigongibus.hungrycows.chop.Carve carve, com.gigongibus.hungrycows.chop.Carve second, TextureAtlasSprite[] tex, VertexConsumer vc,
-                               PoseStack.Pose p, BodyLight.Lit lit, net.minecraft.world.level.Level level, org.joml.Quaternionf turn, int light, boolean shaded) {
+                               PoseStack.Pose p, FaceLight lit, net.minecraft.world.level.Level level, org.joml.Quaternionf turn, int light, boolean shaded) {
         boolean back = carve.mirrored();
         int[] box = carve.box;
-        if (second != null) {                                        // зруби з обох кінців: кожен малює свою половину шматка
-            box = box.clone();
-            int mid = (box[1] + box[4]) / 2;
-            if (carve.lo != null) box[1] = mid; else box[4] = mid;
-        }
+        if (second != null) box = carve.share(carve == second ? w.carve : second);      // два зруби: кожен малює свою частину шматка
         CarvedLog.draw(carve.lo, carve.hi, carve.at, box, (d0, q, kind, dim) -> {
             Direction d = carve.dir(d0);
             if (lit != null) { if (kind == CarvedLog.CUT) lit.carved(level, d, turn); else lit.face(level, d, turn); }
@@ -295,6 +301,18 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         }
     }
 
+    /** Два відрізки того самого стовбура, між якими не рубали: межі не видно (Fij, 26.12: «дерево — одне ціле») */
+    private static boolean oneLog(WoodPiece w, WoodPiece o, Direction d) {
+        if (w.grain != d.getAxis() || o.grain != d.getAxis() || !w.wood.equals(o.wood) || (w.cut >> d.get3DDataValue() & 1) != 0 || (o.cut >> d.getOpposite().get3DDataValue() & 1) != 0) return false;
+        for (Direction.Axis a : Direction.Axis.values()) if (a != d.getAxis() && (w.size(a) != WoodPiece.FULL || o.size(a) != WoodPiece.FULL)) return false;
+        return true;
+    }
+
+    /** Чи лежить грань d шматка на межі клітинки */
+    private static boolean onEdge(WoodPiece w, Direction d) {
+        return d.getAxisDirection() == Direction.AxisDirection.POSITIVE ? w.pos(d.getAxis()) + w.size(d.getAxis()) == WoodPiece.FULL : w.pos(d.getAxis()) == 0;
+    }
+
     /** Грань d шматка w прилягає до шматка o (та сама площина, перекриваються) */
     private static boolean touches(WoodPiece w, WoodPiece o, Direction d) {
         int a = d.getAxis().ordinal();
@@ -314,12 +332,12 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
     }
 
     private static void face(VertexConsumer vc, PoseStack.Pose p, Direction d, WoodPiece w, TextureAtlasSprite tex, float c, int light, boolean shaded,
-                             BodyLight.Lit lit) {
+                             FaceLight lit) {
         face(vc, p, d, w, tex, c, light, shaded, lit, 1F);
     }
 
     private static void face(VertexConsumer vc, PoseStack.Pose p, Direction d, WoodPiece w, TextureAtlasSprite tex, float c, int light, boolean shaded,
-                             BodyLight.Lit lit, float alpha) {
+                             FaceLight lit, float alpha) {
         // Fij: розруб має бути видно — грані розрубу трохи «всередину», між шматками тонка щілина
         float g = GAP;
         float x0 = w.x + gap(w, Direction.WEST, g), y0 = w.y + gap(w, Direction.DOWN, g), z0 = w.z + gap(w, Direction.NORTH, g);

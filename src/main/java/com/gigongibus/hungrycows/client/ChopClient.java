@@ -117,8 +117,8 @@ public final class ChopClient {
     }
 
     /** Дивиться на зарубку чи зовсім поруч — рубає її, а не починає нову (Fij, 25.12: приціл з'їжджав, колода над зарубкою ламалась) */
-    private static BlockPos nearCut(Minecraft mc, BlockPos pos) {
-        return Chopping.holdsAxe(mc.player) && !mc.player.isShiftKeyDown() && mc.hitResult != null ? Felling.nearCut(mc.level, pos, mc.hitResult.getLocation().y) : null;
+    private static Felling.Near nearCut(Minecraft mc, BlockPos pos) {
+        return Chopping.holdsAxe(mc.player) && !mc.player.isShiftKeyDown() && mc.hitResult != null ? Felling.nearCut(mc.level, pos, mc.hitResult.getLocation()) : null;
     }
 
     private static BlockPos lookedPos(Minecraft mc) {
@@ -210,15 +210,15 @@ public final class ChopClient {
             return true;
         }
         BlockPos pos = lookedPos(mc);
-        BlockPos cutAt = pos == null ? null : nearCut(mc, pos);
-        if (cutAt != null && mc.level.getBlockEntity(cutAt) instanceof FellingCutBlockEntity cut) {
+        Felling.Near near = pos == null ? null : nearCut(mc, pos);
+        if (near != null && mc.level.getBlockEntity(near.pos()) instanceof FellingCutBlockEntity cut) {
             if (follow && !tree) return false;
             bodyId = -1;
-            target = cutAt;
+            target = near.pos();
             index = 0;
             face = Direction.NORTH;
             axis = cut.axis();
-            at = cut.at();
+            at = near.at();
             tree = true;
             branch = axis != Direction.Axis.Y;
             return true;
@@ -235,9 +235,8 @@ public final class ChopClient {
         if (a == null) return false;
         Vec3 px = eye.subtract(pos.getX(), pos.getY(), pos.getZ()).scale(16).add(look.scale(hit[2] / 1000.0));
         int line = trunk ? Chopping.lineAt(p, a, a.choose(px.x, px.y, px.z)) : com.gigongibus.hungrycows.phys.BlockSeam.lineAt(mc.level, pos, p, a, a.choose(px.x, px.y, px.z));
-        // стовбур дерева: лише збоку; зарубку вже почато — лінія на ній, інакше — на висоті погляду
-        if (trunk) line = mc.level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut ? cut.at()
-                : Math.max(Felling.MIN_AT, Math.min(Felling.MAX_AT, line));
+        // стовбур дерева: лише збоку, на висоті погляду (біля початої зарубки — у ній, див. вище)
+        if (trunk) line = Math.max(Felling.MIN_AT, Math.min(Felling.MAX_AT, line));
         bodyId = -1;
         target = pos;
         index = hit[0];
@@ -276,10 +275,28 @@ public final class ChopClient {
             }
     }
 
-    /** Рамка розрубу: прямокутник там, де пройде лезо */
+    /**
+     * Обводка гри показує один блок, а дерево — одне ціле (Fij, 26.12: «не повинно бути видно розділення блоків»): на стовбурі, гілці,
+     * зарубці й на поваленому стовбурі її немає. Тримає в руці блок — лишається (щоб ставити).
+     */
+    @SubscribeEvent
+    public static void onOutline(net.minecraftforge.client.event.RenderHighlightEvent.Block e) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+        BlockPos pos = e.getTarget().getBlockPos();
+        if (mc.level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut) { if (!cut.felled()) e.setCanceled(true); return; }
+        if (mc.player.getMainHandItem().getItem() instanceof net.minecraft.world.item.BlockItem) return;
+        WoodPiece w = Chopping.pieceOfLog(mc.level.getBlockState(pos));
+        if (w == null && mc.level.getBlockEntity(pos) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity pile && pile.pieces().size() == 1) w = pile.pieces().get(0);
+        if (w == null) return;
+        if (com.gigongibus.hungrycows.phys.BlockSeam.beyond(mc.level, pos, w, w.grain, 1) + com.gigongibus.hungrycows.phys.BlockSeam.beyond(mc.level, pos, w, w.grain, -1) > 0
+                || Felling.isTrunk(mc.level, pos)) e.setCanceled(true);
+    }
+
+    /** Рамка розрубу: прямокутник там, де пройде лезо. На дереві, що стоїть, її немає (Fij, 26.12): рубаєш просто туди, куди дивишся */
     @SubscribeEvent
     public static void onRender(RenderLevelStageEvent e) {
-        if (!charging || away > 0 || e.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+        if (!charging || tree || away > 0 || e.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         Minecraft mc = Minecraft.getInstance();
         WoodPiece p = current(mc);
         if (p == null) return;
@@ -333,9 +350,12 @@ public final class ChopClient {
     private static void sizes(Minecraft mc, net.minecraft.client.gui.GuiGraphics g, float x, int bottom) {
         WoodPiece p = tree || mc.player == null ? null : current(mc);
         if (p == null || axis == null) return;
-        int n = p.size(axis);
-        if (at <= 0 || at >= n) return;                     // рівно по стику колод: нічого не ділиться
         WoodBodyEntity be = body(mc);
+        // упоперек стовбура — від краю до краю всього стовбура, а не одного блока (Fij, 26.12: «дерево — одне ціле»)
+        int before = axis != p.grain ? 0 : be != null ? BodyChop.beyond(be.body, bodyPart, axis, -1) : com.gigongibus.hungrycows.phys.BlockSeam.beyond(mc.level, target, p, axis, -1);
+        int after = axis != p.grain ? 0 : be != null ? BodyChop.beyond(be.body, bodyPart, axis, 1) : com.gigongibus.hungrycows.phys.BlockSeam.beyond(mc.level, target, p, axis, 1);
+        int at = ChopClient.at + before, n = p.size(axis) + before + after;
+        if (at <= 0 || at >= n) return;
         Vec3 dir = be != null ? BodyChop.axisWorld(be.body, axis) : Chopping.unit(axis);
         double yaw = Math.toRadians(mc.player.getYRot());
         double right = -dir.x * Math.cos(yaw) - dir.z * Math.sin(yaw), ahead = -dir.x * Math.sin(yaw) + dir.z * Math.cos(yaw);

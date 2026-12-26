@@ -35,23 +35,34 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
         TextureAtlasSprite[] tex = { atlas.apply(new ResourceLocation("minecraft", log + "_log")),
                 atlas.apply(fresh(w)),
                 atlas.apply(new ResourceLocation("minecraft", log + "_log_top")) };
-        VertexConsumer vc = buf.getBuffer(RenderType.entityCutout(InventoryMenu.BLOCK_ATLAS));
+        VertexConsumer vc = buf.getBuffer(RenderType.solid());
         PoseStack.Pose p = pose.last();
-        float[] lo = be.profile()[0], hi = be.profile()[1];
+        // те саме світло, що й у сусідніх колод: стовбур — одне ціле, межі блоків не видно (Fij, 26.12)
+        BlockLight lit = new BlockLight(be.getLevel(), be.getBlockPos());
         boolean lies = be.axis() != Direction.Axis.Y;                                // гілка: та сама зарубка, повернута вздовж неї
         CarvedLog.Out out = (d0, q, kind, dim) -> {
             Vec3 to = lies ? be.dirFromLog(Vec3.atLowerCornerOf(d0.getNormal())) : null;
             Direction d = lies ? Direction.getNearest(to.x, to.y, to.z) : d0;
-            float c = dim * switch (d) { case UP -> 1F; case DOWN -> 0.5F; case NORTH, SOUTH -> 0.8F; default -> 0.6F; };
-            if (kind == CarvedLog.CUT || dim < 1) c = dim;                       // у зарубці затінення вже пораховане за нахилом
+            if (kind == CarvedLog.CUT || dim < 1) lit.carved(null, d, null); else lit.face(null, d, null);      // у зарубці затінення вже пораховане за нахилом
             TextureAtlasSprite t = tex[kind];
             for (float[] v : q) {
                 Vec3 at = lies ? be.fromLog(new Vec3(v[0], v[1], v[2])) : null;
+                lit.at(lies ? (float) at.x / 16F : v[0] / 16F, lies ? (float) at.y / 16F : v[1] / 16F, lies ? (float) at.z / 16F : v[2] / 16F);
+                float c = dim * lit.bright;
                 vc.vertex(p.pose(), lies ? (float) at.x / 16F : v[0] / 16F, lies ? (float) at.y / 16F : v[1] / 16F, lies ? (float) at.z / 16F : v[2] / 16F).color(c, c, c, 1F)
-                        .uv(t.getU(CarvedLog.u(d0, v)), t.getV(CarvedLog.v(d0, v))).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
-                        .normal(p.normal(), 0, 1, 0).endVertex();
+                        .uv(t.getU(CarvedLog.u(d0, v)), t.getV(CarvedLog.v(d0, v))).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(lit.light)
+                        .normal(p.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
             }
         };
-        CarvedLog.draw(be.felled() && be.hiStays() ? null : lo, be.felled() && !be.hiStays() ? null : hi, be.at(), CarvedLog.ALL, out);
+        var cuts = be.cuts();
+        for (var c : cuts) {
+            int[] box = CarvedLog.ALL.clone();
+            for (var o : cuts) if (o != c) {                                         // дві зарубки: кожна малює свою половину колоди
+                int mid = (c.at() + o.at()) / 2;
+                if (c.at() < o.at()) box[4] = mid; else box[1] = mid;
+            }
+            boolean end = be.felled() && c == cuts.get(0);                          // тут стовбур розділився
+            CarvedLog.draw(end && be.hiStays() ? null : c.profile()[0], end && !be.hiStays() ? null : c.profile()[1], c.at(), box, out);
+        }
     }
 }

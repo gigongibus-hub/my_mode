@@ -48,7 +48,7 @@ public final class AxeStuck {
     private static final class Held {
         BlockPos pos;
         ServerLevel level;
-        int tugs;
+        int tugs, at;
         long last;
     }
 
@@ -68,6 +68,7 @@ public final class AxeStuck {
         Held h = new Held();
         h.pos = pos.immutable();
         h.level = level;
+        h.at = level.getBlockEntity(pos) instanceof FellingCutBlockEntity be ? be.at() : 8;
         h.last = level.getGameTime() + 4;                 // спершу удар видно, потім можна смикати
         HELD.put(p.getUUID(), h);
         level.playSound(null, pos, SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 1F, 0.5F);
@@ -102,7 +103,7 @@ public final class AxeStuck {
     private static void chips(Held h, Player p, float power) {
         if (!(h.level.getBlockEntity(h.pos) instanceof FellingCutBlockEntity be)) return;
         Vec3 look = Vec3.directionFromRotation(0, p.getYRot());
-        Felling.sawdust(h.level, be.wood(), Vec3.atBottomCenterOf(h.pos).add(0, be.at() / 16.0, 0).subtract(look.scale(0.5)), look, power);
+        Felling.sawdust(h.level, be.wood(), Vec3.atBottomCenterOf(h.pos).add(0, h.at / 16.0, 0).subtract(look.scale(0.5)), look, power);
     }
 
     @SubscribeEvent

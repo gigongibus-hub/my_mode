@@ -842,7 +842,7 @@ public class HungryCowPhysicsTests {
         p.moveTo(a.getX() + 1, a.getY(), a.getZ() + 2.5);
         var log = Physics.spawnLog(lvl, a, 0, 4);
         h.runAfterDelay(20, () -> {
-            int end = com.gigongibus.hungrycows.phys.BodyChop.lineAt(log.body, 0, Direction.Axis.X, 14.7), free = com.gigongibus.hungrycows.phys.BodyChop.lineAt(log.body, 0, Direction.Axis.X, 0.2),
+            int end = com.gigongibus.hungrycows.phys.BodyChop.lineAt(log.body, 0, Direction.Axis.X, 15.7), free = com.gigongibus.hungrycows.phys.BodyChop.lineAt(log.body, 0, Direction.Axis.X, 0.2),
                     mid = com.gigongibus.hungrycows.phys.BodyChop.lineAt(log.body, 0, Direction.Axis.X, 9);
             // слабкі удари в той самий стик — з обох колод — додаються
             var r1 = com.gigongibus.hungrycows.phys.BodyChop.chop(lvl, p, log, 0, Direction.Axis.X, 16, 0.5F);
@@ -873,8 +873,8 @@ public class HungryCowPhysicsTests {
         var log = Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
         for (int i = 0; i < 5; i++) { lvl.setBlock(a.east(i), log, 3); FallenLogs.get(lvl).mark(a.east(i)); }
         WoodPiece whole = com.gigongibus.hungrycows.chop.Chopping.targetPieces(lvl, a).get(0);
-        int end = BlockSeam.lineAt(lvl, a, whole, Direction.Axis.X, 14.7), free = BlockSeam.lineAt(lvl, a, whole, Direction.Axis.X, 0.2), mid = BlockSeam.lineAt(lvl, a, whole, Direction.Axis.X, 9),
-                start = BlockSeam.lineAt(lvl, a.east(), whole, Direction.Axis.X, 1.2);
+        int end = BlockSeam.lineAt(lvl, a, whole, Direction.Axis.X, 15.7), free = BlockSeam.lineAt(lvl, a, whole, Direction.Axis.X, 0.2), mid = BlockSeam.lineAt(lvl, a, whole, Direction.Axis.X, 9),
+                start = BlockSeam.lineAt(lvl, a.east(), whole, Direction.Axis.X, 0.3);
         var r1 = com.gigongibus.hungrycows.chop.Chopping.chop(lvl, p, a, 0, Direction.Axis.X, 16, 0.5F);
         var r2 = com.gigongibus.hungrycows.chop.Chopping.chop(lvl, p, a.east(), 0, Direction.Axis.X, 0, 0.6F);      // той самий стик з іншої колоди
         var l = lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(a).inflate(6, 2, 2));

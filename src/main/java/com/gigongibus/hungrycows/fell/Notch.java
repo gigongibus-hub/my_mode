@@ -125,7 +125,9 @@ public final class Notch {
      */
     public float[][] profile(int at) {
         float[] lo = new float[PROFILE], hi = new float[PROFILE];
-        float up = Math.min(MAX_UP, 15 - at), down = Math.min(MAX_DOWN, at - 1);
+        // угорі колоди клину нема куди розкритись догори — розкривається донизу: зарубка скрізь однаково широка, стику колод не видно (Fij, 26.12)
+        float up = Math.min(MAX_UP, 15 - at), lack = 1 - up / MAX_UP, down = Math.min(MAX_DOWN + (MAX_UP - MAX_DOWN) * lack, at - 1);
+        float slope = OPEN_DOWN + (OPEN_UP - OPEN_DOWN) * lack;
         for (int z = 0; z <= N; z++) for (int x = 0; x <= N; x++) {
             float d2 = 24 * 24;                               // до найближчої цілої клітинки (до її краю)
             for (int k = 0; k < N * N; k++) if (!isCut(k % N, k / N)) {
@@ -135,7 +137,7 @@ public final class Notch {
             }
             float d = (float) Math.sqrt(d2), f = Math.min(1, d / 2) * FACET;
             hi[z * 17 + x] = at + Math.min(up, OPEN_BASE + open(OPEN_UP * d, up)) - f * noise(x / FACET_SIZE, z / FACET_SIZE, 1);
-            lo[z * 17 + x] = at - Math.min(down, OPEN_BASE + open(OPEN_DOWN * d, down)) + f * noise(x / FACET_SIZE, z / FACET_SIZE, 2);
+            lo[z * 17 + x] = at - Math.min(down, OPEN_BASE + open(slope * d, down)) + f * noise(x / FACET_SIZE, z / FACET_SIZE, 2);
         }
         for (int i = 0; i < N * N; i++) lo[CORNERS + i] = hi[CORNERS + i] = isCut(i % N, i / N) ? 0 : 1;
         return new float[][]{ lo, hi };

@@ -179,7 +179,7 @@ public class HungryCowFellTests {
             if (t == 60 && lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity) {
                 while (depth(lvl, abs) < 9) Chopping.chop(lvl, p, abs, 0, Direction.Axis.Y, Felling.DEFAULT_AT, 1);
             }
-            if (t == 65 && lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be) { stand[0] = be.standFor; be.standFor = 100; }
+            if (t == 65 && lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be) { stand[0] = be.standFor(); be.standFor(100); }
             if (fellAt[0] < 0 && t > 65 && lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be && be.felled()) fellAt[0] = (int) t;
         });
         // купка трісок там, де ляже стовбур: колода має лягти на землю, а не на блок вище
@@ -702,7 +702,7 @@ public class HungryCowFellTests {
         var ev = new net.minecraftforge.event.entity.player.PlayerInteractEvent.LeftClickBlock(p, abs.above(), Direction.WEST, net.minecraftforge.event.entity.player.PlayerInteractEvent.LeftClickBlock.Action.START);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(ev);
         p.getAbilities().instabuild = false;
-        boolean pushed = lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be && be.pushed > 0;
+        boolean pushed = lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be && be.pushed() > 0;
         clear(h);
         h.assertTrue(ev.isCanceled() && pushed, "кулак не штовхнув");
         h.assertTrue(deep[0] >= 2 && deep[0] <= 7 && half[0] >= 9 && half[0] <= 18, "поштовхів: " + deep[0] + " / " + half[0]);
@@ -752,7 +752,7 @@ public class HungryCowFellTests {
         growOak(h, base, 7);
         p.moveTo(abs.getX() + 2.5, abs.getY(), abs.getZ() + 0.5, 90, 0);
         for (int i = 0; i < 6; i++) Felling.cut(lvl, p, abs, 5, 1);
-        boolean under = abs.equals(Felling.nearCut(lvl, abs.above(), abs.getY() + 1.05));
+        boolean under = new Felling.Near(abs, 5).equals(Felling.nearCut(lvl, abs, new Vec3(abs.getX() + 1, abs.getY() + 11 / 16.0, abs.getZ() + 0.5)));
         var e = Felling.collapse(lvl, abs, new Vec3(0, 0, 1));                 // штовхнуло інше дерево — ламається по зарубці, куди штовхнули
         ok[0] = e != null && e.body.hinged && e.body.fallDir.z > 0.8 && lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be && be.felled();
         clear(h);

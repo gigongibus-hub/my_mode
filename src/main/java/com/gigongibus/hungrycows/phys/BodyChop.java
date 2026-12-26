@@ -24,7 +24,8 @@ public final class BodyChop {
     public static final double APART_PER_POWER = 0.35; // … + 0,35 за повну шкалу (важке — повільніше: швидкість ÷ √маси)
 
     // Fij (25.12): «на зрубаному дереві не можна зробити рівно блок» — лінія не ставала на стик двох колод
-    public static final int SEAM_SNAP = 2;             // ближче 2 пікс. до стику з сусідньою колодою — лінія точно на ньому
+    // Fij (26.12): «рубати де завгодно» — до стику лінія вже не липне (було 2 пікс.): він такий самий піксель, як інші, а де рубати, видно з цифр
+    public static final double SEAM_SNAP = 0.5;
     public static final double SEAM_WIDE = 1.6;        // розруб по стику роз'єднує все, що переходить через цю площину ближче 1,6 бл. (і гілку навскіс)
 
     private BodyChop() {}
@@ -39,6 +40,28 @@ public final class BodyChop {
             if (over) return true;
         }
         return false;
+    }
+
+    /** Скільки пікселів стовбура ще йде за частиною i у бік sign (див. `BlockSeam.beyond`) */
+    public static int beyond(RigidBody b, int i, Direction.Axis axis, int sign) {
+        int a = axis.ordinal(), u = (a + 1) % 3, v = (a + 2) % 3;
+        double sum = 0;
+        Part p = b.parts.get(i);
+        for (boolean more = true; more; ) {
+            more = false;
+            WoodPiece w = pieceOf(p);
+            if (!WholeLogs.full(w, axis) || WholeLogs.cut(w, axis, sign)) break;
+            for (Part o : b.parts) {
+                WoodPiece n = o == p ? null : pieceOf(o);
+                if (n == null || !WholeLogs.full(n, axis) || WholeLogs.cut(n, axis, -sign) || Math.abs((o.c(a) - p.c(a)) * sign - o.h(a) - p.h(a)) > 0.02
+                        || Math.abs(o.c(u) - p.c(u)) > 0.02 || Math.abs(o.c(v) - p.c(v)) > 0.02) continue;
+                sum += o.h(a) * 32;
+                p = o;
+                more = true;
+                break;
+            }
+        }
+        return (int) Math.round(sum);
     }
 
     /** Де лінія на частині тіла: як на колоді (`Chopping.lineAt`), а біля стику з сусідньою колодою — рівно на стику (0 або вся довжина) */

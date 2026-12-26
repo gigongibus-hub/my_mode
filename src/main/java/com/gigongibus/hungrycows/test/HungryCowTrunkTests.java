@@ -432,4 +432,72 @@ public class HungryCowTrunkTests {
             h.succeed();
         });
     }
+
+    /** Дві зарубки на одній колоді, рубка біля самого стику колод, приціл через стик, розміри від краю стовбура (Fij, 26.12, «дерево — одне ціле») */
+    @GameTest(template = "arena", batch = "trunk_free", timeoutTicks = 100)
+    public static void noBlockLimits(GameTestHelper h) {
+        BlockPos b = start(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        int tall = column(lvl, b);
+        StringBuilder log = new StringBuilder();
+        boolean ok = true;
+        // кожен піксель висоти: падає рівно те, що вище
+        for (int at : new int[]{ 1, 2, 8, 14, 15 }) {
+            HungryCowFellTests.clear(h);
+            HungryCowFellTests.growOak(h, BASE, 7);
+            int hits = chop(lvl, p, b.above(), at, 90);
+            double fell = wood(bodies(lvl, b));
+            log.append("\n  висота ").append(at).append(": ударів ").append(hits).append(", упало ").append(fell);
+            ok &= hits < 90 && Math.abs(fell - (tall - 1 - at / 16.0)) < 0.01;
+            drop(lvl, b);
+        }
+        // дві на одній колоді: спершу падає по нижній (верхня їде з деревом), потім навпаки
+        for (int first : new int[]{ 3, 12 }) {
+            HungryCowFellTests.clear(h);
+            HungryCowFellTests.growOak(h, BASE, 7);
+            chop(lvl, p, b.above(), 15 - first, 9);
+            chop(lvl, p, b.above(), first, 1);
+            var be = (FellingCutBlockEntity) lvl.getBlockEntity(b.above());
+            int two = be.cuts().size();
+            be.load(be.saveWithoutMetadata());                              // і після збереження їх дві
+            two = Math.min(two, be.cuts().size());
+            chop(lvl, p, b.above(), first, 90);
+            double fell = wood(bodies(lvl, b));
+            boolean flies = false;
+            for (WoodBodyEntity e : bodies(lvl, b)) for (Part q : e.body.parts) if (q.kind == Part.PIECE && q.piece.carve != null) flies |= q.piece.carve.other != null;
+            boolean stays = be.felled() && be.rest().carve != null && be.rest().carve.other != null;
+            log.append("\n  дві зарубки, падає по ").append(first).append(": зарубок ").append(two).append(", упало ").append(fell).append(", друга на дереві ").append(flies).append(", на пні ").append(stays);
+            ok &= two == 2 && Math.abs(fell - (tall - 1 - first / 16.0)) < 0.01 && (first == 3 ? flies && !stays : stays && !flies);
+            drop(lvl, b);
+        }
+        // приціл: зарубка під самим стиком — її бачить і сусідня колода; трохи далі — вже нова
+        HungryCowFellTests.clear(h);
+        HungryCowFellTests.growOak(h, BASE, 7);
+        chop(lvl, p, b, 14, 5);
+        Vec3 bark = new Vec3(b.getX() + 1, b.getY(), b.getZ() + 0.5);
+        var above = Felling.nearCut(lvl, b.above(), bark.add(0, 18 / 16.0, 0));
+        var far = Felling.nearCut(lvl, b.above(), bark.add(0, 23 / 16.0, 0));
+        var below = Felling.nearCut(lvl, b, bark.add(0, 6 / 16.0, 0));
+        log.append("\n  приціл: над стиком ").append(above).append(", вище ").append(far).append(", нижче ").append(below);
+        ok &= new Felling.Near(b, 14).equals(above) && far == null && below == null;
+        HungryCowFellTests.clear(h);
+        // розміри — від краю ряду, а не блока
+        BlockPos r = h.absolutePos(new BlockPos(3, 2, 3));
+        for (int i = 0; i < 5; i++) lvl.setBlock(r.east(i), Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X), 3);
+        WoodPiece w = Chopping.targetPieces(lvl, r.east()).get(0);
+        int l = com.gigongibus.hungrycows.phys.BlockSeam.beyond(lvl, r.east(), w, Direction.Axis.X, -1), m = com.gigongibus.hungrycows.phys.BlockSeam.beyond(lvl, r.east(), w, Direction.Axis.X, 1);
+        WoodBodyEntity body = Physics.spawnLog(lvl, r.above(3), 0, 5);
+        int first = 0;
+        for (int i = 0; i < 5; i++) if (body.body.parts.get(i).c.x < body.body.parts.get(first).c.x) first = i;
+        int bl = BodyChop.beyond(body.body, first, Direction.Axis.X, -1), bm = BodyChop.beyond(body.body, first, Direction.Axis.X, 1);
+        body.discard();
+        log.append("\n  ряд: ").append(l).append(" / ").append(m).append(", фізичний: ").append(bl).append(" / ").append(bm);
+        ok &= l == 16 && m == 48 && bl == 0 && bm == 64;
+        LOG.info("[тест] noBlockLimits: колод {}{}", tall, log);
+        HungryCowFellTests.clear(h);
+        for (int i = 0; i < 5; i++) lvl.setBlock(r.east(i), Blocks.AIR.defaultBlockState(), 3);
+        h.assertTrue(ok, "обмеження в рубці:" + log);
+        h.succeed();
+    }
 }

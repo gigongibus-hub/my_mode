@@ -198,15 +198,12 @@ public final class BodyLight {
     }
 
     /** Світло однієї частини: `set` — чия, `face` — котра грань, `at` — точка на ній */
-    final class Lit {
+    final class Lit extends FaceLight {
         private int cell;
         private boolean world;
         private float turned;
         private final float[] ao = new float[4], ls = new float[4], lb = new float[4];
         private int ua, va;
-        /** Що вийшло: яскравість кольору й світло для гри */
-        float bright;
-        int light;
 
         Lit set(Part p) {
             cell = BodyLight.this.at(cellX(p), cellY(p), cellZ(p));
@@ -224,6 +221,7 @@ public final class BodyLight {
         }
 
         /** Грань d частини, повернутої в світі на turn */
+        @Override
         void face(Level level, Direction d, Quaternionf turn) {
             Vector3f w = turn.transform(new Vector3f(d.getStepX(), d.getStepY(), d.getStepZ()));
             // затінення боку — те саме, що в блоків, плавно між напрямками
@@ -260,6 +258,7 @@ public final class BodyLight {
         }
 
         /** Поверхня всередині вирубаної частини (зарубка): світло — найсвітліше з сусідніх клітинок, без тіней у кутках */
+        @Override
         void carved(Level level, Direction d, Quaternionf turn) {
             face(level, d, turn);
             turned = 1;                              // нахил уже враховано у формі зарубки (`CarvedLog`)
@@ -280,6 +279,7 @@ public final class BodyLight {
         private float shut(int i) { return full[i] ? 1 : world ? worldFull[i] : 0; }
 
         /** Точка грані, координати 0–1 у клітинці */
+        @Override
         void at(float x, float y, float z) {
             float u = Mth.clamp(ua == 0 ? x : y, 0, 1), v = Mth.clamp(va == 1 ? y : z, 0, 1);
             bright = turned * mix(ao, u, v);
