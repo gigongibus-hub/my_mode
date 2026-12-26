@@ -1810,6 +1810,9 @@
   ЗАСТРЯГЛА СОКИРА ВІДПЛИВАЛА ВІД СТОВБУРА (Fij, 26.12, фото): запам'ятовувалась на 1,35 бл. від ока, а стовбур далі, і поле зору світу інше, ніж рук. Тепер
   `PlayerAnims.cutPoint` — справжнє місце зарубки, щокадру `inCut` ставить туди сокиру разом із руками (з поправкою на поле зору, `onFov`). `KEEP_LOOK_DEG` 40 (було 50).
   У грі: повороти, крок убік, назад, інше поле зору — на зарубці.
+  ШЛІФУВАННЯ — НА SHIFT (Fij, 26.12: «не працює, зроби, коли гравець стає на шифт»; 1.0.21): пемза (шматок ЧИ блок) в одній руці, держак у другій,
+  руки будь-які (`HandAxe.handleHand`) → присів — `SandingScreen` відкривається само (`onTick`, раз за присідання: закрив Esc, тримаючи Shift, — не вискакує знову);
+  ПКМ з ними теж відкриває (інакше щось ставилось би на землю). Сервер починає з пакета `START`. `PumicePieceItem` прибрано. У грі перевірено.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

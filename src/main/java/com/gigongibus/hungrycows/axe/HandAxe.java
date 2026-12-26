@@ -8,7 +8,7 @@ import com.gigongibus.hungrycows.anim.PlayerAnimPacket;
 import com.gigongibus.hungrycows.chop.WoodPiece;
 import com.gigongibus.hungrycows.chop.WoodPieceItem;
 import com.gigongibus.hungrycows.fell.Felling;
-import com.gigongibus.hungrycows.pumice.PumicePieceItem;
+import com.gigongibus.hungrycows.pumice.Pumice;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.FriendlyByteBuf;
@@ -45,7 +45,7 @@ import java.util.function.Supplier;
 
 /**
  * СОКИРА СВОЇМИ РУКАМИ (план Fij, 26.12): вирубати з дерева тонкий держак (1 × 1 × 13 пікс. уздовж волокон) → за бажання
- * прошліфувати пемзою з чотирьох боків (пемза в правій руці, держак у лівій, ПКМ по будь-якому блоку → `client/SandingScreen`) →
+ * прошліфувати пемзою з чотирьох боків (пемза в одній руці, держак у другій, присісти → `client/SandingScreen`) →
  * з'єднати з рубилом (`AxeRecipe`). Непрошліфований держак часом заганяє скалки: −½ серця. Витягати скалки — «на потім» (Fij).
  */
 @Mod.EventBusSubscriber(modid = HungryCowsMod.MODID)
@@ -89,9 +89,17 @@ public final class HandAxe {
         return null;
     }
 
-    /** Чи може зараз шліфувати: пемза в правій руці, шорсткий держак — у лівій */
+    /** У котрій руці держак, коли в другій — пемза (шматок чи блок, будь-яка); null — чогось бракує */
+    public static InteractionHand handleHand(Player p) {
+        if (Pumice.is(p.getMainHandItem()) && isHandle(p.getOffhandItem())) return InteractionHand.OFF_HAND;
+        if (Pumice.is(p.getOffhandItem()) && isHandle(p.getMainHandItem())) return InteractionHand.MAIN_HAND;
+        return null;
+    }
+
+    /** Чи може зараз шліфувати: в одній руці пемза, у другій — шорсткий держак */
     public static boolean canSand(Player p) {
-        return p.getMainHandItem().getItem() instanceof PumicePieceItem && isHandle(p.getOffhandItem()) && nextSide(p.getOffhandItem()) != null;
+        InteractionHand h = handleHand(p);
+        return h != null && nextSide(p.getItemInHand(h)) != null;
     }
 
     // ---------- шліфування ----------
@@ -103,18 +111,20 @@ public final class HandAxe {
 
     private static final Map<UUID, Work> WORK = new HashMap<>();
 
-    /** Почав шліфувати (сервер): з лівої руки працює лише один держак, решта стосу — в інвентар */
+    /** Почав шліфувати (сервер): у руці лишається один держак, решта стосу — в інвентар */
     public static void start(Player p) {
+        if (!canSand(p)) return;
         single(p);
         WORK.put(p.getUUID(), new Work());
     }
 
-    /** У лівій руці лишити один держак (у вільну клітинку, а не `add`: той доклав би решту назад у ліву руку) */
+    /** У руці лишити один держак (решту — у вільну клітинку, а не `add`: той доклав би її назад у руку) */
     private static void single(Player p) {
-        ItemStack all = p.getOffhandItem();
+        InteractionHand hand = handleHand(p);
+        ItemStack all = p.getItemInHand(hand);
         if (all.getCount() > 1) {
             ItemStack one = all.split(1);
-            p.setItemInHand(InteractionHand.OFF_HAND, one);
+            p.setItemInHand(hand, one);
             int free = p.getInventory().getFreeSlot();
             if (free >= 0) p.getInventory().setItem(free, all); else p.drop(all, false);
         }
@@ -128,7 +138,8 @@ public final class HandAxe {
         if (now - w.last < PASS_EVERY) return false;
         w.last = now;
         single(p);
-        ItemStack s = p.getOffhandItem();
+        InteractionHand hand = handleHand(p);
+        ItemStack s = p.getItemInHand(hand);
         WoodPiece piece = WoodPieceItem.piece(s).canonical();
         Vec3 look = p.getLookAngle(), at = p.getEyePosition().add(look.scale(0.7)).add(0, -0.3, 0);
         level.playSound(p, p.blockPosition(), SoundEvents.BRUSH_GENERIC, SoundSource.PLAYERS, 0.5F, 1.2F + level.random.nextFloat() * 0.3F);
@@ -137,7 +148,7 @@ public final class HandAxe {
         w.passes = 0;
         piece.sand(nextSide(s));
         ItemStack out = WoodPieceItem.of(piece);
-        p.setItemInHand(InteractionHand.OFF_HAND, out);
+        p.setItemInHand(hand, out);
         return true;
     }
 
@@ -150,15 +161,21 @@ public final class HandAxe {
         stop(e.getEntity());
     }
 
-    /** Гравець → сервер: провів пемзою / перестав */
-    public record Packet(boolean pass) {
-        public static void encode(Packet m, FriendlyByteBuf b) { b.writeBoolean(m.pass); }
-        public static Packet decode(FriendlyByteBuf b) { return new Packet(b.readBoolean()); }
+    /** Гравець → сервер: почав / провів пемзою / перестав */
+    public record Packet(byte what) {
+        public static void encode(Packet m, FriendlyByteBuf b) { b.writeByte(m.what); }
+        public static Packet decode(FriendlyByteBuf b) { return new Packet(b.readByte()); }
         public static void handle(Packet m, Supplier<NetworkEvent.Context> ctx) {
             ctx.get().enqueueWork(() -> {
                 ServerPlayer p = ctx.get().getSender();
                 if (p == null) return;
-                if (m.pass) { HandAxe.pass(p); return; }
+                if (m.what == PASS) { HandAxe.pass(p); return; }
+                if (m.what == START) {
+                    if (!canSand(p) || p.isSpectator()) return;
+                    start(p);
+                    PlayerAnimPacket.sendOthers(p, PlayerAnimPacket.Play.of(p.getId(), PlayerAnim.SAND));
+                    return;
+                }
                 stop(p);
                 PlayerAnimPacket.sendOthers(p, PlayerAnimPacket.Play.of(p.getId(), PlayerAnim.NONE));
             });
@@ -166,8 +183,10 @@ public final class HandAxe {
         }
     }
 
-    public static void send(boolean pass) {
-        ModNetwork.CHANNEL.sendToServer(new Packet(pass));
+    public static final byte START = 0, PASS = 1, STOP = 2;
+
+    public static void send(byte what) {
+        ModNetwork.CHANNEL.sendToServer(new Packet(what));
     }
 
     // ---------- сокира ----------

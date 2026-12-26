@@ -5,6 +5,7 @@ import com.gigongibus.hungrycows.anim.PlayerAnim;
 import com.gigongibus.hungrycows.axe.HandAxe;
 import com.gigongibus.hungrycows.chop.WoodPiece;
 import com.gigongibus.hungrycows.chop.WoodPieceItem;
+import com.gigongibus.hungrycows.pumice.Pumice;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
@@ -23,14 +24,17 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.RenderHandEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Vector3f;
 
 /**
- * Шліфування держака (міні-гра Fij, 26.12): гравець тримає держак лівою рукою перед собою, а пемзу в правій веде мишкою вгору й униз.
+ * Шліфування держака (міні-гра Fij, 26.12): присів з держаком в одній руці й пемзою в другій —
+ * держак перед ним, а пемзу веде мишкою вгору й униз.
  * Шість разів — бік гладкий (світліє на очах) і з'являється «Розвернути»; держак повертається, і так чотири боки. Вікно прозоре: усе
  * видно в руках гравця, інші бачать анімацію Fij (`sand`). Рахує сервер (`HandAxe.pass`).
  */
@@ -62,17 +66,41 @@ public class SandingScreen extends Screen {
     private SandingScreen() {
         super(Component.empty());
         var p = Minecraft.getInstance().player;
-        stick = WoodPieceItem.piece(p.getOffhandItem()).canonical();
-        side = HandAxe.nextSide(p.getOffhandItem());
+        ItemStack handle = p.getItemInHand(HandAxe.handleHand(p));
+        stick = WoodPieceItem.piece(handle).canonical();
+        side = HandAxe.nextSide(handle);
         turnFrom = turnTo = angle(side);
         stood = p.position();
     }
 
     public static void open() {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.screen != null || HandAxe.nextSide(mc.player.getOffhandItem()) == null) return;
+        if (mc.player == null || mc.screen != null || mc.player.isSpectator() || !HandAxe.canSand(mc.player)) return;
+        HandAxe.send(HandAxe.START);
         PlayerAnims.playLocal(PlayerAnim.SAND);
         mc.setScreen(new SandingScreen());
+    }
+
+    private static boolean was;        // уже присів готовий — удруге саме не відкриється, поки не встане
+
+    /** Присів (або присівши взяв друге) з пемзою й держаком — починає (Fij, 26.12) */
+    @SubscribeEvent
+    public static void onTick(TickEvent.ClientTickEvent e) {
+        Minecraft mc = Minecraft.getInstance();
+        if (e.phase != TickEvent.Phase.END || mc.screen != null) return;
+        boolean ready = mc.player != null && mc.player.isShiftKeyDown() && HandAxe.canSand(mc.player);
+        if (ready && !was) open();
+        was = ready;
+    }
+
+    /** ПКМ з пемзою й держаком теж починає — інакше котресь із них ставилось би на землю */
+    @SubscribeEvent
+    public static void onClick(InputEvent.InteractionKeyMappingTriggered e) {
+        Minecraft mc = Minecraft.getInstance();
+        if (!e.isUseItem() || mc.player == null || !HandAxe.canSand(mc.player)) return;
+        e.setCanceled(true);
+        e.setSwingHand(false);
+        open();
     }
 
     /** На скільки повернути держак, щоб бік d дивився на гравця */
@@ -123,7 +151,7 @@ public class SandingScreen extends Screen {
         end = e;
         if (!moved) return;
         var p = Minecraft.getInstance().player;
-        HandAxe.send(true);
+        HandAxe.send(HandAxe.PASS);
         p.playSound(SoundEvents.BRUSH_GENERIC, 0.6F, (e > 0 ? 1.35F : 1.15F) + p.getRandom().nextFloat() * 0.1F);
         if (++passes < 2 * HandAxe.STROKES) return;
         stick.sand(side);
@@ -148,13 +176,13 @@ public class SandingScreen extends Screen {
     @Override
     public void tick() {
         var p = Minecraft.getInstance().player;
-        boolean holds = p != null && p.getMainHandItem().getItem() instanceof com.gigongibus.hungrycows.pumice.PumicePieceItem && HandAxe.isHandle(p.getOffhandItem());
+        boolean holds = p != null && HandAxe.handleHand(p) != null;
         if (!holds || p.hurtTime > 0 || p.position().distanceToSqr(stood) > 0.25 || all && now() - doneAt > DONE_SECONDS) onClose();
     }
 
     @Override
     public void removed() {
-        HandAxe.send(false);
+        HandAxe.send(HandAxe.STOP);
         PlayerAnims.playLocal(PlayerAnim.NONE);
     }
 
@@ -187,7 +215,10 @@ public class SandingScreen extends Screen {
         // пемза — на держаку, там, куди веде мишка; коли бік готовий чи держак повертається — трохи відведена
         float off = sideDone ? 0.1F : 0.1F * (1 - k);
         Vector3f on = new Vector3f(dir).mul(Mth.lerp(at, FROM, TO) * px).add(STICK).add(off, 0, px * 1.4F);
-        ItemStack stone = mc.player.getMainHandItem();
+        InteractionHand handle = HandAxe.handleHand(mc.player);
+        if (handle == null) return;
+        // блок пемзи в руці виглядає як його шматок
+        ItemStack stone = new ItemStack(Pumice.of(mc.player.getItemInHand(handle == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND)).piece.get());
         pose.pushPose();
         pose.translate(on.x, on.y, on.z);
         pose.mulPose(Axis.ZP.rotationDegrees(LEAN));

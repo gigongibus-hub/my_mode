@@ -6,6 +6,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -55,13 +56,23 @@ public final class Pumice {
             block = HungryCowsMod.BLOCKS.register(id, () -> new PumiceBlock(dust,
                     BlockBehaviour.Properties.of().mapColor(map).strength(STRENGTH, RESISTANCE).sound(SoundType.TUFF)));
             item = HungryCowsMod.ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
-            piece = HungryCowsMod.ITEMS.register(id + "_piece", () -> new PumicePieceItem(new Item.Properties()));
+            piece = HungryCowsMod.ITEMS.register(id + "_piece", () -> new Item(new Item.Properties()));
         }
     }
 
     public static final RegistryObject<EntityType<PumiceEntity>> ENTITY = ModEntities.ENTITIES.register("pumice", () ->
             EntityType.Builder.<PumiceEntity>of(PumiceEntity::new, MobCategory.MISC).sized(0.98F, 0.98F)
                     .clientTrackingRange(10).updateInterval(10).setShouldReceiveVelocityUpdates(true).build("pumice"));
+
+    /** Котра це пемза (блок чи шматок); null — не пемза */
+    public static Kind of(ItemStack s) {
+        for (Kind k : Kind.values()) if (s.is(k.item.get()) || s.is(k.piece.get())) return k;
+        return null;
+    }
+
+    public static boolean is(ItemStack s) {
+        return of(s) != null;
+    }
 
     /** Усі блоки й шматки — для творчої вкладки */
     public static List<Item> all() {

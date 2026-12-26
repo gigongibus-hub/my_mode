@@ -65,6 +65,15 @@ public class HungryCowAxeTests {
         p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Pumice.Kind.RED.piece.get()));
         p.setItemInHand(InteractionHand.OFF_HAND, raw);
         if (!HandAxe.canSand(p)) h.fail("не шліфує");
+        p.setItemInHand(InteractionHand.MAIN_HAND, raw);                                   // навпаки й блоком — теж
+        p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Pumice.Kind.ASH.item.get()));
+        if (HandAxe.handleHand(p) != InteractionHand.MAIN_HAND || !HandAxe.canSand(p)) h.fail("навпаки не шліфує");
+        HandAxe.start(p);
+        if (p.getMainHandItem().getCount() != 1) h.fail("у правій руці не один держак");
+        p.getInventory().clearContent();
+        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Pumice.Kind.RED.piece.get()));
+        raw.setCount(3);
+        p.setItemInHand(InteractionHand.OFF_HAND, raw);
         HandAxe.start(p);
         if (p.getOffhandItem().getCount() != 1) h.fail("у лівій руці не один держак");
         int[] passes = { 0 }, sides = { 0 };
