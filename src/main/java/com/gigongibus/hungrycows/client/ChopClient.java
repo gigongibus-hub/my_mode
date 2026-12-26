@@ -163,7 +163,15 @@ public final class ChopClient {
         else ModNetwork.CHANNEL.sendToServer(new ChopPacket(target, index, axis.ordinal(), at, power));
         mc.player.swing(InteractionHand.MAIN_HAND);
         charging = false;
+        if (tree) PlayerAnims.cutAt(cutPoint(mc));
         PlayerAnims.playLocal(tree ? PlayerAnim.CHOP_TREE_STRIKE : PlayerAnim.CHOP_LOG_STRIKE);
+    }
+
+    /** Місце зарубки, куди влучить сокира: під прицілом, на висоті зарубки */
+    private static Vec3 cutPoint(Minecraft mc) {
+        AABB box = new AABB(target);
+        Vec3 hit = mc.hitResult == null ? box.getCenter() : mc.hitResult.getLocation();
+        return new Vec3(Math.max(box.minX, Math.min(box.maxX, hit.x)), box.minY + at / 16.0, Math.max(box.minZ, Math.min(box.maxZ, hit.z)));
     }
 
     /** Перестав замахуватись без удару — сокиру опустити */

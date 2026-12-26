@@ -35,6 +35,23 @@ public final class WoodPiece {
     /** Малюнок боків віддзеркалений: 1 — упоперек волокон, 2 — уздовж (щоб покладені з рук були різні, навіть коли кора однакова) */
     public byte flip;
 
+    /** Прошліфовані пемзою боки (біт за `get3DDataValue()`; Fij, 26.12) — гладкі й світлі */
+    public byte sanded;
+
+    public boolean isSanded(Direction d) {
+        return (sanded >> d.get3DDataValue() & 1) != 0;
+    }
+
+    public int sandedSides() {
+        return Integer.bitCount(sanded & 63);
+    }
+
+    /** Прошліфувати бік: кора, якщо була, стерлась */
+    public void sand(Direction d) {
+        sanded |= (byte) (1 << d.get3DDataValue());
+        faces[d.get3DDataValue()] = SPLIT;
+    }
+
     /** Зруб сокирою (Fij, 25.12): низ стовбура, верх пня; null — рівний. Лише вигляд */
     public Carve carve;
 
@@ -121,6 +138,7 @@ public final class WoodPiece {
         p.notch = notch; p.notchAxis = notchAxis; p.notchAt = notchAt;
         p.wood = wood;
         p.flip = flip;
+        p.sanded = sanded;
         p.carve = carve;
         p.fromMove = fromMove; p.fromTurn = fromTurn; p.fromTick = fromTick; p.fromNanos = fromNanos;
         return p;
@@ -157,6 +175,8 @@ public final class WoodPiece {
         b.faces[pos.getOpposite().get3DDataValue()] = cut;
         a.cut |= (byte) (1 << pos.get3DDataValue());
         b.cut |= (byte) (1 << pos.getOpposite().get3DDataValue());
+        a.sanded &= (byte) ~(1 << pos.get3DDataValue());                 // свіжий розруб — знову шорсткий
+        b.sanded &= (byte) ~(1 << pos.getOpposite().get3DDataValue());
         a.notch = b.notch = 0;
         a.fromMove = b.fromMove = null;
         a.notchAxis = b.notchAxis = a.notchAt = b.notchAt = -1;
@@ -185,6 +205,7 @@ public final class WoodPiece {
                 int ti = Direction.fromAxisAndDirection(to, sign).get3DDataValue(), fi = Direction.fromAxisAndDirection(from, sign).get3DDataValue();
                 p.faces[ti] = faces[fi];
                 if ((cut >> fi & 1) != 0) p.cut |= (byte) (1 << ti);
+                if ((sanded >> fi & 1) != 0) p.sanded |= (byte) (1 << ti);
             }
         }
         return p;
@@ -202,7 +223,11 @@ public final class WoodPiece {
             if (o.sx < o.sz) continue;
             for (int mirror = 0; mirror < 8; mirror++) {
                 WoodPiece m = o.copy();
-                for (int a = 0; a < 3; a++) if ((mirror >> a & 1) != 0) { m.faces[2 * a] = o.faces[2 * a + 1]; m.faces[2 * a + 1] = o.faces[2 * a]; }
+                for (int a = 0; a < 3; a++) if ((mirror >> a & 1) != 0) {
+                    m.faces[2 * a] = o.faces[2 * a + 1]; m.faces[2 * a + 1] = o.faces[2 * a];
+                    int two = 3 << 2 * a, v = m.sanded & two;
+                    m.sanded = (byte) (m.sanded & ~two | (v << 1 | v >> 1) & two);
+                }
                 if (carve != null) m.carve = o.carve.turned((mirror & 1) != 0 ? -1 : 1, 0, 0, 0, (mirror & 2) != 0 ? -1 : 1, 0, 0, 0, (mirror & 4) != 0 ? -1 : 1);
                 if (best == null || java.util.Arrays.compare(m.faces, best.faces) < 0) best = m;
             }
@@ -246,7 +271,7 @@ public final class WoodPiece {
 
     /** Складаються в один стос (обидва — у єдиному повороті): дерево й розмір; нерозколоті вздовж — ще й обтесана чи з корою */
     public boolean stacksWith(WoodPiece o) {
-        return sx == o.sx && sy == o.sy && sz == o.sz && wood.equals(o.wood) && java.util.Objects.equals(carve, o.carve)
+        return sx == o.sx && sy == o.sy && sz == o.sz && wood.equals(o.wood) && java.util.Objects.equals(carve, o.carve) && sandedSides() == o.sandedSides()
                 && (sx < FULL || sz < FULL || barkSides(look()) > 0 == barkSides(o.look()) > 0);
     }
 
@@ -267,6 +292,7 @@ public final class WoodPiece {
             int ti = to.get3DDataValue(), fi = d.get3DDataValue();
             p.faces[ti] = faces[fi];
             if ((cut >> fi & 1) != 0) p.cut |= (byte) (1 << ti);
+            if ((sanded >> fi & 1) != 0) p.sanded |= (byte) (1 << ti);
         }
         for (int i = 0; i < 3; i++) p.set(ax[i], 0, n[i]);
         p.grain = g;
@@ -334,6 +360,7 @@ public final class WoodPiece {
         t.putByteArray("Faces", faces.clone());
         if (cut != 0) t.putByte("Cut", cut);
         if (flip != 0) t.putByte("Flip", flip);
+        if (sanded != 0) t.putByte("Sanded", sanded);
         if (from[0] >= 0 || from[1] >= 0 || from[2] >= 0) t.putIntArray("Origin", from.clone());
         if (carve != null) t.put("Carve", carve.save());
         if (notch > 0) { t.putFloat("Notch", notch); t.putInt("NotchAxis", notchAxis); t.putInt("NotchAt", notchAt); }
@@ -350,6 +377,7 @@ public final class WoodPiece {
         if (f.length == 6) System.arraycopy(f, 0, p.faces, 0, 6);
         p.cut = t.getByte("Cut");
         p.flip = t.getByte("Flip");
+        p.sanded = t.getByte("Sanded");
         int[] o = t.getIntArray("Origin");
         if (o.length == 3) System.arraycopy(o, 0, p.from, 0, 3);
         if (t.contains("Carve")) p.carve = Carve.load(t.getCompound("Carve"));

@@ -43,7 +43,7 @@ public final class AxeStuck {
     public static final int MAX_TUGS = 4;                 // … а на 4-й раз — завжди
     public static final int TUG_EVERY = 6;                // смикати не частіше, ніж раз на 0,3 с
     public static final double KEEP_DIST = 3.6;           // відійшов далі (до середини стовбура) — вирвав
-    public static final double KEEP_LOOK_DEG = 50;        // відвернувся більше — теж
+    public static final double KEEP_LOOK_DEG = 40;        // відвернувся більше — теж (було 50: руки вже на краю екрана)
 
     private static final class Held {
         BlockPos pos;

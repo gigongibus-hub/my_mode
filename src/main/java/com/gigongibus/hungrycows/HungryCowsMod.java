@@ -31,6 +31,7 @@ public class HungryCowsMod {
         com.gigongibus.hungrycows.phys.Physics.register(modEventBus);   // фізичні тіла (Fij)
         com.gigongibus.hungrycows.glue.Glue.register(modEventBus);
         com.gigongibus.hungrycows.chop.Chopping.register(modEventBus);
+        com.gigongibus.hungrycows.axe.HandAxe.init();                  // сокира своїми руками: рубило, держак (Fij)
         com.gigongibus.hungrycows.pumice.Pumice.init();                // пемза: падає й плаває (Fij)
         BLOCKS.register(modEventBus);
         ITEMS.register(modEventBus);

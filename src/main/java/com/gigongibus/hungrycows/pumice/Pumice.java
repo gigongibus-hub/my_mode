@@ -55,7 +55,7 @@ public final class Pumice {
             block = HungryCowsMod.BLOCKS.register(id, () -> new PumiceBlock(dust,
                     BlockBehaviour.Properties.of().mapColor(map).strength(STRENGTH, RESISTANCE).sound(SoundType.TUFF)));
             item = HungryCowsMod.ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
-            piece = HungryCowsMod.ITEMS.register(id + "_piece", () -> new Item(new Item.Properties()));
+            piece = HungryCowsMod.ITEMS.register(id + "_piece", () -> new PumicePieceItem(new Item.Properties()));
         }
     }
 

@@ -190,6 +190,7 @@ public final class Felling {
         player.causeFoodExhaustion(TIRED * power);
         if (!player.getAbilities().instabuild && be.hits() % WEAR_EVERY == 0)
             player.getMainHandItem().hurtAndBreak(1, player, pl -> pl.broadcastBreakEvent(EquipmentSlot.MAINHAND));
+        com.gigongibus.hungrycows.axe.HandAxe.splinter(player);          // шорсткий держак — часом скалка
         boolean gives = be.depth() >= FELL_DEPTH
                 || level.random.nextFloat() < GIVE_CHANCE * power * (be.depth() - GIVE_FROM) / (FELL_DEPTH - GIVE_FROM);
         if (!gives || !readyToFall(level, pos, be.depth() >= FELL_DEPTH ? FELL_DEPTH : GIVE_FROM)) {
@@ -211,7 +212,7 @@ public final class Felling {
     }
 
     /** Тирса з-під сокири: летить назад до гравця */
-    static void sawdust(ServerLevel level, String wood, Vec3 at, Vec3 look, float power) {
+    public static void sawdust(ServerLevel level, String wood, Vec3 at, Vec3 look, float power) {
         var rnd = level.random;
         var kind = new BlockParticleOption(SAWDUST.get(), WoodPiece.block(wood, true).defaultBlockState());
         for (int i = DUST_MIN + Math.round(DUST_POWER * power); i > 0; i--) {

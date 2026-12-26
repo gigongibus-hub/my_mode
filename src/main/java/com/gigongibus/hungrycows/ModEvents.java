@@ -74,6 +74,7 @@ public class ModEvents {
         }
         // гриби й зілля з грибів (Fij): ванільна вкладка кладе кожне зілля в усі пляшки — зайві (не та тривалість) прибираємо
         if (event.getTabKey() == CreativeModeTabs.INGREDIENTS) {
+            event.accept(com.gigongibus.hungrycows.axe.HandAxe.HEAD);          // рубило (Fij)
             event.accept(com.gigongibus.hungrycows.salt.Salt.ROCK_SALT);
             event.accept(com.gigongibus.hungrycows.salt.Salt.GROUND_SALT_DIRTY);
             event.accept(com.gigongibus.hungrycows.salt.Salt.SALT_SOLUTION);

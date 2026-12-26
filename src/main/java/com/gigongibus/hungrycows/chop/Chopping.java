@@ -318,6 +318,7 @@ public final class Chopping {
             }
         }
         player.swing(InteractionHand.MAIN_HAND, true);
+        com.gigongibus.hungrycows.axe.HandAxe.splinter(player);          // шорсткий держак — часом скалка
         if (!player.getAbilities().instabuild)
             player.getMainHandItem().hurtAndBreak(AXE_WEAR + (r == Result.HARD ? HARD_EXTRA_WEAR : 0), player,
                     pl -> pl.broadcastBreakEvent(EquipmentSlot.MAINHAND));

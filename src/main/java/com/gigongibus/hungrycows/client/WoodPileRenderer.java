@@ -185,7 +185,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         ResourceLocation[] rl = tex(w.wood);
         TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[w.anyBark() ? 2 : 3]) };   // без кори — зріз обтесаної, без темного кільця
         for (Direction d : Direction.values())
-            face(vc, p, d, w, tex[Math.max(0, Math.min(2, w.faces[d.get3DDataValue()]))], shaded ? shade(d) : 1F, light, shaded, null);
+            face(vc, p, d, w, w.isSanded(d) ? atlas.apply(FellingCutRenderer.fresh(w.wood)) : tex[Math.max(0, Math.min(2, w.faces[d.get3DDataValue()]))], shaded ? shade(d) : 1F, light, shaded, null);
     }
 
     /** Шматок фізичного тіла: світло й тіні кожної точки — з `BodyLight` (як у блоків), turn — як він повернутий у світі */
@@ -196,7 +196,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[w.anyBark() ? 2 : 3]) };
         for (Direction d : Direction.values()) {
             lit.face(level, d, turn);
-            face(vc, p, d, w, tex[Math.max(0, Math.min(2, w.faces[d.get3DDataValue()]))], 1F, 0, false, lit);
+            face(vc, p, d, w, w.isSanded(d) ? atlas.apply(FellingCutRenderer.fresh(w.wood)) : tex[Math.max(0, Math.min(2, w.faces[d.get3DDataValue()]))], 1F, 0, false, lit);
         }
     }
 
@@ -290,8 +290,19 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
     }
 
     /** Грань бруска (у пікселях) — текстура — з того місця колоди, звідки шматок (`WoodPiece.origin`), а не де він лежить */
+    /** Бік, який саме шліфують: свіже світле дерево проступає крізь старе (part 0…1) */
+    static void drawSanding(WoodPiece w, Direction d, VertexConsumer vc, PoseStack.Pose p, int light, float part) {
+        var tex = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(FellingCutRenderer.fresh(w.wood));
+        face(vc, p, d, w, tex, 1F, light, false, null, part);
+    }
+
     private static void face(VertexConsumer vc, PoseStack.Pose p, Direction d, WoodPiece w, TextureAtlasSprite tex, float c, int light, boolean shaded,
                              BodyLight.Lit lit) {
+        face(vc, p, d, w, tex, c, light, shaded, lit, 1F);
+    }
+
+    private static void face(VertexConsumer vc, PoseStack.Pose p, Direction d, WoodPiece w, TextureAtlasSprite tex, float c, int light, boolean shaded,
+                             BodyLight.Lit lit, float alpha) {
         // Fij: розруб має бути видно — грані розрубу трохи «всередину», між шматками тонка щілина
         float g = GAP;
         float x0 = w.x + gap(w, Direction.WEST, g), y0 = w.y + gap(w, Direction.DOWN, g), z0 = w.z + gap(w, Direction.NORTH, g);
@@ -324,7 +335,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
                 c = lit.bright;
                 light = lit.light;
             }
-            vc.vertex(p.pose(), v[0] / 16F, v[1] / 16F, v[2] / 16F).color(c, c, c, 1F)
+            vc.vertex(p.pose(), v[0] / 16F, v[1] / 16F, v[2] / 16F).color(c, c, c, alpha)
                     .uv(tex.getU(Math.max(0, Math.min(16, uu))), tex.getV(Math.max(0, Math.min(16, vv))))
                     .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
                     .normal(p.normal(), nx, ny, nz).endVertex();

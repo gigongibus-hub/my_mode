@@ -48,5 +48,8 @@ public final class ModNetwork {
                 com.gigongibus.hungrycows.anim.PlayerAnimPacket.Play::decode, com.gigongibus.hungrycows.anim.PlayerAnimPacket.Play::handle);
         CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.anim.PlayerAnimPacket.Request.class, com.gigongibus.hungrycows.anim.PlayerAnimPacket.Request::encode,
                 com.gigongibus.hungrycows.anim.PlayerAnimPacket.Request::decode, com.gigongibus.hungrycows.anim.PlayerAnimPacket.Request::handle);
+        // шліфування держака (Fij, 26.12)
+        CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.axe.HandAxe.Packet.class, com.gigongibus.hungrycows.axe.HandAxe.Packet::encode,
+                com.gigongibus.hungrycows.axe.HandAxe.Packet::decode, com.gigongibus.hungrycows.axe.HandAxe.Packet::handle);
     }
 }

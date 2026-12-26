@@ -316,7 +316,7 @@ public final class PlayerAnims {
         if (cur == null && kind == PlayerAnim.NONE) return;
         if (cur != null && cur.kind == kind) return;
         set(mc.player.getId(), kind);
-        ModNetwork.CHANNEL.sendToServer(new PlayerAnimPacket.Request(kind));
+        if (kind != PlayerAnim.SAND) ModNetwork.CHANNEL.sendToServer(new PlayerAnimPacket.Request(kind));   // шліфує — сервер знає сам
     }
 
     private static Track set(int id, PlayerAnim kind) {
@@ -356,6 +356,7 @@ public final class PlayerAnims {
             case MILK_SIT -> clipPose(clip("milk_sit"), Math.min(e, clip("milk_sit").length), m, vanilla, MILK_LOOK, 0);
             case MILK -> clipPose(clip("milk"), milkTime(e), m, vanilla, MILK_LOOK, 0);
             case MILK_STAND -> clipPose(clip("milk_stand"), Math.min(e, clip("milk_stand").length), m, vanilla, MILK_LOOK, 0);
+            case SAND -> { double l = clip("sand").length; yield clipPose(clip("sand"), l - Math.abs(e % (2 * l) - l), m, vanilla, MILK_LOOK, legs); }
             case CHOP_LOG_CHARGE, CHOP_TREE_CHARGE -> clipPose(clip(chopClip(tr.kind)), chargeT(e), m, vanilla, 1, legs);
             case CHOP_LOG_STRIKE, CHOP_TREE_STRIKE -> {
                 // удар — та сама дорога, що в кліпі (від замаху до удару, крізь проміжні пози), а різниця від недотягнутого
@@ -394,9 +395,6 @@ public final class PlayerAnims {
         double at, tug = -9, freed = -1;   // коли засіла, смикнув, вийшла
         int tugs;
         float bodyYaw = Float.NaN;         // тулуб — до стовбура, повертається лише голова
-        Vector3f edge;                     // у світі, відносно ока в ту мить: де сокира (від першої особи) …
-        Quaternionf rot;
-        Vec3 eye;
     }
 
     private static final Map<Integer, Stuck> STUCK = new HashMap<>();
@@ -433,24 +431,48 @@ public final class PlayerAnims {
         return k <= 0 || k >= 1 ? 0 : (float) (k < 0.3 ? Math.sin(k / 0.3 * Math.PI / 2) : (1 - k) / 0.7 * (1 - 0.25 * Math.sin((k - 0.3) / 0.7 * Math.PI * 3)));
     }
 
-    /** Від першої особи: сокира стоїть у стовбурі — там, де влучила, хоч куди гравець повернув голову; руків'я розхитується довкола леза */
-    private static Fp lodged(Stuck s, Fp hit, double t, float pitch, float yaw, Vec3 eye) {
-        Quaternionf view = new Quaternionf().rotateX(pitch * Mth.DEG_TO_RAD).rotateY((yaw + 180) * Mth.DEG_TO_RAD);
-        if (s.rot == null) {
-            Quaternionf back = new Quaternionf(view).conjugate();
-            s.edge = back.transform(hit.point(FP_EDGE));
-            s.rot = back.mul(hit.rot, new Quaternionf());
-            s.eye = eye;
-        }
-        Vec3 d = s.eye.subtract(eye);
-        Vector3f edge = view.transform(new Vector3f(s.edge).add((float) d.x, (float) d.y, (float) d.z));
-        Quaternionf rot = new Quaternionf(view).mul(s.rot);
-        Vector3f handle = rot.transform(new Vector3f(-1, -1, 0)).normalize(), up = view.transform(new Vector3f(0, 1, 0));
+    // Fij (26.12, фото: сокира й руки висять збоку від стовбура): раніше сокира «запам'ятовувала» місце на відстані 1,35 бл. від ока, а
+    // стовбур насправді далі, і поле зору світу інше, ніж руки, — крок убік чи назад, і вона відпливала. Тепер запам'ятовується
+    // СПРАВЖНЄ місце зарубки у світі, і щокадру сокира з руками стає туди, де воно видно на екрані
+
+    private static Vec3 cutPoint;                    // куди вдарив (місце зарубки у світі)
+    private static double worldFov = 70, handFov = 70;
+
+    /** Удар по стовбуру: де зарубка (`ChopClient`) */
+    static void cutAt(Vec3 p) {
+        cutPoint = p;
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onFov(ViewportEvent.ComputeFov e) {
+        if (e.usedConfiguredFov()) worldFov = e.getFOV(); else handFov = e.getFOV();
+    }
+
+    /** Мить удару по стовбуру від першої особи: лезо — у зарубці, хоч куди дивиться гравець; руки й плечі повертаються разом із нею */
+    private static Fp inCut(float pitch, float yaw, Vec3 eye) {
+        if (cutPoint == null || cutPoint.distanceToSqr(eye) > 64) return hit(true, 0, pitch);
+        Quaternionf view = view(pitch, yaw);
+        Vector3f d = view.transform(new Vector3f((float) (cutPoint.x - eye.x), (float) (cutPoint.y - eye.y), (float) (cutPoint.z - eye.z)));
+        float k = (float) (Math.tan(Math.toRadians(handFov) / 2) / Math.tan(Math.toRadians(worldFov) / 2));   // руки малюються зі своїм полем зору
+        d.mul(k, k, 1);
+        view.conjugate(new Quaternionf()).transform(d);
+        float yawTo = (float) Math.toDegrees(Math.atan2(-d.x, d.z)), pitchTo = (float) -Math.toDegrees(Math.atan2(d.y, Math.sqrt(d.x * d.x + d.z * d.z)));
+        return hit(true, 0, pitchTo).turned(view.mul(view(pitchTo, yawTo).conjugate(), new Quaternionf()));
+    }
+
+    private static Quaternionf view(float pitch, float yaw) {
+        return new Quaternionf().rotateX(pitch * Mth.DEG_TO_RAD).rotateY((yaw + 180) * Mth.DEG_TO_RAD);
+    }
+
+    /** Від першої особи: сокира стоїть у стовбурі (`inCut`), руків'я розхитується довкола леза */
+    private static Fp lodged(Stuck s, Fp in, double t, float pitch, float yaw) {
+        Vector3f edge = in.point(FP_EDGE);
+        Vector3f handle = in.handle().negate(), up = view(pitch, yaw).transform(new Vector3f(0, 1, 0));
         Vector3f side = new Vector3f(handle).cross(up).normalize();
         float a = rock(s, t), p = pull(s, t);
         Quaternionf turn = new Quaternionf().rotationAxis(a * Mth.DEG_TO_RAD, side)
                 .mul(new Quaternionf().rotationAxis(p * ROCK_SIDE_DEG * (s.tugs % 2 == 0 ? 1 : -1) * Mth.DEG_TO_RAD, up));
-        Fp f = new Fp(new Vector3f(), turn.mul(rot), 1);
+        Fp f = new Fp(new Vector3f(), turn.mul(in.rot), 1, in.body);
         f.at.set(edge.add(handle.mul(p * TUG_BACK)).sub(f.point(FP_EDGE)));
         return f;
     }
@@ -658,7 +680,7 @@ public final class PlayerAnims {
         if (p == null) {
             if (tr == null) return;
             tr.fpLast = p = tr.kind.chop() || tr.kind == PlayerAnim.NONE && tr.fpStart != null
-                    ? firstPerson(tr, now(e.getPartialTick()), e.getInterpolatedPitch(), mc.player.getViewYRot(e.getPartialTick())) : null;
+                    ? firstPerson(tr, now(e.getPartialTick()), e.getInterpolatedPitch(), mc.player.getViewYRot(e.getPartialTick()), e.getPartialTick()) : null;
             if (p == null) return;
         }
         e.setCanceled(true);
@@ -681,7 +703,16 @@ public final class PlayerAnims {
     }
 
     /** Де сокира від першої особи: місце середини картинки, поворот, наскільки видно руки (0…1) */
-    record Fp(Vector3f at, Quaternionf rot, float arms) {
+    record Fp(Vector3f at, Quaternionf rot, float arms, Quaternionf body) {
+        Fp(Vector3f at, Quaternionf rot, float arms) {
+            this(at, rot, arms, new Quaternionf());
+        }
+
+        /** Уся разом — сокира, руки й плечі — повернута довкола ока */
+        Fp turned(Quaternionf q) {
+            return new Fp(q.transform(new Vector3f(at)), q.mul(rot, new Quaternionf()), arms, q.mul(body, new Quaternionf()));
+        }
+
         /** Точка сокири: along — уздовж руків'я, out — до вістря (пікс. картинки від середини) */
         Vector3f point(float[] px) {
             float k = FP_AXE / 16F * Mth.SQRT_OF_TWO / 2;
@@ -704,7 +735,8 @@ public final class PlayerAnims {
 
         /** Між a і b: права рука — рівно (з дугою вперед), сокира обертається довкола неї */
         static Fp mix(Fp a, Fp b, float k, float arc) {
-            Fp f = new Fp(new Vector3f(), new Quaternionf(a.rot).slerp(b.rot, k), Mth.lerp(k, a.arms, b.arms));
+            Fp f = new Fp(new Vector3f(), new Quaternionf(a.rot).slerp(b.rot, k), Mth.lerp(k, a.arms, b.arms),
+                    new Quaternionf(a.body).slerp(b.body, k));
             Vector3f hand = a.point(FP_HAND_R).lerp(b.point(FP_HAND_R), k).add(0, 0, -arc * 4 * k * (1 - k));
             f.at.set(hand.sub(f.point(FP_HAND_R)));
             return f;
@@ -743,7 +775,7 @@ public final class PlayerAnims {
         return Fp.of(FP_EDGE, fpv("contact"), worldDir(turn, FP.get("log")[0], pitch), worldDir(0, 90, pitch));
     }
 
-    private static Fp firstPerson(Track tr, double t, float pitch, float yaw) {
+    private static Fp firstPerson(Track tr, double t, float pitch, float yaw, float pt) {
         double e = strikeTime(Minecraft.getInstance().player.getId(), tr, t);
         if (tr.kind.chop()) tr.treeLast = tr.kind == PlayerAnim.CHOP_TREE_CHARGE || tr.kind == PlayerAnim.CHOP_TREE_STRIKE;
         boolean tree = tr.treeLast;
@@ -757,13 +789,14 @@ public final class PlayerAnims {
             case CHOP_LOG_STRIKE, CHOP_TREE_STRIKE -> {
                 float k = (float) Math.min(1, e / STRIKE_SECONDS);
                 float pull = !tree ? 0 : (float) Mth.clamp((e - STRIKE_SECONDS - FP_PULL_FROM) / Math.max(0.05, strikeAfter(tr.kind) - FP_PULL_FROM), 0, 1);
-                Fp f = Fp.mix(from, hit(tree, turn, pitch), k * k, FP.get("log")[2]);
                 var me = Minecraft.getInstance().player;
+                Fp in = tree ? inCut(pitch, yaw, me.getEyePosition(pt)) : hit(false, turn, pitch);
+                Fp f = Fp.mix(from, in, k * k, FP.get("log")[2]);
                 Stuck s = tree ? STUCK.get(me.getId()) : null;
-                if (s != null && k >= 1) yield lodged(s, f, t, pitch, yaw, me.getEyePosition((float) (t * 20 - Math.floor(t * 20))));
+                if (s != null && k >= 1) yield lodged(s, f, t, pitch, yaw);
                 if (tr.fpFree != null) {                       // вирвав: сокира вилітає зі стовбура назад
                     float u = (float) Mth.clamp((t - FREED.getOrDefault(me.getId(), t)) / FREE_TIME, 0, 1);
-                    yield Fp.mix(tr.fpFree, Fp.mix(hit(true, 0, pitch), raised(true, 0), FREE_PULL, 0), 1 - (1 - u) * (1 - u) * (1 - u), 0);
+                    yield Fp.mix(tr.fpFree, Fp.mix(in, raised(true, 0), FREE_PULL, 0), 1 - (1 - u) * (1 - u) * (1 - u), 0);
                 }
                 yield pull <= 0 ? f : Fp.mix(f, raised(true, 0), FP_PULL * pull * pull * (3 - 2 * pull), 0);
             }
@@ -781,6 +814,7 @@ public final class PlayerAnims {
         Vector3f fist = p.point(right ? FP_HAND_R : FP_HAND_L), shoulder = fpv("shoulder");
         if (!right) shoulder.x = Mth.clampedLerp(-shoulder.x, FP_LEFT_IN, (fist.x - FP_LEFT_FROM) / (FP_LEFT_AT - FP_LEFT_FROM));   // замах праворуч — тулуб повертається, ліве плече за руками
         float in = Math.min(1, p.arms * FP_ARMS_IN);
+        p.body.transform(shoulder);
         fist.lerp(new Vector3f(shoulder.x, -1.1F, -0.4F), 1 - in);
         arm(pose, buf, light, right, fist, shoulder, p.handle());
     }

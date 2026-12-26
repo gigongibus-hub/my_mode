@@ -13,6 +13,7 @@ public enum PlayerAnim {
     CHOP_LOG_STRIKE,   // удар униз (chop_log, 0,5…1 с)
     CHOP_TREE_CHARGE,  // замах збоку на стовбур (chop_tree, 0…0,5 с)
     CHOP_TREE_STRIKE,  // удар збоку (chop_tree, 0,5…1 с)
+    SAND,              // шліфує держак пемзою (sand, туди й назад; файл Fij, 26.12)
     MILK_CANCEL;       // лише гравець → сервер: «досить, встаю»
 
     public boolean milking() {

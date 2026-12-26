@@ -131,5 +131,12 @@
   "item.hungrycows.pumice_brown_piece": "Brown Pumice Piece",
   "block.hungrycows.pumice_light": "Light Pumice",
   "item.hungrycows.pumice_light_piece": "Light Pumice Piece",
-  "entity.hungrycows.pumice": "Pumice"
+  "entity.hungrycows.pumice": "Pumice",
+  "item.hungrycows.axe_head": "Axe Head",
+  "item.hungrycows.wood_piece.handle": "Handle",
+  "item.hungrycows.wood_piece.handle_smooth": "Smooth Handle",
+  "item.hungrycows.rough_handle": "The handle is rough",
+  "gui.hungrycows.turn_over": "Turn over",
+  "death.attack.hungrycows.splinter": "%1$s died of splinters",
+  "death.attack.hungrycows.splinter.player": "%1$s died of splinters"
 }

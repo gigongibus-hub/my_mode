@@ -131,5 +131,12 @@
   "item.hungrycows.pumice_brown_piece": "Шматок бурої пемзи",
   "block.hungrycows.pumice_light": "Світла пемза",
   "item.hungrycows.pumice_light_piece": "Шматок світлої пемзи",
-  "entity.hungrycows.pumice": "Пемза"
+  "entity.hungrycows.pumice": "Пемза",
+  "item.hungrycows.axe_head": "Рубило",
+  "item.hungrycows.wood_piece.handle": "Держак",
+  "item.hungrycows.wood_piece.handle_smooth": "Гладкий держак",
+  "item.hungrycows.rough_handle": "Держак шорсткий",
+  "gui.hungrycows.turn_over": "Розвернути",
+  "death.attack.hungrycows.splinter": "%1$s загинув від скалок",
+  "death.attack.hungrycows.splinter.player": "%1$s загинув від скалок"
 }

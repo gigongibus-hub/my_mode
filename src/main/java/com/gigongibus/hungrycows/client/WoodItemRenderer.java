@@ -21,6 +21,8 @@ import java.util.List;
 public class WoodItemRenderer extends BlockEntityWithoutLevelRenderer {
     public static final float GUI_GAP = 0.4F;     // щілина між шматками в'язанки в інвентарі (пікс. з кожного боку)
 
+    public static final float HANDLE_ICON = 2F;   // держак в інвентарі — у стільки разів товщий, ніж насправді
+
     private static WoodItemRenderer instance;
 
     /** Для `Item.initializeClient` (лише гра гравця) */
@@ -50,6 +52,11 @@ public class WoodItemRenderer extends BlockEntityWithoutLevelRenderer {
         // без «запеченого» затінення: світло на предметах гра рахує сама; чорні лінії — лише на в'язанці й не в інвентарі:
         // лінія завжди тієї ж товщини на екрані, тож маленький значок від них був майже чорний
         boolean gui = ctx == ItemDisplayContext.GUI;
+        if (gui && !bundle && com.gigongibus.hungrycows.axe.HandAxe.isHandle(all.get(0))) {   // держак в 1 піксель у клітинці ледь видно — товщий
+            pose.translate((mn[0] + mx[0]) / 32, (mn[1] + mx[1]) / 32, (mn[2] + mx[2]) / 32);
+            pose.scale(HANDLE_ICON, 1, HANDLE_ICON);
+            pose.translate(-(mn[0] + mx[0]) / 32, -(mn[1] + mx[1]) / 32, -(mn[2] + mx[2]) / 32);
+        }
         if (bundle && gui) {                                // в інвентарі в'язанки шматки видно за щілинами
             var vc = buf.getBuffer(net.minecraft.client.renderer.RenderType.entityCutoutNoCull(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS));
             for (WoodPiece w : all) {

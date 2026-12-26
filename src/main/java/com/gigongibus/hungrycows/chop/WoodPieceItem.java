@@ -144,6 +144,8 @@ public class WoodPieceItem extends Item {
     @Override
     public Component getName(ItemStack stack) {
         WoodPiece p = piece(stack);
+        if (com.gigongibus.hungrycows.axe.HandAxe.isHandle(p))              // 1 × 1 × 13 — держак (Fij, 26.12)
+            return Component.translatable(p.sandedSides() == 4 ? "item.hungrycows.wood_piece.handle_smooth" : "item.hungrycows.wood_piece.handle");
         String key = "item.hungrycows.wood_piece." + SIZE_KEYS[sizeClass(p.fraction())];
         // ціла колода — з назвою дерева (дубова / темного дуба); менші шматки — однаково
         return Component.translatable(sizeClass(p.fraction()) == 0 && !WoodPiece.DARK_OAK.equals(p.wood) ? key + "." + p.wood : key);
