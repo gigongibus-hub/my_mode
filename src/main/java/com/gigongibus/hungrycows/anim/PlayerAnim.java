@@ -14,10 +14,15 @@ public enum PlayerAnim {
     CHOP_TREE_CHARGE,  // замах збоку на стовбур (chop_tree, 0…0,5 с)
     CHOP_TREE_STRIKE,  // удар збоку (chop_tree, 0,5…1 с)
     SAND,              // шліфує держак пемзою (sand, туди й назад; файл Fij, 26.12)
+    SAND_SIT,          // те саме, але держак лежав на землі: сів, держак воткнутий у землю (`SandPose`)
     MILK_CANCEL;       // лише гравець → сервер: «досить, встаю»
 
     public boolean milking() {
         return this == MILK_SIT || this == MILK || this == MILK_STAND;
+    }
+
+    public boolean sand() {
+        return this == SAND || this == SAND_SIT;
     }
 
     public boolean chop() {

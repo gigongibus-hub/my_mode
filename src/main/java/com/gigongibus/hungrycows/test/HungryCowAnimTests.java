@@ -110,4 +110,30 @@ public class HungryCowAnimTests {
         h.assertTrue(hit.distance(hold) <= 1.5F, "сокира не тримається в дереві: " + v(hit) + " → " + v(hold));
         h.assertTrue(pull.y <= hold.y - 1 && pull.z >= hold.z, "не висмикує: " + v(hold) + " → " + v(pull));
     }
+
+    // Fij (26.12): держак на землі — гравець на колінах, один кінець у землі, другий у лівій руці, права з пемзою ходить уздовж;
+    // і стоячи, коли держак на блоці. Кулаки точно на місці, руки не розтягнуті
+    @GameTest(template = "platform", batch = "anim", timeoutTicks = 20)
+    public static void sandStickInGround(GameTestHelper h) {
+        StringBuilder log = new StringBuilder();
+        for (float high : new float[]{ 0, 0.5F, 1, 1.25F }) for (float at = 0; at <= 1; at += 0.25F) {
+            boolean sit = high < com.gigongibus.hungrycows.anim.SandPose.LOW;
+            float ys = (sit ? com.gigongibus.hungrycows.anim.SandPose.GROUND : 24) - high / com.gigongibus.hungrycows.anim.SandPose.PX;
+            var s = new com.gigongibus.hungrycows.anim.SandPose(ys, sit, at);
+            log.append(String.format(" [%.2f/%.2f] низ %s ліва %s права %s руки ×%.2f ×%.2f;", high, at, v(s.far), v(s.hold), v(s.fist), s.stretch(true), s.stretch(false)));
+            h.assertTrue(Math.abs(s.far.distance(s.top) - com.gigongibus.hungrycows.anim.SandPose.LENGTH) < 0.05F, "держак іншої довжини: " + s.far.distance(s.top));
+            h.assertTrue(sit ? s.far.y > ys && s.far.y < ys + 2 : Math.abs(s.far.y - ys) <= 0.6F, "кінець держака не на опорі: " + v(s.far) + ", опора " + ys);
+            h.assertTrue(s.top.y < s.far.y - 3 && s.top.z > s.far.z, "другий кінець не піднятий до гравця: " + v(s.top));
+            for (boolean right : new boolean[]{ true, false }) {
+                float k = s.stretch(right);
+                Vector3f fist = s.arm(right).transform(new Vector3f(right ? -1 : 1, PlayerRig.HAND_DOWN * k, 0)).add(s.shoulder(right));
+                h.assertTrue(fist.distance(right ? s.fist : s.hold) < 0.1F, "кулак не на місці: " + v(fist));
+                h.assertTrue(k >= 0.7F && k <= 1.32F, "рука розтягнута ×" + k + " (висота " + high + ", пемза " + at + ", права " + right + ")");
+            }
+            h.assertTrue(s.fist.distance(s.hold) > 2.5F, "руки одна в одній");
+        }
+        LOG.info("[тест] sandStickInGround:{}", log);
+        h.assertTrue(Math.abs(com.gigongibus.hungrycows.anim.SandPose.drop((float) Math.PI / 2) - com.gigongibus.hungrycows.anim.SandPose.SIT_DROP) < 0.01F, "сидить не на землі");
+        h.succeed();
+    }
 }

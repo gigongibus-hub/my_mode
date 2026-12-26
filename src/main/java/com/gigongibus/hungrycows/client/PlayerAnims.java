@@ -7,6 +7,7 @@ import com.gigongibus.hungrycows.ModNetwork;
 import com.gigongibus.hungrycows.anim.AnimClip;
 import com.gigongibus.hungrycows.anim.PlayerAnim;
 import com.gigongibus.hungrycows.anim.PlayerAnimPacket;
+import com.gigongibus.hungrycows.anim.SandPose;
 import com.gigongibus.hungrycows.chop.Chopping;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -86,6 +87,8 @@ public final class PlayerAnims {
     // картинка сокири 16×16 (від середини, пікс.): уздовж руків'я (+ до леза) і впоперек (+ до вістря)
     public static final float[] FP_HAND_R = { -2.8F, -0.35F }, FP_HAND_L = { -6.8F, -0.35F }, FP_EDGE = { 3.9F, 3.9F };
     public static final Map<String, float[]> FP = new HashMap<>(Map.of(
+            "sandright", new float[]{ 0.75F, -0.6F, 0.1F },     // шліфує сидячи: плечі — нарізно, щоб рукави не закривали держак
+            "sandleft", new float[]{ -0.95F, -0.25F, 0.05F },
             "shoulder", new float[]{ 0.5F, -0.75F, 0.2F },    // праве плече (ліве — дзеркально)
             "contact", new float[]{ 0F, 0F, -1.35F },           // де вістря в мить удару: у прицілі
             "up", new float[]{ 0.45F, 0.6F, -0.25F },         // колода: права рука в замаху (праворуч, щоб не закривати лінію)
@@ -104,6 +107,9 @@ public final class PlayerAnims {
     public static final float FP_SLEEVE_STEP = 6F;     // довжина шматка (пікс. моделі; верхня половина руки — рукав)
     public static final float MILK_DROP_SIZE = 0.7F;    // цівка молока — товщина крапель
     public static final double MILK_DROP_STEP = 0.04;   // і як густо (бл. між краплями по висоті)
+    public static final float SAND_HEAD = 38F, SAND_KNEES = 7F;   // шліфує: голова донизу; коліна нарізно (градуси)
+    public static final float SAND_STOOP = 0.25F;       // сидить — ще й нахилився до держака: око нижче на стільки (бл.)
+    public static final double SAND_HZ = 1.2;           // інші гравці бачать стільки рухів пемзою за секунду
     public static final float MODEL_PX = 0.9375F / 16F; // піксель моделі гравця у блоках (гравець малюється ×0,9375)
 
     // ---------- кліпи ----------
@@ -289,6 +295,8 @@ public final class PlayerAnims {
         Fp fpLast, fpStart;         // від першої особи: де сокира зараз і звідки почався цей рух
         float turn;      // від першої особи: на скільки сокира розвернута до лінії розрубу (градуси)
         long turnNanos;
+        boolean sitting;            // шліфує сидячи (і поки встає) — пояс нижче рівно настільки, наскільки ноги відведені
+        SandPose sand;              // де держак і пемза (для шару в руках)
         boolean treeLast;           // останній замах був на стовбур
     }
 
@@ -316,7 +324,14 @@ public final class PlayerAnims {
         if (cur == null && kind == PlayerAnim.NONE) return;
         if (cur != null && cur.kind == kind) return;
         set(mc.player.getId(), kind);
-        if (kind != PlayerAnim.SAND) ModNetwork.CHANNEL.sendToServer(new PlayerAnimPacket.Request(kind));   // шліфує — сервер знає сам
+        if (!kind.sand()) ModNetwork.CHANNEL.sendToServer(new PlayerAnimPacket.Request(kind));   // шліфує — сервер знає сам
+    }
+
+    /** Свій гравець шліфує держак pos/index (сервер знає сам — `HandAxe.START`) */
+    static void playSand(PlayerAnim kind, net.minecraft.core.BlockPos pos, int index) {
+        playLocal(kind);
+        Track t = TRACKS.get(Minecraft.getInstance().player.getId());
+        if (t != null && t.kind.sand()) { t.cowId = index; t.spot = Vec3.atLowerCornerOf(pos); }
     }
 
     private static Track set(int id, PlayerAnim kind) {
@@ -335,6 +350,9 @@ public final class PlayerAnims {
             tr.from = tr.last;
             tr.changeDur = kind == PlayerAnim.NONE ? BLEND_OUT : charged ? 0.04 : CHANGE;
         }
+        if (kind == PlayerAnim.SAND_SIT) tr.sitting = true;
+        else if (kind != PlayerAnim.NONE) tr.sitting = false;
+        if (kind == PlayerAnim.NONE && tr.sitting) tr.changeDur = SandPose.SIT_SECONDS;
         tr.kind = kind;
         tr.start = t;
         tr.strokeT = -1;
@@ -356,7 +374,7 @@ public final class PlayerAnims {
             case MILK_SIT -> clipPose(clip("milk_sit"), Math.min(e, clip("milk_sit").length), m, vanilla, MILK_LOOK, 0);
             case MILK -> clipPose(clip("milk"), milkTime(e), m, vanilla, MILK_LOOK, 0);
             case MILK_STAND -> clipPose(clip("milk_stand"), Math.min(e, clip("milk_stand").length), m, vanilla, MILK_LOOK, 0);
-            case SAND -> { double l = clip("sand").length; yield clipPose(clip("sand"), l - Math.abs(e % (2 * l) - l), m, vanilla, MILK_LOOK, legs); }
+            case SAND, SAND_SIT -> sandPose((Player) Minecraft.getInstance().level.getEntity(player), tr, e, m, vanilla, legs);
             case CHOP_LOG_CHARGE, CHOP_TREE_CHARGE -> clipPose(clip(chopClip(tr.kind)), chargeT(e), m, vanilla, 1, legs);
             case CHOP_LOG_STRIKE, CHOP_TREE_STRIKE -> {
                 // удар — та сама дорога, що в кліпі (від замаху до удару, крізь проміжні пози), а різниця від недотягнутого
@@ -374,6 +392,103 @@ public final class PlayerAnims {
             }
             default -> null;
         };
+    }
+
+    // ---------- шліфує держак ----------
+
+    /** Держак, який шліфує цей гравець (уже стоячи вертикально, як у руці); null — ніхто нічого */
+    private static com.gigongibus.hungrycows.chop.WoodPiece sandStick(Player p, Track tr) {
+        if (tr.spot == null) return null;
+        var w = com.gigongibus.hungrycows.axe.HandAxe.handleAt(p.level(), net.minecraft.core.BlockPos.containing(tr.spot.add(0.5, 0.5, 0.5)), tr.cowId);
+        return w == null ? null : w.canonical();
+    }
+
+    /** Де пемза на держаку (0…1): свій гравець — за мишкою, інші — туди й назад */
+    private static float sandAt(Player p, double e) {
+        SandingScreen s = p == Minecraft.getInstance().player ? SandingScreen.active() : null;
+        return s != null ? s.at() : 0.5F + 0.5F * (float) Math.sin(e * Math.PI * 2 * SAND_HZ);
+    }
+
+    private static SandPose sandGeometry(Player p, Track tr, double e) {
+        boolean sit = tr.kind == PlayerAnim.SAND_SIT;
+        double h = tr.spot == null ? sit ? 0 : 1 : com.gigongibus.hungrycows.axe.HandAxe.height(p, net.minecraft.core.BlockPos.containing(tr.spot.add(0.5, 0.5, 0.5)), tr.cowId);
+        return new SandPose((sit ? SandPose.GROUND : 24) - (float) h / SandPose.PX, sit, sandAt(p, e));
+    }
+
+    /** Тулуб нахилений до держака, ліва рука тримає його кінець, права з пемзою ходить уздовж; сидить — ноги під собою */
+    private static Pose sandPose(Player p, Track tr, double e, PlayerModel<?> m, Pose vanilla, float legs) {
+        SandPose s = tr.sand = sandGeometry(p, tr, e);
+        Pose o = clipPose(clip("sand"), 0, m, vanilla, 0, legs);
+        Vector3f neck = s.neck();
+        o.rot[BODY] = new float[]{ s.lean * Mth.DEG_TO_RAD, 0, 0 };
+        o.pos[BODY] = new float[]{ neck.x, neck.y, neck.z };
+        o.pos[HEAD] = o.pos[BODY].clone();
+        o.rot[HEAD] = new float[]{ SAND_HEAD * Mth.DEG_TO_RAD, 0, 0 };
+        for (int i : new int[]{ RARM, LARM }) {
+            Vector3f at = s.shoulder(i == RARM);
+            o.pos[i] = new float[]{ at.x, at.y, at.z };
+            o.scale[i] = new float[]{ 1, s.stretch(i == RARM), 1 };
+            euler(o, i, s.arm(i == RARM));
+        }
+        if (tr.kind == PlayerAnim.SAND_SIT) {
+            float u = (float) Math.min(1, e / SandPose.SIT_SECONDS);
+            u = u * u * (3 - 2 * u);
+            for (int i : new int[]{ RLEG, LLEG }) {
+                o.rot[i] = new float[]{ u * Mth.HALF_PI, 0, (i == RLEG ? 1 : -1) * u * SAND_KNEES * Mth.DEG_TO_RAD };
+                o.pos[i][2] -= 2 * u;
+            }
+        }
+        return o;
+    }
+
+    /** Чи хтось зараз шліфує цей держак — тоді на місці його не малювати, він у руках */
+    static boolean sands(net.minecraft.core.BlockPos pos, int index) {
+        for (Track t : TRACKS.values()) if (t.kind.sand() && t.cowId == index && t.spot != null && t.spot.equals(Vec3.atLowerCornerOf(pos))) return true;
+        return false;
+    }
+
+    /** Держак, пемза й грудка землі — у руках гравця (третя особа); простір моделі гравця */
+    static void drawSanding(Player p, com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buf, int light) {
+        Track tr = TRACKS.get(p.getId());
+        if (tr == null || !tr.kind.sand() || tr.sand == null || tr.last == null) return;
+        SandingScreen s = p == Minecraft.getInstance().player ? SandingScreen.active() : null;
+        pose.pushPose();
+        if (tr.kind == PlayerAnim.SAND_SIT) pose.translate(0, (SandPose.SIT_DROP - tr.last.root[1]) / 16, 0);   // ще сідає — держак уже в землі
+        SandingScreen.drawAll(p, s, sandStick(p, tr), tr.sand, pose, buf, light, tr.kind == PlayerAnim.SAND_SIT, v -> v.div(16), v -> v, 0.0625F / SandPose.PX);
+        pose.popPose();
+    }
+
+    /** Від першої особи, коли сидить: те саме, але від ока (держак стоїть у землі, хоч як нахилена голова) */
+    static void drawSandingFirst(Player p, SandingScreen s, com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buf, int light, float pitch, float pt) {
+        Track tr = TRACKS.get(p.getId());
+        if (tr == null || !tr.kind.sand()) return;
+        SandPose g = sandGeometry(p, tr, 0);
+        float eye = p.getEyeHeight() - sitDrop(tr, now(pt));
+        Quaternionf look = new Quaternionf().rotationX(pitch * Mth.DEG_TO_RAD);
+        java.util.function.UnaryOperator<Vector3f> dir = v -> look.transform(v.set(-v.x, -v.y, v.z));
+        java.util.function.UnaryOperator<Vector3f> at = v -> look.transform(v.set(-v.x * SandPose.PX, (SandPose.GROUND - v.y) * SandPose.PX - eye, v.z * SandPose.PX));
+        float k = (float) (Math.tan(Math.toRadians(handFov) / 2) / Math.tan(Math.toRadians(worldFov) / 2));
+        pose.pushPose();
+        pose.scale(k, k, 1);                               // руки малюються зі своїм полем зору — щоб держак входив у землю там, де треба
+        SandingScreen.drawAll(p, s, s.stick(), g, pose, buf, light, true, at, dir, 1);
+        if (!p.isInvisible()) {
+            Vector3f along = dir.apply(new Vector3f(g.dir));
+            arm(pose, buf, light, true, at.apply(new Vector3f(g.fist)), fpv("sandright"), along);
+            arm(pose, buf, light, false, at.apply(new Vector3f(g.hold)), fpv("sandleft"), along);
+        }
+        pose.popPose();
+    }
+
+    /** На скільки нижче око, коли шліфує сидячи (бл.) */
+    private static float sitDrop(Track tr, double t) {
+        double e = t - tr.start;
+        if (tr.sitting) {
+            float u = (float) Mth.clamp(e / SandPose.SIT_SECONDS, 0, 1);
+            u = u * u * (3 - 2 * u);
+            if (tr.kind == PlayerAnim.NONE) u = 1 - u;
+            return SandPose.drop(u * Mth.HALF_PI) * SandPose.PX + SAND_STOOP * u;
+        }
+        return 0;
     }
 
     // Fij (25.12: «інколи застрягла сокира», «покращити анімацію застрягання»): сокира лишається САМЕ В СТОВБУРІ — гравець повертає
@@ -557,6 +672,7 @@ public final class PlayerAnims {
         float k = (float) Mth.clamp((t - tr.start) / tr.changeDur, 0, 1);
         k = k * k * (3 - 2 * k);
         Pose out = k >= 1 ? target : Pose.lerp(from, target, k);
+        if (tr.sitting) out.root[1] = SandPose.drop(out.rot[RLEG][0]);
         write(model, out);
         tr.last = out.copy();
     }
@@ -586,6 +702,7 @@ public final class PlayerAnims {
                 tr.from = tr.last; tr.kind = PlayerAnim.NONE; tr.start = t; tr.changeDur = CHOP_OUT; tr.fpStart = tr.fpLast;
                 return false;
             }
+            if (tr.kind.sand()) pl.yBodyRot = pl.yBodyRotO = pl.getYRot();
             if (tr.kind.milking()) milkTick(mc, pl, tr, el);
             return false;
         });
@@ -650,7 +767,7 @@ public final class PlayerAnims {
     public static boolean hideHeldItems(LivingEntity e) {
         if (e instanceof Player p && com.gigongibus.hungrycows.carry.Carrying.busy(p)) return true;   // несе колоду
         Track tr = TRACKS.get(e.getId());
-        return tr != null && tr.kind.milking();
+        return tr != null && (tr.kind.milking() || tr.kind.sand());
     }
 
     // доїть — ноги не слухаються; клавіша руху чи стрибок — «досить, встаю»
@@ -929,16 +1046,20 @@ public final class PlayerAnims {
 
     @SubscribeEvent
     public static void onCamera(ViewportEvent.ComputeCameraAngles e) {
-        Track tr = localMilk();
         Minecraft mc = Minecraft.getInstance();
-        if (tr == null || tr.last == null || !mc.options.getCameraType().isFirstPerson()) return;
-        float drop = tr.last.root[1] * MODEL_PX;              // y донизу (пікс. моделі)
+        if (mc.player == null) return;
+        if (!mc.options.getCameraType().isFirstPerson()) { SandingScreen.sideView(e); return; }
+        Track tr = TRACKS.get(mc.player.getId());
+        float drop = tr == null ? 0 : sitDrop(tr, now((float) e.getPartialTick()));
         if (drop <= 0) return;
         Camera cam = e.getCamera();
+        moveCamera(cam, cam.getPosition().add(0, -drop, 0));
+    }
+
+    static void moveCamera(Camera cam, Vec3 to) {
         try {
             if (setPosition == null) setPosition = ObfuscationReflectionHelper.findMethod(Camera.class, "m_90584_", double.class, double.class, double.class);
-            Vec3 c = cam.getPosition();
-            setPosition.invoke(cam, c.x, c.y - drop, c.z);
+            setPosition.invoke(cam, to.x, to.y, to.z);
         } catch (Exception ignored) {
         }
     }

@@ -88,7 +88,10 @@ public final class CarryClient {
         @SubscribeEvent
         public static void layers(EntityRenderersEvent.AddLayers e) {
             for (String skin : e.getSkins())
-                if (e.getSkin(skin) instanceof PlayerRenderer r) r.addLayer(new Layer(r));
+                if (e.getSkin(skin) instanceof PlayerRenderer r) {
+                    r.addLayer(new Layer(r));
+                    r.addLayer(new SandingScreen.Layer(r));
+                }
         }
     }
 

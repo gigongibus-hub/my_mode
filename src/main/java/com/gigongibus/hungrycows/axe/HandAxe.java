@@ -5,6 +5,7 @@ import com.gigongibus.hungrycows.HungryCowsMod;
 import com.gigongibus.hungrycows.ModNetwork;
 import com.gigongibus.hungrycows.anim.PlayerAnim;
 import com.gigongibus.hungrycows.anim.PlayerAnimPacket;
+import com.gigongibus.hungrycows.anim.SandPose;
 import com.gigongibus.hungrycows.chop.WoodPiece;
 import com.gigongibus.hungrycows.chop.WoodPieceItem;
 import com.gigongibus.hungrycows.chop.WoodPileBlockEntity;
@@ -149,6 +150,17 @@ public final class HandAxe {
 
     private static final Map<UUID, Work> WORK = new HashMap<>();
 
+    /** Як високо над ступнями гравця лежить держак (бл.) */
+    public static double height(Player p, BlockPos pos, int index) {
+        WoodPiece w = handleAt(p.level(), pos, index);
+        return pos.getY() + (w == null ? 0 : w.y / 16.0) - p.getY();
+    }
+
+    /** Держак на землі — гравець сідає й втикає його; на блоці — шліфує стоячи (Fij, 26.12) */
+    public static PlayerAnim kind(Player p, BlockPos pos, int index) {
+        return height(p, pos, index) < SandPose.LOW ? PlayerAnim.SAND_SIT : PlayerAnim.SAND;
+    }
+
     /** Почав шліфувати держак, що лежить (сервер) */
     public static boolean start(Player p, BlockPos pos, int index) {
         if (p.isSpectator() || pumice(p) == null || !p.mayBuild() || p.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) > REACH * REACH || placed(p.level(), pos, index) == null) return false;
@@ -227,7 +239,8 @@ public final class HandAxe {
                 switch (m.what) {
                     case PASS -> HandAxe.pass(p);
                     case START -> {
-                        if (start(p, m.pos, m.index)) PlayerAnimPacket.sendOthers(p, PlayerAnimPacket.Play.of(p.getId(), PlayerAnim.SAND));
+                        if (start(p, m.pos, m.index)) PlayerAnimPacket.sendOthers(p, new PlayerAnimPacket.Play(p.getId(),
+                                kind(p, m.pos, m.index), m.index, m.pos.getX(), m.pos.getY(), m.pos.getZ(), 0));
                     }
                     case LAY -> lay(p, p.level().getEntity(m.index));
                     default -> {
