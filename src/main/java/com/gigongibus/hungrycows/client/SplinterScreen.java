@@ -38,8 +38,11 @@ public class SplinterScreen extends Screen {
     static final int DELAY = 9;                                  // після удару палець з'являється за стільки тіків (сокира вже опустилась)
     static final int WAIT = 100;                                 // відкрите інше вікно — чекати не довше
     static final float VIEW = 125F, WOUND_AT = 0.55F;            // пікс. малюнка на висоту вікна; рана — на цій частці висоти
-    static final float IN_TIME = 0.16F;                          // палець в'їжджає збоку (с — плавність)
-    static final float LEAVE_AFTER = 1.3F, LEAVE_FOR = 0.45F;    // витягнув: ще дивиться, тоді палець ховається (с)
+    static final float IN_FOR = 2.2F;                            // палець поволі виходить справа (с)
+    static final float READY = 0.05F;                            // брати скалку можна, коли до місця лишилось менше (частка дороги)
+    static final float SHAKE_IN = 2.2F, SHAKE = 0.8F;            // тремтить угору-вниз: поки виходить / коли вже на місці (пікс. малюнка)
+    static final float SHAKE_CALM = 1.2F;                        // за стільки секунд після виходу тремтіння слабшає
+    static final float LEAVE_AFTER = 1.3F, LEAVE_FOR = 1.0F;     // витягнув: ще дивиться, тоді палець ховається (с)
     static final int DIM = 0x78000000;                           // світ за пальцем темніший
     static final float CLIP = 8F;                                // нижче рани на стільки скалку не малювати (вона в пальці)
     static final float DROP_GRAVITY = 190F, DROP_LIFE = 1.4F;    // краплі крові
@@ -111,7 +114,7 @@ public class SplinterScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        if (button == 0 && sim.grab(artX(mx), artY(my))) sound(SoundEvents.WOOD_HIT, 0.25F, 1.8F);
+        if (button == 0 && away < READY && sim.grab(artX(mx), artY(my))) sound(SoundEvents.WOOD_HIT, 0.25F, 1.8F);
         return true;
     }
 
@@ -129,8 +132,8 @@ public class SplinterScreen extends Screen {
 
     private void advance(float dt, float mx, float my) {
         time += dt;
-        boolean leaving = freeFor > LEAVE_AFTER;
-        away += ((leaving ? 1.2F : 0) - away) * (1 - (float) Math.exp(-dt / IN_TIME));
+        float still = 1 - Math.min(1, time / IN_FOR), gone = Math.min(1, Math.max(0, (freeFor - LEAVE_AFTER) / LEAVE_FOR));
+        away = Math.max((float) Math.pow(still, 1.8), gone * gone);          // виходить поволі й спиняється м'яко; ховається з розгоном
         // дрібними кроками: пружина пальця не розгойдується й на поганому комп'ютері
         for (int n = Math.max(1, (int) Math.ceil(dt / 0.008F)), i = 0; i < n; i++) {
             sim.step(dt / n, mx, my);
@@ -190,7 +193,7 @@ public class SplinterScreen extends Screen {
         g.fill(0, 0, width, height, (int) ((DIM >>> 24) * Math.min(1, shown)) << 24);
         float k = scale();
         g.pose().pushPose();
-        g.pose().translate(left() + away * W * k * 1.1F, top(), 0);
+        g.pose().translate(left() + away * W * k * 1.02F, top() + tremble() * k, 0);
         g.pose().scale(k, k, 1);
         g.flush();
         Matrix4f m = g.pose().last().pose();
@@ -210,6 +213,13 @@ public class SplinterScreen extends Screen {
         }
         g.flush();
         g.pose().popPose();
+    }
+
+    /** Рука тремтить угору-вниз: дужче, поки палець виходить, тоді тихіше; нерівно — то стихне, то знову */
+    private float tremble() {
+        float calm = Math.min(1, Math.max(0, (time - IN_FOR) / SHAKE_CALM));
+        float wave = (float) (Math.sin(time * 31) * 0.6 + Math.sin(time * 43 + 1) * 0.4);
+        return wave * (SHAKE_IN + (SHAKE - SHAKE_IN) * calm) * (0.7F + 0.3F * (float) Math.sin(time * 2.3F));
     }
 
     /** Палець ледь ворушиться сам: дихає й тремтить від натягу */

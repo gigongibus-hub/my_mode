@@ -68,7 +68,7 @@ public final class HandAxe {
     public static final double AIM_NEAR_PIECE = 0.5;      // …а зі ШМАТКОМ пемзи — ближче пів блока (його однаково нікуди не поставиш)
     public static final int STROKES = 6;                  // скільки разів провести пемзою вгору-вниз по одному боку
     public static final int PASS_EVERY = 2;               // один рух (угору чи вниз) — не швидше, ніж за стільки тіків
-    public static final float SPLINTER_CHANCE = 0.05F;    // зовсім шорсткий держак: скалка з шансом 5% за удар чи зламаний блок (прошліфовано ½ боків — удвічі рідше)
+    public static final float SPLINTER_CHANCE = 0.5F;     // ТЕСТОВЕ (Fij, 27.12: подивитись анімацію) — повернути 0.05F! Зовсім шорсткий держак: скалка з таким шансом за удар чи зламаний блок (прошліфовано ½ боків — удвічі рідше)
     public static final float SPLINTER_DAMAGE = 1F;       // −½ серця
     public static final Direction[] SIDES = { Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST };   // боки держака, що стоїть
     private static final String ROUGH = "HcRough";        // у сокири: скільки боків держака лишились шорсткими

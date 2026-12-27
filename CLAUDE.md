@@ -1919,6 +1919,8 @@
   палець перед очима, скалку беруть мишкою (ЛКМ) й тягнуть угору. Рахує `axe/SplinterSim` (чиста математика, таблиця чисел; ~3 с рівного тягнення, дві зазублини): смикнув чи повів убік — вислизає, сідає на 3 пікс. назад, палець
   здригається (урону немає). Палець гнеться сіткою (`shift`), краплі крові — у вікні. Esc або удар по гравцю — закрилось, скалка лишилась: палець знову від наступного удару будь-якою сокирою (без нового урону). Шари малюнка ріже
   `tools/make_splinter_textures.py` (кінчик скалки домальовано). Команда `/hungrycows splinter`. Тест splinterPulls (партія "axe"). У грі видно; лід від дерева — лише тестом. Числа — ПРОПОЗИЦІЯ.
+  ПАЛЕЦЬ ВИХОДИТЬ ПОВОЛІ (Fij, 27.12; 1.0.41): справа за 2,2 с, тремтить угору-вниз (`SplinterScreen.IN_FOR`, `SHAKE_*`), ховається за 1 с. ТЕСТОВЕ ЗНАЧЕННЯ: `HandAxe.SPLINTER_CHANCE` 0.5
+  (просив Fij, щоб роздивитись) — ПОВЕРНУТИ 0.05, коли Fij скаже.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

@@ -108,7 +108,7 @@ public class HungryCowAxeTests {
             WoodPiece saved = WoodPiece.load(WoodPieceItem.piece(smooth).save());
             if (saved.sandedSides() != 4 || saved.reoriented(new int[]{ 1, 0, 2 }).sandedSides() != 4 || WoodPieceItem.stacks(smooth, raw)) h.fail("гладкість не зберігається");
             int a = splinters(p, axe), b = splinters(p, rough);
-            if (a != 0 || b < 55 || b > 150) h.fail("скалки з 2000 ударів: гладка " + a + ", шорстка " + b);
+            if (a != 0 || Math.abs(b - 2000 * HandAxe.SPLINTER_CHANCE) > 50 + 100 * HandAxe.SPLINTER_CHANCE) h.fail("скалки з 2000 ударів: гладка " + a + ", шорстка " + b);
             var pig = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.PIG, new net.minecraft.core.BlockPos(4, 2, 4));
             float hp = pig.getHealth();
             pig.hurt(HandAxe.splinterSource(h.getLevel()), HandAxe.SPLINTER_DAMAGE);     // сам вид урону є і б'є на ½ серця
