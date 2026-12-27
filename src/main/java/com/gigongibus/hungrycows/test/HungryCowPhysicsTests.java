@@ -981,6 +981,65 @@ public class HungryCowPhysicsTests {
         });
     }
 
+    // Fij (27.12): «через два дерева не можна пригнути»: стійка між двома колодами (щілина 0,55…1,1; нахилені по-різному) тисне на одну й стрибає — має вийти нагору
+    @GameTest(template = "arena", batch = "phys_jump_two", timeoutTicks = 140)
+    public static void jumpBetweenTwoLogs(GameTestHelper h) {
+        TestWorld.calm(h);
+        double[] gap = { 0.55, 0.59, 0.61, 0.65, 0.8, 1.1 };
+        double[][] tilt = { { 0, 0 }, { 3, -3 }, { -3, 3 }, { 4, 4 } };
+        int n = gap.length * tilt.length;
+        var logs = new WoodBodyEntity[n][2];
+        var hold = new Vector3d[n][2];
+        var stands = new net.minecraft.world.entity.LivingEntity[n];
+        double[] peak = new double[n];
+        boolean[] on = new boolean[n];
+        double floor = h.absolutePos(new BlockPos(0, 2, 0)).getY();
+        for (int i = 0; i < n; i++) {
+            double x = h.absolutePos(new BlockPos(2 + (i % 6) * 2, 0, 0)).getX() + 0.5, z = h.absolutePos(new BlockPos(0, 0, 2 + (i / 6) * 3)).getZ() + 0.5;
+            for (int k = 0; k < 2; k++) {
+                var log = logs[i][k] = WoodBodyEntity.spawnPiece(h.getLevel(), WoodPiece.whole(Direction.Axis.X, true, false, WoodPiece.OAK), new Vector3d(x, floor, z), new Vector3d(), new Vector3d());
+                log.body.q.rotateX(Math.toRadians(tilt[i / 6][k]));
+                log.body.updateWorld();
+                hold[i][k] = new Vector3d(x, floor + 0.5, z + (k == 0 ? -1 : 1) * (0.5 + gap[i % 6] / 2)).sub(log.body.rot.transform(new Vector3d(log.body.com)));
+                log.body.pos.set(hold[i][k]);
+            }
+            stands[i] = h.spawn(net.minecraft.world.entity.EntityType.ARMOR_STAND, new BlockPos(2 + (i % 6) * 2, 2, 2 + (i / 6) * 3));
+            stands[i].moveTo(x, floor, z);
+        }
+        double wide = stands[0].getBbWidth();
+        for (int t = 1; t < 110; t++) {
+            int k = t;
+            h.runAfterDelay(t, () -> {
+                for (int i = 0; i < n; i++) {
+                    for (int j = 0; j < 2; j++) {
+                        var b = logs[i][j].body;
+                        b.asleep = true; b.asleepTicks = 0; b.v.zero(); b.w.zero(); b.pos.set(hold[i][j]);
+                    }
+                    var s = stands[i];
+                    // стійка вужча за гравця — рамку гравця ставить тест
+                    if (s.getBbWidth() < 0.6) s.setBoundingBox(new net.minecraft.world.phys.AABB(s.getX() - 0.3, s.getY(), s.getZ() - 0.3, s.getX() + 0.3, s.getY() + 1.8, s.getZ() + 0.3));
+                    peak[i] = Math.max(peak[i], s.getY() - floor);
+                    on[i] |= s.onGround() && s.getY() > floor + 0.9;
+                    if (on[i]) continue;
+                    s.setDeltaMovement(s.getDeltaMovement().add(0, 0, s.onGround() ? 0.06 : 0.02));
+                    s.setJumping(k > 20);
+                }
+            });
+        }
+        h.runAfterDelay(112, () -> {
+            int bad = 0;
+            var sb = new StringBuilder();
+            for (int i = 0; i < n; i++) {
+                if (!on[i]) { bad++; sb.append(String.format(" щілина %.2f нахил %.0f/%.0f: %.2f;", gap[i % 6], tilt[i / 6][0], tilt[i / 6][1], peak[i])); }
+                stands[i].discard(); logs[i][0].discard(); logs[i][1].discard();
+            }
+            LOG.info("[тест] jumpBetweenTwoLogs: стійка {} бл., не вийшли {} з {}:{}", wide, bad, n, sb);
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(bad == 0, "не вистрибнув: " + sb);
+            h.succeed();
+        });
+    }
+
     // 16. Fij (21.11): «дерево падає на інше — не ламає листя, а підскакує доволі високо»: колода на крону (3×3×2 листя)
     //     ламає листя й лягає на землю, не відскакує вгору
     @GameTest(template = "arena", batch = "phys", timeoutTicks = 140)

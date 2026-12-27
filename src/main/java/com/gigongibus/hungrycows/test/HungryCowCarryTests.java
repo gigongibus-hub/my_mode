@@ -172,7 +172,9 @@ public class HungryCowCarryTests {
                     pocket[i] = p.getInventory().countItem(Chopping.WOOD_PIECE.get()) == 1;
                 } else {
                     p.setShiftKeyDown(true);
-                    hands[i] = Carrying.take(p, abs);
+                    boolean got = Carrying.take(p, abs);
+                    hands[i] = got && Carrying.busy(p);
+                    if (i == 0) h.assertTrue(got && p.getInventory().countItem(Chopping.WOOD_PIECE.get()) == 1, "R: легкий шматок не в інвентарі");
                     if (hands[i]) back[i] = Carrying.place(p, top(abs.below())) && h.getBlockEntity(at) instanceof WoodPileBlockEntity b && b.pieces().size() == 1 && b.pieces().get(0).volume() == kinds[i].volume();
                 }
                 h.setBlock(at, Blocks.AIR);

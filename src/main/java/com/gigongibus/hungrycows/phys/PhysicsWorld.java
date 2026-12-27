@@ -91,6 +91,8 @@ public final class PhysicsWorld {
     public static final double HINGE_FREE = 1.3;      // поки на шарнірі — частини ближче до пня не б'ються об землю
     public static final double RIM_DEEP = 0.15;       // верхнє ребро блока тримає брусок, що влажений на нього не глибше (бл.)
     public static final double RIM_TOUCH = 0.003;     // запас, щоб ребро рівно під гранню бруска теж рахувалось (бл.)
+    public static final double BALANCE_DOWN = 0.03;   // чи не перехилиться: опору шукає на стільки нижче, ніж лежить
+    public static final double DEEP_FROM = 0.03, DEEP_LEFT = 0.02;   // блок зайшов у брусок ребром глибше — виштовхує, поки не лишиться стільки
     public static final double THIN = 0.6;            // тонші блоки (паркан, шибка) ловляться ще й своїми кутами
     public static final double KICK_MAX = Math.toRadians(30);   // далі 30° зарубка вже не «штовхає» (було 15 — крона, що тягне в інший бік, повертала дерево назад)
     public static final double STUMP_BIAS = 0.3;      // з власного пня низ стовбура виштовхує не швидше 0,3 бл./с (було 3 — дерево підстрибувало й хилилось назад; Fij, 26.12)
@@ -229,6 +231,55 @@ public final class PhysicsWorld {
     /** Форми блоків перечитати (блок щойно змінили між кроками фізики) */
     void freshShapes() {
         shapes.clear();
+    }
+
+    /**
+     * Чи не перекинеться тіло звідси: під ним є опора з усіх боків від середини ваги (Fij, 27.12: «штовхаєш дерево з обриву — висить»).
+     * Дотики шукає трохи нижче, ніж лежить: спокійне тіло торкається землі лише краплю.
+     */
+    boolean balanced(RigidBody b) {
+        if (b.inWater || b.hinged) return true;
+        b.pos.y -= BALANCE_DOWN;
+        b.updateWorld();
+        List<Contact> cs = new ArrayList<>();
+        worldContacts(b, cs, true);
+        for (WoodBodyEntity o : bodies) if (o.body != b && o.body.mass > 0 && close(b, o.body, 0.1)) { bodyContacts(b, o.body, cs); rested(o.body, b, cs); }
+        Vector3d c = b.comWorld(new Vector3d());
+        b.pos.y += BALANCE_DOWN;
+        b.updateWorld();
+        double[] dir = cs.stream().filter(k -> k.n.y > 0.3).mapToDouble(k -> {
+            double x = k.p.x - c.x, z = k.p.z - c.z;
+            return x * x + z * z < 1e-4 ? 100 : Math.atan2(z, x);
+        }).sorted().toArray();
+        if (dir.length == 0) return false;
+        if (dir[dir.length - 1] == 100) return true;                   // опора просто під серединою
+        double gap = dir[0] + 2 * Math.PI - dir[dir.length - 1];
+        for (int i = 1; i < dir.length; i++) gap = Math.max(gap, dir[i] - dir[i - 1]);
+        return gap < Math.PI * 1.01;                                   // є пів кола без жодної опори — перехилиться туди
+    }
+
+    /** Точки сусіда o, що втиснулись у тіло b знизу, — теж опора для b (напрям — навпаки) */
+    private void rested(RigidBody o, RigidBody b, List<Contact> out) {
+        List<Contact> l = new ArrayList<>();
+        bodyContacts(o, b, l);
+        for (Contact c : l) { c.n.negate(); out.add(c); }
+    }
+
+    /** Наскільки глибоко тіло сидить у блоках (бл.; для тестів і перед тим, як застигнути): {глибина, напрям виходу x, y, z} */
+    public double[] sunk(WoodBodyEntity e) {
+        double[] worst = new double[4];
+        for (Part p : e.body.parts) {
+            if (p.gone || p.leaf) continue;
+            Vector3d c = e.body.toWorld(p.c.x, p.c.y, p.c.z, new Vector3d());
+            double r = Math.sqrt(p.hx * p.hx + p.hy * p.hy + p.hz * p.hz);
+            for (BlockPos q : BlockPos.betweenClosed(BlockPos.containing(c.x - r, c.y - r, c.z - r), BlockPos.containing(c.x + r, c.y + r, c.z + r)))
+                if (!level.getBlockState(q).is(Felling.FELLING_CUT.get()))              // зрубані краї пня й стовбура заходять один в одного
+                for (AABB s : shapes(q.getX(), q.getY(), q.getZ())) {
+                    double[] d = BodyCollision.depth(s, e.body, p);
+                    if (d != null && d[0] > worst[0]) worst = d;
+                }
+        }
+        return worst;
     }
 
     /** Чи лежить тіло з одного бруска надійно: опора під низом є з усіх боків від середини */
@@ -654,6 +705,11 @@ public final class PhysicsWorld {
     }
 
     private void worldContacts(RigidBody b, List<Contact> out) {
+        worldContacts(b, out, false);
+    }
+
+    /** look — лише подивитись: листя не ламає */
+    private void worldContacts(RigidBody b, List<Contact> out, boolean look) {
         Vector3d p = new Vector3d();
         for (int i = 0; i < b.parts.size(); i++) {
             Part part = b.parts.get(i);
@@ -663,7 +719,7 @@ public final class PhysicsWorld {
                 p.y -= LEAF_R;
                 double[] r = worldContact(p);
                 if (r == null) continue;
-                if (r[3] > LEAF_CRUSH) { crushLeaf(b, i, p); continue; }
+                if (r[3] > LEAF_CRUSH && !look) { crushLeaf(b, i, p); continue; }
                 add(out, b, null, i, p, r, true);
                 continue;
             }
@@ -678,6 +734,7 @@ public final class PhysicsWorld {
             }
             blockCorners(b, i, out);
             blockRims(b, i, out);
+            blockDeep(b, i, out);
         }
     }
 
@@ -737,6 +794,38 @@ public final class PhysicsWorld {
                                 add(out, b, null, i, w, new double[]{ n.x, n.y, n.z, depth, x, y, z }, false);
                             }
                         }
+                    }
+    }
+
+    /**
+     * Цілий блок зайшов у брусок ребром чи рогом — точки бруска його оминули (Fij, 27.12: «повалене дерево трохи утопає в блоках»; виміряно
+     * до 0,34 бл.). Виштовхує найкоротшою дорогою, якщо в той бік блок справді відкритий.
+     */
+    private void blockDeep(RigidBody b, int i, List<Contact> out) {
+        Part part = b.parts.get(i);
+        Vector3d c = b.toWorld(part.c.x, part.c.y, part.c.z, new Vector3d()), l = new Vector3d();
+        double[] e = new double[3];
+        for (int a = 0; a < 3; a++) e[a] = Math.abs(b.rot.get(0, a)) * part.hx + Math.abs(b.rot.get(1, a)) * part.hy + Math.abs(b.rot.get(2, a)) * part.hz;
+        for (int x = (int) Math.floor(c.x - e[0]); x <= (int) Math.floor(c.x + e[0]); x++)
+            for (int y = (int) Math.floor(c.y - e[1]); y <= (int) Math.floor(c.y + e[1]); y++)
+                for (int z = (int) Math.floor(c.z - e[2]); z <= (int) Math.floor(c.z + e[2]); z++)
+                    for (AABB box : shapes(x, y, z)) {
+                        if (Math.min(box.getXsize(), Math.min(box.getYsize(), box.getZsize())) <= THIN && box.getYsize() > THIN) continue;   // паркан — `blockCorners`
+                        double[] d = BodyCollision.depth(box, b, part);
+                        if (d == null || d[0] < DEEP_FROM) continue;
+                        // кожен бік, у який виштовхує, має бути відкритий: інакше це шов між блоками суцільної землі
+                        double cx = (box.minX + box.maxX) / 2, cy = (box.minY + box.maxY) / 2, cz = (box.minZ + box.maxZ) / 2;
+                        if (Math.abs(d[1]) > 0.1 && solidAt(cx + Math.signum(d[1]) * (box.getXsize() / 2 + 0.01), cy, cz)
+                                || Math.abs(d[2]) > 0.1 && solidAt(cx, cy + Math.signum(d[2]) * (box.getYsize() / 2 + 0.01), cz)
+                                || Math.abs(d[3]) > 0.1 && solidAt(cx, cy, cz + Math.signum(d[3]) * (box.getZsize() / 2 + 0.01))) continue;
+                        // місце дотику: між найближчими точками блока й бруска
+                        Vector3d p = new Vector3d(Math.max(box.minX, Math.min(box.maxX, c.x)), Math.max(box.minY, Math.min(box.maxY, c.y)), Math.max(box.minZ, Math.min(box.maxZ, c.z)));
+                        b.toLocal(p, l);
+                        l.set(Math.max(part.c.x - part.hx, Math.min(part.c.x + part.hx, l.x)), Math.max(part.c.y - part.hy, Math.min(part.c.y + part.hy, l.y)),
+                                Math.max(part.c.z - part.hz, Math.min(part.c.z + part.hz, l.z)));
+                        p.add(b.toWorld(l.x, l.y, l.z, new Vector3d())).mul(0.5);
+                        if (ownStump(b, new BlockPos(x, y, z))) continue;
+                        add(out, b, null, i, p, new double[]{ d[1], d[2], d[3], d[0] - DEEP_LEFT, x, y, z }, false);
                     }
     }
 

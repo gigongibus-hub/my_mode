@@ -50,6 +50,106 @@ public class HungryCowFrozenTests {
         return null;
     }
 
+    // Fij (27.12): «повалене дерево трохи утопає в блоках»: дуби падають на нерівну землю — наскільки глибоко лежать, коли застигли
+    @GameTest(template = "arena", batch = "trunk_sunk1", timeoutTicks = 700)
+    public static void fallenTreeNotSunkA(GameTestHelper h) { sunk(h, 1); }
+    @GameTest(template = "arena", batch = "trunk_sunk2", timeoutTicks = 700)
+    public static void fallenTreeNotSunkB(GameTestHelper h) { sunk(h, 2); }
+
+    private static void sunk(GameTestHelper h, int seed) {
+        TestWorld.calm(h);
+        Wind.set(h.getLevel(), 0, true);
+        var lvl = h.getLevel();
+        var r = new java.util.Random(seed);
+        var out = new java.util.ArrayList<String>();
+        double[] worst = { 0 };
+        for (int k = 0; k < 6; k++) h.runAfterDelay(1 + k * 110, () -> {
+            HungryCowFellTests.clear(h);
+            for (int x = 3; x < 13; x++) for (int z = 0; z < 15; z++) h.setBlock(new BlockPos(x, 2, z), r.nextInt(6) == 0 ? Blocks.DIRT : Blocks.AIR);
+            HungryCowFellTests.growOak(h, new BlockPos(2, 2, 7), 7);
+            BlockPos abs = h.absolutePos(new BlockPos(2, 2, 7));
+            HungryCowFellTests.cutTo(lvl, abs, 12);
+            double a = Math.toRadians(r.nextInt(80) - 40);
+            WoodBodyEntity e = Felling.collapse(lvl, abs, new Vec3(Math.cos(a), 0, Math.sin(a)));
+            h.runAfterDelay(106, () -> {
+                for (var t : HungryCowFellTests.trees(h, abs, 14)) {
+                    double[] d = PhysicsWorld.of(lvl).sunk(t);
+                    worst[0] = Math.max(worst[0], d[0]);
+                    out.add(String.format("%.3f (%.1f %.1f %.1f)%s", d[0], d[1], d[2], d[3], t.frozen ? "" : " не застигло"));
+                    t.discard();
+                }
+            });
+        });
+        h.runAfterDelay(670, () -> {
+            for (int x = 3; x < 13; x++) for (int z = 0; z < 15; z++) h.setBlock(new BlockPos(x, 2, z), Blocks.AIR);
+            HungryCowFellTests.clear(h);
+            LOG.info("[тест] sunk {}: {}", seed, out);
+            h.assertTrue(worst[0] < 0.05, "утоплене на " + worst[0] + ": " + out);
+            h.succeed();
+        });
+    }
+
+    // Fij (27.12): «обрублене дерево не можна взяти»: пень після падіння й обрубок голого стовбура — присів + R; під стовбуром — ні
+    @GameTest(template = "arena", batch = "trunk_stump", timeoutTicks = 200)
+    public static void stumpToHands(GameTestHelper h) {
+        TestWorld.calm(h);
+        Wind.set(h.getLevel(), 0, true);
+        var lvl = h.getLevel();
+        HungryCowFellTests.clear(h);
+        HungryCowFellTests.growOak(h, new BlockPos(3, 2, 7), 7);
+        BlockPos abs = h.absolutePos(new BlockPos(3, 2, 7));
+        HungryCowFellTests.cutTo(lvl, abs, 12);
+        FakePlayer p = player(h, "stump");
+        p.setPos(abs.getX() - 1.2, abs.getY(), abs.getZ() + 0.5);
+        p.setShiftKeyDown(true);
+        look(p, new Vector3d(abs.getX() + 0.5, abs.getY() + 0.2, abs.getZ() + 0.5));
+        boolean early = com.gigongibus.hungrycows.carry.Carrying.take(p, abs);
+        Felling.collapse(lvl, abs, new Vec3(1, 0, 0));
+        h.runAfterDelay(120, () -> {
+            boolean stump = lvl.getBlockState(abs).is(Felling.FELLING_CUT.get());
+            boolean took = com.gigongibus.hungrycows.carry.Carrying.take(p, abs);
+            var got = com.gigongibus.hungrycows.carry.Carrying.held(p);
+            if (got.isEmpty()) got = p.getInventory().getItem(0);
+            float part = com.gigongibus.hungrycows.carry.Carrying.fraction(got);
+            boolean gone = lvl.getBlockState(abs).isAir();
+            LOG.info("[тест] stump: під деревом {}, пень є {}, узяв {} — {} блока, місце порожнє {}", early, stump, took, part, gone);
+            HungryCowFellTests.clear(h);
+            h.assertTrue(!early && stump && took && gone && part > 0, "пень: " + early + stump + took + gone + part);
+            h.succeed();
+        });
+    }
+
+    // Fij (27.12): «штовхаєш дерево з обриву — поки штовхаєш, висить»: стовбур на краю; гравець б'є щопівсекунди — перехилився й упав, а не висить
+    @GameTest(template = "arena", batch = "trunk_cliff", timeoutTicks = 500)
+    public static void pushedOffCliffFalls(GameTestHelper h) {
+        TestWorld.calm(h);
+        var lvl = h.getLevel();
+        HungryCowFellTests.clear(h);
+        for (int x = 3; x < 12; x++) for (int z = 3; z < 7; z++) for (int y = 2; y < 6; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        WoodBodyEntity e = Physics.spawnLog(lvl, h.absolutePos(new BlockPos(5, 6, 6)), 0, 4);
+        FakePlayer p = player(h, "cliff");
+        int[] hits = { 0 }, air = { 0 }, most = { 0 };
+        double top = h.absolutePos(new BlockPos(0, 6, 0)).getY(), edge = h.absolutePos(new BlockPos(0, 0, 7)).getZ();
+        h.onEachTick(() -> {
+            long t = h.getTick();
+            if (t < 30 || e.isRemoved()) return;
+            Vector3d c = e.body.comWorld(new Vector3d());
+            if (c.z > edge + 0.05 && c.y > top + 0.3) most[0] = Math.max(most[0], ++air[0]);
+            if (c.y > top - 1 && t % 6 == 0) {
+                Trunk.nudge(lvl, e, new Vec3(c.x, c.y, c.z - 0.4), new Vec3(0, 0, 1), 1);
+                hits[0]++;
+            }
+        });
+        h.runAfterDelay(480, () -> {
+            double y = e.body.comWorld(new Vector3d()).y - top;
+            LOG.info("[тест] cliff: ударів {}, висіло за краєм {} тіків, тепер на {} від краю", hits[0], most[0], y);
+            for (int x = 3; x < 12; x++) for (int z = 3; z < 7; z++) for (int q = 2; q < 6; q++) h.setBlock(new BlockPos(x, q, z), Blocks.AIR);
+            HungryCowFellTests.clear(h);
+            h.assertTrue(y < -2 && most[0] < 30, "висить: " + most[0] + " тіків, висота " + y);
+            h.succeed();
+        });
+    }
+
     // Дуб упав навскіс: лежить косо й через 40 с, не рахується; удар зсуває місце удару на пів … піксель; зникла опора — прокидається
     @GameTest(template = "arena", batch = "trunk_frozen", timeoutTicks = 1400)
     public static void fallenTreeFreezesAsItFell(GameTestHelper h) {

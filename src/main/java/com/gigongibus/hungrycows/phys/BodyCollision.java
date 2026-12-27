@@ -29,7 +29,8 @@ public final class BodyCollision {
     public static final double TOUCH = 0.01;          // таке занурення — «торкається» (не виштовхує)
     public static final double PUSH_OUT_MAX = 0.6;    // застряг глибше (тіло наїхало) — виштовхує не більше 0,6 бл. за тік
     public static final double UP_PREFER = 0.5;       // виштовхує охочіше вгору (на колоду), ніж убік
-    public static final int PASSES = 4;               // скільки разів «ковзати» за крок
+    public static final int PASSES = 6;               // скільки разів «ковзати» за крок
+    public static final double SQUEEZE_NY = 0.3;      // затиснутий між двома деревами: стіна, похила менше, стрибка не спиняє
     public static final double CARRY_MAX = 1.5;       // тіло зсунулось під ногами більше — не везти (злетів, телепорт)
     public static Entity DEBUG = null;   // налагодження: про цю істоту — кожен крок у журнал
     public static final double RIDE_GAP = 0.12;       // ноги вище бруска на стільки — ще «стоїть на ньому»
@@ -105,10 +106,11 @@ public final class BodyCollision {
         final WoodBodyEntity owner;
         final int part;
 
-        Box(WoodBodyEntity owner, int part, Part p) {
+        Box(WoodBodyEntity owner, int part, Part p) { this(owner, owner.body, part, p); }
+
+        Box(WoodBodyEntity owner, RigidBody b, int part, Part p) {
             this.owner = owner;
             this.part = part;
-            RigidBody b = owner.body;
             Vector3d c = b.toWorld(p.c.x, p.c.y, p.c.z, new Vector3d());
             cx = c.x; cy = c.y; cz = c.z;
             for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) ax[i][k] = b.rot.get(i, k);   // стовпчик i — вісь бруска i у світі
@@ -215,18 +217,24 @@ public final class BodyCollision {
         double ex = box.getXsize() / 2, ey = box.getYsize() / 2, ez = box.getZsize() / 2;
         double ox = px, oy = py, oz = pz;
         Hit hit = new Hit(), best = new Hit();
+        Set<Box> pushed = Collections.newSetFromMap(new java.util.IdentityHashMap<>());   // з цих бруск уже виштовхнув у цьому кроці
+        boolean level = false;                                                            // став на щось чи вдарився головою
         for (int pass = 0; pass < PASSES; pass++) {
             best.t = Double.MAX_VALUE;
             best.box = null;
             for (Box b : boxes) {
                 hit.box = null;
                 if (!sweep(px, py, pz, ex, ey, ez, dx, dy, dz, b, hit)) continue;
+                // затиснутий між двома деревами: виштовхувати туди-сюди без кінця не можна — далі цей брусок лише не пускає глибше (Fij, 27.12)
+                if (hit.t < 0 && pushed.contains(b) && dx * hit.nx + dy * hit.ny + dz * hit.nz >= -1e-9) continue;
                 boolean better = hit.t < best.t || hit.t == best.t && hit.t < 0 && hit.depth > best.depth;
                 if (better) { best.t = hit.t; best.nx = hit.nx; best.ny = hit.ny; best.nz = hit.nz; best.depth = hit.depth; best.box = hit.box; }
             }
             if (best.box == null) { px += dx; py += dy; pz += dz; break; }
             double nx = best.nx, ny = best.ny, nz = best.nz;
-            if (best.t < 0) {
+            if (best.t < 0 && !pushed.add(best.box)) {
+                if (Math.abs(ny) >= FLOOR_NY) dy = ny > 0 ? Math.max(0, dy) : Math.min(0, dy);
+            } else if (best.t < 0) {
                 // усередині: виштовхнути найкоротше (угору — охочіше) і далі як звичайний дотик
                 double up = pushUp(px, py, pz, ex, ey, ez, best.box);
                 double d = Math.min(PUSH_OUT_MAX, best.depth + 0.001), side = Math.hypot(nx, nz);
@@ -239,6 +247,7 @@ public final class BodyCollision {
                 dx *= rem; dy *= rem; dz *= rem;
             }
             double into = dx * nx + dy * ny + dz * nz;
+            level |= Math.abs(ny) >= FLOOR_NY;
             if (ny >= FLOOR_NY) {
                 ground[0] = best.box;
                 // підлога: іде як ішов, лише висота — уздовж поверхні (не ковзає вниз, на похилу виходить)
@@ -251,7 +260,11 @@ public final class BodyCollision {
                 else if (into < 0) { double k = into / (nx * nx + nz * nz); dx -= k * nx; dz -= k * nz; }
             }
             if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) < 1e-7) break;
-            if (pass == PASSES - 1) { dx = dy = dz = 0; }
+            if (pass == PASSES - 1 && !level) {                    // убік нікуди, але стрибок чи падіння між двома стінами не гасити
+                double t = 1;
+                for (Box b : boxes) if (sweep(px, py, pz, ex, ey, ez, 0, dy, 0, b, hit) && Math.abs(hit.ny) > SQUEEZE_NY) t = Math.min(t, Math.max(0, hit.t));
+                py += dy * t;
+            }
         }
         return new double[]{ px - ox, py - oy, pz - oz };
     }
@@ -347,6 +360,14 @@ public final class BodyCollision {
             for (Part p : e.body.parts) if (!p.gone && !p.leaf && overlaps(cell, e, p, 0.02)) return true;
         }
         return false;
+    }
+
+    /** Глибина, на яку блок сидить у бруску, і куди з нього вийти: {глибина, x, y, z}; null — не торкаються */
+    static double[] depth(AABB box, RigidBody owner, Part p) {
+        Hit h = new Hit();
+        if (!sweep((box.minX + box.maxX) / 2, (box.minY + box.maxY) / 2, (box.minZ + box.maxZ) / 2, box.getXsize() / 2, box.getYsize() / 2, box.getZsize() / 2,
+                0, 0, 0, new Box(null, owner, 0, p), h) || h.t >= 0) return null;
+        return new double[]{ h.depth, -h.nx, -h.ny, -h.nz };
     }
 
     static boolean overlaps(AABB box, WoodBodyEntity owner, Part p, double depth) {

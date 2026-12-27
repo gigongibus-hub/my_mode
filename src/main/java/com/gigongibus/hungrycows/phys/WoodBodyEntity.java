@@ -550,9 +550,23 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         body.asleep = body.landed = moved = true;
     }
 
+    /** Руки більше не тримають — рахує фізика */
+    void fall() {
+        easePos = null;
+        thaw();
+        body.asleep = false;
+        body.still = body.asleepTicks = 0;
+        moved = true;
+        free();
+    }
+
     /** Крок зсуву; false — щось завадило (налетіло інше тіло), далі рахує фізика */
     private boolean easeStep() {
         if (!body.asleep || dragger != null || body.hinged) { easePos = null; return false; }
+        if (!PhysicsWorld.of((ServerLevel) level()).balanced(body)) {       // зсунули за край — далі падає, як усяке дерево (Fij, 27.12)
+            fall();
+            return false;
+        }
         easeK = Math.min(Trunk.EASE_MOST, easeK + Trunk.EASE_GROW);
         if (body.pos.distance(easePos) + Math.abs(1 - Math.abs(body.q.dot(easeQ))) * 100 < 1e-3) {
             Vector3d to = easePos;

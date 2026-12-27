@@ -198,7 +198,7 @@ public final class Carrying {
         if (solid == 0) return false;
         if (solid > 1) { creak(p.serverLevel(), e.blockPosition()); return false; }
         ItemStack s = only.kind == Part.PIECE ? stackOf(only.piece) : new ItemStack(only.state.getBlock());
-        if (!heavy(fraction(s))) return false;
+        if (fraction(s) <= 0) return false;
         for (Part a : e.body.parts) {                                  // листя, що ще трималось, осипається
             if (a.gone || !a.leaf) continue;
             Vector3d c = e.body.toWorld(a.c.x, a.c.y, a.c.z, new Vector3d());
@@ -222,13 +222,22 @@ public final class Carrying {
             } else {
                 if (pile.strings() > 0) return false;
                 int[] hit = Chopping.pick(pile.pieces(), pos, p.getEyePosition(), p.getLookAngle());
-                if (hit == null || !heavy(pile.pieces().get(hit[0]).fraction())) return false;
+                if (hit == null) return false;
                 s = stackOf(pile.pieces().remove(hit[0]));
                 if (pile.pieces().isEmpty()) level.removeBlock(pos, false);
                 else pile.changed();
             }
         } else {
             BlockState st = level.getBlockState(pos);
+            // пень чи обрубок, над яким уже нічого немає (Fij, 27.12: «обрублене дерево не можна взяти»)
+            if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut && cut.real()) {
+                if (isWood(level.getBlockState(pos.above()))) { creak(level, pos); return false; }
+                s = stackOf(cut.rest());
+                level.removeBlock(pos, false);
+                PhysicsWorld.of(level).wakeNear(pos);
+                took(p, s, pos);
+                return true;
+            }
             if (Chopping.woodOf(st) == null) return false;
             if (growing(level, pos)) { creak(level, pos); return false; }
             s = new ItemStack(st.getBlock());
@@ -241,7 +250,7 @@ public final class Carrying {
     }
 
     private static void took(ServerPlayer p, ItemStack s, BlockPos pos) {
-        set(p, s);
+        give(p, s);                                                    // легке — одразу в інвентар
         p.level().playSound(null, pos, SoundEvents.WOOD_HIT, SoundSource.PLAYERS, 0.8F, 0.7F);
         p.level().playSound(null, pos, SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS, 0.7F, 0.7F);
     }

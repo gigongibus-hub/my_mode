@@ -36,6 +36,8 @@ public final class Trunk {
     public static final double NUDGE_LIGHT = PIXEL;      // удар зсуває легке (до NUDGE_MASS колод) на піксель …
     public static final double NUDGE_MIN = PIXEL / 2;    // … важче — менше, але не менше пів пікселя
     public static final double NUDGE_MASS = 4;
+    public static final double FALLS = 0.4;              // рухається швидше (бл./с) — уже падає чи котиться
+    public static final double PUSH_FALLING = 0.5;       // такому удар лише додає поштовху
     public static final int NUDGE_GAP = 5;               // не частіше раз на стільки тіків
     public static final double REACH = 5;                // дістає рукою (бл.)
     public static final double MARGIN = 0.06, SAMPLE = 0.25;   // «торкається» — ще не заважає; перевіряє точки через стільки блока
@@ -112,6 +114,11 @@ public final class Trunk {
         Vector3d cw = turn.transform(new Vector3d(b.com)).add(from), r = new Vector3d(at.x, at.y, at.z).sub(cw);
         double lever = r.z * u.x - r.x * u.z, spin = b.iWorldInv.m11, k = dist / (b.invMass + lever * lever * spin);
         PhysicsWorld world = PhysicsWorld.of(level);
+        if (!b.asleep && b.v.length() > FALLS || !world.balanced(b)) {    // вже падає чи звисає за край — удар лише підштовхує, а не тримає в повітрі (Fij, 27.12)
+            e.fall();
+            b.impulse(new Vector3d(u).mul(PUSH_FALLING * strength), new Vector3d(at.x, at.y, at.z), b.comWorld(new Vector3d()));
+            return true;
+        }
         int was = world.stuckPoints(e, b.pos, b.q, MARGIN, SAMPLE);
         for (double part = 1; part > 0.2; part /= 2) {
             Quaterniond q = new Quaterniond(turn).premul(new Quaterniond().rotateY(lever * spin * k * part)).normalize();
