@@ -103,6 +103,7 @@ public final class PhysicsWorld {
     public static final int SLEEP_TICKS = 15;         // стільки тіків майже стоїть — засинає
     public static final double WAKE_V = 0.25, WAKE_W = 0.3;  // будить сплячу, лише якщо рухається швидше (бл./с, рад/с)
     public static final int LEAF_SUPPORT_POINTS = 2;  // спить на власному листі, якщо листя торкається опори хоч у 2 точках
+    public static final double TOUCH_NEAR = 0.1;      // «торкається» блока: ближче стількох бл.
     public static final int SUPPORT_CHECK = 10;       // сплячі раз на 0,5 с перевіряють, чи є опора
     public static final double HIT_MIN = 2.0;         // (Fij «сильніше б'є»: було 2,5)         // повільніше — не б'є
     public static final double HIT_PER_SPEED = 1.8;   // (було 1,1)   // шкода: 1,1 × швидкість × √(вага/5) …
@@ -118,7 +119,7 @@ public final class PhysicsWorld {
     public static final int MAX_LAID = 800;           // розкладених руками шматків — стільки (далі найстаріший стає купою)
     public static final double FIRM_TOUCH = 0.03;     // щойно покладений: опора не далі стількох блоків під низом
 
-    public static boolean DEBUG = true, DEBUG_BREAK = false, DEBUG_WAKE = false;
+    public static boolean DEBUG = false, DEBUG_BREAK = false, DEBUG_WAKE = false;
     private static final Map<ServerLevel, PhysicsWorld> ALL = new WeakHashMap<>();
     /** Світ закрився — забути його (інакше старий світ лишається в пам'яті; ModForgeEvents.onLevelUnload) */
     public static void forget(net.minecraft.world.level.Level level) {
@@ -165,7 +166,24 @@ public final class PhysicsWorld {
     /** Розбудити тіла, що торкаються місця pos (зламали опору) */
     public void wakeNear(BlockPos pos) {
         AABB box = new AABB(pos).inflate(1.1);
-        for (WoodBodyEntity e : bodies) if (e.getBoundingBox().intersects(box)) e.body.asleep = false;
+        for (WoodBodyEntity e : bodies) if (e.getBoundingBox().intersects(box) && (!e.frozen || touches(e, new AABB(pos).inflate(TOUCH_NEAR)))) e.body.asleep = false;
+    }
+
+    /** Опора поруч змінилась не від гравця (поршень, вогонь, вода, інший мод) — застигле дерево прокидається */
+    public void changedNear(BlockPos pos) {
+        AABB box = new AABB(pos).inflate(TOUCH_NEAR);
+        for (WoodBodyEntity e : bodies) if (e.frozen && e.body.asleep && e.getBoundingBox().intersects(box) && touches(e, box)) e.body.asleep = false;
+    }
+
+    /** Це тіло зрушило чи зникло — застиглі, що на нього спирались, перевіряють опору */
+    void recheck(WoodBodyEntity from) {
+        AABB box = from.getBoundingBox().inflate(TOUCH_NEAR);
+        for (WoodBodyEntity e : bodies) if (e != from && e.frozen && e.getBoundingBox().intersects(box)) e.check = true;
+    }
+
+    private static boolean touches(WoodBodyEntity e, AABB box) {
+        for (Part p : e.body.parts) if (!p.gone && BodyCollision.overlaps(box, e, p, 0)) return true;
+        return false;
     }
 
     // ---------- блоки світу ----------
@@ -255,6 +273,16 @@ public final class PhysicsWorld {
     }
 
     private boolean fits(WoodBodyEntity e, Vector3d pos, org.joml.Quaterniondc q, double margin, double step, boolean blocks) {
+        return stuck(e, pos, q, margin, step, blocks, 1) == 0;
+    }
+
+    /** Скільки точок тіла всередині блоків чи інших тіл, якби стояло так */
+    int stuckPoints(WoodBodyEntity e, Vector3d pos, org.joml.Quaterniondc q, double margin, double step) {
+        return stuck(e, pos, q, margin, step, true, Integer.MAX_VALUE);
+    }
+
+    private int stuck(WoodBodyEntity e, Vector3d pos, org.joml.Quaterniondc q, double margin, double step, boolean blocks, int enough) {
+        int n = 0;
         List<WoodBodyEntity> near = new ArrayList<>();
         Vector3d cw = q.transform(new Vector3d(e.body.com)).add(pos), t = new Vector3d(), l = new Vector3d();
         for (WoodBodyEntity o : bodies) if (o != e && o.body.comWorld(new Vector3d()).distance(cw) < o.body.radius + e.body.radius) near.add(o);
@@ -264,14 +292,14 @@ public final class PhysicsWorld {
             double mx = p.hx - margin, my = p.hy - margin, mz = p.hz - margin;
             for (int i = 0; i <= nx; i++) for (int j = 0; j <= ny; j++) for (int k = 0; k <= nz; k++) {
                 q.transform(t.set(p.c.x + mx * (2.0 * i / nx - 1), p.c.y + my * (2.0 * j / ny - 1), p.c.z + mz * (2.0 * k / nz - 1))).add(pos);
-                if (blocks && solidAt(t.x, t.y, t.z)) return false;
+                if (blocks && solidAt(t.x, t.y, t.z)) { if (++n >= enough) return n; continue; }
                 for (WoodBodyEntity o : near) {
                     o.body.toLocal(t, l);
-                    for (Part op : o.body.parts) if (!op.gone && !op.leaf && op.contains(l.x, l.y, l.z, -margin)) return false;
+                    for (Part op : o.body.parts) if (!op.gone && !op.leaf && op.contains(l.x, l.y, l.z, -margin)) { if (++n >= enough) return n; break; }
                 }
             }
         }
-        return true;
+        return n;
     }
 
     /** Чим тіло вважає блок: −1 — не зламати (земля, камінь, руда, скрині, пень), інакше скільки енергії коштує зламати */
@@ -336,6 +364,7 @@ public final class PhysicsWorld {
 
     private final Set<RigidBody> brokeThisTick = new HashSet<>();
     private final Map<RigidBody, Vector3d[]> ropes = new HashMap<>();
+    private final Map<RigidBody, Vector3d[]> drags = new HashMap<>();     // тягне гравець: місце, швидкість, тертя
     private List<Tether.Link> tethers = List.of();
 
     public void tick() {
@@ -348,11 +377,23 @@ public final class PhysicsWorld {
                 .filter(p -> !(p instanceof net.minecraftforge.common.util.FakePlayer)).toList();
         boolean noPlayers = real.isEmpty();
         long time = level.getGameTime();
-        List<WoodBodyEntity> active = new ArrayList<>();
-        for (WoodBodyEntity e : bodies) {
+        List<WoodBodyEntity> active = new ArrayList<>(), ice = new ArrayList<>();
+        drags.clear();
+        for (WoodBodyEntity e : new ArrayList<>(bodies)) {
             RigidBody b = e.body;
             if (b.dirty) b.recompute();
             if (b.mass <= 0) continue;
+            if (e.frozen) {                                          // застигло — не рахується, поки щось не сталось
+                if (b.asleep && !e.tied()) {
+                    if (e.check) {
+                        e.check = false;
+                        if (!supported(b)) b.asleep = false;
+                    }
+                    if (b.asleep) { ice.add(e); continue; }
+                }
+                e.thaw();
+                b.asleep = false;
+            }
             if (!noPlayers && real.stream().noneMatch(p -> p.distanceToSqr(e) <= ACTIVE_RANGE * ACTIVE_RANGE)) {
                 if (DEBUG_SKIP && e.tickCount % 200 == 0) com.mojang.logging.LogUtils.getLogger().info("[фізика] тіло {} пропущено: гравці {}", e.getId(),
                         real.stream().map(p -> p.getClass().getSimpleName() + " " + p.getName().getString()).toList());
@@ -371,6 +412,24 @@ public final class PhysicsWorld {
                 if (DEBUG_WAKE) com.mojang.logging.LogUtils.getLogger().info("[фізика] тіло {} розбуджено: без опори", e.getId());
             }
             active.add(e);
+        }
+        if (active.isEmpty()) return;
+        // застигле поруч із тілом, що рухається, — тверда опора для нього (і саме перевіряє, чи не висить)
+        int moving = active.size();
+        for (WoodBodyEntity f : ice) {
+            for (int i = 0; i < moving; i++) {
+                RigidBody a = active.get(i).body;
+                if (a.asleep || !close(a, f.body, a.v.length() * 0.05 + 0.5)) continue;
+                active.add(f);
+                if ((time + f.getId()) % SUPPORT_CHECK == 0) f.check = true;
+                break;
+            }
+        }
+        for (int i = 0; i < moving; i++) {
+            WoodBodyEntity e = active.get(i);
+            if (e.dragger == null) continue;
+            Vector3d want = Trunk.pull(level, e);
+            if (want != null) drags.put(e.body, new Vector3d[]{ new Vector3d(e.dragLocal), want, new Vector3d(Trunk.friction(e)) });
         }
         // скільки підкроків: жодна точка не зсувається більше MAX_MOVE
         double maxSpeed = 0;
@@ -421,13 +480,17 @@ public final class PhysicsWorld {
                 System.out.printf("[фізика] %d тіло %d: шарнір %s, нахил %.1f°, w %.2f (вздовж осі %.2f), v %.2f, підкроків %d%n", e.tickCount, e.getId(), e.body.hinged,
                         Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, up.y)))), e.body.w.length(), e.body.w.dot(e.body.axis), e.body.v.length(), sub);
             }
+            if (e.frozen) {
+                if (e.body.asleep) continue;
+                e.thaw();
+            }
             e.afterPhysics();
         }
         // розкладене руками рахується окремо: дрова гравця не вирівнюються через повалений поруч ліс
         for (boolean laid : new boolean[]{ false, true }) {
-            if (bodies.size() <= MAX_BODIES || bodies.stream().filter(e -> e.laid == laid).count() <= (laid ? MAX_LAID : MAX_BODIES)) continue;
+            if (bodies.size() <= MAX_BODIES || bodies.stream().filter(e -> e.laid == laid && (laid || !e.frozen)).count() <= (laid ? MAX_LAID : MAX_BODIES)) continue;
             WoodBodyEntity oldest = null;
-            for (WoodBodyEntity e : bodies) if (e.laid == laid && e.body.asleep && e.holder == null && !e.body.inWater && !e.tethered && e.ropeHorse == null && (oldest == null || e.tickCount > oldest.tickCount)) oldest = e;
+            for (WoodBodyEntity e : bodies) if (e.laid == laid && (laid || !e.frozen) && e.dragger == null && e.body.asleep && e.holder == null && !e.body.inWater && !e.tethered && e.ropeHorse == null && (oldest == null || e.tickCount > oldest.tickCount)) oldest = e;
             if (oldest != null) oldest.toBlocks();
         }
     }
@@ -502,7 +565,7 @@ public final class PhysicsWorld {
         }
         List<Contact> cs = new ArrayList<>();
         worldContacts(b, cs);
-        for (WoodBodyEntity o : bodies) if (o.body != b) bodyContacts(b, o.body, cs);
+        for (WoodBodyEntity o : bodies) if (o.body != b && o.body.mass > 0 && close(b, o.body, 0.1)) bodyContacts(b, o.body, cs);
         for (Contact c : cs) if (c.n.y > 0.3 && !c.leaf) return true;
         // лежить на власній кроні (листя на землі) — теж опора (перевірка 20.12: такий шматок будився раз на 0,5 с, просідав
         // і ніколи не засинав — не ставав блоками); листя, що не тримає, ламається само (LEAF_HOLD)
@@ -554,6 +617,7 @@ public final class PhysicsWorld {
             for (Contact c : cs) if (!c.dead) solve(c);
             // мотузка до коня — разом з дотиками (як і вони): інакше тертя об землю щоразу гасило натяг і колода лишалась позаду
             for (RigidBody b : moving) { Vector3d[] rope = ropes.get(b); if (rope != null) Rope.pull(b, rope[0], rope[1], rope[2], dt); }
+            for (RigidBody b : moving) { Vector3d[] d = drags.get(b); if (d != null) Trunk.pull(b, d[0], d[1]); }
             for (Tether.Link l : tethers) Tether.solve(l);                 // нитки між колодами — теж разом із дотиками
         }
         if (DEBUG) for (Contact c : cs) if (c.jn > 0.3 && c.a.mass > 3)
@@ -569,6 +633,12 @@ public final class PhysicsWorld {
             if (maxJ > JOINT_CHECK && !b.hinged && !brokeThisTick.contains(b)) checkJoints(b, before.get(b), cs, dt);
         }
         for (RigidBody b : moving) if (b.dirty) b.recompute();
+    }
+
+    private static boolean close(RigidBody a, RigidBody b, double gap) {
+        double[] x = a.aabb(), y = b.aabb();
+        for (int i = 0; i < 3; i++) if (x[i] > y[i + 3] + gap || y[i] > x[i + 3] + gap) return false;
+        return true;
     }
 
     private static boolean overlap(RigidBody a, RigidBody b) {
@@ -808,6 +878,8 @@ public final class PhysicsWorld {
             // відірвалось від пня — низ стовбура ще в ньому: з'їжджає, а не вистрілює вгору
             if (c.stump) { c.bias = Math.min(c.bias, STUMP_BIAS); c.target = 0; }
             c.mu = c.leaf ? LEAF_FRICTION : FRICTION;
+            Vector3d[] drag = drags.get(c.a);
+            if (drag != null) c.mu = drag[2].x;                       // тягнуть по льоду чи снігу
             c.cap = LEAF_HOLD * dt;
             if (c.block != null && broken.contains(c.block)) { c.dead = true; continue; }
             // листок від сильного удару ламається
@@ -1161,7 +1233,7 @@ public final class PhysicsWorld {
             Vector3d evd = new Vector3d(ev.x * 20, ev.y * 20, ev.z * 20);
             // 1) удар — лише швидке тіло, за справжнім (повернутим) бруском
             // свого коня колода на мотузці не б'є (Fij: «б'є коня до смерті»)
-            if (speed > HIT_MIN && en instanceof LivingEntity le && !(en instanceof Player pl && pl.isCreative()) && !en.getUUID().equals(owner.ropeHorse)) {
+            if (speed > HIT_MIN && en instanceof LivingEntity le && !(en instanceof Player pl && pl.isCreative()) && !en.getUUID().equals(owner.ropeHorse) && en != owner.dragger) {
                 b.toLocal(center, lp);
                 double hw = eb.getXsize() / 2, hh = eb.getYsize() / 2;
                 for (Part p : b.parts) {
@@ -1229,7 +1301,7 @@ public final class PhysicsWorld {
                 b.toWorld(part.samples[k], part.samples[k + 1], part.samples[k + 2], p);
                 BlockPos pos = BlockPos.containing(p.x, p.y, p.z);
                 BlockState s = level.getBlockState(pos);
-                if (s.isAir() || !s.getFluidState().isEmpty()) continue;
+                if (s.isAir() || !s.getFluidState().isEmpty() || s.is(BlockTags.SNOW)) continue;      // сніг не зникає: по ньому тягнуть (Fij, 27.12)
                 if (s.is(BlockTags.LEAVES)) {
                     // Fij (24.12): крона дерева, що стоїть, лишається цілою — колода продирається крізь неї, листя лише шелестить і
                     // гальмує (кожен листок раз); решту листя (повалених дерев, поставлене) ламає, як було

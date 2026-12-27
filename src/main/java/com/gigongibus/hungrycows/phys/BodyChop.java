@@ -276,6 +276,7 @@ public final class BodyChop {
             }
             WoodBodyEntity ne = new WoodBodyEntity(level, nb, logs ? WoodBodyEntity.TREE : WoodBodyEntity.PIECE);
             ne.laid = e.laid;
+            ne.moved = e.moved;
             ne.parted = e.parted || index < 0;
             level.addFreshEntity(ne);
             fresh.add(ne);

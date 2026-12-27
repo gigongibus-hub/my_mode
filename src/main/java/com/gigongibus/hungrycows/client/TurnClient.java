@@ -8,6 +8,7 @@ import com.gigongibus.hungrycows.phys.BodyChop;
 import com.gigongibus.hungrycows.phys.BodyCollision;
 import com.gigongibus.hungrycows.phys.Part;
 import com.gigongibus.hungrycows.phys.Tether;
+import com.gigongibus.hungrycows.phys.Trunk;
 import com.gigongibus.hungrycows.phys.TurnPacket;
 import com.gigongibus.hungrycows.phys.Turning;
 import com.gigongibus.hungrycows.phys.WoodBodyEntity;
@@ -45,7 +46,12 @@ public final class TurnClient {
     public static final int WAIT_TICKS = 10;        // клацнув — стільки тіків чекає відповіді сервера (і не ходить)
     public static final int RESEND_TICKS = 10;      // натиснуті клавіші нагадує серверу раз на стільки
 
-    private static WoodBodyEntity held;
+    public static final float LOOK_SIDE = 40;       // тягне задом: убік від стовбура голову повертає не далі (градусів)
+    // руки від першої особи, поки тягне (бл. від очей), і від третьої (рад)
+    public static final float FIST_X = 0.24F, FIST_Y = -0.46F, FIST_Z = -0.95F, SHOULDER_X = 0.55F, SHOULDER_Y = -0.62F, SHOULDER_Z = 0.1F;
+    public static final float ARM_X = -0.75F, ARM_IN = 0.18F, LEAN = -0.14F;
+
+    private static WoodBodyEntity held, dragged;
     private static int waiting, sinceSent;
     private static byte sent;
 
@@ -53,6 +59,17 @@ public final class TurnClient {
     public static void onClick(InputEvent.InteractionKeyMappingTriggered e) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
+        if (dragged != null) {                                        // тягне: ще раз ПКМ — відпустити
+            if (e.isUseItem() && waiting == 0) { send(TurnPacket.STOP, -1, BlockPos.ZERO, (byte) 0); waiting = WAIT_TICKS / 2; }
+            e.setCanceled(true);
+            e.setSwingHand(false);
+            return;
+        }
+        if (e.isAttack() && !e.isCanceled() && held == null && hit(mc)) {
+            e.setCanceled(true);
+            e.setSwingHand(true);
+            return;
+        }
         if (held != null || waiting > 0) {                            // руки зайняті
             e.setCanceled(true);
             e.setSwingHand(false);
@@ -93,6 +110,24 @@ public final class TurnClient {
         e.setSwingHand(false);
     }
 
+    /** Удар без сокири (або в листок) по фізичному дереву, якщо воно ближче за блок чи істоту під прицілом */
+    private static boolean hit(Minecraft mc) {
+        Vec3 eye = mc.player.getEyePosition(), look = mc.player.getLookAngle();
+        double limit = mc.hitResult != null && mc.hitResult.getType() != HitResult.Type.MISS ? Math.min(Trunk.REACH, mc.hitResult.getLocation().distanceTo(eye)) : Trunk.REACH;
+        boolean axe = Chopping.holdsAxe(mc.player) && !mc.player.isShiftKeyDown();
+        WoodBodyEntity best = null;
+        for (WoodBodyEntity b : BodyCollision.near(mc.level, mc.player.getBoundingBox().inflate(Trunk.REACH))) {
+            if (axe && BodyChop.pick(b.body, eye, look, limit) != null) return false;      // сокирою — рубати (`ChopClient`), і крізь листя
+            double[] h = Trunk.pick(b.body, eye, look, limit);
+            if (h == null) continue;
+            limit = h[1];
+            best = b;
+        }
+        if (best == null || best.isPiece()) return false;
+        send(TurnPacket.HIT, best.getId(), BlockPos.ZERO, (byte) 0);
+        return true;
+    }
+
     private static void send(byte what, int entity, BlockPos pos, byte keys) {
         ModNetwork.CHANNEL.sendToServer(new TurnPacket(what, entity, pos, keys));
     }
@@ -101,11 +136,13 @@ public final class TurnClient {
     public static void onTick(TickEvent.ClientTickEvent e) {
         if (e.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
-        held = null;
+        held = dragged = null;
         if (mc.player == null || mc.level == null) { waiting = 0; return; }
         if (waiting > 0) waiting--;
         for (WoodBodyEntity b : BodyCollision.near(mc.level, mc.player.getBoundingBox().inflate(Turning.REACH + 2)))
             if (b.holderId() == mc.player.getId()) held = b;
+            else if (b.draggerId(null) == mc.player.getId()) dragged = b;
+        if (dragged != null) { face(mc); return; }
         if (held == null) { sent = 0; return; }
         waiting = 0;
         if (!Turning.ready(mc.player) || mc.screen != null) { send(TurnPacket.STOP, -1, BlockPos.ZERO, (byte) 0); held = null; return; }
@@ -120,6 +157,49 @@ public final class TurnClient {
         send(TurnPacket.KEYS, -1, BlockPos.ZERO, k);
     }
 
+    /** Тягне — обличчям до стовбура: іде задом */
+    private static void face(Minecraft mc) {
+        Vector3d k = new Vector3d();
+        dragged.draggerId(k);
+        dragged.body.toWorld(k.x, k.y, k.z, k);
+        float to = (float) Math.toDegrees(Math.atan2(k.z - mc.player.getZ(), k.x - mc.player.getX())) - 90;
+        float off = net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot() - to);
+        if (Math.abs(off) > LOOK_SIDE) mc.player.setYRot(mc.player.getYRot() - (off - Math.signum(off) * LOOK_SIDE) * 0.5F);
+        mc.player.setSprinting(false);
+    }
+
+    /** Чи тягне цей гравець стовбур (для пози — і чужих) */
+    private static boolean drags(net.minecraft.world.entity.Entity p) {
+        for (WoodBodyEntity b : BodyCollision.near(p.level(), p.getBoundingBox().inflate(Trunk.LET_GO + 1))) if (b.draggerId(null) == p.getId()) return true;
+        return false;
+    }
+
+    /** З `PlayerModelMixin`: обидві руки тримають стовбур перед собою, тулуб відхилений назад */
+    public static void pose(net.minecraft.client.model.PlayerModel<?> m, net.minecraft.world.entity.LivingEntity e) {
+        if (!(e instanceof net.minecraft.world.entity.player.Player) || !drags(e)) return;
+        m.body.xRot += LEAN;
+        m.rightArm.xRot = m.leftArm.xRot = ARM_X;
+        m.rightArm.yRot = -ARM_IN;
+        m.leftArm.yRot = ARM_IN;
+        m.rightArm.zRot = m.leftArm.zRot = 0;
+        m.rightSleeve.copyFrom(m.rightArm);
+        m.leftSleeve.copyFrom(m.leftArm);
+        m.jacket.copyFrom(m.body);
+    }
+
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.HIGHEST)
+    public static void onHand(net.minecraftforge.client.event.RenderHandEvent e) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || dragged == null) return;
+        e.setCanceled(true);
+        if (e.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND || mc.player.isInvisible()) return;
+        PoseStack pose = e.getPoseStack();
+        float bob = Math.abs(net.minecraft.util.Mth.cos(mc.player.walkDist * (float) Math.PI)) * CarryClient.FP_BOB;
+        for (int side = -1; side <= 1; side += 2)
+            PlayerAnims.arm(pose, e.getMultiBufferSource(), e.getPackedLight(), side > 0, new org.joml.Vector3f(side * FIST_X, FIST_Y + bob, FIST_Z),
+                    new org.joml.Vector3f(side * SHOULDER_X, SHOULDER_Y + bob, SHOULDER_Z), new org.joml.Vector3f(1, 0, 0));
+    }
+
     private static boolean key(Minecraft mc, int code) {
         return InputConstants.isKeyDown(mc.getWindow().getWindow(), code);
     }
@@ -127,8 +207,9 @@ public final class TurnClient {
     /** Поки тримає дерево — клавіші ходіння повертають його, а не ведуть гравця */
     @SubscribeEvent
     public static void onMove(MovementInputUpdateEvent e) {
-        if (held == null && waiting == 0) return;
         var in = e.getInput();
+        if (dragged != null) { in.jumping = false; return; }
+        if (held == null && waiting == 0) return;
         in.forwardImpulse = in.leftImpulse = 0;
         in.up = in.down = in.left = in.right = in.jumping = false;
     }

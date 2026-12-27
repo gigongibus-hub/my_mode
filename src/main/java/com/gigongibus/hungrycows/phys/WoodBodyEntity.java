@@ -51,6 +51,7 @@ import java.util.BitSet;
 public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final int TREE_REST_TICKS = 400;     // дерево лежить нерухомо 20 с — стає блоками
+    public static final int FREEZE_TICKS = 40;         // дерево лежить нерухомо 2 с — «застигло»: стоїть, як упало, і більше не рахується (Fij, 27.12)
     public static final int PIECE_REST_TICKS = 30;     // шматок — 1,5 с, і стає купою (рубати далі; було 3 с)
     public static final int CHIP_VOLUME = 60;          // тріска — до 60 кубічних пікселів …
     public static final double CHIP_FLAT = 0.9;        // … лежить пласко, коли нахилена менше ~25°
@@ -83,6 +84,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     // дерево ось-ось стане блоками (Fij, 23.12: «різко розвертається»): куди плавно їде кожна частина (місце; вісь — у «A»; 3 — зникне)
     private static final EntityDataAccessor<CompoundTag> DATA_GLIDE = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private int glide = -1;                            // сервер: скільки тіків уже довертається (−1 — ні)
+    public Object clientMesh;                          // гравець: готовий малюнок (`client/WoodMesh`)
     public Object clientLight;                         // гравець: світло й тіні тіла (`client/BodyLight`)
     public long glideNanos;                            // гравець: коли почало
 
@@ -93,6 +95,19 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     public final java.util.List<Tether.Tie> ties = new java.util.ArrayList<>();
     public boolean tethered;
     private static final EntityDataAccessor<CompoundTag> DATA_TIES = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);
+
+    // ЗАСТИГЛЕ ДЕРЕВО (Fij, 27.12: «щоб дерево ставало блоком, але впало не звично»): лежить так, як упало, тверде, а гра його не рахує — ні
+    // падіння, ні ваги, ні опори. Прокидається (`body.asleep` = false) лише від події: рубають, штовхають, вибух, зникла опора, хтось налетів.
+    public boolean frozen;
+    boolean check;                                     // щось поруч змінилось — раз перевірити, чи є ще опора
+    /** Зсунули руками (удар, перетягування): по сітці блоків уже не вирівнюється */
+    public boolean moved;
+    long lastNudge;
+    // гравець тягне за собою (`Trunk`): хто, за яке місце (система тіла), на чому лежить
+    net.minecraft.server.level.ServerPlayer dragger;
+    final Vector3d dragLocal = new Vector3d();
+    double[] dragGround;
+    private static final EntityDataAccessor<CompoundTag> DATA_DRAG = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);
 
     public RigidBody body = new RigidBody();
     public byte kind = TREE;
@@ -135,6 +150,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         entityData.define(DATA_TIES, new CompoundTag());
         entityData.define(DATA_GLIDE, new CompoundTag());
         entityData.define(DATA_HOLDER, -1);
+        entityData.define(DATA_DRAG, new CompoundTag());
     }
 
     private void syncQ() {
@@ -195,11 +211,13 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         // зникла назавжди (стала блоками, розсипалась) — її нитки падають на землю; вивантаження чанка — ні
         if (!level().isClientSide && !ties.isEmpty() && getRemovalReason() != null && getRemovalReason().shouldDestroy()) Tether.dropAll(this);
         BodyCollision.remove(this);
-        if (level() instanceof ServerLevel sl) PhysicsWorld.of(sl).remove(this);
+        if (dragger != null) setDragger(null, null);
+        if (level() instanceof ServerLevel sl) { PhysicsWorld.of(sl).remove(this); PhysicsWorld.of(sl).recheck(this); }
     }
 
     @Override
     public void tick() {
+        if (frozen && body.asleep) return;
         super.tick();
         if (level().isClientSide) {
             prevQ.set(curQ);
@@ -304,7 +322,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         setPos(b.pos.x, b.pos.y, b.pos.z);
         world.entities(this);
         b.asleepTicks = b.asleep ? b.asleepTicks + 1 : 0;
-        if (laid && !b.asleep && !b.inWater && tickCount - freeSince > MAX_AGE) { b.asleep = true; b.v.zero(); b.w.zero(); free(); }
+        if ((laid || restsForever() && !b.hinged && !tied() && dragger == null) && !b.asleep && !b.inWater && tickCount - freeSince > MAX_AGE) { b.asleep = true; b.v.zero(); b.w.zero(); free(); }
         // на воді — завжди фізичне (Fij, 21.11): пливе, гойдається, тече за водою; блоками не стає
         if (!b.inWater && ropeHorse == null && !tethered && (b.asleepTicks >= (kind == TREE && !turned ? TREE_REST_TICKS : PIECE_REST_TICKS) && !staysAsLies()
                 || !b.asleep && tickCount - freeSince > MAX_AGE)) {
@@ -313,6 +331,12 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         } else if (glide >= 0) {                                       // штовхнули, прив'язали — знову просто тіло
             glide = -1;
             entityData.set(DATA_GLIDE, new CompoundTag());
+        }
+        if (b.asleepTicks >= FREEZE_TICKS && canSettle()) {
+            frozen = true;
+            check = false;
+            syncQ();
+            return;
         }
         if (kind == PIECE && !b.inWater && ropeHorse == null && !tethered && jammed(level)) {
             if (insideTicks < INSIDE_TICKS && staysAsLies()) { b.asleep = true; b.v.zero(); b.w.zero(); jamTicks = 0; }   // тремтить косо — хай уже лежить
@@ -399,7 +423,74 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     }
 
     private boolean staysAsLies() {
-        return laid || parted && body.leafMass <= 0 && besideTrunk() || (kind == PIECE || body.leafMass <= 0) && turnToGrid() > SETTLE_TURN_DEG && !leaningChip();
+        return laid || restsForever() || parted && body.leafMass <= 0 && besideTrunk() || (kind == PIECE || body.leafMass <= 0) && turnToGrid() > SETTLE_TURN_DEG && !leaningChip();
+    }
+
+    /** Дерево з кроною або стовбур, який уже зсували руками, — блоками по сітці не стає ніколи, лежить, як упало (Fij, 27.12) */
+    private boolean restsForever() {
+        return kind == TREE && (body.leafMass > 0 || moved);
+    }
+
+    private boolean canSettle() {
+        return body.asleep && !body.inWater && !body.hinged && holder == null && dragger == null && !tied()
+                && (kind == TREE || laid || body.mass >= PhysicsWorld.PUSHABLE_MASS)
+                && (laid || restsForever() || (kind == PIECE || body.leafMass <= 0) && turnToGrid() > SETTLE_TURN_DEG && !leaningChip());
+    }
+
+    /** Знову рахується */
+    void thaw() {
+        if (!frozen) return;
+        frozen = false;
+        body.still = body.asleepTicks = 0;
+        free();
+        PhysicsWorld.of((ServerLevel) level()).recheck(this);
+    }
+
+    /** Переставити тіло руками (удар, `Trunk`): трохи відлежується й знову застигає */
+    void moveTo(Vector3d pos, org.joml.Quaterniond q) {
+        body.pos.set(pos);
+        body.q.set(q);
+        body.updateWorld();
+        body.v.zero();
+        body.w.zero();
+        body.asleep = false;
+        body.landed = true;
+        body.still = body.asleepTicks = 0;
+        moved = true;
+        thaw();
+        free();
+        setPos(pos.x, pos.y, pos.z);
+        syncQ();
+    }
+
+    /** Сервер: гравець узявся тягти (null — відпустив) */
+    void setDragger(net.minecraft.server.level.ServerPlayer p, Vector3d local) {
+        if (p == null && dragger != null) Trunk.slow(dragger, 0);
+        dragger = p;
+        dragGround = null;
+        CompoundTag t = new CompoundTag();
+        if (p != null) {
+            dragLocal.set(local);
+            t.putInt("P", p.getId());
+            t.putDouble("X", local.x);
+            t.putDouble("Y", local.y);
+            t.putDouble("Z", local.z);
+            moved = true;
+        }
+        entityData.set(DATA_DRAG, t);
+        thaw();
+        body.asleep = false;
+        body.landed = true;
+        body.still = body.asleepTicks = 0;
+        free();
+    }
+
+    /** Id гравця, що тягне (−1 — ніхто), і місце, за яке взявся (система тіла); і в гравця */
+    public int draggerId(Vector3d local) {
+        CompoundTag t = entityData.get(DATA_DRAG);
+        if (!t.contains("P")) return -1;
+        if (local != null) local.set(t.getDouble("X"), t.getDouble("Y"), t.getDouble("Z"));
+        return t.getInt("P");
     }
 
     /** Дрібна тріска, що сперлась сторчма на інші (Fij, 25.12): не лишається стирчати — лягає в купу; пласкі лежать, як упали */
@@ -428,6 +519,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     private int freeSince;                             // тік, коли востаннє штовхнули чи відпустили
 
     void setHolder(net.minecraft.server.level.ServerPlayer p) {
+        thaw();
+        if (kind == TREE && !turned && body.parts.stream().filter(x -> !x.gone && !x.leaf).count() > 1) moved = true;   // стовбур лежить, як його повернули
         holder = p;
         holdKeys = 0;
         entityData.set(DATA_HOLDER, p == null ? -1 : p.getId());
@@ -772,6 +865,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         if (DATA_GONE.equals(key)) {
             BitSet g = BitSet.valueOf(entityData.get(DATA_GONE).getLongArray("G"));
             for (int i = 0; i < body.parts.size(); i++) body.parts.get(i).gone = g.get(i);
+            body.boxDirty();
             refreshDimensions();
         }
         if (DATA_GLIDE.equals(key)) glideNanos = System.nanoTime();
@@ -831,6 +925,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         if (turned) tag.putBoolean("Turned", true);
         if (plain) tag.putBoolean("Plain", true);
         if (laid) tag.putBoolean("Laid", true);
+        if (moved) tag.putBoolean("Moved", true);
+        if (frozen) tag.putBoolean("Frozen", true);
         if (parted) tag.putBoolean("Parted", true);
         RigidBody b = body;
         putD(tag, "State", new double[]{ b.pos.x, b.pos.y, b.pos.z, b.q.x, b.q.y, b.q.z, b.q.w, b.v.x, b.v.y, b.v.z, b.w.x, b.w.y, b.w.z });
@@ -865,6 +961,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         turned = tag.getBoolean("Turned");
         plain = tag.getBoolean("Plain");
         laid = tag.getBoolean("Laid");
+        moved = tag.getBoolean("Moved");
+        frozen = tag.getBoolean("Frozen") && tag.getBoolean("Asleep");
         parted = beside = tag.getBoolean("Parted");
         RigidBody b = new RigidBody();
         for (Tag t : tag.getList("Parts", Tag.TAG_COMPOUND)) b.parts.add(Part.load((CompoundTag) t, level()));

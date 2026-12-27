@@ -44,10 +44,12 @@ public final class Turning {
 
     /** Взяти фізичне тіло */
     public static boolean hold(ServerPlayer p, WoodBodyEntity e) {
-        if (!ready(p) || e.isRemoved() || e.left() || e.holder != null || e.body.hinged || e.ropeHorse != null || e.tethered || !e.ties.isEmpty()) return false;
+        if (!ready(p) || e.isRemoved() || e.left() || e.holder != null || e.dragger != null || e.body.hinged || e.ropeHorse != null || e.tethered || !e.ties.isEmpty()) return false;
         if (e.body.dirty) e.body.recompute();
         if (far(p, e)) return false;
-        if (e.body.mass > MAX_MASS) {                                 // заважка: лише рипнула
+        // цілий стовбур на льоду чи снігу — тягти за собою; на землі — лише крутити по колу (Fij, 27.12)
+        if (e.kind == WoodBodyEntity.TREE && Trunk.slides(p.serverLevel(), e.body)) return Trunk.grab(p, e);
+        if (e.body.mass > MAX_MASS && e.kind != WoodBodyEntity.TREE) {                                 // заважка: лише рипнула
             e.level().playSound(null, e.blockPosition(), SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 0.8F, 0.5F);
             return false;
         }
@@ -79,14 +81,19 @@ public final class Turning {
         } else {
             boolean fallen = FallenLogs.get(level).isFallen(level, pos);
             if (!freeLog(level, pos) && (!fallen || !p.getMainHandItem().isEmpty())) return null;
+            if (fallen) {                                             // повалений стовбур — одне ціле (Fij, 27.12): береться весь
+                e = Physics.wake(level, pos, Vec3.ZERO, Vec3.atCenterOf(pos));
+                if (e == null) return null;
+                e.turned = e.body.parts.size() == 1;
+                return hold(p, e) ? e : null;
+            }
             RigidBody b = new RigidBody();
             b.parts.add(Part.block(level.getBlockState(pos), new Vector3d(), PhysicsWorld.LOG_MASS, false));
             b.pos.set(pos.getX(), pos.getY(), pos.getZ());
             b.recompute();
-            FallenLogs.get(level).unmark(pos);
             level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
             e = new WoodBodyEntity(level, b, WoodBodyEntity.TREE);
-            e.plain = !fallen;
+            e.plain = true;
             e.turned = true;
             level.addFreshEntity(e);
         }
@@ -96,7 +103,10 @@ public final class Turning {
 
     /** Випустити все, що тримає гравець */
     public static void release(ServerPlayer p) {
-        for (WoodBodyEntity e : PhysicsWorld.of(p.serverLevel()).bodies()) if (e.holder == p) e.setHolder(null);
+        for (WoodBodyEntity e : PhysicsWorld.of(p.serverLevel()).bodies()) {
+            if (e.holder == p) e.setHolder(null);
+            if (e.dragger == p) e.setDragger(null, null);
+        }
     }
 
     public static void keys(ServerPlayer p, byte keys) {
@@ -122,6 +132,17 @@ public final class Turning {
         }
         q.normalize();
         Vector3d com = b.comWorld(new Vector3d());
+        if (b.mass > MAX_MASS) {                                      // велике — лише по колу, на місці, і поки ніщо не заважає
+            if (yaw == 0) return;
+            Quaterniond turn = new Quaterniond(b.q).premul(new Quaterniond().rotateY(yaw * a)).normalize();
+            Vector3d at = place(b, turn, com.x, com.y, com.z);
+            if (world.stuckPoints(e, at, turn, Trunk.MARGIN, Trunk.SAMPLE) > world.stuckPoints(e, b.pos, b.q, Trunk.MARGIN, Trunk.SAMPLE)) return;
+            b.q.set(turn);
+            b.pos.set(at);
+            b.updateWorld();
+            e.setPos(at.x, at.y, at.z);
+            return;
+        }
         // де так вільно: на місці; заважають сусіди — трохи вбік; і вбік ніяк — над ними
         double rest = e.holdFloor + LIFT - lowest(b, q);
         Vector3d want = room(e, world, q, com.x, rest, com.z);

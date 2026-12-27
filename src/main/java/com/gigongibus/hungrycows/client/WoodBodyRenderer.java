@@ -39,10 +39,53 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
         byte[] axes = plan.getByteArray("A");
         Quaternionf whole = plan.contains("Q0") ? new Quaternionf(plan.getFloat("Q0"), plan.getFloat("Q1"), plan.getFloat("Q2"), plan.getFloat("Q3")) : null;   // усе дерево разом
         float gl = cells.length == 0 ? 0 : smooth((System.nanoTime() - e.glideNanos) / 5.0E7F / WoodBodyEntity.GLIDE_TICKS);
-        BodyLight.Lit lit = BodyLight.of(e).new Lit();
+        BodyLight shade = BodyLight.of(e);
+        List<Runnable> cuts = new ArrayList<>();
+        // лежить нерухомо — готовий малюнок із пам'яті відеокарти (`WoodMesh`), інакше — кожну грань щокадру
+        if (cells.length == 0 && shade.restTicks >= WoodMesh.AFTER_TICKS && WoodMesh.allowed()) {
+            WoodMesh.draw(e, shade.stamp, q, pose, (own, b) -> parts(e, q, origin, cells, axes, whole, gl, own, b, shade, new ArrayList<>()));
+            seams(e, q, origin, pose, buf, cuts);
+        } else parts(e, q, origin, cells, axes, whole, gl, pose, buf, shade, cuts);
+        for (Runnable r : cuts) r.run();
+        rope(e, partial, pose, buf, q, origin);
+        ties(e, partial, pose, buf, q, origin);
+        super.render(e, yaw, partial, pose, buf, light);
+    }
+
+    /** Лінії стиків і засічок на шматках тіла: товщина залежить від відстані, тож щокадру */
+    private static void seams(WoodBodyEntity e, Quaternionf q, net.minecraft.world.phys.Vec3 origin, PoseStack pose, MultiBufferSource buf, List<Runnable> cuts) {
+        for (Part p : e.body.parts) {
+            if (p.gone || p.kind != Part.PIECE || p.piece.cut == 0 && p.piece.notchAxis < 0) continue;
+            Vector3f wc = q.transform(new Vector3f((float) p.c.x, (float) p.c.y, (float) p.c.z));
+            pose.pushPose();
+            pose.mulPose(q);
+            toPiece(p, pose);
+            cut(e, p, copy(pose.last()), wc, origin, buf, cuts);
+            pose.popPose();
+        }
+    }
+
+    private static void cut(WoodBodyEntity e, Part p, PoseStack.Pose at, Vector3f wc, net.minecraft.world.phys.Vec3 origin, MultiBufferSource buf, List<Runnable> cuts) {
+        int l = light(e, origin.x + wc.x, origin.y + wc.y, origin.z + wc.z);
+        cuts.add(() -> {
+            PoseStack own = new PoseStack();
+            own.last().pose().set(at.pose());
+            own.last().normal().set(at.normal());
+            WoodPileRenderer.drawCuts(p.piece, own, buf, l);
+        });
+    }
+
+    /** Шматок малюється в пікселях свого місця в колоді (щоб текстура складалась) */
+    private static void toPiece(Part p, PoseStack pose) {
+        pose.translate(p.c.x - (p.piece.x + p.piece.sx / 2.0) / 16, p.c.y - (p.piece.y + p.piece.sy / 2.0) / 16, p.c.z - (p.piece.z + p.piece.sz / 2.0) / 16);
+    }
+
+    /** Усі частини тіла (без ліній, мотузок і ниток) */
+    private static void parts(WoodBodyEntity e, Quaternionf q, net.minecraft.world.phys.Vec3 origin, long[] cells, byte[] axes, Quaternionf whole, float gl,
+                              PoseStack pose, MultiBufferSource buf, BodyLight shade, List<Runnable> cuts) {
+        BodyLight.Lit lit = shade.new Lit();
         // за видом малювання (колоди, листя…): гра закінчує один вид, щойно почато інший
         java.util.Map<RenderType, List<Runnable>> blocks = new java.util.LinkedHashMap<>();
-        List<Runnable> cuts = new ArrayList<>();
         for (int i = 0; i < e.body.parts.size(); i++) {
             Part p = e.body.parts.get(i);
             if (p.gone) continue;
@@ -65,23 +108,13 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
                     pose.translate(-p.c.x, -p.c.y, -p.c.z);
                 }
                 Quaternionf pieceTurn = turn;
-                // шматок малюється в пікселях свого місця в колоді (щоб текстура складалась)
-                pose.translate(p.c.x - (p.piece.x + p.piece.sx / 2.0) / 16, p.c.y - (p.piece.y + p.piece.sy / 2.0) / 16,
-                        p.c.z - (p.piece.z + p.piece.sz / 2.0) / 16);
+                toPiece(p, pose);
                 PoseStack.Pose at = copy(pose.last());
                 blocks.computeIfAbsent(RenderType.solid(), t -> new ArrayList<>())
                         .add(() -> {
                             WoodPileRenderer.drawPiece(p.piece, buf.getBuffer(RenderType.solid()), at, lit.set(p), e.level(), pieceTurn);
                         });
-                if (p.piece.cut != 0 || p.piece.notchAxis >= 0) {
-                    int l = light(e, origin.x + wc.x, origin.y + wc.y, origin.z + wc.z);
-                    cuts.add(() -> {
-                        PoseStack own = new PoseStack();
-                        own.last().pose().set(at.pose());
-                        own.last().normal().set(at.normal());
-                        WoodPileRenderer.drawCuts(p.piece, own, buf, l);
-                    });
-                }
+                if (p.piece.cut != 0 || p.piece.notchAxis >= 0) cut(e, p, at, wc, origin, buf, cuts);
             } else if (p.state != null && gl > 0 && i < cells.length) {   // дерево стає блоками: кожна частина плавно їде на своє місце
                 pose.popPose();
                 pose.pushPose();
@@ -105,10 +138,6 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
             pose.popPose();
         }
         for (var kind : blocks.values()) for (Runnable r : kind) r.run();
-        for (Runnable r : cuts) r.run();
-        rope(e, partial, pose, buf, q, origin);
-        ties(e, partial, pose, buf, q, origin);
-        super.render(e, yaw, partial, pose, buf, light);
     }
 
     private static PoseStack.Pose copy(PoseStack.Pose p) {

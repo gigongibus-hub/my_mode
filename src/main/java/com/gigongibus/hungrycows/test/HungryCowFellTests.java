@@ -710,7 +710,7 @@ public class HungryCowFellTests {
         h.succeed();
     }
 
-    private static void cutTo(ServerLevel lvl, BlockPos abs, float depth) {
+    static void cutTo(ServerLevel lvl, BlockPos abs, float depth) {
         lvl.setBlock(abs, Felling.FELLING_CUT.get().defaultBlockState(), 3);
         if (lvl.getBlockEntity(abs) instanceof FellingCutBlockEntity be) { be.start(Direction.EAST, Felling.DEFAULT_AT, "oak", 1, Direction.Axis.Y, false); be.deepen(depth); }
     }

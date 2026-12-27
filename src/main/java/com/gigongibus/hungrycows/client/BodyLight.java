@@ -40,6 +40,9 @@ public final class BodyLight {
     private float[] sky, block, open, worldFull;     // що є зараз: світло 0–15, пускає світло 0–1, зайнято світом 0–1
     private float brightestSky, brightestBlock;
     private int lastTick = Integer.MIN_VALUE;
+    /** Відбиток світла (змінився — `WoodMesh` перемалювати) і скільки тіків тіло вже не рухається */
+    int stamp, restTicks;
+    private int movedTick = Integer.MIN_VALUE;
     private final Vector3d lastPos = new Vector3d();
     private final Quaternionf lastQ = new Quaternionf();
 
@@ -155,6 +158,8 @@ public final class BodyLight {
         boolean first = lastTick == Integer.MIN_VALUE;
         Vector3d pos = new Vector3d(e.getX(), e.getY(), e.getZ());
         boolean still = !first && pos.distanceSquared(lastPos) < 1e-6 && Math.abs(lastQ.dot(e.curQ)) > 0.999999F;
+        if (!still) movedTick = tick;
+        restTicks = tick - movedTick;
         if (still && tick - lastTick < REST_EVERY && tick > lastTick) return;
         float k = first ? 1 : 1 - (float) Math.pow(1 - EASE, Math.max(1, tick - lastTick));
         lastTick = tick;
@@ -173,6 +178,7 @@ public final class BodyLight {
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         Vector3f v = new Vector3f();
         brightestSky = brightestBlock = 0;
+        int hash = goneCount;
         for (int i : need) {
             v.set((float) (refX + mx + i % nx), (float) (refY + my + i / (nx * nz)), (float) (refZ + mz + i / nx % nz));
             e.curQ.transform(v);
@@ -194,7 +200,9 @@ public final class BodyLight {
             }
             open[i] += (o - open[i]) * k;
             worldFull[i] += (f - worldFull[i]) * k;
+            hash = hash * 31 + Math.round(sky[i] * 8) + Math.round(block[i] * 8) * 131 + Math.round(open[i] * 8) * 17161 + Math.round(worldFull[i] * 8) * 2248091;
         }
+        stamp = hash;
     }
 
     /** Світло однієї частини: `set` — чия, `face` — котра грань, `at` — точка на ній */

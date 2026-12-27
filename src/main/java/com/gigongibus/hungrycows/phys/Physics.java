@@ -39,7 +39,6 @@ public final class Physics {
     }
 
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
-    public static final double PUNCH_LOG = 0.5;      // ЛКМ по поваленій колоді (без сокири): поштовх (маса × бл./с; Fij «важче»: було 1,2)
     public static final int WAKE_LEAF_STEPS = 2;     // разом з колодами прокидається листя до 2 кроків від них
     public static final int WAKE_MAX = 300;
 
@@ -79,7 +78,14 @@ public final class Physics {
         }));
     }
 
-    /** ЛКМ без сокири по колоді поваленого дерева — тіло знову фізичне й відчуває поштовх */
+    /** Блок зник чи став водою — застигле дерево, що на нього спиралось, прокидається (`PhysicsWorld.changedNear`) */
+    @SubscribeEvent
+    public static void onNeighbour(BlockEvent.NeighborNotifyEvent e) {
+        if (e.getLevel() instanceof ServerLevel level && PhysicsWorld.exists(level) && !PhysicsWorld.of(level).bodies().isEmpty()
+                && e.getState().getCollisionShape(level, e.getPos()).isEmpty()) PhysicsWorld.of(level).changedNear(e.getPos());
+    }
+
+    /** ЛКМ без сокири по колоді поваленого дерева — стовбур ледь зсувається від удару (Fij, 27.12; `Trunk.nudge`) */
     @SubscribeEvent
     public static void onLeftClick(PlayerInteractEvent.LeftClickBlock e) {
         if (!(e.getLevel() instanceof ServerLevel level) || e.getAction() != PlayerInteractEvent.LeftClickBlock.Action.START) return;
@@ -89,8 +95,10 @@ public final class Physics {
         if (!FallenLogs.get(level).isFallen(level, e.getPos())) return;
         e.setCanceled(true);
         Vec3 look = p.getLookAngle();
-        double k = PUNCH_LOG * (p.isSprinting() ? 1.5 : 1);
-        wake(level, e.getPos(), look.scale(k), p.getEyePosition().add(look.scale(Math.sqrt(p.distanceToSqr(Vec3.atCenterOf(e.getPos()))) - 0.4)));
+        var hit = p.pick(Trunk.REACH + 1, 1, false);
+        Vec3 at = hit instanceof net.minecraft.world.phys.BlockHitResult bh && bh.getBlockPos().equals(e.getPos()) ? hit.getLocation() : Vec3.atCenterOf(e.getPos());
+        WoodBodyEntity b = wake(level, e.getPos(), Vec3.ZERO, Vec3.atCenterOf(e.getPos()));
+        if (b != null) Trunk.nudge(level, b, at, look, p.isSprinting() ? 1.5 : 1);
     }
 
     /** Лежача дубова колода з len блоків уздовж x, повернута на angle° довкола свого центру (команда для перевірки) */

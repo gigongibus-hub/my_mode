@@ -333,6 +333,18 @@ public final class BodyCollision {
     }
 
     /** Рамка перетинає тверду частину тіла глибше depth? (на сервері: штовхнути легке тіло) */
+    /** Чи заважає корові в цій клітинці спокійне дерево, що лежить (`nav/CowNodeEvaluator`); невисокий край — ні */
+    public static boolean blocks(List<WoodBodyEntity> bodies, int x, int y, int z) {
+        AABB cell = new AABB(x + 0.15, y + 0.3, z + 0.15, x + 0.85, y + 1.3, z + 0.85);
+        for (WoodBodyEntity e : bodies) {
+            if (e.isRemoved() || e.body.v.lengthSquared() > 0.05) continue;
+            double[] b = e.body.aabb();
+            if (b[0] > cell.maxX || b[3] < cell.minX || b[1] > cell.maxY || b[4] < cell.minY || b[2] > cell.maxZ || b[5] < cell.minZ) continue;
+            for (Part p : e.body.parts) if (!p.gone && !p.leaf && overlaps(cell, e, p, 0.02)) return true;
+        }
+        return false;
+    }
+
     static boolean overlaps(AABB box, WoodBodyEntity owner, Part p, double depth) {
         Box b = new Box(owner, 0, p);
         Hit h = new Hit();

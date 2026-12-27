@@ -64,6 +64,7 @@ public final class RigidBody {
     // ---------- маса, інерція, зв'язки ----------
 
     public void recompute() {
+        box = null;
         dirty = false;
         mass = 0;
         leafMass = 0;
@@ -164,6 +165,7 @@ public final class RigidBody {
     // ---------- перетворення ----------
 
     public void updateWorld() {
+        box = null;
         rot.set(q);
         Matrix3d t = new Matrix3d(rot).transpose();
         iWorldInv.set(rot).mul(iLocalInv).mul(t);
@@ -216,8 +218,20 @@ public final class RigidBody {
         pos.set(cw).sub(rc);
     }
 
+    private final Vector3d boxAt = new Vector3d();
+    private double[] box;                               // межі пам'ятаються, поки тіло не зсунулось (їх питає кожен крок кожної істоти)
+
+    void boxDirty() {
+        box = null;
+    }
+
     /** Межі тіла у світі */
     public double[] aabb() {
+        double[] had = box;
+        if (had != null) {
+            double x = pos.x - boxAt.x, y = pos.y - boxAt.y, z = pos.z - boxAt.z;
+            return new double[]{ had[0] + x, had[1] + y, had[2] + z, had[3] + x, had[4] + y, had[5] + z };
+        }
         double[] b = { Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE };
         Vector3d c = new Vector3d();
         for (Part p : parts) {
@@ -230,7 +244,9 @@ public final class RigidBody {
                 b[a + 3] = Math.max(b[a + 3], cc + e);
             }
         }
-        return b;
+        boxAt.set(pos);
+        box = b;
+        return b.clone();
     }
 
     public int alive() {

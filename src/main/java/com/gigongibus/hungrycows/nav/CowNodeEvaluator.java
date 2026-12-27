@@ -32,18 +32,37 @@ public class CowNodeEvaluator extends WalkNodeEvaluator {
         super.prepare(region, mob);
         nearWall.clear();
         tight.clear();
+        inWood.clear();
+        double r = Math.max(16, mob.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE));
+        wood = com.gigongibus.hungrycows.phys.BodyCollision.near(mob.level(), mob.getBoundingBox().inflate(r, 16, r));
     }
 
     @Override
     public void done() {
         super.done();
+        wood = java.util.List.of();
+        inWood.clear();
         nearWall.clear();
         tight.clear();
+    }
+
+    // повалене дерево лежить косо й блоками не стає (Fij, 27.12) — корова обходить його, як стіну
+    private java.util.List<com.gigongibus.hungrycows.phys.WoodBodyEntity> wood = java.util.List.of();
+    private final Long2BooleanOpenHashMap inWood = new Long2BooleanOpenHashMap();
+
+    private boolean inWood(int x, int y, int z) {
+        if (wood.isEmpty()) return false;
+        long key = BlockPos.asLong(x, y, z);
+        if (inWood.containsKey(key)) return inWood.get(key);
+        boolean in = com.gigongibus.hungrycows.phys.BodyCollision.blocks(wood, x, y, z);
+        inWood.put(key, in);
+        return in;
     }
 
     @Override
     protected Node findAcceptedNode(int x, int y, int z, int verticalDeltaLimit, double nodeFloorLevel, Direction direction,
                                     BlockPathTypes pathType) {
+        if (inWood(x, y, z)) return null;
         Node node = super.findAcceptedNode(x, y, z, verticalDeltaLimit, nodeFloorLevel, direction, pathType);
         if (node != null && node.costMalus >= 0 && node.type == BlockPathTypes.WALKABLE && isNearWall(node.x, node.y, node.z)) {
             node.costMalus = Math.max(node.costMalus, WALL_MALUS);

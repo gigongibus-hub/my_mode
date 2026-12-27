@@ -653,6 +653,7 @@ public class HungryCowTrunkTests {
             ok[0] &= held;
         }
         p.moveTo(p.getX() + 6, p.getY(), p.getZ() + 6);
+        h.runAfterDelay(690, () -> bodies(lvl, b).forEach(WoodBodyEntity::toBlocks));      // саме блоками вже не стає (Fij, 27.12)
         h.runAfterDelay(700, () -> {
             int n = 0;
             for (BlockPos q : BlockPos.betweenClosed(b.offset(-8, 0, -8), b.offset(8, 3, 8))) {

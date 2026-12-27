@@ -25,5 +25,6 @@ public abstract class PlayerModelMixin {
         if (PlayerAnims.stretchHand(self)) return;
         if (!PlayerAnims.debugApply(self, entity)) PlayerAnims.apply(self, entity, limbSwingAmount);
         com.gigongibus.hungrycows.client.CarryClient.pose(self, entity);
+        com.gigongibus.hungrycows.client.TurnClient.pose(self, entity);
     }
 }
