@@ -668,14 +668,14 @@ public final class PhysicsWorld {
                 }
             }
         prestep(cs, dt);
-        for (Vector3d[] d : drags.values()) { d[2].z = 0; d[3].x = 0; }
+        for (Vector3d[] d : drags.values()) { d[2].z = 0; d[3].x = 0; d[4].y = 0; }
         // поштовхи
         for (int it = 0; it < ITERATIONS; it++) {
             for (RigidBody b : moving) if (b.hinged) solveHinge(b, dt);
             for (Contact c : cs) if (!c.dead) solve(c);
             // мотузка до коня — разом з дотиками (як і вони): інакше тертя об землю щоразу гасило натяг і колода лишалась позаду
             for (RigidBody b : moving) { Vector3d[] rope = ropes.get(b); if (rope != null) Rope.pull(b, rope[0], rope[1], rope[2], dt); }
-            for (RigidBody b : moving) { Vector3d[] d = drags.get(b); if (d != null) Trunk.pull(b, d[0], d[1], d[2], d[3], dt); }
+            for (RigidBody b : moving) { Vector3d[] d = drags.get(b); if (d != null) Trunk.pull(b, d[0], d[1], d[2], d[3], d[4], dt); }
             for (Tether.Link l : tethers) Tether.solve(l);                 // нитки між колодами — теж разом із дотиками
         }
         if (DEBUG) for (Contact c : cs) if (c.jn > 0.3 && c.a.mass > 3)

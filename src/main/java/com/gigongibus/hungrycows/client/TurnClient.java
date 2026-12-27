@@ -143,7 +143,7 @@ public final class TurnClient {
         for (WoodBodyEntity b : BodyCollision.near(mc.level, mc.player.getBoundingBox().inflate(Turning.REACH + 2)))
             if (b.holderId() == mc.player.getId()) held = b;
             else if (b.draggerId(null) == mc.player.getId()) dragged = b;
-        if (dragged != null) { mc.player.setSprinting(false); return; }
+        if (dragged != null) { mc.player.setSprinting(false); stayClose(mc.player, dragged); return; }
         if (held == null) { sent = 0; return; }
         waiting = 0;
         if (!Turning.ready(mc.player) || mc.screen != null) { send(TurnPacket.STOP, -1, BlockPos.ZERO, (byte) 0); held = null; return; }
@@ -156,6 +156,20 @@ public final class TurnClient {
         sinceSent = 0;
         sent = k;
         send(TurnPacket.KEYS, -1, BlockPos.ZERO, k);
+    }
+
+    /** Руки не гумові (Fij, 27.12): від стовбура, який тягне, гравець не відходить далі, ніж дістає, — іде разом із ним */
+    private static void stayClose(net.minecraft.world.entity.player.Player p, WoodBodyEntity b) {
+        Vector3d local = new Vector3d();
+        if (b.draggerId(local) < 0) return;
+        Vector3d k = b.body.toWorld(local.x, local.y, local.z, new Vector3d());
+        double dx = p.getX() - k.x, dz = p.getZ() - k.z, dist = Math.hypot(dx, dz);
+        if (dist < 1e-3) return;
+        double far = dist - Trunk.near(b.body, local, p.position());
+        Vec3 v = p.getDeltaMovement();
+        double out = (v.x * dx + v.z * dz) / dist, most = Math.max(Trunk.STRETCH_WALK, Math.min(0.2, (Trunk.STRETCH * 2 - far) * 0.3));
+        if (far <= Trunk.STRETCH || out <= most) return;
+        p.setDeltaMovement(v.x - dx / dist * (out - most), v.y, v.z - dz / dist * (out - most));
     }
 
     private static long faceNanos;

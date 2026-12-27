@@ -48,10 +48,19 @@ public final class Trunk {
     public static final double DRAG_MASS = 12;           // стільки колод — удвічі повільніше, 24 — утричі …
     public static final double ICE_FRICTION = 0.04, SNOW_FRICTION = 0.12;   // тертя, поки тягнуть
     // Fij (27.12): «камера сильно трясеться», «тягнути можна лише з одної сторони»: стовбур їде за гравцем рівно, без ривків, і з будь-якого боку
-    public static final double HOLD_MIN = 1.1, HOLD_MAX = 2.8;   // тримає на тій відстані, на якій узявся (бл., по землі), у цих межах
+    public static final double HOLD_MIN = 0.6, HOLD_MAX = 2.8;   // відстань від гравця до місця, за яке взявся (бл., по землі), — у цих межах
+    // Fij (27.12): «гравець занадто далеко відходить, а повинен прямо біля нього стояти», «штовхає — відводить убік», «сильно заносить»
+    public static final double CLOSE = 0.65;             // тримає так, що від середини гравця до кори стільки (0,3 — уже впритул) …
+    public static final double CLOSER = 1.2;             // … узявся здалеку — підтягує до себе (бл./с)
+    public static final double STRETCH = 0.35;           // руки простягаються ще на стільки, далі гравець сам не відходить (`TurnClient`) …
+    public static final double STRETCH_WALK = 0.02;      // … хіба дуже повільно (бл. за тік) — так можна відірватись від того, що застрягло
+    public static final double TRAIL = 1.2;              // стовбур стає вздовж дороги, як причіп (1 — рівно як причіп, більше — швидше вирівнюється)
+    public static final double TRAIL_FROM = 0.3, TRAIL_FULL = 0.8;   // узявся майже посередині (ближче стількох бл. до ваги) — не розвертає
+    public static final double TURN_FORCE = 14;          // повертає його не різкіше (рад/с за с)
+    public static final double STEER = 4;                // штовхає — веде туди, куди дивиться: за кожен блок убік стільки бл./с
     public static final double SLIP = 1.8;               // гравець далі ще на стільки — вислизнуло з рук
-    public static final double SLACK = 0.08;             // руки ледь згинаються: на стільки ближче чи далі — стовбур ще стоїть
-    public static final double PULL_BIAS = 4;            // за кожен блок розтягу — швидше на стільки бл./с (до межі)
+    public static final double SLACK = 0.03;             // руки ледь згинаються: на стільки ближче чи далі — стовбур ще стоїть
+    public static final double PULL_BIAS = 8;            // за кожен блок розтягу — швидше на стільки бл./с (до межі)
     public static final double DRAG_ACCEL = 5;           // розганяється й гальмує не різкіше (бл./с за с)
     public static final double PULL_FORCE = 9;           // сила рук: розганяє стовбур не більше ніж на стільки бл./с за с — уперся в пень чи камінь, то стоїть, а не вилазить на нього
     public static final double SWING_DRAG = 3;           // дальній кінець не мотиляє: обертання гасне (за с)
@@ -271,6 +280,20 @@ public final class Trunk {
                 && !com.gigongibus.hungrycows.carry.Carrying.busy(p) && (p.getMainHandItem().isEmpty() || Chopping.holdsAxe(p));
     }
 
+    /** На якій відстані від місця, за яке взявся, стоїть гравець, коли тримає впритул (бл., по землі); і в грі гравця */
+    public static double near(RigidBody b, Vector3d local, Vec3 player) {
+        Vector3d knot = b.toWorld(local.x, local.y, local.z, new Vector3d());
+        double dx = knot.x - player.x, dz = knot.z - player.z, dist = Math.hypot(dx, dz), best = 1e9, y = knot.y;
+        if (dist < 1e-3) return HOLD_MIN;
+        for (Part p : b.parts) {                                   // на висоті середини колоди: узятись міг і зверху
+            if (p.gone || p.leaf) continue;
+            double d = p.c.distanceSquared(local);
+            if (d < best) { best = d; y = b.toWorld(p.c.x, p.c.y, p.c.z, new Vector3d()).y; }
+        }
+        int[] h = BodyChop.pick(b, new Vec3(player.x, y, player.z), new Vec3(dx / dist, 0, dz / dist), dist + 0.1);
+        return Math.max(HOLD_MIN, Math.min(HOLD_MAX, h == null ? CLOSE : dist - h[2] / 1000.0 + CLOSE));
+    }
+
     /** Раз на тік, поки тягнуть (з `PhysicsWorld.tick`): {місце, за яке взявся; напрям до гравця; (швидкість туди, тертя, поштовх за підкрок); (поштовх убік)}; null — не тягнеться */
     static Vector3d[] pull(ServerLevel level, WoodBodyEntity e) {
         ServerPlayer p = e.dragger;
@@ -285,6 +308,8 @@ public final class Trunk {
         double slick = g[0] + g[1], max = slick <= SLIDE_SHARE ? 0 : (ICE_SPEED * g[0] + SNOW_SPEED * g[1]) / slick / (1 + b.mass / DRAG_MASS);
         e.dragMax = first || max == 0 ? max : e.dragMax + (max - e.dragMax) * SPEED_EASE;
         slow(p, 1 - Math.max(STUCK_WALK, e.dragMax) / WALK);
+        double near = near(b, e.dragLocal, p.position());
+        if (max > 0 && dist < e.dragHold + STRETCH) e.dragHold = Math.max(near, Math.min(dist, e.dragHold - CLOSER / 20));
         double off = dist - e.dragHold, away = Math.signum(off) * Math.max(0, Math.abs(off) - SLACK);
         away = e.dragAway = first ? away : e.dragAway + (away - e.dragAway) * AWAY_EASE;
         if (max == 0) {                                            // застряг на землі: лише рипить
@@ -297,7 +322,23 @@ public final class Trunk {
         e.dragSpeed += Math.max(-most, Math.min(most, want - e.dragSpeed));
         if (dist < 1e-3 || Math.abs(e.dragSpeed) < 1e-3 && b.asleep) return null;
         if (level.getGameTime() % FX_EVERY == 0 && b.v.length() > 0.15) scrape(level, b, g);
-        return new Vector3d[]{ new Vector3d(e.dragLocal), n.div(dist), new Vector3d(e.dragSpeed, friction(e), 0), new Vector3d() };
+        n.div(dist);
+        // штовхає: котить перед собою туди, куди дивиться. Не «від гравця до місця, за яке взявся»: воно зовсім близько, тож ледь зійшов убік — і
+        // стовбур утікав у другий бік
+        double steer = 0;
+        if (e.dragSpeed < 0) {
+            Vec3 f = Vec3.directionFromRotation(0, p.getYRot());
+            if (f.x * -n.x + f.z * -n.z > 0.3) {
+                steer = Math.max(-1, Math.min(1, (f.x * -n.z + f.z * n.x) * dist * STEER)) * Math.abs(e.dragSpeed);
+                n.set(-f.x, 0, -f.z).normalize();
+            }
+        }
+        // стовбур стає вздовж дороги: середина ваги — за місцем, за яке взявся, якщо дивитись від гравця (і тягне, і штовхає)
+        Vector3d r = b.comWorld(new Vector3d()).sub(knot);
+        double lever = Math.hypot(r.x, r.z), turn = 0;
+        if (lever > TRAIL_FROM) turn = Math.sin(Math.max(-1.5, Math.min(1.5, Math.atan2(r.x * n.z - r.z * n.x, -r.x * n.x - r.z * n.z)))) * Math.abs(e.dragSpeed) * TRAIL / Math.max(TRAIL_FULL, lever)
+                * Math.min(1, (lever - TRAIL_FROM) / (TRAIL_FULL - TRAIL_FROM));
+        return new Vector3d[]{ new Vector3d(e.dragLocal), n, new Vector3d(e.dragSpeed, friction(e), 0), new Vector3d(0, steer, 0), new Vector3d(turn, 0, 0) };
     }
 
     /** Тертя під тілом, поки його тягнуть (−1 — звичайне) */
@@ -307,7 +348,7 @@ public final class Trunk {
     }
 
     /** За підкрок, разом із дотиками: місце, за яке взявся, їде до гравця (n) рівно зі швидкістю speed — і не швидше, щоб не наїхало */
-    static void pull(RigidBody b, Vector3d local, Vector3d n, Vector3d state, Vector3d side, double dt) {
+    static void pull(RigidBody b, Vector3d local, Vector3d n, Vector3d state, Vector3d side, Vector3d turn, double dt) {
         double speed = state.x;
         Vector3d knot = b.toWorld(local.x, local.y, local.z, new Vector3d()), cw = b.comWorld(new Vector3d());
         knot.y = cw.y;                                             // тягне рівно — стовбур не перекидається
@@ -320,10 +361,13 @@ public final class Trunk {
         Vector3d t = new Vector3d(-n.z, 0, n.x);
         double kt = b.invMassAlong(new Vector3d(knot).sub(cw), t);
         if (kt > 0) {
-            double jt = Math.max(-most, Math.min(most, side.x - b.velAt(knot, cw, new Vector3d()).dot(t) / kt)) - side.x;
+            double jt = Math.max(-most, Math.min(most, side.x + (side.y - b.velAt(knot, cw, new Vector3d()).dot(t)) / kt)) - side.x;
             side.x += jt;
             b.impulse(t.mul(jt), knot, cw);
         }
+        double was = turn.y, twist = TURN_FORCE * dt;
+        turn.y = Math.max(-twist, Math.min(twist, was + turn.x - b.w.y));
+        b.w.y += turn.y - was;
         if (Math.abs(speed) < 0.02) return;
         b.asleep = false;
         b.still = 0;

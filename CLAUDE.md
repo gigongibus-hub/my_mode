@@ -1928,6 +1928,9 @@
   до 0,34 бл.: ребра й роги цілих блоків проходили повз точки бруска — `PhysicsWorld.blockDeep` (`DEEP_*`), тепер ≤ 0,03; `sunk()` — замір (без власного пня: зрубані краї заходять один в один навмисно). 3) присів + R бере й пень чи
   обрубок (`felling_cut`, над яким немає деревини), і легкі шматки — ті одразу в інвентар. 4) удар по дереву на краю обриву тримав його в повітрі, поки б'єш: `PhysicsWorld.balanced` — середина ваги без опори → `WoodBodyEntity.fall`, далі
   фізика, удари лише підштовхують (`Trunk.PUSH_FALLING`). Тести fallenTreeNotSunkA/B, stumpToHands, pushedOffCliffFalls (партії "trunk_sunk*", "trunk_stump", "trunk_cliff"). У грі НЕ дивився.
+- ТЯГНУТИ Й ШТОВХАТИ СТОВБУР ВПРИТУЛ (Fij, 27.12; 1.0.44): гравець тримає його за ~0,65 бл. від кори (`Trunk.near`, `CLOSE`; узявся здалеку — підтягує, `CLOSER`), далі рук не відходить (`TurnClient.stayClose`, `STRETCH`). Штовхає —
+  туди, куди ДИВИТЬСЯ (`STEER`; напрям «від гравця до місця, за яке взявся» впритул стрибав, і стовбур утікав убік). Стовбур вирівнюється вздовж дороги, як причіп (`TRAIL`, `TURN_FORCE`), а не заноситься. Тест pushStraightStayClose
+  (партія "trunk_push": штовхнув на 6 бл. — відхилився на 2°; спершу 48°). У грі видно: штовхає, тягне, крок убік.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

@@ -413,6 +413,71 @@ public class HungryCowFrozenTests {
         });
     }
 
+    // Fij (27.12): «штовхає бревно — воно відводить убік», «сильно заносить», «гравець далеко відходить»: стовбур на льоду, узявся за кінець трохи збоку й
+    // навскіс; штовхає 4 с туди, куди дивиться, потім тягне назад дугою
+    @GameTest(template = "arena", batch = "trunk_push", timeoutTicks = 400)
+    public static void pushStraightStayClose(GameTestHelper h) {
+        TestWorld.calm(h);
+        var lvl = h.getLevel();
+        HungryCowFellTests.clear(h);
+        BlockPos abs = h.absolutePos(new BlockPos(2, 2, 7));
+        for (BlockPos q : BlockPos.betweenClosed(abs.offset(-6, -1, -7), abs.offset(26, -1, 7))) lvl.setBlock(q, Blocks.PACKED_ICE.defaultBlockState(), 2);
+        for (BlockPos q : BlockPos.betweenClosed(abs.offset(-6, 0, -7), abs.offset(26, 3, 7))) lvl.setBlock(q, Blocks.AIR.defaultBlockState(), 2);
+        WoodBodyEntity e = Physics.spawnLog(lvl, abs, 0, 5);
+        FakePlayer p = player(h, "push");
+        double[] yaw = { 0, 0, 0 }, gap = { 0 }, rate = { 0 }, x0 = new double[2];
+        double[] dir = { Math.toRadians(8), 0 };
+        h.runAfterDelay(40, () -> {
+            Vector3d end = log(e, 0).x < log(e, 4).x ? log(e, 0) : log(e, 4);
+            p.setPos(end.x - 2.2, abs.getY(), end.z - 0.2);
+            p.setShiftKeyDown(true);
+            look(p, end);
+            Turning.hold(p, e);
+            p.setShiftKeyDown(false);
+            x0[0] = e.body.comWorld(new Vector3d()).x;
+        });
+        for (int j = 1; j <= 220; j++) {
+            int n = j;
+            h.runAfterDelay(40 + j, () -> {
+                if (e.draggerId(null) != p.getId()) return;
+                Vector3d local = new Vector3d(), a = e.body.rot.transform(new Vector3d(e.body.parts.get(4).c).sub(e.body.parts.get(0).c));
+                e.draggerId(local);
+                if (a.x < 0) a.negate();
+                double off = Math.toDegrees(Math.atan2(a.z, a.x));
+                if (n > 1) rate[0] = Math.max(rate[0], Math.abs(off - yaw[2]) * 20);
+                yaw[2] = off;
+                Vector3d k = e.body.toWorld(local.x, local.y, local.z, new Vector3d());
+                double dist = Math.hypot(k.x - p.getX(), k.z - p.getZ()), far = dist - Trunk.near(e.body, local, p.position());
+                double walk = 0.2158 * p.getAttributeValue(Attributes.MOVEMENT_SPEED) / 0.1;
+                p.setYRot((float) Math.toDegrees(dir[0]) - 90);
+                if (n <= 90) {                                         // вперед, куди дивиться; крізь стовбур не пройде
+                    double step = Math.min(walk, far + Trunk.CLOSE - 0.32);
+                    if (step > 0) p.setPos(p.getX() + Math.cos(dir[0]) * step, p.getY(), p.getZ() + Math.sin(dir[0]) * step);
+                    yaw[0] = Math.max(yaw[0], Math.abs(off - 8));
+                    if (n == 60) yaw[0] = 0;                           // спершу вирівнюється, далі має йти рівно
+                    if (n == 90) x0[1] = e.body.comWorld(new Vector3d()).x;
+                } else {                                               // задом, дугою; далі рук не відходить (як `TurnClient`)
+                    double back = Math.PI + dir[0] + (n - 90) * 0.004, step = Math.min(walk, Math.max(Trunk.STRETCH_WALK, (Trunk.STRETCH * 2 - far) * 0.3));
+                    p.setPos(p.getX() + Math.cos(back) * step, p.getY(), p.getZ() + Math.sin(back) * step);
+                    gap[0] = Math.max(gap[0], far + Trunk.CLOSE);
+                    yaw[1] = Math.max(yaw[1], Math.abs(off - Math.toDegrees(back - Math.PI)));
+                }
+                if (n == 220) {
+                    double x = e.body.comWorld(new Vector3d()).x;
+                    LOG.info("[тест] push: штовхнув на {} бл., відхилилось від дороги на {}°; тягне назад {} бл., від кори {} бл., від дороги {}°, найшвидший розворот {}°/с",
+                            x0[1] - x0[0], yaw[0], x0[1] - x, gap[0], yaw[1], rate[0]);
+                    Turning.release(p);
+                    e.discard();
+                    for (BlockPos q : BlockPos.betweenClosed(abs.offset(-6, -1, -7), abs.offset(26, -1, 7))) lvl.setBlock(q, Blocks.STONE.defaultBlockState(), 2);
+                    h.assertTrue(x0[1] - x0[0] > 3 && yaw[0] < 6, "штовхає: " + (x0[1] - x0[0]) + " бл., вбік " + yaw[0]);
+                    h.assertTrue(x0[1] - x > 3 && gap[0] < 1.4 && yaw[1] < 25, "тягне: " + (x0[1] - x) + " бл., далеко " + gap[0] + ", заносить " + yaw[1]);
+                    h.succeed();
+                }
+            });
+        }
+        h.runAfterDelay(390, () -> h.fail("вислизнуло"));
+    }
+
     // Fij (27.12): «рубаєш дерево зі снігом — сніг лишається в небі»
     @GameTest(template = "arena", batch = "trunk_snow", timeoutTicks = 200)
     public static void snowFallsWithTree(GameTestHelper h) {
