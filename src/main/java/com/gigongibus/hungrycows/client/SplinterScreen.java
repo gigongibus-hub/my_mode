@@ -42,7 +42,9 @@ public class SplinterScreen extends Screen {
     static final float READY = 0.05F;                            // брати скалку можна, коли до місця лишилось менше (частка дороги)
     static final float SHAKE_IN = 2.2F, SHAKE = 0.8F;            // тремтить угору-вниз: поки виходить / коли вже на місці (пікс. малюнка)
     static final float SHAKE_CALM = 1.2F;                        // за стільки секунд після виходу тремтіння слабшає
-    static final float LEAVE_AFTER = 1.3F, LEAVE_FOR = 1.0F;     // витягнув: ще дивиться, тоді палець ховається (с)
+    static final float LEAVE_AFTER = 0.5F, LEAVE_FOR = 1.0F;     // скалку КИНУТО й вона зникла за краєм: ще мить, тоді палець ховається (с)
+    static final float GONE = 46F;                               // вийнята скалка зникла: стільки пікс. за краєм екрана
+    static final float THROWN = 120F;                            // кинув із розмаху — свист (пікс./с)
     static final int DIM = 0x78000000;                           // світ за пальцем темніший
     static final float CLIP = 8F;                                // нижче рани на стільки скалку не малювати (вона в пальці)
     static final float DROP_GRAVITY = 190F, DROP_LIFE = 1.4F;    // краплі крові
@@ -64,7 +66,9 @@ public class SplinterScreen extends Screen {
     private final List<Drop> drops = new ArrayList<>();
     private final RandomSource random = RandomSource.create();
     private long frame = System.nanoTime();
-    private float time, away = 1, freeFor, nextDrop, nextSound;
+    private final SplinterBlood blood = new SplinterBlood();
+    private float time, away = 1, freeFor, nextSound;
+    private boolean gone;
     private int hurt = -1;
 
     private SplinterScreen() {
@@ -96,6 +100,14 @@ public class SplinterScreen extends Screen {
         return false;
     }
 
+    /** Витягнуту скалку треба викинути: Esc її просто випускає з пальців, а палець сховається, коли вона впаде */
+    @Override
+    public boolean shouldCloseOnEsc() {
+        if (!sim.free) return true;
+        sim.release();
+        return false;
+    }
+
     /** Когось ударили — не до скалки */
     @Override
     public void tick() {
@@ -114,13 +126,15 @@ public class SplinterScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        if (button == 0 && away < READY && sim.grab(artX(mx), artY(my))) sound(SoundEvents.WOOD_HIT, 0.25F, 1.8F);
+        if (button == 0 && away < READY && !gone && sim.grab(artX(mx), artY(my))) sound(SoundEvents.WOOD_HIT, 0.25F, 1.8F);
         return true;
     }
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
-        if (button == 0) sim.release();
+        if (button != 0) return true;
+        if (sim.free && sim.held && sim.speed() > THROWN) sound(SoundEvents.PLAYER_ATTACK_WEAK, 0.4F, 1.5F);
+        sim.release();
         return true;
     }
 
@@ -132,8 +146,8 @@ public class SplinterScreen extends Screen {
 
     private void advance(float dt, float mx, float my) {
         time += dt;
-        float still = 1 - Math.min(1, time / IN_FOR), gone = Math.min(1, Math.max(0, (freeFor - LEAVE_AFTER) / LEAVE_FOR));
-        away = Math.max((float) Math.pow(still, 1.8), gone * gone);          // виходить поволі й спиняється м'яко; ховається з розгоном
+        float still = 1 - Math.min(1, time / IN_FOR), leave = Math.min(1, Math.max(0, (freeFor - LEAVE_AFTER) / LEAVE_FOR));
+        away = Math.max((float) Math.pow(still, 1.8), leave * leave);          // виходить поволі й спиняється м'яко; ховається з розгоном
         // дрібними кроками: пружина пальця не розгойдується й на поганому комп'ютері
         for (int n = Math.max(1, (int) Math.ceil(dt / 0.008F)), i = 0; i < n; i++) {
             sim.step(dt / n, mx, my);
@@ -145,6 +159,7 @@ public class SplinterScreen extends Screen {
                 sound(SoundEvents.SLIME_BLOCK_BREAK, 0.7F, 1.5F);
                 sound(SoundEvents.PLAYER_HURT_SWEET_BERRY_BUSH, 0.4F, 1.25F);
                 spill(POP_DROPS, 80);
+                blood.pulled();
                 ModNetwork.CHANNEL.sendToServer(new Splinter.Packet());
             }
         }
@@ -152,11 +167,13 @@ public class SplinterScreen extends Screen {
             nextSound = time + 0.35F + random.nextFloat() * 0.2F;
             sound(SoundEvents.SLIME_BLOCK_STEP, 0.3F, 1.5F);
         }
-        // тягнеш — підтікає, витягнув — ще трохи капає
-        if (time > nextDrop && (sim.tug > SplinterSim.HOLDS || sim.free)) {
-            nextDrop = time + (sim.free ? 0.12F : 0.45F) + random.nextFloat() * 0.2F;
-            spill(1, 12);
-        }
+        if (away < 0.6F) blood.step(dt, sim.free ? 0 : Math.min(1, sim.tug / 14), (x, y, size) -> {
+            Drop d = new Drop();
+            d.x = x;
+            d.y = bent(x, y);
+            d.size = size;
+            drops.add(d);
+        });
         for (Drop d : drops) {
             d.vy += DROP_GRAVITY * dt;
             d.x += d.vx * dt;
@@ -164,7 +181,12 @@ public class SplinterScreen extends Screen {
             d.age += dt;
         }
         drops.removeIf(d -> d.age > DROP_LIFE);
-        if (sim.free) freeFor += dt;
+        // поки скалку не викинуто — палець лишається
+        if (sim.free && !sim.held && !gone && (sim.y > (height - top()) / scale() + GONE || sim.x < -left() / scale() - GONE || sim.x > W + GONE)) {
+            gone = true;
+            sound(SoundEvents.WOOD_HIT, 0.3F, 1.7F);
+        }
+        if (gone) freeFor += dt;
         if (freeFor > LEAVE_AFTER + LEAVE_FOR) onClose();
     }
 
@@ -204,7 +226,9 @@ public class SplinterScreen extends Screen {
         skin(m, FINGER);
         if (!sim.free) wood(m);
         skin(m, WOUND);
-        if (sim.free) wood(m);
+        blood.draw(m, this::bent);
+        RenderSystem.setShader(GameRenderer::getPositionTexShader);
+        if (sim.free && !gone) wood(m);
         for (Drop d : drops) {
             g.pose().pushPose();
             g.pose().translate(d.x, d.y, 0);

@@ -148,6 +148,14 @@ public class HungryCowAxeTests {
             if (s.slipped) h.fail("вислизнула на " + s.out);
             t += dt;
         }
+        // вийнята: тримає — не падає; махнув і відпустив — полетіла туди й упала
+        for (int i = 0; i < 240; i++) s.step(dt, 60, 10);
+        if (!s.held || Math.abs(s.x - 60) > 6 || s.speed() > 5) h.fail("у пальцях: " + s.x + ", " + s.speed());
+        for (int i = 0; i < 24; i++) s.step(dt, 60 + i * 3, 10);
+        float thrownFrom = s.x, thrown = s.speed();
+        s.release();
+        for (int i = 0; i < 240; i++) s.step(dt, 0, 0);
+        if (thrown < 100 || s.x < thrownFrom + 150 || s.y < 300) h.fail("кинув: " + thrown + ", " + s.x + ", " + s.y);
         // ледь тягне — не зрушить
         var weak = new com.gigongibus.hungrycows.axe.SplinterSim();
         weak.grab(28, gy);

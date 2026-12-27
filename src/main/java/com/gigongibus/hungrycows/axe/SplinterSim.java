@@ -24,6 +24,7 @@ public final class SplinterSim {
     public static final float SPRING = 130F, DAMP = 9F;           // палець пружинить
     public static final float TWITCH = 95F, POP = 150F;           // здригається: вислизнула / витягнув
     public static final float GRAVITY = 260F;                     // вийнята скалка падає
+    public static final float THROW_MAX = 700F, HAND = 25F;       // кинути можна не швидше (пікс./с); швидкість руки — згладжена (1/с)
 
     public float out;                    // на скільки вже вийшла
     public float lean;                   // нахил (рад; + праворуч)
@@ -69,6 +70,8 @@ public final class SplinterSim {
     public void release() {
         held = false;
     }
+
+    public float speed() { return (float) Math.hypot(vx, vy); }
 
     public void step(float dt, float mx, float my) {
         slipped = popped = moved = false;
@@ -122,8 +125,9 @@ public final class SplinterSim {
             float c = (float) Math.cos(lean), s = (float) Math.sin(lean), k = 1 - (float) Math.exp(-dt * 16);
             x += (mx - gripX * c + gripY * s - x) * k;
             y += (my - gripX * s - gripY * c - y) * k;
-            vx = (x - ox) / dt;
-            vy = (y - oy) / dt;
+            float h = 1 - (float) Math.exp(-dt * HAND);               // мишка йде ривками — швидкість кидка середня
+            vx += (Math.max(-THROW_MAX, Math.min(THROW_MAX, (x - ox) / dt)) - vx) * h;
+            vy += (Math.max(-THROW_MAX, Math.min(THROW_MAX, (y - oy) / dt)) - vy) * h;
             float to = Math.max(-0.8F, Math.min(0.8F, vx * 0.006F));
             lean += (to - lean) * (1 - (float) Math.exp(-dt * 8));
         } else {
