@@ -35,6 +35,7 @@ public final class RigidBody {
     public boolean hinged;
     public final Vector3d pivot = new Vector3d(), anchor = new Vector3d(), axis = new Vector3d(), fallDir = new Vector3d();
     public double hingeRelease;
+    double peak = Double.NEGATIVE_INFINITY;             // найвище, де була середина ваги, відколи тіло рухається (падіння на лід)
     public boolean falling;                             // дерево падає вперше: крона гасить перекид через себе (`PhysicsWorld.settleCrown`)
     double kickOmega;
     int hingeTicks;

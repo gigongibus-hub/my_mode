@@ -51,5 +51,8 @@ public final class ModNetwork {
         // шліфування держака (Fij, 26.12)
         CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.axe.HandAxe.Packet.class, com.gigongibus.hungrycows.axe.HandAxe.Packet::encode,
                 com.gigongibus.hungrycows.axe.HandAxe.Packet::decode, com.gigongibus.hungrycows.axe.HandAxe.Packet::handle);
+        // скалка в пальці (Fij, 27.12)
+        CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.axe.Splinter.Packet.class, com.gigongibus.hungrycows.axe.Splinter.Packet::encode,
+                com.gigongibus.hungrycows.axe.Splinter.Packet::decode, com.gigongibus.hungrycows.axe.Splinter.Packet::handle);
     }
 }

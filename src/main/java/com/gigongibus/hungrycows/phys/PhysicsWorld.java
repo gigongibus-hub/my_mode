@@ -1,5 +1,6 @@
 package com.gigongibus.hungrycows.phys;
 
+import com.gigongibus.hungrycows.ThinIce;
 import com.gigongibus.hungrycows.fell.Felling;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
@@ -437,6 +438,8 @@ public final class PhysicsWorld {
         double maxSpeed = 0;
         for (WoodBodyEntity e : active) {
             RigidBody b = e.body;
+            double high = b.comWorld(new Vector3d()).y;
+            b.peak = b.asleep || b.v.lengthSquared() < ThinIce.CALM * ThinIce.CALM && !b.hinged ? high : Math.max(b.peak, high);
             if (!b.asleep) maxSpeed = Math.max(maxSpeed, b.v.length() + b.w.length() * b.radius + GRAVITY * 0.05);
         }
         // нитки між колодами й до парканів (`Tether`)
@@ -888,6 +891,20 @@ public final class PhysicsWorld {
             if (c.block != null && broken.contains(c.block)) { c.dead = true; continue; }
             // листок від сильного удару ламається
             if (c.leaf && c.vn0 < -LEAF_SNAP) { crushLeaf(c.a, c.pa, c.p); c.dead = true; continue; }
+            // упало з висоти на лід — проломлює (Fij, 27.12); поставлене чи просто зрубане на льоду — ні
+            if (c.block != null && !c.leaf && c.vn0 < -ThinIce.SPEED && c.a.mass >= ThinIce.MASS && c.a.peak - ca.y >= ThinIce.FALL_FROM - ThinIce.SLACK) {
+                List<BlockPos> holes = ThinIce.smash(level, c.block);
+                if (!holes.isEmpty()) {
+                    for (BlockPos p : holes) {
+                        shapes.remove(p.asLong());
+                        broken.add(p);
+                        wakeNear(p);
+                    }
+                    c.a.impulse(new Vector3d(c.n).mul(-c.vn0 * ThinIce.KEEP * c.mn), c.p, ca);
+                    c.dead = true;
+                    continue;
+                }
+            }
             // дерево вдарило стовбур іншого дерева — з шансом 50% повалить і його (раз на кожне дерево)
             if (c.block != null && !c.leaf && c.vn0 < -KNOCK_SPEED && c.a.mass >= KNOCK_MASS) tryKnock(c);
             // дерев'яний блок (дошки, паркан, двері…) — важке дерево ламає, але не всі разом: до 2 за удар (Fij, 21.11)

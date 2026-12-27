@@ -134,6 +134,48 @@ public class HungryCowAxeTests {
         h.succeed();
     }
 
+    /** Скалка в пальці (міні-гра Fij, 27.12): рівно тягнеш — виходить за кілька секунд; смикнув, повів убік, не взявся — ні */
+    @GameTest(template = "platform", batch = "axe")
+    public static void splinterPulls(GameTestHelper h) {
+        float dt = 1 / 120F, gy = 20;
+        // тягне рівно: мишка на 26 пікс. вище від місця, де зараз узявся
+        var s = new com.gigongibus.hungrycows.axe.SplinterSim();
+        if (s.grab(80, 60) || !s.grab(28, gy)) h.fail("узявся не там");
+        float t = 0, up = 0;
+        while (!s.free && t < 20) {
+            up = Math.min(up + 60 * dt, 20 + s.out);
+            s.step(dt, 28, gy - up);
+            if (s.slipped) h.fail("вислизнула на " + s.out);
+            t += dt;
+        }
+        // ледь тягне — не зрушить
+        var weak = new com.gigongibus.hungrycows.axe.SplinterSim();
+        weak.grab(28, gy);
+        for (int i = 0; i < 600; i++) weak.step(dt, 28, gy - 3);
+        // смикнув
+        var jerk = new com.gigongibus.hungrycows.axe.SplinterSim();
+        jerk.grab(28, gy);
+        jerk.step(dt, 28, gy - 60);
+        boolean slipped = jerk.slipped;
+        float low = 0;
+        for (int i = 0; i < 600; i++) { jerk.step(dt, 28, gy - 60); low = Math.max(low, jerk.bend); }
+        // убік
+        var side = new com.gigongibus.hungrycows.axe.SplinterSim();
+        side.grab(28, gy);
+        side.step(dt, 75, gy);
+        com.mojang.logging.LogUtils.getLogger().info("[тест] скалка: витягнув за {} с, слабко {}, смикнув — вислизнула {}, палець здригнувся на {} і спинився на {}, убік {}",
+                t, weak.out, slipped, low, jerk.bend, side.slipped);
+        if (!s.free || t < 2 || t > 8) h.fail("витягнув за " + t);
+        if (weak.out > 0 || !slipped || jerk.held || jerk.out > 0 || low < 2 || Math.abs(jerk.bend) > 0.2 || !side.slipped) h.fail("правила скалки");
+        // сервер пам'ятає скалку, поки не витягнуто
+        FakePlayer p = new FakePlayer(h.getLevel(), new GameProfile(UUID.randomUUID(), "splinter"));
+        com.gigongibus.hungrycows.axe.Splinter.show(p);
+        if (!com.gigongibus.hungrycows.axe.Splinter.has(p)) h.fail("скалки немає");
+        com.gigongibus.hungrycows.axe.Splinter.pulled(p);
+        if (com.gigongibus.hungrycows.axe.Splinter.has(p)) h.fail("скалка лишилась");
+        h.succeed();
+    }
+
     private static int splinters(FakePlayer p, ItemStack axe) {
         p.setItemInHand(InteractionHand.MAIN_HAND, axe);
         int n = 0;

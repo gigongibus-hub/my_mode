@@ -54,7 +54,7 @@ import java.util.function.Supplier;
 /**
  * СОКИРА СВОЇМИ РУКАМИ (план Fij, 26.12): вирубати з дерева тонкий держак (1 × 1 × 13 пікс. уздовж волокон) → за бажання
  * прошліфувати пемзою з чотирьох боків (держак покласти на блок, ПКМ по ньому пемзою → `client/SandingScreen`) →
- * з'єднати з рубилом (`AxeRecipe`). Непрошліфований держак часом заганяє скалки: −½ серця. Витягати скалки — «на потім» (Fij).
+ * з'єднати з рубилом (`AxeRecipe`). Непрошліфований держак часом заганяє скалки: −½ серця, і скалку треба витягти (`Splinter`).
  */
 @Mod.EventBusSubscriber(modid = HungryCowsMod.MODID)
 public final class HandAxe {
@@ -296,8 +296,15 @@ public final class HandAxe {
     public static void splinter(Player p) { splinter(p, com.gigongibus.hungrycows.chop.Chopping.axe(p)); }
 
     private static void splinter(Player p, net.minecraft.world.item.ItemStack tool) {
-        if (!p.level().isClientSide && !p.getAbilities().instabuild && unlucky(p, tool))
-            p.hurt(splinterSource(p.level()), SPLINTER_DAMAGE);
+        if (p.level().isClientSide || p.getAbilities().instabuild || !(tool.getItem() instanceof net.minecraft.world.item.AxeItem)) return;
+        if (Splinter.has(p)) Splinter.show(p);              // стару ще не витягнув — нагадати про неї
+        else if (unlucky(p, tool)) sting(p);
+    }
+
+    /** Загнав скалку: −½ серця, і палець перед очима — витягти її (`client/SplinterScreen`) */
+    public static void sting(Player p) {
+        p.hurt(splinterSource(p.level()), SPLINTER_DAMAGE);
+        if (p.isAlive()) Splinter.show(p);
     }
 
     public static DamageSource splinterSource(net.minecraft.world.level.Level level) {

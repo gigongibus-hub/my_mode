@@ -192,6 +192,11 @@ public class ModForgeEvents {
                                     return ok ? 1 : 0;
                                 }))))
                 // мотузка (Fij, кінь тягне колоду): /hungrycows rope — найближча фізична колода до найближчого коня (до 16 бл.)
+                // скалка в палець (Fij, 27.12): /hungrycows splinter — подивитись міні-гру, не чекаючи невдалого удару
+                .then(Commands.literal("splinter").executes(c -> {
+                    com.gigongibus.hungrycows.axe.HandAxe.sting(c.getSource().getPlayerOrException());
+                    return 1;
+                }))
                 .then(Commands.literal("rope").executes(c -> ropeNearest(c.getSource())))
                 // нитка (Fij, 21.11): /hungrycows tie — дві найближчі фізичні колоди одна до одної, а є паркан до 6 бл. — і до нього
                 .then(Commands.literal("tie").executes(c -> tieNearest(c.getSource())))
