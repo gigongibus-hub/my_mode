@@ -229,9 +229,10 @@ public final class BodyCollision {
             if (best.t < 0) {
                 // усередині: виштовхнути найкоротше (угору — охочіше) і далі як звичайний дотик
                 double up = pushUp(px, py, pz, ex, ey, ez, best.box);
-                double d = Math.min(PUSH_OUT_MAX, best.depth + 0.001);
+                double d = Math.min(PUSH_OUT_MAX, best.depth + 0.001), side = Math.hypot(nx, nz);
                 if (up >= 0 && up * UP_PREFER <= best.depth) { py += Math.min(PUSH_OUT_MAX, up + 0.001); nx = 0; ny = 1; nz = 0; }
-                else { px += nx * d; py += ny * d; pz += nz * d; }
+                else if (Math.abs(ny) >= FLOOR_NY) { px += nx * d; py += ny * d; pz += nz * d; }
+                else { px += nx * d / (side * side); pz += nz * d / (side * side); }   // стіна — лише вбік: висоти не чіпає (див. нижче)
             } else {
                 px += dx * best.t; py += dy * best.t; pz += dz * best.t;
                 double rem = 1 - best.t;
@@ -244,7 +245,10 @@ public final class BodyCollision {
                 if (into < 0) dy = -(dx * nx + dz * nz) / ny;
             } else {
                 if (Math.abs(ny) < FLOOR_NY) wall[0] = true;
-                if (into < 0) { dx -= into * nx; dy -= into * ny; dz -= into * nz; }
+                if (into < 0 && Math.abs(ny) >= FLOOR_NY) { dx -= into * nx; dy -= into * ny; dz -= into * nz; }
+                // стіна ледь похила (повалене дерево майже ніколи не лежить рівно): відсуває лише вбік, висота кроку лишається точно та сама — інакше
+                // гра вважала це ударом об стелю й гасила стрибок (Fij, 27.12: «впритул до дерева не можна на нього застрибнути»)
+                else if (into < 0) { double k = into / (nx * nx + nz * nz); dx -= k * nx; dz -= k * nz; }
             }
             if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) < 1e-7) break;
             if (pass == PASSES - 1) { dx = dy = dz = 0; }

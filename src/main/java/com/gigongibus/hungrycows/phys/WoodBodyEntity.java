@@ -37,6 +37,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.entity.IEntityAdditionalSpawnData;
 import net.minecraftforge.network.NetworkHooks;
+import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 
@@ -108,6 +109,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     final Vector3d dragLocal = new Vector3d();
     double[] dragGround;
     double dragHold, dragSpeed, dragMax;               // відстань, на якій тримає; теперішня швидкість; межа за землею й вагою
+    double dragAway;                                   // згладжене «на скільки гравець далі, ніж тримає»
     // удар зсуває плавно (`Trunk.nudge`): куди їде
     Vector3d easePos;
     org.joml.Quaterniond easeQ;
@@ -232,6 +234,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             prevQ.set(curQ);
             curQ.set(entityData.get(DATA_Q));
             if (!gotQ) { prevQ.set(curQ); gotQ = true; }
+            glideDragged();
             body.q.set(curQ.x, curQ.y, curQ.z, curQ.w);
             body.pos.set(getX(), getY(), getZ());
             body.updateWorld();
@@ -240,6 +243,62 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         }
         if (leaving > 0) { if (--leaving == 0) discard(); return; }
         if (level() instanceof ServerLevel sl) PhysicsWorld.of(sl).add(this);
+    }
+
+    // ---------- гравцю: стовбур, який тягнуть, їде рівно (Fij, 27.12, відео: «дерево все одно трясеться») ----------
+    // Сервер шле місце раз на тік, але доходить воно нерівно: то нічого, то одразу два — стовбур перед очима стояв і стрибав. Тепер гра
+    // гравця веде його сама за виміряною швидкістю й лише м'яко підправляє до того, що каже сервер.
+    private static final double GLIDE_FIX = 0.3, GLIDE_LEARN = 0.05;   // за тік: частка похибки в місці … і у швидкості
+    private static final double GLIDE_JUMP = 1.5;                      // розійшлось більше (бл.) — одразу на місце
+    private static final int GLIDE_AFTER = 20;                         // відпустили — ще стільки тіків плавно доїжджає
+    private final Vector3d netPos = new Vector3d(), glideLocal = new Vector3d(), glideAt = new Vector3d(), glideV = new Vector3d(), glideW = new Vector3d();
+    private final Quaterniond glideQ = new Quaterniond();
+    private int gliding;
+
+    @Override
+    public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps, boolean teleport) {
+        netPos.set(x, y, z);
+        if (gliding == 0) super.lerpTo(x, y, z, yRot, xRot, steps, teleport);
+    }
+
+    private void glideDragged() {
+        Vector3d local = new Vector3d();
+        boolean now = draggerId(local) >= 0;
+        if (!now && gliding == 0) return;
+        Quaterniond net = new Quaterniond(curQ.x, curQ.y, curQ.z, curQ.w);
+        if (now && (gliding == 0 || !local.equals(glideLocal))) {          // узялись (або взялись за інше місце)
+            if (gliding == 0) { netPos.set(getX(), getY(), getZ()); glideQ.set(prevQ.x, prevQ.y, prevQ.z, prevQ.w); glideV.zero(); glideW.zero(); }
+            glideLocal.set(local);
+            glideQ.transform(glideAt.set(local)).add(getX(), getY(), getZ());
+        }
+        gliding = now ? GLIDE_AFTER : gliding - 1;
+        Vector3d miss = net.transform(new Vector3d(glideLocal)).add(netPos).sub(glideAt.add(glideV));
+        turnBy(glideQ, glideW, 1);
+        Quaterniond dq = new Quaterniond(net).mul(new Quaterniond(glideQ).conjugate());
+        if (dq.w < 0) dq.set(-dq.x, -dq.y, -dq.z, -dq.w);
+        Vector3d turn = new Vector3d(dq.x, dq.y, dq.z);
+        double s = turn.length();
+        turn.mul(s < 1e-9 ? 2 : 2 * Math.atan2(s, dq.w) / s);
+        if (gliding == 0 && miss.length() + turn.length() > 0.004) gliding = 1;            // ще не доїхав
+        if (gliding == 0 || miss.length() > GLIDE_JUMP) {
+            glideV.zero(); glideW.zero();
+            glideQ.set(net);
+            net.transform(glideAt.set(glideLocal)).add(netPos);
+        } else {
+            glideAt.fma(GLIDE_FIX, miss);
+            glideV.fma(GLIDE_LEARN, miss);
+            turnBy(glideQ, turn, GLIDE_FIX);
+            glideW.fma(GLIDE_LEARN, turn);
+        }
+        curQ.set((float) glideQ.x, (float) glideQ.y, (float) glideQ.z, (float) glideQ.w);
+        Vector3d o = glideQ.transform(new Vector3d(glideLocal)).negate().add(glideAt);
+        setPos(o.x, o.y, o.z);
+    }
+
+    /** Повернути q на вектор w (вісь × кут) × k */
+    private static void turnBy(Quaterniond q, Vector3d w, double k) {
+        double a = w.length() * k;
+        if (a > 1e-9 || a < -1e-9) q.premul(new Quaterniond().rotateAxis(a, w.x, w.y, w.z)).normalize();
     }
 
     private int leaving;

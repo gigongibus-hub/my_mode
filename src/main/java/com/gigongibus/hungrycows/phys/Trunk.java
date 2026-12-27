@@ -53,6 +53,7 @@ public final class Trunk {
     public static final double DRAG_ACCEL = 5;           // розганяється й гальмує не різкіше (бл./с за с)
     public static final double PULL_FORCE = 9;           // сила рук: розганяє стовбур не більше ніж на стільки бл./с за с — уперся в пень чи камінь, то стоїть, а не вилазить на нього
     public static final double SWING_DRAG = 3;           // дальній кінець не мотиляє: обертання гасне (за с)
+    public static final double AWAY_EASE = 0.4;          // місце гравця доходить до сервера нерівно — відстань згладжує (частка за тік)
     public static final double SPEED_EASE = 0.15;        // межа швидкості міняється поступово (частка за тік)
     // удар: не стрибок за один тік, а важкий плавний зсув (Fij, 27.12: «занадто топорно»)
     public static final double EASE_FROM = 0.06, EASE_GROW = 0.05, EASE_MOST = 0.3;   // частка шляху за тік: рушає помалу, далі швидше
@@ -263,7 +264,7 @@ public final class Trunk {
                 && !com.gigongibus.hungrycows.carry.Carrying.busy(p) && (p.getMainHandItem().isEmpty() || Chopping.holdsAxe(p));
     }
 
-    /** Раз на тік, поки тягнуть (з `PhysicsWorld.tick`): {місце, за яке взявся; напрям до гравця; (швидкість туди, тертя, поштовх за підкрок)}; null — не тягнеться */
+    /** Раз на тік, поки тягнуть (з `PhysicsWorld.tick`): {місце, за яке взявся; напрям до гравця; (швидкість туди, тертя, поштовх за підкрок); (поштовх убік)}; null — не тягнеться */
     static Vector3d[] pull(ServerLevel level, WoodBodyEntity e) {
         ServerPlayer p = e.dragger;
         RigidBody b = e.body;
@@ -278,6 +279,7 @@ public final class Trunk {
         e.dragMax = first || max == 0 ? max : e.dragMax + (max - e.dragMax) * SPEED_EASE;
         slow(p, 1 - Math.max(STUCK_WALK, e.dragMax) / WALK);
         double off = dist - e.dragHold, away = Math.signum(off) * Math.max(0, Math.abs(off) - SLACK);
+        away = e.dragAway = first ? away : e.dragAway + (away - e.dragAway) * AWAY_EASE;
         if (max == 0) {                                            // застряг на землі: лише рипить
             e.dragSpeed = 0;
             if (away > 0 && level.getGameTime() % 25 == 0) level.playSound(null, BlockPos.containing(knot.x, knot.y, knot.z), com.gigongibus.hungrycows.ModSounds.CREAK.get(), SoundSource.BLOCKS, 0.6F, 0.8F);
@@ -288,7 +290,7 @@ public final class Trunk {
         e.dragSpeed += Math.max(-most, Math.min(most, want - e.dragSpeed));
         if (dist < 1e-3 || Math.abs(e.dragSpeed) < 1e-3 && b.asleep) return null;
         if (level.getGameTime() % FX_EVERY == 0 && b.v.length() > 0.15) scrape(level, b, g);
-        return new Vector3d[]{ new Vector3d(e.dragLocal), n.div(dist), new Vector3d(e.dragSpeed, friction(e), 0) };
+        return new Vector3d[]{ new Vector3d(e.dragLocal), n.div(dist), new Vector3d(e.dragSpeed, friction(e), 0), new Vector3d() };
     }
 
     /** Тертя під тілом, поки його тягнуть (−1 — звичайне) */
@@ -298,7 +300,7 @@ public final class Trunk {
     }
 
     /** За підкрок, разом із дотиками: місце, за яке взявся, їде до гравця (n) рівно зі швидкістю speed — і не швидше, щоб не наїхало */
-    static void pull(RigidBody b, Vector3d local, Vector3d n, Vector3d state, double dt) {
+    static void pull(RigidBody b, Vector3d local, Vector3d n, Vector3d state, Vector3d side, double dt) {
         double speed = state.x;
         Vector3d knot = b.toWorld(local.x, local.y, local.z, new Vector3d()), cw = b.comWorld(new Vector3d());
         knot.y = cw.y;                                             // тягне рівно — стовбур не перекидається
@@ -307,6 +309,14 @@ public final class Trunk {
         double most = b.mass * PULL_FORCE * dt, j = Math.max(-most, Math.min(most, state.z + (speed - vn) / k)) - state.z;   // z — уже за цей підкрок
         state.z += j;
         b.impulse(new Vector3d(n).mul(j), knot, cw);
+        // руки тримають кінець і вбік: їде рівно за гравцем, а не гойдається з боку в бік, як на мотузці (Fij, 27.12, відео)
+        Vector3d t = new Vector3d(-n.z, 0, n.x);
+        double kt = b.invMassAlong(new Vector3d(knot).sub(cw), t);
+        if (kt > 0) {
+            double jt = Math.max(-most, Math.min(most, side.x - b.velAt(knot, cw, new Vector3d()).dot(t) / kt)) - side.x;
+            side.x += jt;
+            b.impulse(t.mul(jt), knot, cw);
+        }
         if (Math.abs(speed) < 0.02) return;
         b.asleep = false;
         b.still = 0;

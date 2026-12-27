@@ -932,6 +932,55 @@ public class HungryCowPhysicsTests {
         });
     }
 
+    // Fij (27.12, відео): «впритул до дерева гравець не може на нього застрибнути»: повалене дерево лежить не зовсім рівно, стрибок обривався. Чотири колоди
+    // (нахилені до стійки, від неї, повернуті, рівна): стійка стоїть упритул, тисне на колоду й стрибає — має опинитись зверху
+    @GameTest(template = "arena", batch = "phys_jump", timeoutTicks = 120)
+    public static void jumpOntoLogFromClose(GameTestHelper h) {
+        TestWorld.calm(h);
+        double[] tilt = { 3, -3, 1, 0 }, yaw = { 0, 0, 8, 0 };
+        var logs = new WoodBodyEntity[4];
+        var stands = new net.minecraft.world.entity.LivingEntity[4];
+        Vector3d[] hold = new Vector3d[4];
+        double[] peak = new double[4];
+        boolean[] on = new boolean[4];
+        double floor = h.absolutePos(new BlockPos(0, 2, 0)).getY();
+        for (int i = 0; i < 4; i++) {
+            BlockPos a = h.absolutePos(new BlockPos(3 + (i % 2) * 7, 2, 4 + (i / 2) * 6));
+            var log = logs[i] = WoodBodyEntity.spawnPiece(h.getLevel(), WoodPiece.whole(Direction.Axis.X, true, false, WoodPiece.OAK), new Vector3d(a.getX(), a.getY(), a.getZ()), new Vector3d(), new Vector3d());
+            Vector3d mid = log.body.comWorld(new Vector3d());
+            log.body.q.rotateY(Math.toRadians(yaw[i])).rotateX(Math.toRadians(tilt[i]));
+            log.body.updateWorld();
+            log.body.pos.set(mid).sub(log.body.rot.transform(new Vector3d(log.body.com)));
+            hold[i] = new Vector3d(log.body.pos);
+            stands[i] = h.spawn(net.minecraft.world.entity.EntityType.ARMOR_STAND, new BlockPos(3 + (i % 2) * 7, 2, 2 + (i / 2) * 6));
+            stands[i].moveTo(mid.x, floor, mid.z - 1.2);
+        }
+        for (int t = 1; t < 90; t++) {
+            int k = t;
+            h.runAfterDelay(t, () -> {
+                for (int i = 0; i < 4; i++) {
+                    logs[i].body.asleep = true;                     // колоду тримає тест
+                    logs[i].body.asleepTicks = 0;
+                    logs[i].body.v.zero(); logs[i].body.w.zero();
+                    logs[i].body.pos.set(hold[i]);
+                    var s = stands[i];
+                    peak[i] = Math.max(peak[i], s.getY() - floor);
+                    on[i] |= s.onGround() && s.getY() > floor + 0.9 && com.gigongibus.hungrycows.phys.BodyCollision.standsOn(s) == logs[i];
+                    if (on[i]) continue;
+                    s.setDeltaMovement(s.getDeltaMovement().add(0, 0, s.onGround() ? 0.06 : 0.02));    // тисне на колоду, як гравець з W
+                    s.setJumping(k > 30);
+                }
+            });
+        }
+        h.runAfterDelay(92, () -> {
+            LOG.info("[тест] jumpOntoLogFromClose: вгорі {}, найвище {}", java.util.Arrays.toString(on), java.util.Arrays.toString(peak));
+            for (int i = 0; i < 4; i++) { stands[i].discard(); logs[i].discard(); }
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(on[0] && on[1] && on[2] && on[3], "не застрибнув: " + java.util.Arrays.toString(on) + " " + java.util.Arrays.toString(peak));
+            h.succeed();
+        });
+    }
+
     // 16. Fij (21.11): «дерево падає на інше — не ламає листя, а підскакує доволі високо»: колода на крону (3×3×2 листя)
     //     ламає листя й лягає на землю, не відскакує вгору
     @GameTest(template = "arena", batch = "phys", timeoutTicks = 140)
