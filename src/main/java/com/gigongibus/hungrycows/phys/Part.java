@@ -41,6 +41,23 @@ public final class Part {
         this.leaf = leaf;
     }
 
+    /** Котра це частина тіла (`RigidBody.parts`); base — для бруска зрубаної частини: сама частина */
+    int of;
+    Part base;
+
+    /** Тверда форма частини: рівна — сама вона; зі зрубом — кілька брусків, як вона виглядає (Fij, 27.12) */
+    java.util.List<Part> solids() {
+        if (piece == null || piece.carve == null) return java.util.List.of(this);
+        java.util.List<Part> l = new java.util.ArrayList<>();
+        for (float[] b : piece.solids()) {
+            Part p = new Part(kind, state, piece, new Vector3d(c).add(((b[0] + b[3]) / 2 - piece.x - piece.sx / 2.0) / 16, ((b[1] + b[4]) / 2 - piece.y - piece.sy / 2.0) / 16,
+                    ((b[2] + b[5]) / 2 - piece.z - piece.sz / 2.0) / 16), (b[3] - b[0]) / 32.0, (b[4] - b[1]) / 32.0, (b[5] - b[2]) / 32.0, 0, false);
+            p.base = this;
+            l.add(p);
+        }
+        return l;
+    }
+
     /** Цілий блок з нижнім кутом у local (система тіла) */
     public static Part block(BlockState state, Vector3d corner, double mass, boolean leaf) {
         return new Part(BLOCK, state, null, new Vector3d(corner).add(0.5, 0.5, 0.5), 0.5, 0.5, 0.5, mass, leaf);

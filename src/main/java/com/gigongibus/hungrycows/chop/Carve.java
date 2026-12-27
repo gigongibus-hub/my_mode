@@ -103,6 +103,36 @@ public final class Carve {
         return m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]) < 0;
     }
 
+    private java.util.List<float[]>[] solid;
+
+    /** Тверда форма шматка w з цими зрубами (перший у ланцюжку): бруски {x0, y0, z0, x1, y1, z1} у пікселях, там, де w лежить */
+    @SuppressWarnings("unchecked")
+    java.util.List<float[]> solids(WoodPiece w) {
+        java.util.List<Carve> all = new java.util.ArrayList<>();
+        boolean one = true;
+        for (Carve c = this; c != null; c = c.other) { all.add(c); one &= Arrays.equals(c.box, box) && Arrays.equals(c.m, m); }
+        if (one) all.subList(1, all.size()).clear();                      // усі з тієї самої колоди — рахуються разом, як і малюються
+        if (solid == null) {
+            java.util.List<float[]>[] s = new java.util.List[all.size()];
+            for (int i = 0; i < s.length; i++) {
+                Carve c = all.get(i);
+                java.util.List<com.gigongibus.hungrycows.client.CarvedLog.Sec> secs = new java.util.ArrayList<>();
+                for (Carve k = c; k != null; k = one ? k.other : null) secs.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(k.lo, k.hi, k.at));
+                int[] b = one ? box : c.shareAll(this);
+                s[i] = b[1] >= b[4] ? java.util.List.of() : com.gigongibus.hungrycows.client.CarvedLog.boxes(secs, b);
+            }
+            solid = s;
+        }
+        java.util.List<float[]> out = new java.util.ArrayList<>();
+        for (int i = 0; i < all.size(); i++) for (float[] b : solid[i]) {
+            float[] p = all.get(i).point(w, new float[]{ b[0], b[1], b[2] }), q = all.get(i).point(w, new float[]{ b[3], b[4], b[5] });
+            float[] r = new float[6];
+            for (int a = 0; a < 3; a++) { r[a] = Math.min(p[a], q[a]); r[a + 3] = Math.max(p[a], q[a]); }
+            out.add(r);
+        }
+        return out;
+    }
+
     /** Напрям у колоді → у шматку */
     public Direction dir(Direction d) {
         int[] v = { d.getStepX(), d.getStepY(), d.getStepZ() }, o = new int[3];

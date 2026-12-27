@@ -59,6 +59,15 @@ public final class CarvedLog {
     /** Усі грані колоди: b — яка її частина є в шматку (x0, y0, z0, x1, y1, z1) */
     public static List<Quad> build(List<Sec> secs, int[] b) { return new Builder(secs, b).build(); }
 
+    static final int TILE = 4;                        // тверда форма: стовпчики 4×4 пікс.
+    static final float ALIKE = 1;                     // сусідні стовпчики, що різняться не більше ніж на піксель, — один брусок
+
+    /**
+     * Тверда форма того, що лишилось (Fij, 27.12: «моделька має бути така, як вони виглядають, а не як цілий блок»): кілька брусків {x0, y0, z0, x1, y1, z1}
+     * у пікселях колоди. Те саме дерево, що й малюється, лише грубіше.
+     */
+    public static List<float[]> boxes(List<Sec> secs, int[] b) { return new Builder(secs, b).boxes(); }
+
     private static final class Builder {
         final List<Sec> secs;
         final int[] b;
@@ -76,11 +85,43 @@ public final class CarvedLog {
             }
         }
 
-        List<Quad> build() {
-            for (Sec s : secs) look += (s.at & 15) * 37;
+        private void fill() {
             for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
                 solid.add(x >= b[0] && x < b[3] && z >= b[2] && z < b[5] ? left(voids(secs, x, z)) : List.of());
             dropLoose();
+        }
+
+        List<float[]> boxes() {
+            fill();
+            List<float[]> out = new ArrayList<>();
+            for (int z = b[2]; z < b[5]; z += TILE) for (int x = b[0]; x < b[3]; x += TILE) {
+                int x1 = Math.min(b[3], x + TILE), z1 = Math.min(b[5], z + TILE), from = Integer.MIN_VALUE;
+                for (int y = b[1]; y <= b[4]; y++) {                   // шар за шаром: ціле там, де дерева хоч половина
+                    int n = 0;
+                    if (y < b[4]) for (int k = z; k < z1; k++) for (int i = x; i < x1; i++) for (Span s : solid.get(k * 16 + i)) if (mean(s.a) <= y + 0.5F && mean(s.b) >= y + 0.5F) { n++; break; }
+                    boolean full = n * 2 >= (x1 - x) * (z1 - z) && y < b[4];
+                    if (full && from == Integer.MIN_VALUE) from = y;
+                    if (!full && from != Integer.MIN_VALUE) { out.add(new float[]{ x, from, z, x1, y, z1 }); from = Integer.MIN_VALUE; }
+                }
+            }
+            for (int a = 0; a < 3; a += 2) for (int i = 0; i < out.size(); i++) for (int j = i + 1; j < out.size(); j++) {
+                float[] p = out.get(i), q = out.get(j);
+                int o = 2 - a;
+                if (p[a + 3] != q[a] && q[a + 3] != p[a] || p[o] != q[o] || p[o + 3] != q[o + 3] || Math.abs(p[1] - q[1]) > ALIKE || Math.abs(p[4] - q[4]) > ALIKE) continue;
+                float w = p[a + 3] - p[a], u = q[a + 3] - q[a];
+                p[1] = (p[1] * w + q[1] * u) / (w + u);
+                p[4] = (p[4] * w + q[4] * u) / (w + u);
+                p[a] = Math.min(p[a], q[a]);
+                p[a + 3] = Math.max(p[a + 3], q[a + 3]);
+                out.remove(j);
+                j = i;
+            }
+            return out;
+        }
+
+        List<Quad> build() {
+            for (Sec s : secs) look += (s.at & 15) * 37;
+            fill();
             boolean bottom = true, top = true;                        // кінці рівні й повні — одна велика грань замість 256
             for (int z = b[2]; z < b[5]; z++) for (int x = b[0]; x < b[3]; x++) {
                 List<Span> l = solid.get(z * 16 + x);

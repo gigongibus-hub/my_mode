@@ -379,7 +379,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             world.crushPlants(this);
             if (b.v.length() < PhysicsWorld.SLEEP_V && b.w.length() < PhysicsWorld.SLEEP_W && !b.hinged) {
                 if (b.still > 5) b.falling = false;
-                if (++b.still >= PhysicsWorld.SLEEP_TICKS) { b.asleep = true; b.v.zero(); b.w.zero(); }
+                if (++b.still >= PhysicsWorld.SLEEP_TICKS) { b.asleep = true; b.slick = false; b.v.zero(); b.w.zero(); }
             } else {
                 if (PhysicsWorld.DEBUG_WAKE && b.still >= 3) com.mojang.logging.LogUtils.getLogger().info("[фізика] тіло {} спокій {} → 0: v {} w {} шарнір {} вода {}",
                         getId(), b.still, String.format("%.3f", b.v.length()), String.format("%.3f", b.w.length()), b.hinged, b.inWater);

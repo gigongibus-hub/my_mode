@@ -55,6 +55,19 @@ public final class WoodPiece {
     /** Зруб сокирою (Fij, 25.12): низ стовбура, верх пня; null — рівний. Лише вигляд */
     public Carve carve;
 
+    /** Тверда форма: рівний — один брусок, зі зрубом — те, що справді лишилось; {x0, y0, z0, x1, y1, z1}, пікс. */
+    public java.util.List<float[]> solids() {
+        java.util.List<float[]> l = carve == null ? java.util.List.of() : carve.solids(this);
+        return l.isEmpty() ? java.util.List.of(new float[]{ x, y, z, x + sx, y + sy, z + sz }) : l;
+    }
+
+    public static net.minecraft.world.phys.shapes.VoxelShape shape(java.util.List<float[]> boxes) {
+        var s = net.minecraft.world.phys.shapes.Shapes.empty();
+        for (float[] b : boxes) s = net.minecraft.world.phys.shapes.Shapes.joinUnoptimized(s, net.minecraft.world.phys.shapes.Shapes.create(b[0] / 16, b[1] / 16, b[2] / 16, b[3] / 16, b[4] / 16, b[5] / 16),
+                net.minecraft.world.phys.shapes.BooleanOp.OR);
+        return s.optimize();
+    }
+
     /** На паличці в піксель завтовшки зрубу не видно, а держак із ним гра «не впізнавала» — не шліфувався (Fij, 27.12) */
     private void dropCarve() {
         if (sx * sy * sz <= size(grain) * CARVE_THIN) carve = null;

@@ -175,25 +175,34 @@ public class HungryCowFrozenTests {
             copy.load(e.saveWithoutId(new CompoundTag()));
             note[0] = "збереження: застигле " + copy.frozen + ", частин " + copy.body.parts.size() + "/" + e.body.parts.size() + ", кут " + Math.round(e.turnToGrid());
             h.assertTrue(copy.frozen && copy.body.pos.distance(e.body.pos) < 1e-6, note[0]);
-            // удар збоку в середину стовбура
-            Vector3d mid = log(e, 3);
+            // удар збоку в середину стовбура — звідти, звідки колоду не затуляє листок
             var up = e.body.rot.transform(new Vector3d(0, 1, 0));
-            Vector3d side = new Vector3d(-up.z, 0, up.x).normalize();
+            Vector3d side = new Vector3d(-up.z, 0, up.x).normalize(), mid = log(e, 3);
             FakePlayer p = player(h, "nudge");
-            p.setPos(mid.x - side.x * 1.8, abs.getY(), mid.z - side.z * 1.8);
-            look(p, mid);
+            for (int k = 0; k < 8; k++) {
+                mid = log(e, 3 - k / 2 % 4);
+                if (k % 2 == 1) side.negate();
+                p.setPos(mid.x - side.x * 1.8, abs.getY(), mid.z - side.z * 1.8);
+                look(p, mid);
+                double[] seen = Trunk.pick(e.body, p.getEyePosition(), p.getLookAngle(), 5.5);
+                if (seen != null && !e.body.parts.get((int) seen[0]).leaf) break;
+                if (k % 2 == 1) side.negate();
+            }
+            Vector3d aim = mid;
             Vector3d local = e.body.toLocal(mid, new Vector3d());
+            double[] hit = Trunk.pick(e.body, p.getEyePosition(), p.getLookAngle(), 5.5);
+            String aimed = hit == null ? "повз" : (e.body.parts.get((int) hit[0]).leaf ? "листок" : "колода") + ", середина " + aim;
             Trunk.hit(p, e);
             // зсувається плавно: за перший тік — лише краплю, за пів секунди — усе
             double[] first = new double[1];
-            h.runAfterDelay(2, () -> first[0] = e.body.toWorld(local.x, local.y, local.z, new Vector3d()).sub(mid).dot(side) * 16);
+            h.runAfterDelay(2, () -> first[0] = e.body.toWorld(local.x, local.y, local.z, new Vector3d()).sub(aim).dot(side) * 16);
             h.runAfterDelay(20, () -> {
-                shift[0] = e.body.toWorld(local.x, local.y, local.z, new Vector3d()).sub(mid).dot(side) * 16;
-                h.assertTrue(first[0] < shift[0] * 0.5, "стрибком: " + first[0] + " з " + shift[0]);
+                shift[0] = e.body.toWorld(local.x, local.y, local.z, new Vector3d()).sub(aim).dot(side) * 16;
+                h.assertTrue(first[0] < shift[0] * 0.5, "стрибком: " + first[0] + " з " + shift[0] + ", удар: " + aimed);
             });
             h.runAfterDelay(200, () -> {
                 Vector3d later = e.body.toWorld(local.x, local.y, local.z, new Vector3d());
-                shift[1] = new Vector3d(later).sub(mid).dot(side) * 16;
+                shift[1] = new Vector3d(later).sub(aim).dot(side) * 16;
                 shift[2] = e.frozen ? 1 : 0;
                 // опора зникла без гравця (поршень, інший мод) — прокидається
                 for (BlockPos q : BlockPos.betweenClosed(abs.offset(-3, -1, -4), abs.offset(11, -1, 10))) lvl.setBlock(q, Blocks.AIR.defaultBlockState(), 3);
@@ -206,7 +215,7 @@ public class HungryCowFrozenTests {
                             froze[0], moved, note[0], shift[0], shift[1], shift[2], fell);
                     HungryCowFellTests.clear(h);
                     h.assertTrue(moved < 1e-9, "зсунулось саме " + moved);
-                    h.assertTrue(shift[0] > 0.45 && shift[0] < 1.05, "удар зсунув на " + shift[0]);
+                    h.assertTrue(shift[0] > 0.45 && shift[0] < 1.05, "удар зсунув на " + shift[0] + ": " + aimed);
                     h.assertTrue(shift[1] > 0.2 && shift[1] < 1.6 && shift[2] == 1, "після удару: " + shift[1] + " " + shift[2]);
                     h.assertTrue(shift[3] == 0 && fell > 0.3, "висить без опори: " + fell);
                     h.succeed();
@@ -476,6 +485,61 @@ public class HungryCowFrozenTests {
             });
         }
         h.runAfterDelay(390, () -> h.fail("вислизнуло"));
+    }
+
+    // Fij (27.12): «хай на льоду дерево штовхається краще, і чим більше — тим слабкіше»: один удар по стовбуру з 1, 3 і 8 колод
+    @GameTest(template = "arena", batch = "trunk_ice_hit", timeoutTicks = 200)
+    public static void iceHitByWeight(GameTestHelper h) {
+        TestWorld.calm(h);
+        var lvl = h.getLevel();
+        HungryCowFellTests.clear(h);
+        for (int x = 0; x < 15; x++) for (int z = 0; z < 15; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.PACKED_ICE);
+        int[] len = { 1, 3, 8 };
+        WoodBodyEntity[] e = new WoodBodyEntity[3];
+        double[] z0 = new double[3], went = new double[3];
+        for (int i = 0; i < 3; i++) e[i] = Physics.spawnLog(lvl, h.absolutePos(new BlockPos(i == 0 ? 1 : i == 1 ? 6 : 4, 2, i == 2 ? 9 : 2)), 0, len[i]);
+        h.runAfterDelay(20, () -> {
+            for (int i = 0; i < 3; i++) {
+                Vector3d c = e[i].body.comWorld(new Vector3d());
+                z0[i] = c.z;
+                Trunk.nudge(lvl, e[i], new Vec3(c.x, c.y, c.z - 0.5), new Vec3(0, 0, 1), 1);
+            }
+        });
+        h.runAfterDelay(150, () -> {
+            for (int i = 0; i < 3; i++) { went[i] = e[i].body.comWorld(new Vector3d()).z - z0[i]; e[i].discard(); }
+            LOG.info("[тест] iceHit: 1 колода {} бл., 3 — {}, 8 — {}", went[0], went[1], went[2]);
+            for (int x = 0; x < 15; x++) for (int z = 0; z < 15; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+            HungryCowFellTests.clear(h);
+            h.assertTrue(went[0] > went[1] * 1.3 && went[1] > went[2] * 1.5 && went[2] > 0.05, "удар на льоду: " + java.util.Arrays.toString(went));
+            h.succeed();
+        });
+    }
+
+    // Fij (27.12, фото): «такі частини дерева надаються цілим блоком»: стійка, що падає на зрубаний пень, стоїть на самому дереві, а не над ним
+    @GameTest(template = "arena", batch = "trunk_shape", timeoutTicks = 200)
+    public static void stumpSolidAsItLooks(GameTestHelper h) {
+        TestWorld.calm(h);
+        Wind.set(h.getLevel(), 0, true);
+        var lvl = h.getLevel();
+        HungryCowFellTests.clear(h);
+        HungryCowFellTests.growOak(h, new BlockPos(5, 2, 7), 7);
+        BlockPos abs = h.absolutePos(new BlockPos(5, 2, 7));
+        HungryCowFellTests.cutTo(lvl, abs, 12);
+        Felling.collapse(lvl, abs, new Vec3(1, 0, 0));
+        h.runAfterDelay(110, () -> {
+            var be = (com.gigongibus.hungrycows.fell.FellingCutBlockEntity) lvl.getBlockEntity(abs);
+            var shape = lvl.getBlockState(abs).getCollisionShape(lvl, abs);
+            double sum = 0;
+            for (var b : shape.toAabbs()) sum += b.getXsize() * b.getYsize() * b.getZsize();
+            double looks = be.rest().carve == null ? be.rest().fraction() : be.rest().carve.filled() * be.rest().fraction();
+            int parts = 0, extra = 0;
+            for (var t : HungryCowFellTests.trees(h, abs, 14)) for (var x : t.body.parts) if (x.piece != null && x.piece.carve != null) { parts++; extra += x.piece.solids().size(); }
+            LOG.info("[тест] shape: пень {} брусків, об'єм {} (виглядає {}), верх {}; на стовбурі зрубаних частин {}, брусків {}", shape.toAabbs().size(), sum, looks, shape.max(net.minecraft.core.Direction.Axis.Y), parts, extra);
+            HungryCowFellTests.clear(h);
+            h.assertTrue(Math.abs(sum - looks) < 0.12 && shape.toAabbs().size() > 1, "форма пня: " + sum + " проти " + looks);
+            h.assertTrue(parts == 0 || extra > parts, "зрубаний кінець — рівний брусок");
+            h.succeed();
+        });
     }
 
     // Fij (27.12): «рубаєш дерево зі снігом — сніг лишається в небі»

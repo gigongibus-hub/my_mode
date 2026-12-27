@@ -11,8 +11,6 @@ import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.shapes.BooleanOp;
-import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 import java.util.ArrayList;
@@ -336,10 +334,9 @@ public class WoodPileBlockEntity extends BlockEntity {
     /** Форма для ЛКМ/ПКМ і ходіння: усі шматки разом */
     public VoxelShape shape() {
         if (shape != null) return shape;
-        VoxelShape s = Shapes.empty();
-        for (WoodPiece p : pieces)
-            s = Shapes.joinUnoptimized(s, Block.box(p.x, p.y, p.z, p.x + p.sx, p.y + p.sy, p.z + p.sz), BooleanOp.OR);
-        return shape = s.isEmpty() ? Block.box(6, 0, 6, 10, 1, 10) : s.optimize();
+        List<float[]> all = new ArrayList<>();
+        for (WoodPiece p : pieces) all.addAll(p.solids());
+        return shape = all.isEmpty() ? Block.box(6, 0, 6, 10, 1, 10) : WoodPiece.shape(all);
     }
 
     @Override

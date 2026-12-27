@@ -64,8 +64,28 @@ public final class RigidBody {
 
     // ---------- маса, інерція, зв'язки ----------
 
+    private List<Part> hard;
+    private int hardParts;
+
+    /** Усе тверде в тілі (і листя): замість зрубаної частини — її справжні бруски (`Part.solids`); номер частини — `Part.of` */
+    List<Part> hard() {
+        List<Part> l = hard;
+        if (l == null || hardParts != parts.size()) {
+            l = new ArrayList<>(parts.size() + 8);
+            for (int i = 0; i < parts.size(); i++) for (Part p : parts.get(i).solids()) { p.of = i; l.add(p); }
+            hardParts = parts.size();
+            hard = l;
+        }
+        for (Part p : l) if (p.base != null) p.gone = p.base.gone;
+        return l;
+    }
+
+    /** Ковзає по льоду від удару (`Trunk.nudge`) — поки не спиниться */
+    boolean slick;
+
     public void recompute() {
         box = null;
+        hard = null;
         dirty = false;
         mass = 0;
         leafMass = 0;
@@ -101,7 +121,8 @@ public final class RigidBody {
 
     /** Точки дотику кожного бруска: кути, середини ребер і граней, крім тих, що всередині сусідніх брусків */
     private void buildSamples() {
-        for (Part p : parts) {
+        List<Part> hard = hard();
+        for (Part p : hard) {
             if (p.gone || p.leaf) { p.samples = null; continue; }
             double[] tmp = new double[26 * 3];
             int n = 0;
@@ -111,7 +132,7 @@ public final class RigidBody {
                         if (i == 0 && j == 0 && k == 0) continue;
                         double x = p.c.x + i * p.hx, y = p.c.y + j * p.hy, z = p.c.z + k * p.hz;
                         boolean inside = false;
-                        for (Part o : parts) if (o != p && !o.gone && !o.leaf && o.contains(x, y, z, 0.01)) { inside = true; break; }
+                        for (Part o : hard) if (o != p && !o.gone && !o.leaf && o.contains(x, y, z, 0.01)) { inside = true; break; }
                         if (inside) continue;
                         tmp[n++] = x;
                         tmp[n++] = y;
@@ -235,7 +256,7 @@ public final class RigidBody {
         }
         double[] b = { Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE };
         Vector3d c = new Vector3d();
-        for (Part p : parts) {
+        for (Part p : hard()) {
             if (p.gone) continue;
             toWorld(p.c.x, p.c.y, p.c.z, c);
             for (int a = 0; a < 3; a++) {

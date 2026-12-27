@@ -185,7 +185,7 @@ public final class PhysicsWorld {
     }
 
     private static boolean touches(WoodBodyEntity e, AABB box) {
-        for (Part p : e.body.parts) if (!p.gone && BodyCollision.overlaps(box, e, p, 0)) return true;
+        for (Part p : e.body.hard()) if (!p.gone && BodyCollision.overlaps(box, e, p, 0)) return true;
         return false;
     }
 
@@ -268,7 +268,7 @@ public final class PhysicsWorld {
     /** Наскільки глибоко тіло сидить у блоках (бл.; для тестів і перед тим, як застигнути): {глибина, напрям виходу x, y, z} */
     public double[] sunk(WoodBodyEntity e) {
         double[] worst = new double[4];
-        for (Part p : e.body.parts) {
+        for (Part p : e.body.hard()) {
             if (p.gone || p.leaf) continue;
             Vector3d c = e.body.toWorld(p.c.x, p.c.y, p.c.z, new Vector3d());
             double r = Math.sqrt(p.hx * p.hx + p.hy * p.hy + p.hz * p.hz);
@@ -304,7 +304,7 @@ public final class PhysicsWorld {
                 if (hold) break;
                 if (o == e || o.left() || o.body.comWorld(new Vector3d()).distance(t) > o.body.radius + 0.1) continue;
                 o.body.toLocal(t, l);
-                for (Part op : o.body.parts) if (!op.gone && !op.leaf && op.contains(l.x, l.y, l.z, 0)) { hold = true; break; }
+                for (Part op : o.body.hard()) if (!op.gone && !op.leaf && op.contains(l.x, l.y, l.z, 0)) { hold = true; break; }
             }
             if (hold) for (int d = 0; d < 8; d++) if (Math.cos(d * Math.PI / 4) * i + Math.sin(d * Math.PI / 4) * j > 0.3) side[d] = true;
         }
@@ -338,7 +338,7 @@ public final class PhysicsWorld {
         List<WoodBodyEntity> near = new ArrayList<>();
         Vector3d cw = q.transform(new Vector3d(e.body.com)).add(pos), t = new Vector3d(), l = new Vector3d();
         for (WoodBodyEntity o : bodies) if (o != e && o.body.comWorld(new Vector3d()).distance(cw) < o.body.radius + e.body.radius) near.add(o);
-        for (Part p : e.body.parts) {
+        for (Part p : e.body.hard()) {
             if (p.gone || p.leaf) continue;
             int nx = (int) Math.ceil(2 * p.hx / step), ny = (int) Math.ceil(2 * p.hy / step), nz = (int) Math.ceil(2 * p.hz / step);
             double mx = p.hx - margin, my = p.hy - margin, mz = p.hz - margin;
@@ -347,7 +347,7 @@ public final class PhysicsWorld {
                 if (blocks && solidAt(t.x, t.y, t.z)) { if (++n >= enough) return n; continue; }
                 for (WoodBodyEntity o : near) {
                     o.body.toLocal(t, l);
-                    for (Part op : o.body.parts) if (!op.gone && !op.leaf && op.contains(l.x, l.y, l.z, -margin)) { if (++n >= enough) return n; break; }
+                    for (Part op : o.body.hard()) if (!op.gone && !op.leaf && op.contains(l.x, l.y, l.z, -margin)) { if (++n >= enough) return n; break; }
                 }
             }
         }
@@ -711,8 +711,8 @@ public final class PhysicsWorld {
     /** look — лише подивитись: листя не ламає */
     private void worldContacts(RigidBody b, List<Contact> out, boolean look) {
         Vector3d p = new Vector3d();
-        for (int i = 0; i < b.parts.size(); i++) {
-            Part part = b.parts.get(i);
+        for (Part part : b.hard()) {
+            int i = part.of;
             if (part.gone) continue;
             if (part.leaf) {
                 b.toWorld(part.c.x, part.c.y, part.c.z, p);
@@ -732,9 +732,9 @@ public final class PhysicsWorld {
                 double[] r = worldContact(p);
                 if (r != null) add(out, b, null, i, p, r, false);
             }
-            blockCorners(b, i, out);
-            blockRims(b, i, out);
-            blockDeep(b, i, out);
+            blockCorners(b, part, i, out);
+            blockRims(b, part, i, out);
+            blockDeep(b, part, i, out);
         }
     }
 
@@ -742,8 +742,7 @@ public final class PhysicsWorld {
      * Верхні ребра блоків під бруском — опора вздовж усього краю. Точки бруска лише по кутах, серединах і ребрах: колода, що звисла
      * за край хоч на міліметр, втрачала там опору й перекидалась довкола своєї середини (Fij, 24.12: обрубав кору — падає з колоди).
      */
-    private void blockRims(RigidBody b, int i, List<Contact> out) {
-        Part part = b.parts.get(i);
+    private void blockRims(RigidBody b, Part part, int i, List<Contact> out) {
         // нижня грань бруска: вісь тіла, найближча до прямовисної
         int up = 0;
         for (int a = 1; a < 3; a++) if (Math.abs(b.rot.get(a, 1)) > Math.abs(b.rot.get(up, 1))) up = a;
@@ -786,7 +785,7 @@ public final class PhysicsWorld {
                                 Vector3d under = new Vector3d(l);
                                 under.setComponent(up, l.get(up) - sg * (depth + 0.01));
                                 boolean inner = false;                                // під цією гранню — інший брусок цього тіла
-                                for (Part o : b.parts) if (o != part && !o.gone && !o.leaf && o.contains(under.x, under.y, under.z, 0)) { inner = true; break; }
+                                for (Part o : b.hard()) if (o != part && !o.gone && !o.leaf && o.contains(under.x, under.y, under.z, 0)) { inner = true; break; }
                                 if (inner) continue;
                                 Vector3d n = new Vector3d();
                                 n.setComponent(up, sg);
@@ -801,8 +800,7 @@ public final class PhysicsWorld {
      * Цілий блок зайшов у брусок ребром чи рогом — точки бруска його оминули (Fij, 27.12: «повалене дерево трохи утопає в блоках»; виміряно
      * до 0,34 бл.). Виштовхує найкоротшою дорогою, якщо в той бік блок справді відкритий.
      */
-    private void blockDeep(RigidBody b, int i, List<Contact> out) {
-        Part part = b.parts.get(i);
+    private void blockDeep(RigidBody b, Part part, int i, List<Contact> out) {
         Vector3d c = b.toWorld(part.c.x, part.c.y, part.c.z, new Vector3d()), l = new Vector3d();
         double[] e = new double[3];
         for (int a = 0; a < 3; a++) e[a] = Math.abs(b.rot.get(0, a)) * part.hx + Math.abs(b.rot.get(1, a)) * part.hy + Math.abs(b.rot.get(2, a)) * part.hz;
@@ -833,8 +831,7 @@ public final class PhysicsWorld {
      * Кути блоків, що влізли в брусок (тонкий паркан, ребро сходинки — точки бруска їх можуть «оминути»): виштовхнути брусок
      * від кута крізь найближчу його грань.
      */
-    private void blockCorners(RigidBody b, int i, List<Contact> out) {
-        Part part = b.parts.get(i);
+    private void blockCorners(RigidBody b, Part part, int i, List<Contact> out) {
         Vector3d c = b.toWorld(part.c.x, part.c.y, part.c.z, new Vector3d());
         double[] e = new double[3];
         for (int a = 0; a < 3; a++) e[a] = Math.abs(b.rot.get(0, a)) * part.hx + Math.abs(b.rot.get(1, a)) * part.hy + Math.abs(b.rot.get(2, a)) * part.hz;
@@ -867,7 +864,7 @@ public final class PhysicsWorld {
                                 double ox = lp.x + (a == 0 ? sg[0] * (pen[0] + 0.01) : 0), oy = lp.y + (a == 1 ? sg[1] * (pen[1] + 0.01) : 0),
                                         oz = lp.z + (a == 2 ? sg[2] * (pen[2] + 0.01) : 0);
                                 boolean inner = false;
-                                for (Part o : b.parts) if (o != part && !o.gone && !o.leaf && o.contains(ox, oy, oz, 0)) { inner = true; break; }
+                                for (Part o : b.hard()) if (o != part && !o.gone && !o.leaf && o.contains(ox, oy, oz, 0)) { inner = true; break; }
                                 if (inner) continue;
                                 // у той бік паркан іде далі (з'єднаний із сусіднім) — там не край: інакше стовбур, що падав рівно на
                                 // паркан, «протискався» між стовпчиками й не ламав його (26.12)
@@ -914,15 +911,15 @@ public final class PhysicsWorld {
     private void bodyContacts(RigidBody a, RigidBody b, List<Contact> out) {
         Vector3d p = new Vector3d(), lp = new Vector3d();
         double[] bb = b.aabb();
-        for (int i = 0; i < a.parts.size(); i++) {
-            Part part = a.parts.get(i);
+        for (Part part : a.hard()) {
+            int i = part.of;
             if (part.gone || part.leaf || part.samples == null) continue;
             double[] s = part.samples;
             for (int k = 0; k < s.length; k += 3) {
                 a.toWorld(s[k], s[k + 1], s[k + 2], p);
                 if (p.x < bb[0] || p.x > bb[3] || p.y < bb[1] || p.y > bb[4] || p.z < bb[2] || p.z > bb[5]) continue;
                 b.toLocal(p, lp);
-                for (Part o : b.parts) {
+                for (Part o : b.hard()) {
                     if (o.gone || o.leaf || !o.contains(lp.x, lp.y, lp.z, 0)) continue;
                     double[] d = { o.c.x + o.hx - lp.x, lp.x - (o.c.x - o.hx), o.c.y + o.hy - lp.y, lp.y - (o.c.y - o.hy),
                             o.c.z + o.hz - lp.z, lp.z - (o.c.z - o.hz) };
@@ -931,7 +928,7 @@ public final class PhysicsWorld {
                         double e = d[f] + 0.005, sg = f % 2 == 0 ? 1 : -1;
                         double ex = lp.x + (f / 2 == 0 ? sg * e : 0), ey = lp.y + (f / 2 == 1 ? sg * e : 0), ez = lp.z + (f / 2 == 2 ? sg * e : 0);
                         boolean inner = false;
-                        for (Part o2 : b.parts) if (o2 != o && !o2.gone && !o2.leaf && o2.contains(ex, ey, ez, 0)) { inner = true; break; }
+                        for (Part o2 : b.hard()) if (o2 != o && !o2.gone && !o2.leaf && o2.contains(ex, ey, ez, 0)) { inner = true; break; }
                         if (inner) continue;
                         if (best < 0 || d[f] < d[best]) best = f;
                     }
@@ -974,6 +971,7 @@ public final class PhysicsWorld {
             // відірвалось від пня — низ стовбура ще в ньому: з'їжджає, а не вистрілює вгору
             if (c.stump) { c.bias = Math.min(c.bias, STUMP_BIAS); c.target = 0; }
             c.mu = c.leaf ? LEAF_FRICTION : FRICTION;
+            if (c.a.slick && c.block != null && level.getBlockState(c.block).is(BlockTags.ICE)) c.mu = Trunk.ICE_HIT_FRICTION;
             Vector3d[] drag = drags.get(c.a);
             if (drag != null) c.mu = drag[2].y;                       // тягнуть по льоду чи снігу
             c.cap = LEAF_HOLD * dt;
@@ -1346,7 +1344,7 @@ public final class PhysicsWorld {
             if (speed > HIT_MIN && en instanceof LivingEntity le && !(en instanceof Player pl && pl.isCreative()) && !en.getUUID().equals(owner.ropeHorse) && en != owner.dragger) {
                 b.toLocal(center, lp);
                 double hw = eb.getXsize() / 2, hh = eb.getYsize() / 2;
-                for (Part p : b.parts) {
+                for (Part p : b.hard()) {
                     if (p.gone) continue;
                     boolean touch = true;
                     for (int a2 = 0; a2 < 3 && touch; a2++) {
@@ -1378,7 +1376,7 @@ public final class PhysicsWorld {
             // розкладене руками й спокійне — не розштовхується ногами (Fij, 24.12: лежить, як поклав)
             if (!(en instanceof net.minecraft.world.entity.item.ItemEntity) && !(owner.laid && b.asleep) && b.mass < PUSHABLE_MASS && BodyCollision.standsOn(en) != owner) {
                 AABB reach = eb.inflate(0.06, -0.05, 0.06);
-                for (Part p : b.parts) {
+                for (Part p : b.hard()) {
                     if (p.gone || p.leaf || !BodyCollision.overlaps(reach, owner, p, -1)) continue;
                     double hx = evd.x - vp.x, hz = evd.z - vp.z;
                     Vector3d pc = b.toWorld(p.c.x, p.c.y, p.c.z, new Vector3d());

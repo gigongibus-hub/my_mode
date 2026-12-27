@@ -327,7 +327,16 @@ public class FellingCutBlockEntity extends BlockEntity {
         changed();
     }
 
+    private net.minecraft.world.phys.shapes.VoxelShape solid;
+
+    /** Тверда форма колоди із зарубками чи пня */
+    public net.minecraft.world.phys.shapes.VoxelShape solid() {
+        if (solid == null) solid = com.gigongibus.hungrycows.chop.WoodPiece.shape(rest().solids());
+        return solid;
+    }
+
     public void changed() {
+        solid = null;
         mesh = null;
         for (Cut c : cuts) c.profile = null;
         for (Cut c : spills) c.profile = null;

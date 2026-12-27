@@ -41,7 +41,7 @@ public final class BodyBlocks {
         Vec3 c = box.getCenter();
         for (WoodBodyEntity e : BodyCollision.near(level, box)) {
             if (e.left()) continue;
-            for (Part p : e.body.parts) if (counts(p) && overlap(e.body, p, c, h)) return true;
+            for (Part p : e.body.hard()) if (counts(p) && overlap(e.body, p, c, h)) return true;
         }
         return false;
     }

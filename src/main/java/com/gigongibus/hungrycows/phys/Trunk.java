@@ -38,14 +38,18 @@ public final class Trunk {
     public static final double NUDGE_MASS = 4;
     public static final double FALLS = 0.4;              // рухається швидше (бл./с) — уже падає чи котиться
     public static final double PUSH_FALLING = 0.5;       // такому удар лише додає поштовху
+    // удар по дереву на льоду: їде саме, і що легше, то далі (Fij, 27.12)
+    public static final double ICE_HIT = 6, ICE_HIT_MAX = 2.5;   // швидкість від удару: 6 / (1 + колод), але не більше (бл./с)
+    public static final double ICE_HIT_FRICTION = 0.06;  // і так ковзає, поки не спиниться
+    public static final double ICE_HIT_TURN = 0.35;      // ударив не посередині — розвертає лише на таку частку
     public static final int NUDGE_GAP = 5;               // не частіше раз на стільки тіків
     public static final double REACH = 5;                // дістає рукою (бл.)
     public static final double MARGIN = 0.06, SAMPLE = 0.25;   // «торкається» — ще не заважає; перевіряє точки через стільки блока
 
     public static final double SLIDE_SHARE = 0.5;        // на льоду й снігу має лежати більше такої частки стовбура
-    public static final double ICE_SPEED = 2.4;          // легке по льоду, бл./с …
-    public static final double SNOW_SPEED = 0.55;        // … по снігу
-    public static final double DRAG_MASS = 12;           // стільки колод — удвічі повільніше, 24 — утричі …
+    public static final double ICE_SPEED = 3.6;          // легке по льоду, бл./с …
+    public static final double SNOW_SPEED = 0.75;        // … по снігу
+    public static final double DRAG_MASS = 6;            // стільки колод — удвічі повільніше, 12 — утричі … (Fij, 27.12: «що більше, то слабкіше»)
     public static final double ICE_FRICTION = 0.04, SNOW_FRICTION = 0.12;   // тертя, поки тягнуть
     // Fij (27.12): «камера сильно трясеться», «тягнути можна лише з одної сторони»: стовбур їде за гравцем рівно, без ривків, і з будь-якого боку
     public static final double HOLD_MIN = 0.6, HOLD_MAX = 2.8;   // відстань від гравця до місця, за яке взявся (бл., по землі), — у цих межах
@@ -126,6 +130,15 @@ public final class Trunk {
         if (!b.asleep && b.v.length() > FALLS || !world.balanced(b)) {    // вже падає чи звисає за край — удар лише підштовхує, а не тримає в повітрі (Fij, 27.12)
             e.fall();
             b.impulse(new Vector3d(u).mul(PUSH_FALLING * strength), new Vector3d(at.x, at.y, at.z), b.comWorld(new Vector3d()));
+            return true;
+        }
+        if (ground(level, b)[0] > SLIDE_SHARE) {                   // на льоду — їде
+            double v = Math.min(ICE_HIT_MAX, ICE_HIT / (1 + b.mass)) * strength;
+            e.fall();
+            b.slick = b.landed = true;
+            Vector3d c = b.comWorld(new Vector3d()), p = new Vector3d(c).lerp(new Vector3d(at.x, c.y, at.z), ICE_HIT_TURN);
+            b.impulse(new Vector3d(u).mul(v * b.mass), p, c);
+            heave(level, e, u);
             return true;
         }
         int was = world.stuckPoints(e, b.pos, b.q, MARGIN, SAMPLE);

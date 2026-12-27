@@ -32,12 +32,15 @@ public class FellingCutBlock extends BaseEntityBlock {
     @Override
     @SuppressWarnings("deprecation")
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
-        if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity be && be.felled())
-        {
-            var w = be.rest();
-            return box(w.x, w.y, w.z, w.x + Math.max(1, w.sx), w.y + Math.max(1, w.sy), w.z + Math.max(1, w.sz));
-        }
+        if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity be && be.felled()) return be.solid();      // і прицілитись можна лише в саме дерево
         return Shapes.block();
+    }
+
+    /** Тверде — лише те, що справді лишилось (Fij, 27.12): раніше і пень, і колода із зарубкою були цілим невидимим блоком, і дерево зависало над пнем */
+    @Override
+    @SuppressWarnings("deprecation")
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
+        return level.getBlockEntity(pos) instanceof FellingCutBlockEntity be ? be.solid() : Shapes.block();
     }
 
     @Override

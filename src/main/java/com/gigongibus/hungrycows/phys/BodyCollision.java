@@ -198,8 +198,8 @@ public final class BodyCollision {
         List<Box> out = new ArrayList<>();
         for (WoodBodyEntity e : near(level, area)) {
             RigidBody b = e.body;
-            for (int i = 0; i < b.parts.size(); i++) {
-                Part p = b.parts.get(i);
+            for (Part p : b.hard()) {
+                int i = p.of;
                 if (p.gone || p.leaf) continue;
                 Box bx = new Box(e, i, p);
                 double r = bx.radius(1, 0, 0), ry = bx.radius(0, 1, 0), rz = bx.radius(0, 0, 1);
@@ -357,7 +357,7 @@ public final class BodyCollision {
             if (e.isRemoved() || e.body.v.lengthSquared() > 0.05) continue;
             double[] b = e.body.aabb();
             if (b[0] > cell.maxX || b[3] < cell.minX || b[1] > cell.maxY || b[4] < cell.minY || b[2] > cell.maxZ || b[5] < cell.minZ) continue;
-            for (Part p : e.body.parts) if (!p.gone && !p.leaf && overlaps(cell, e, p, 0.02)) return true;
+            for (Part p : e.body.hard()) if (!p.gone && !p.leaf && overlaps(cell, e, p, 0.02)) return true;
         }
         return false;
     }
@@ -382,7 +382,7 @@ public final class BodyCollision {
     static double topUnder(AABB box, WoodBodyEntity owner) {
         double best = Double.NaN;
         double px = (box.minX + box.maxX) / 2, py = box.minY + box.getYsize() / 2, pz = (box.minZ + box.maxZ) / 2;
-        for (Part p : owner.body.parts) {
+        for (Part p : owner.body.hard()) {
             if (p.gone || p.leaf) continue;
             Box b = new Box(owner, 0, p);
             double up = pushUp(px, py - 1.5, pz, box.getXsize() / 2, box.getYsize() / 2, box.getZsize() / 2, b);

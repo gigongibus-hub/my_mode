@@ -98,8 +98,7 @@ public final class Felling {
     public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, HungryCowsMod.MODID);
 
     public static final RegistryObject<Block> FELLING_CUT = HungryCowsMod.BLOCKS.register("felling_cut", () ->
-            // без dynamicShape навмисно: пень для фізики — цілий блок, на це налаштоване падіння дерев (перевірено 23.12)
-            new FellingCutBlock(BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2.0F).sound(SoundType.WOOD).noOcclusion()));
+            new FellingCutBlock(BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).strength(2.0F).sound(SoundType.WOOD).noOcclusion().dynamicShape()));
     @SuppressWarnings("DataFlowIssue")
     public static final RegistryObject<BlockEntityType<FellingCutBlockEntity>> FELLING_CUT_BE = BLOCK_ENTITIES.register("felling_cut", () ->
             BlockEntityType.Builder.of(FellingCutBlockEntity::new, FELLING_CUT.get()).build(null));
