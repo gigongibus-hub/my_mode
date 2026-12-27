@@ -116,9 +116,13 @@ public final class Felling {
     public static final RegistryObject<net.minecraft.core.particles.SimpleParticleType> OAK_LEAF =
             com.gigongibus.hungrycows.glue.Glue.PARTICLES.register("oak_leaf", () -> new net.minecraft.core.particles.SimpleParticleType(false));
 
-    /** Чим сиплеться крона: дуб — справжніми листками, решта (ялина) — старими частинками гри old */
+    /** Глиця ялини, що падає (Fij, 27.12, 3 текстури) — той самий `client/OakLeafParticle` зі своїми числами */
+    public static final RegistryObject<net.minecraft.core.particles.SimpleParticleType> SPRUCE_NEEDLE =
+            com.gigongibus.hungrycows.glue.Glue.PARTICLES.register("spruce_needle", () -> new net.minecraft.core.particles.SimpleParticleType(false));
+
+    /** Чим сиплеться крона: дуб — листками Fij, ялина — глицею Fij, решта — старими частинками гри old */
     public static net.minecraft.core.particles.ParticleOptions leafFx(BlockState leaf, net.minecraft.core.particles.ParticleType<BlockParticleOption> old) {
-        return leaf.is(Blocks.OAK_LEAVES) ? OAK_LEAF.get() : new BlockParticleOption(old, leaf);
+        return leaf.is(Blocks.OAK_LEAVES) ? OAK_LEAF.get() : leaf.is(Blocks.SPRUCE_LEAVES) ? SPRUCE_NEEDLE.get() : new BlockParticleOption(old, leaf);
     }
 
     public static void init() {

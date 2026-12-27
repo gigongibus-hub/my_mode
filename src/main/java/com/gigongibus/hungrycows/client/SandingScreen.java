@@ -136,8 +136,9 @@ public class SandingScreen extends Screen {
         if (!e.isUseItem() || e.getHand() != InteractionHand.MAIN_HAND || mc.player == null || mc.player.isSpectator() || mc.hitResult == null
                 || mc.hitResult.getType() == HitResult.Type.MISS || HandAxe.pumice(mc.player) == null) return;
         Vec3 at = mc.hitResult.getLocation();
-        if (open(mc, HandAxe.find(mc.level, at, HandAxe.AIM_NEAR, HandAxe::isRough))) { taken(e); return; }
-        Entity loose = looseNear(mc, at);
+        double near = HandAxe.pumice(mc.player).getItem() instanceof BlockItem ? HandAxe.AIM_NEAR : HandAxe.AIM_NEAR_PIECE;
+        if (open(mc, HandAxe.find(mc.level, at, near, HandAxe::isRough))) { taken(e); return; }
+        Entity loose = looseNear(mc, at, near);
         if (loose != null) {
             HandAxe.send(HandAxe.LAY, loose.blockPosition(), loose.getId());
             waitAt = loose.position();
@@ -150,12 +151,12 @@ public class SandingScreen extends Screen {
         int[] f = HandAxe.find(mc.level, at, 0.03, w -> true);
         if (f == null || !(mc.level.getBlockEntity(new BlockPos(f[0], f[1], f[2])) instanceof WoodPileBlockEntity be)) return;
         WoodPiece w = be.pieces().get(f[3]);
-        int len = w.size(w.grain), thick = w.volume() / len;
+        int len = Math.max(w.sx, Math.max(w.sy, w.sz)), thick = w.volume() / len;
         boolean block = mc.player.getMainHandItem().getItem() instanceof BlockItem;
         if (block && thick > 4) return;                    // блоком пемзи по дровах — звичайне будування
         taken(e);
         mc.player.displayClientMessage(Component.translatable("gui.hungrycows.sand." + (HandAxe.isHandle(w) ? "smooth" : thick > 1 ? "thick"
-                : len > HandAxe.HANDLE_LONG ? "long" : "short")), true);
+                : len > HandAxe.HANDLE_LONG ? "long" : len < HandAxe.HANDLE_LONG ? "short" : "across")), true);
         mc.player.playSound(com.gigongibus.hungrycows.ModSounds.KNOCK.get(), 0.25F, 1.5F);
     }
 
@@ -165,9 +166,9 @@ public class SandingScreen extends Screen {
     }
 
     /** Держак, що лежить косо (фізичне тіло), біля прицілу */
-    private static Entity looseNear(Minecraft mc, Vec3 at) {
+    private static Entity looseNear(Minecraft mc, Vec3 at, double near) {
         if (mc.hitResult instanceof EntityHitResult eh) return rough(eh.getEntity());
-        for (WoodBodyEntity b : BodyCollision.near(mc.level, new AABB(at, at).inflate(HandAxe.AIM_NEAR))) if (rough(b) != null) return b;
+        for (WoodBodyEntity b : BodyCollision.near(mc.level, new AABB(at, at).inflate(near))) if (rough(b) != null) return b;
         return null;
     }
 

@@ -140,6 +140,7 @@
   "gui.hungrycows.sand.thick": "Too thick…",
   "gui.hungrycows.sand.long": "Too long…",
   "gui.hungrycows.sand.short": "Too short…",
+  "gui.hungrycows.sand.across": "The grain runs across — it would snap…",
   "gui.hungrycows.turn_over": "Turn over",
   "death.attack.hungrycows.splinter": "%1$s died of splinters",
   "death.attack.hungrycows.splinter.player": "%1$s died of splinters"

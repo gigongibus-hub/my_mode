@@ -65,6 +65,7 @@ public final class HandAxe {
     public static final int HANDLE_THICK = 1, HANDLE_LONG = 13;   // держак: товщина й довжина (пікс.)
     public static final double REACH = 6;                 // блоків до держака
     public static final double AIM_NEAR = 0.25;           // держак тонкий: досить навестись ближче 4 пікс. до нього
+    public static final double AIM_NEAR_PIECE = 0.5;      // …а зі ШМАТКОМ пемзи — ближче пів блока (його однаково нікуди не поставиш)
     public static final int STROKES = 6;                  // скільки разів провести пемзою вгору-вниз по одному боку
     public static final int PASS_EVERY = 2;               // один рух (угору чи вниз) — не швидше, ніж за стільки тіків
     public static final float SPLINTER_CHANCE = 0.05F;    // зовсім шорсткий держак: скалка з шансом 5% за удар чи зламаний блок (прошліфовано ½ боків — удвічі рідше)

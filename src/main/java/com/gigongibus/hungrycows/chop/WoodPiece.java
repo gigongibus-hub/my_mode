@@ -55,6 +55,13 @@ public final class WoodPiece {
     /** Зруб сокирою (Fij, 25.12): низ стовбура, верх пня; null — рівний. Лише вигляд */
     public Carve carve;
 
+    /** На паличці в піксель завтовшки зрубу не видно, а держак із ним гра «не впізнавала» — не шліфувався (Fij, 27.12) */
+    private void dropCarve() {
+        if (sx * sy * sz <= size(grain) * CARVE_THIN) carve = null;
+    }
+
+    public static final int CARVE_THIN = 1;               // переріз (пікс.²), на якому зруб уже не зберігається
+
     /** Місце шматка в колоді вздовж осі: є кора з одного боку — він скраю, немає ніде — посередині */
     public int origin(Direction.Axis a) {
         int i = a.ordinal(), n = size(a);
@@ -168,6 +175,8 @@ public final class WoodPiece {
         if (carve != null) {
             a.carve = carve.part(axis, n, 0, la);
             b.carve = carve.part(axis, n, n - lb, lb);
+            a.dropCarve();
+            b.dropCarve();
         }
         byte cut = axis == grain ? END : SPLIT;
         Direction pos = Direction.fromAxisAndDirection(axis, Direction.AxisDirection.POSITIVE);
@@ -381,6 +390,7 @@ public final class WoodPiece {
         int[] o = t.getIntArray("Origin");
         if (o.length == 3) System.arraycopy(o, 0, p.from, 0, 3);
         if (t.contains("Carve")) p.carve = Carve.load(t.getCompound("Carve"));
+        p.dropCarve();                                                    // держаки, вирубані раніше
         p.notch = t.getFloat("Notch");
         p.notchAxis = t.contains("NotchAxis") ? t.getInt("NotchAxis") : -1;
         p.notchAt = t.contains("NotchAt") ? t.getInt("NotchAt") : -1;

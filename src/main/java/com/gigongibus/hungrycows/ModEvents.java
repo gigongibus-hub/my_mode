@@ -127,6 +127,7 @@ public class ModEvents {
             event.registerSpriteSet(com.gigongibus.hungrycows.glue.Glue.RESIN_BUBBLE.get(), com.gigongibus.hungrycows.client.ResinBubbleParticle.Provider::new);
             event.registerSpecial(com.gigongibus.hungrycows.fell.Felling.SAWDUST.get(), new com.gigongibus.hungrycows.client.SawdustParticle.Provider());   // тирса з-під сокири
             event.registerSpriteSet(com.gigongibus.hungrycows.fell.Felling.OAK_LEAF.get(), com.gigongibus.hungrycows.client.OakLeafParticle.Provider::new);   // листя дуба (текстури Fij)
+            event.registerSpriteSet(com.gigongibus.hungrycows.fell.Felling.SPRUCE_NEEDLE.get(), s -> new com.gigongibus.hungrycows.client.OakLeafParticle.Provider(s, com.gigongibus.hungrycows.client.OakLeafParticle.SPRUCE));   // глиця ялини (текстури Fij)
             event.registerSpriteSet(com.gigongibus.hungrycows.wounds.Wounds.BLOOD_DRIP.get(), com.gigongibus.hungrycows.client.BloodDripParticle.Provider::new);   // кров з рани
             event.registerSpriteSet(com.gigongibus.hungrycows.wounds.Wounds.CALF_EXCLAMATION.get(), com.gigongibus.hungrycows.client.CalfMarkParticle.Provider::new);   // «!» теляти
             event.registerSpriteSet(com.gigongibus.hungrycows.wounds.Wounds.CALF_QUESTION.get(), com.gigongibus.hungrycows.client.CalfMarkParticle.Provider::new);      // «?» теляти

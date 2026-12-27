@@ -119,6 +119,21 @@ public class HungryCowAxeTests {
         });
     }
 
+    /** Держак з колоди, на якій був зруб (дерево валили сокирою), — теж держак (Fij, 27.12: «не можу відшліфувати палку») */
+    @GameTest(template = "platform", batch = "axe")
+    public static void handleFromNotchedLog(GameTestHelper h) {
+        float[] low = new float[com.gigongibus.hungrycows.fell.Notch.CORNERS + 256];
+        java.util.Arrays.fill(low, 0, com.gigongibus.hungrycows.fell.Notch.CORNERS, 8);
+        WoodPiece w = WoodPiece.whole(Direction.Axis.Y, true, false, WoodPiece.OAK);
+        w.carve = com.gigongibus.hungrycows.chop.Carve.of(low, null, 8, w);
+        if (w.carve == null) h.fail("зрубу немає");
+        WoodPiece half = w.split(Direction.Axis.X, 8, 0)[0];
+        if (half.carve == null) h.fail("на половинці зруб пропав");
+        WoodPiece stick = half.split(Direction.Axis.X, 1, 0)[0].split(Direction.Axis.Y, 13, 0)[0].split(Direction.Axis.Z, 1, 0)[0];
+        if (!HandAxe.isHandle(stick) || !HandAxe.isRough(stick)) h.fail("не держак: " + stick.save());
+        h.succeed();
+    }
+
     private static int splinters(FakePlayer p, ItemStack axe) {
         p.setItemInHand(InteractionHand.MAIN_HAND, axe);
         int n = 0;
