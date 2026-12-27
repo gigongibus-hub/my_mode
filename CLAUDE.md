@@ -1882,6 +1882,11 @@
   цього дерево підлітало чи знову піднімалось. 5) Крона гасить перекид через себе й розворот на землі (`settleCrown`, `CROWN_*`, лише перше падіння — `RigidBody.falling`). 6) Заодно: стовбур, що падав рівно на паркан, проходив крізь
   нього, не ламаючи (`blockCorners`, `solidTall`). Тести fallsTowardNotch / fallsWherePushed (партії "trunk_dir", "trunk_dir_push"). УРОК: за краєм майданчика `arena` земля нижча й огорожа скляна — довге дерево там лягає косо (рівна підлога,
   `noWalls`). У грі: рубав і штовхав з одного боку — впало рівно від гравця.
+- РВАНИЙ ЗЛАМ, ТРЕТІЙ БЛОК, ЛІВА РУКА (Fij, 27.12; 1.0.35): 1) «частина, яка ламається у дерева, що падає, — плоска»: поверхня зламу — у кутах `Notch.profile` (`TEAR_*`), та сама на пні й на стовбурі; `CarvedLog.Builder` більше
+  не зрізає волокна рівно по лінії (`TEAR_BOX`). 2) Висота — від НІГ гравця (`Felling.swing`: `SIDE/HIGH/NO`; у стрибку — від землі): два блоки — удар збоку, третій — згори вниз над головою (`PlayerAnim.CHOP_HIGH_*`, кліп `chop_high`,
+  `tools/player_anim/high.py`) і вертикальний зруб (`Cut.tall`, `TALL_*`), рубати довше (~×1,5: 40 ударів проти 27; Fij: «можна, але довше»), сокира там не застрягає; четвертий — лише змах у повітря. Вид зрубу вирішує перший удар. 3) Сокира в лівій руці (F):
+  усе дзеркально (`Chopping.axeHand/left`, `PlayerAnims.mirror`), зруб іде глибше й навскіс з боку руки (`HAND_SIDE`, `HAND_TILT`); починається рівно в прицілі. Падає дерево туди, ЗВІДКИ рубали, а не в бік руки (`Cut.from2d`,
+  `HITS_CLEAR`; рівно по колу — за формою, як було). Сокира в лівій — кулаком не штовхає; просто ламати блоки лівою не можна. Тести thirdBlockVertical, handDecidesSide, brokenEndIsRough, chopHighOverhead. У грі: злам, третій блок, ліва рука — видно.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

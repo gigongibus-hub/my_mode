@@ -35,7 +35,7 @@ public final class Pushing {
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onPunch(PlayerInteractEvent.LeftClickBlock e) {
         Player p = e.getEntity();
-        if (!p.getMainHandItem().isEmpty() || p.isShiftKeyDown() || p.isSpectator() || Carrying.busy(p)) return;
+        if (!p.getMainHandItem().isEmpty() || p.isShiftKeyDown() || p.isSpectator() || Carrying.busy(p) || com.gigongibus.hungrycows.chop.Chopping.holdsAxe(p)) return;   // сокира в лівій руці — рубає
         BlockPos cut = cutOf(e.getLevel(), e.getPos());
         if (cut == null) return;
         e.setCanceled(true);                                   // і в творчому кулак штовхає, а не ламає (Shift — ламає, як було)

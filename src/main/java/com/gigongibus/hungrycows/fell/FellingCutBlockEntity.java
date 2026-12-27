@@ -22,14 +22,20 @@ public class FellingCutBlockEntity extends BlockEntity {
         private float pushed;                        // розхитали руками (0…1, 1 — падає); не зберігається
         private float up = -1, down = -1;            // наскільки може розкритись угору / вниз (−1 — не далі своєї колоди)
         private int seed;                            // сліди сокири — свої в кожної зарубки
+        private boolean tall;                        // вертикальний зруб — бив згори вниз, над головою (Fij, 27.12)
+        private float tiltX, tiltZ;                  // нахил зрубу: вищий з боку руки, що тримає сокиру (середнє з ударів)
+        private float fromX, fromZ;                  // з якого боку рубали — середнє з ударів (туди й падає, хоч зруб і глибший з боку руки)
         private float[][] profile;                   // форма зарубки для малювання; null — порахувати знову
 
         public int at() { return at; }
+        public boolean tall() { return tall; }
+        public float tiltX() { return tiltX; }
+        public float tiltZ() { return tiltZ; }
         public float depth() { return notch.removed() / 16F; }
 
         /** Форма зарубки (див. `Notch.profile`); рахується раз на зміну */
         public float[][] profile() {
-            if (profile == null) profile = notch.profile(at, up < 0 ? Notch.upTo(at, false) : up, down < 0 ? Notch.downTo(at, false) : down, seed);
+            if (profile == null) profile = notch.profile(at, up < 0 ? Notch.upTo(at, false, tall) : up, down < 0 ? Notch.downTo(at, false, tall) : down, seed, tall, tiltX, tiltZ);
             return profile;
         }
 
@@ -43,6 +49,11 @@ public class FellingCutBlockEntity extends BlockEntity {
             tag.putFloat("Up", up);
             tag.putFloat("Down", down);
             tag.putInt("Seed", seed);
+            tag.putBoolean("Tall", tall);
+            tag.putFloat("FromX", fromX);
+            tag.putFloat("FromZ", fromZ);
+            tag.putFloat("TiltX", tiltX);
+            tag.putFloat("TiltZ", tiltZ);
         }
 
         private static Cut load(CompoundTag tag) {
@@ -57,6 +68,11 @@ public class FellingCutBlockEntity extends BlockEntity {
             c.standFor = tag.getFloat("StandFor");
             if (tag.contains("Up")) { c.up = tag.getFloat("Up"); c.down = tag.getFloat("Down"); }
             c.seed = tag.getInt("Seed");
+            c.tall = tag.getBoolean("Tall");
+            c.fromX = tag.getFloat("FromX");
+            c.fromZ = tag.getFloat("FromZ");
+            c.tiltX = tag.getFloat("TiltX");
+            c.tiltZ = tag.getFloat("TiltZ");
             return c;
         }
     }
@@ -78,8 +94,8 @@ public class FellingCutBlockEntity extends BlockEntity {
 
     /** Зарубка now може розкритись через стик угору / вниз (там той самий стовбур) */
     void open(boolean hi, boolean lo) {
-        now.up = Notch.upTo(now.at, hi);
-        now.down = Notch.downTo(now.at, lo);
+        now.up = Notch.upTo(now.at, hi, now.tall);
+        now.down = Notch.downTo(now.at, lo, now.tall);
         if (now.seed == 0) now.seed = 1 + (worldPosition.hashCode() * 31 + now.at * 7919 & 0xFFFF);
         now.profile = null;
     }
@@ -106,6 +122,9 @@ public class FellingCutBlockEntity extends BlockEntity {
             c.up = n.up;
             c.down = n.down;
             c.seed = n.seed;
+            c.tall = n.tall;
+            c.tiltX = n.tiltX;
+            c.tiltZ = n.tiltZ;
             spills.add(c);
         }
         changed();
@@ -134,6 +153,9 @@ public class FellingCutBlockEntity extends BlockEntity {
     /** Скільки вирубано, як «глибина» 0…16 (16 — увесь переріз) */
     public float depth() { return now.depth(); }
     public Notch notch() { return now.notch; }
+
+    /** З якого боку рубали цю зарубку (0…1 завдовжки; коротке — з усіх боків чи не сокирою) */
+    public net.minecraft.world.phys.Vec3 from2d() { return new net.minecraft.world.phys.Vec3(now.fromX, 0, now.fromZ); }
     public float tough() { return now.tough; }
     public int hits() { return now.hits; }
     public float standFor() { return now.standFor; }
@@ -266,8 +288,22 @@ public class FellingCutBlockEntity extends BlockEntity {
     }
 
     /** Удар сокирою (див. `Notch.strike`) */
-    public net.minecraft.world.phys.Vec2 strike(double px, double pz, double dx, double dz, float force, net.minecraft.util.RandomSource rnd) {
-        var chip = now.notch.strike(px, pz, dx, dz, force, rnd);
+    public net.minecraft.world.phys.Vec2 strike(double px, double pz, double dx, double dz, float force, int hand, boolean tall, net.minecraft.util.RandomSource rnd) {
+        int before = now.notch.removed();
+        if (before == 0) now.tall = tall;             // який зруб почав, такий він і лишиться
+        var chip = now.notch.strike(px, pz, dx, dz, force, hand, tall, rnd);
+        int got = now.notch.removed() - before;
+        if (got > 0) {
+            float k = got / (float) now.notch.removed();
+            now.fromX += ((float) now.notch.hitX - now.fromX) * k;
+            now.fromZ += ((float) now.notch.hitZ - now.fromZ) * k;
+        }
+        double l = Math.sqrt(dx * dx + dz * dz);
+        if (got > 0 && l > 1e-6 && !now.tall) {       // нахил — середній з усіх ударів, за тим, скільки кожен вибрав
+            float k = got / (float) now.notch.removed(), g = Notch.HAND_TILT * hand;
+            now.tiltX += ((float) (-dz / l) * g - now.tiltX) * k;
+            now.tiltZ += ((float) (dx / l) * g - now.tiltZ) * k;
+        }
         now.hits++;
         now.standFor = 0;                            // вирубано більше — відлік наново
         spread();

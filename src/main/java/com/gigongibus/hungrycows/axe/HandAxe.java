@@ -292,8 +292,10 @@ public final class HandAxe {
     }
 
     /** Ударив чи щось зламав сокирою: шорсткий держак часом заганяє скалку */
-    public static void splinter(Player p) {
-        if (!p.level().isClientSide && !p.getAbilities().instabuild && unlucky(p)) 
+    public static void splinter(Player p) { splinter(p, com.gigongibus.hungrycows.chop.Chopping.axe(p)); }
+
+    private static void splinter(Player p, net.minecraft.world.item.ItemStack tool) {
+        if (!p.level().isClientSide && !p.getAbilities().instabuild && unlucky(p, tool))
             p.hurt(splinterSource(p.level()), SPLINTER_DAMAGE);
     }
 
@@ -302,13 +304,15 @@ public final class HandAxe {
     }
 
     /** Кубик на скалку: що більше шорстких боків, то частіше */
-    public static boolean unlucky(Player p) {
-        return p.getRandom().nextFloat() < SPLINTER_CHANCE * rough(p.getMainHandItem()) / SIDES.length;
+    public static boolean unlucky(Player p) { return unlucky(p, p.getMainHandItem()); }
+
+    private static boolean unlucky(Player p, net.minecraft.world.item.ItemStack tool) {
+        return p.getRandom().nextFloat() < SPLINTER_CHANCE * rough(tool) / SIDES.length;
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onBreak(BlockEvent.BreakEvent e) {
-        if (!e.isCanceled() && e.getState().getDestroySpeed(e.getLevel(), e.getPos()) > 0) splinter(e.getPlayer());
+        if (!e.isCanceled() && e.getState().getDestroySpeed(e.getLevel(), e.getPos()) > 0) splinter(e.getPlayer(), e.getPlayer().getMainHandItem());
     }
 
     @SubscribeEvent

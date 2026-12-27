@@ -66,16 +66,20 @@ public final class CarvedLog {
         final List<List<Span>> solid = new ArrayList<>(256);
         int look;                                     // від чого залежать текстури й кора по краю
 
-        Builder(List<Sec> secs, int[] b) { this.secs = secs; this.b = b; }
+        Builder(List<Sec> secs, int[] box) {
+            this.secs = secs;
+            b = box.clone();
+            // порвані волокна виходять за рівний край шматка — не обрізати їх по ньому (Fij, 27.12: «плоска»)
+            for (Sec s : secs) {
+                if (s.hi == null && Math.abs(box[4] - s.at) <= 1) b[4] = s.at + Notch.TEAR_BOX;
+                if (s.lo == null && Math.abs(box[1] - s.at) <= 1) b[1] = s.at - Notch.TEAR_BOX;
+            }
+        }
 
         List<Quad> build() {
-            int[] seeds = new int[secs.size()];
-            for (int i = 0; i < seeds.length; i++) {
-                seeds[i] = Notch.seed(secs.get(i).lo != null ? secs.get(i).lo : secs.get(i).hi);
-                look += (secs.get(i).at & 15) * 37;
-            }
+            for (Sec s : secs) look += (s.at & 15) * 37;
             for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
-                solid.add(x >= b[0] && x < b[3] && z >= b[2] && z < b[5] ? left(voids(secs, seeds, x, z)) : List.of());
+                solid.add(x >= b[0] && x < b[3] && z >= b[2] && z < b[5] ? left(voids(secs, x, z)) : List.of());
             dropLoose();
             boolean bottom = true, top = true;                        // кінці рівні й повні — одна велика грань замість 256
             for (int z = b[2]; z < b[5]; z++) for (int x = b[0]; x < b[3]; x++) {
@@ -282,14 +286,13 @@ public final class CarvedLog {
     }
 
     /** Що вирубано в клітинці, знизу вгору */
-    private static List<Span> voids(List<Sec> secs, int[] seeds, int x, int z) {
+    private static List<Span> voids(List<Sec> secs, int x, int z) {
         List<Span> l = new ArrayList<>();
-        for (int i = 0; i < seeds.length; i++) {
-            Sec s = secs.get(i);
+        for (Sec s : secs) {
             boolean whole = s.whole(x, z);
             if (whole && s.lo != null && s.hi != null) continue;
-            float[] a = s.lo == null ? all(-FAR) : whole ? broken(s.lo, s.at, x, z, true, seeds[i]) : corners(s.lo, x, z);
-            float[] b = s.hi == null ? all(FAR) : whole ? broken(s.hi, s.at, x, z, false, seeds[i]) : corners(s.hi, x, z);
+            float[] a = s.lo == null ? all(-FAR) : corners(s.lo, x, z);
+            float[] b = s.hi == null ? all(FAR) : corners(s.hi, x, z);
             l.add(new Span(a, b));
         }
         if (l.size() < 2) return l;
@@ -346,18 +349,6 @@ public final class CarvedLog {
     private static boolean torn(List<Sec> secs, int x, int z, boolean up) {
         for (Sec s : secs) if ((up ? s.hi : s.lo) == null && s.whole(x, z)) return true;
         return false;
-    }
-
-    /** Злам, де не дорубали: суцільна нерівна поверхня — висоти в кутах, спільних для сусідніх клітинок, а не окремі стовпчики (Fij, 26.12: «дивні пікселі») */
-    private static float[] broken(float[] p, int at, int x, int z, boolean stump, int seed) {
-        return new float[]{ torn(p, at, x, z, stump, seed), torn(p, at, x, z + 1, stump, seed), torn(p, at, x + 1, z + 1, stump, seed), torn(p, at, x + 1, z, stump, seed) };
-    }
-
-    private static float torn(float[] p, int at, int cx, int cz, boolean stump, int seed) {
-        for (int z = cz - 1; z <= cz; z++) for (int x = cx - 1; x <= cx; x++)
-            if (x >= 0 && z >= 0 && x < 16 && z < 16 && !Notch.whole(p, x, z)) return p[cz * 17 + cx];      // край зламу сходиться із зарубкою
-        float n = Notch.noise(cx, cz, 3 + seed);
-        return stump ? at + Notch.SPLINTERS * n * n : at - Notch.SPLINTERS * (1 - n) * (1 - n) * 0.6F;
     }
 
     private static float wallShade(Direction d) { return 1 - FLOOR - (d.getAxis() == Direction.Axis.X ? SIDE : 0); }

@@ -102,6 +102,26 @@ public class HungryCowAnimTests {
         h.succeed();
     }
 
+    // Fij (27.12): на третьому блоці б'є згори вниз над головою — замах за голову, руки прямо вперед, лезо в стовбурі вище голови
+    @GameTest(template = "platform", batch = "anim", timeoutTicks = 20)
+    public static void chopHighOverhead(GameTestHelper h) {
+        AnimClip c = load("chop_high");
+        float gap = 0, cross = -99, waist = 0;
+        for (double t = 0; t <= c.length + 0.0001; t += 0.03125) {
+            Vector3f r = PlayerRig.hand(c, t, true), l = PlayerRig.hand(c, t, false);
+            gap = Math.max(gap, r.distance(l));
+            cross = Math.max(cross, r.x - l.x);
+            Vector3f w = PlayerRig.waist(c, t);
+            waist = Math.max(waist, Math.abs(w.z) + Math.abs(w.y - PlayerRig.WAIST));
+        }
+        Vector3f up = PlayerRig.hand(c, 0.5, true), hit = PlayerRig.hand(c, 1.0, true);
+        LOG.info("[тест] chopHighOverhead: замах {}, удар {}, щілина {}, навхрест {}, пояс {}", v(up), v(hit), gap, cross, waist);
+        h.assertTrue(gap <= 4.5F && cross <= 0.5F && waist <= 0.6F, "руки нарізно: " + gap + " " + cross + " " + waist);
+        h.assertTrue(up.y <= PlayerRig.HEAD_TOP + 1.5F && up.z > -3, "замах не над головою: " + v(up));
+        h.assertTrue(hit.z <= -8 && hit.y <= 3 && hit.y > up.y, "удар не високо перед собою: " + v(hit));
+        h.succeed();
+    }
+
     // відео Fij: сокира після удару мить стоїть у дереві (кулаки майже не рухаються), потім ривок — висмикує (кулаки вгору й до себе)
     static void stuckThenPulled(GameTestHelper h, AnimClip c) {
         h.assertTrue(c.length >= 1.3, "немає «застрягла й висмикнув» після удару (кліп до " + c.length + ")");

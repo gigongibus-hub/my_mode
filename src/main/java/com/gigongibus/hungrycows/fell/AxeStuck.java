@@ -49,6 +49,7 @@ public final class AxeStuck {
         BlockPos pos;
         ServerLevel level;
         int tugs, at;
+        net.minecraft.world.InteractionHand hand;
         long last;
     }
 
@@ -68,6 +69,7 @@ public final class AxeStuck {
         Held h = new Held();
         h.pos = pos.immutable();
         h.level = level;
+        h.hand = Chopping.axeHand(p);
         h.at = level.getBlockEntity(pos) instanceof FellingCutBlockEntity be ? be.at() : 8;
         h.last = level.getGameTime() + 4;                 // спершу удар видно, потім можна смикати
         HELD.put(p.getUUID(), h);
@@ -114,7 +116,7 @@ public final class AxeStuck {
         Player p = e.player;
         Vec3 to = Vec3.atCenterOf(h.pos).subtract(p.getEyePosition()).multiply(1, 0, 1);
         Vec3 look = Vec3.directionFromRotation(0, p.getYRot());
-        boolean away = p.level() != h.level || !p.isAlive() || !Chopping.holdsAxe(p) || to.length() > KEEP_DIST
+        boolean away = p.level() != h.level || !p.isAlive() || !Chopping.holdsAxe(p) || Chopping.axeHand(p) != h.hand || to.length() > KEEP_DIST
                 || to.normalize().dot(look) < Math.cos(Math.toRadians(KEEP_LOOK_DEG))
                 || !(h.level.getBlockEntity(h.pos) instanceof FellingCutBlockEntity be) || be.felled();
         if (away) free(p);

@@ -371,11 +371,16 @@ public final class Carrying {
         return Chopping.woodOf(s) != null || s.is(Felling.FELLING_CUT.get()) || s.is(Chopping.WOOD_PILE.get());
     }
 
+    /** Ламає (не рубає) лише сокирою в головній руці: другою гра блоків не ламає */
+    private static boolean breaks(Player p) {
+        return p.getMainHandItem().getItem() instanceof net.minecraft.world.item.AxeItem && !busy(p);
+    }
+
     @SubscribeEvent
     public static void onBreakSpeed(PlayerEvent.BreakSpeed e) {
         Player p = e.getEntity();
         // дерево, що стоїть, і сокирою не ламається — лише рубається, на будь-якій висоті (Fij, 26.12)
-        if (isWood(e.getState()) && (!Chopping.holdsAxe(p) || !p.getAbilities().instabuild && e.getPosition().isPresent()
+        if (isWood(e.getState()) && (!breaks(p) || !p.getAbilities().instabuild && e.getPosition().isPresent()
                 && Felling.isTrunk(p.level(), e.getPosition().get()))) e.setCanceled(true);
     }
 
@@ -383,7 +388,7 @@ public final class Carrying {
     public static void onBreakEarly(BlockEvent.BreakEvent e) {
         Player p = e.getPlayer();
         if (p == null || p.getAbilities().instabuild && !busy(p)) return;
-        if (busy(p) || isWood(e.getState()) && !Chopping.holdsAxe(p)) e.setCanceled(true);
+        if (busy(p) || isWood(e.getState()) && !breaks(p)) e.setCanceled(true);
     }
 
     /** Зламав сокирою: легкі шматки — предметами, цілу колоду й великі — фізично поруч (в інвентар їм не можна). Останнім — після смоли, падіння дерева тощо */

@@ -224,11 +224,12 @@ public final class Felling {
         power = Math.max(0, Math.min(1, power));
         // куди влучив: звідки гравець дивиться і куди (лише горизонтально) — у пікселях перерізу
         Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
-        float force = Notch.CHIP * (Notch.CHIP_WEAK + (1 - Notch.CHIP_WEAK) * power) * axeSpeed(player.getMainHandItem()) / be.tough();
-        boolean branch = be.axis() != Direction.Axis.Y;
+        float force = Notch.CHIP * (Notch.CHIP_WEAK + (1 - Notch.CHIP_WEAK) * power) * axeSpeed(Chopping.axe(player)) / be.tough();
+        boolean branch = be.axis() != Direction.Axis.Y, tall = !branch && swing(player, pos.getY() + be.at() / 16.0) != Swing.SIDE;
+        int hand = branch || tall ? 0 : Chopping.left(player) ? -1 : 1;
         Vec3 from = branch ? be.toLog(player.getEyePosition().subtract(pos.getX(), pos.getY(), pos.getZ()).scale(16)) : null, along = branch ? be.dirToLog(player.getLookAngle()) : null;
-        var chip = branch ? be.strike(from.x, from.z, along.x, along.z, force, level.random)
-                : be.strike((player.getX() - pos.getX()) * 16, (player.getZ() - pos.getZ()) * 16, look.x, look.z, force, level.random);
+        var chip = branch ? be.strike(from.x, from.z, along.x, along.z, force, 0, false, level.random)
+                : be.strike((player.getX() - pos.getX()) * 16, (player.getZ() - pos.getZ()) * 16, look.x, look.z, force, hand, tall, level.random);
         if (chip != null && branch) {
             Vec3 c = be.fromLog(new Vec3(chip.x, be.at(), chip.y)).scale(1 / 16.0).add(pos.getX(), pos.getY(), pos.getZ());
             sawdust(level, be.wood(), c.subtract(player.getLookAngle().scale(0.35)), look, power);
@@ -241,10 +242,10 @@ public final class Felling {
                     out.x, out.y, out.z, 2, 0.1, 0.05, 0.1, 0.05);
         }
         level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CHOP.get(), SoundSource.BLOCKS, 1F, 0.7F + power * 0.3F);
-        player.swing(InteractionHand.MAIN_HAND, true);
+        player.swing(Chopping.axeHand(player), true);
         player.causeFoodExhaustion(TIRED * power);
         if (!player.getAbilities().instabuild && be.hits() % WEAR_EVERY == 0)
-            player.getMainHandItem().hurtAndBreak(1, player, pl -> pl.broadcastBreakEvent(EquipmentSlot.MAINHAND));
+            Chopping.wear(player, 1);
         com.gigongibus.hungrycows.axe.HandAxe.splinter(player);          // шорсткий держак — часом скалка
         boolean gives = be.depth() >= FELL_DEPTH
                 || !bare(level, pos) && level.random.nextFloat() < GIVE_CHANCE * power * (be.depth() - GIVE_FROM) / (FELL_DEPTH - GIVE_FROM);
@@ -260,11 +261,34 @@ public final class Felling {
                 level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CREAK.get(), SoundSource.BLOCKS, 0.6F, 0.8F);
                 shedLeaves(level, pos, 6);
             }
-            if (!branch) AxeStuck.roll(level, player, pos, power, be.depth());
+            if (!branch && !tall) AxeStuck.roll(level, player, pos, power, be.depth());
             return Chopping.Result.STUCK;
         }
         fell(level, pos, be);
         return Chopping.Result.CLEAN;
+    }
+
+    /** Як дістає до цього місця стовбура: SIDE — збоку, HIGH — над головою, згори вниз, NO — не дістає */
+    public enum Swing { SIDE, HIGH, NO }
+
+    // Fij (27.12): «рубати можна максимум в два блоки, на третій гравець починає бити вертикально, а до четвертого не дістає»
+    public static final double HIGH_FROM = 2, HIGH_TO = 3;     // від ніг гравця (бл.)
+    public static final double HIGH_LAG = 0.3;                 // сервер вірить грі гравця з таким запасом (сходить зі сходинки)
+
+    public static Swing swing(Player p, double y) {
+        double up = y - feet(p);
+        return up <= HIGH_FROM ? Swing.SIDE : up <= HIGH_TO ? Swing.HIGH : Swing.NO;
+    }
+
+    /** На чому стоїть гравець: у стрибку — земля під ним, інакше, підстрибнувши, діставав би вище */
+    private static double feet(Player p) {
+        if (p.onGround() || p.getAbilities().flying || p.isInWater() || p.onClimbable() || p.isPassenger() || p instanceof net.minecraftforge.common.util.FakePlayer) return p.getY();
+        BlockPos b = p.blockPosition();
+        for (int i = 0; i <= 2; i++) {
+            var s = p.level().getBlockState(b.below(i)).getCollisionShape(p.level(), b.below(i));
+            if (!s.isEmpty()) return Math.min(p.getY(), b.getY() - i + s.max(Direction.Axis.Y));
+        }
+        return p.getY();
     }
 
     /** Наскільки швидше рубає ця сокира (залізна — 1) */
@@ -506,6 +530,9 @@ public final class Felling {
 
     public static final double NEAR_CUT = 3;           // дивишся в саму зарубку (де вона розкрита) чи ближче 3 пікс. до неї — рубаєш її; на кору — починаєш нову
 
+    public static final double HITS_CLEAR = 0.25;      // рубали переважно з одного боку — напрям падіння за ударами; рівно по колу — за формою зрубу, як було
+    public static final double NEAR_TALL = 6;           // вертикальний зруб високий — і поруч із ним рубаєш його ж, а не починаєш новий
+
     /** Зарубка й колода, в якій вона */
     public record Near(BlockPos pos, int at) {}
 
@@ -528,7 +555,8 @@ public final class Felling {
                 if (cut.depth() <= 0) continue;
                 double off = in.y - cut.at();
                 float[][] open = cut.profile();
-                if (off > Math.max(NEAR_CUT, open[1][corner] - cut.at()) || off < -Math.max(NEAR_CUT, cut.at() - open[0][corner]) || Math.abs(off) >= dist) continue;
+                double by = cut.tall() ? NEAR_TALL : NEAR_CUT;
+                if (off > Math.max(by, open[1][corner] - cut.at()) || off < -Math.max(by, cut.at() - open[0][corner]) || Math.abs(off) >= dist) continue;
                 dist = Math.abs(off);
                 best = new Near(c, cut.at());
             }
@@ -596,6 +624,8 @@ public final class Felling {
     private static Vec3 notchSide(Level level, TreeShape tree, double cx, double cz) {
         double x = 0, z = 0;
         int n = 0;
+        Vec3 hits = Vec3.ZERO;                       // звідки бив: сокира в правій чи лівій руці робить зруб глибшим збоку, але падає дерево туди, звідки рубали (Fij, 27.12)
+        for (BlockPos c : tree.cuts) if (level.getBlockEntity(c) instanceof FellingCutBlockEntity cb) hits = hits.add(cb.from2d());
         for (BlockPos c : tree.cuts) if (level.getBlockEntity(c) instanceof FellingCutBlockEntity cb)
             for (int i = 0; i < 256; i++) if (!cb.notch().isCut(i % 16, i / 16)) {
                 x += c.getX() + (i % 16 + 0.5) / 16 - cx;
@@ -605,6 +635,7 @@ public final class Felling {
         if (n == 0) return Vec3.ZERO;
         double k = -1 / (n * 0.375 * (tree.cuts.size() > 1 ? 2 : 1));    // 6 з 16 пікс. — тримає лише дальній край
         Vec3 v = new Vec3(x * k, 0, z * k);
+        if (tree.cuts.size() == 1 && hits.length() > HITS_CLEAR && v.dot(hits) > 0) v = hits.normalize().scale(v.length());
         return v.lengthSqr() > 1 ? v.normalize() : v;
     }
 

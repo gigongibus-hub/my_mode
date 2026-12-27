@@ -147,7 +147,30 @@ public final class Chopping {
     }
 
     public static boolean holdsAxe(Player p) {
-        return p.getMainHandItem().getItem() instanceof AxeItem && !com.gigongibus.hungrycows.carry.Carrying.busy(p);   // несе колоду — руки зайняті
+        return axe(p) != net.minecraft.world.item.ItemStack.EMPTY && !com.gigongibus.hungrycows.carry.Carrying.busy(p);   // несе колоду — руки зайняті
+    }
+
+    /** Котрою рукою рубає: перекинув сокиру в другу руку (клавіша F) — нею (Fij, 27.12); у головній руці інший інструмент — ні */
+    public static InteractionHand axeHand(Player p) {
+        var main = p.getMainHandItem().getItem();
+        return !(main instanceof net.minecraft.world.item.TieredItem) && p.getOffhandItem().getItem() instanceof AxeItem ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+    }
+
+    /** Сокира, якою рубає; EMPTY — немає */
+    public static net.minecraft.world.item.ItemStack axe(Player p) {
+        var s = p.getItemInHand(axeHand(p));
+        return s.getItem() instanceof AxeItem ? s : net.minecraft.world.item.ItemStack.EMPTY;
+    }
+
+    /** Сокира в лівій руці (з огляду на те, котра рука в гравця головна) */
+    public static boolean left(Player p) {
+        return axeHand(p) == InteractionHand.MAIN_HAND == (p.getMainArm() == net.minecraft.world.entity.HumanoidArm.LEFT);
+    }
+
+    /** Знос сокири */
+    public static void wear(Player p, int n) {
+        InteractionHand hand = axeHand(p);
+        p.getItemInHand(hand).hurtAndBreak(n, p, pl -> pl.broadcastBreakEvent(hand));
     }
 
     /** Шматок, у який влучила точка (світові координати) на грані face; −1 — жоден */
@@ -268,7 +291,8 @@ public final class Chopping {
         if (!holdsAxe(player) || player.isShiftKeyDown() || player.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) > REACH * REACH) return Result.NONE;
         if (com.gigongibus.hungrycows.fell.AxeStuck.is(player)) { com.gigongibus.hungrycows.fell.AxeStuck.tug(player); return Result.STUCK; }   // сокира в стовбурі
         if (com.gigongibus.hungrycows.fell.Felling.isStump(level, pos) || com.gigongibus.hungrycows.fell.Felling.isTrunk(level, pos))         // стовбур — зарубка, лише горизонтально
-            return axis == com.gigongibus.hungrycows.fell.Felling.cutAxis(level, pos) ? com.gigongibus.hungrycows.fell.Felling.cut(level, player, pos, at, power) : Result.NONE;
+            return axis == com.gigongibus.hungrycows.fell.Felling.cutAxis(level, pos) && com.gigongibus.hungrycows.fell.Felling.swing(player,
+                    pos.getY() + (axis == Direction.Axis.Y ? at / 16.0 : 0) - com.gigongibus.hungrycows.fell.Felling.HIGH_LAG) != com.gigongibus.hungrycows.fell.Felling.Swing.NO ? com.gigongibus.hungrycows.fell.Felling.cut(level, player, pos, at, power) : Result.NONE;
         if (flat(unit(axis))) return Result.NONE;                                // пласко — лише стовбур (Fij, 23.12)
         List<WoodPiece> pieces = targetPieces(level, pos);
         if (pieces == null) return Result.NONE;
@@ -342,11 +366,10 @@ public final class Chopping {
                 return;
             }
         }
-        player.swing(InteractionHand.MAIN_HAND, true);
+        player.swing(axeHand(player), true);
         com.gigongibus.hungrycows.axe.HandAxe.splinter(player);          // шорсткий держак — часом скалка
         if (!player.getAbilities().instabuild)
-            player.getMainHandItem().hurtAndBreak(AXE_WEAR + (r == Result.HARD ? HARD_EXTRA_WEAR : 0), player,
-                    pl -> pl.broadcastBreakEvent(EquipmentSlot.MAINHAND));
+            wear(player, AXE_WEAR + (r == Result.HARD ? HARD_EXTRA_WEAR : 0));
     }
 
     /** Ціла колода (блок) як шматок для розрубки; null — не рубається */

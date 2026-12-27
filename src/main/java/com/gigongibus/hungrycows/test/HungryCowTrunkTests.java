@@ -525,7 +525,7 @@ public class HungryCowTrunkTests {
         double fell = wood(bodies(lvl, b));
         int onStump = 0, onTree = 0, loaded = 0;
         for (var k = be.rest().carve; k != null; k = k.other) onStump++;
-        for (WoodBodyEntity e : bodies(lvl, b)) for (Part q : e.body.parts) if (q.kind == Part.PIECE) {
+        for (WoodBodyEntity e : bodies(lvl, b)) for (Part q : e.body.parts) if (q.kind == Part.PIECE && q.piece.sy < 16) {
             for (var k = q.piece.carve; k != null; k = k.other) onTree++;
             for (var k = WoodPiece.load(q.piece.save()).carve; k != null; k = k.other) loaded++;
         }
@@ -690,19 +690,21 @@ public class HungryCowTrunkTests {
                 if (split == 3 && i > 0 && rnd.nextBoolean()) at = 12 + rnd.nextInt(9);
                 if (i > 0 && (split == 1 && at >= first || split == 2 && at <= first) || at == 0 || at == 16) continue;
                 var notch = new com.gigongibus.hungrycows.fell.Notch();
+                boolean tall = rnd.nextInt(4) == 0;                  // вертикальні й скошені зруби (Fij, 27.12)
+                float o6 = tall ? 11 : 6, tx = tall ? 0 : rnd.nextFloat() * 0.5F - 0.25F, tz = tall ? 0 : rnd.nextFloat() * 0.5F - 0.25F;
                 double turn = rnd.nextDouble() * 6.28, spread = rnd.nextBoolean() ? 0.3 : 3;
                 int strikes = i == 0 && split > 0 && split < 3 ? 26 : 1 + rnd.nextInt(26);
                 for (int j = 0; j < strikes; j++) {
                     double a = turn + rnd.nextGaussian() * spread;
-                    notch.strike(8 + Math.cos(a) * 40, 8 + Math.sin(a) * 40, -Math.cos(a), -Math.sin(a), 8, rnd);
+                    notch.strike(8 + Math.cos(a) * 40, 8 + Math.sin(a) * 40, -Math.cos(a), -Math.sin(a), 8, tall ? 0 : rnd.nextInt(3) - 1, tall, rnd);
                 }
                 int seed = 1 + rnd.nextInt(9999);
-                float[][] pr = notch.profile(at, 6, 6, seed), hi = split == 3 ? notch.profile(at - 16, 6, 6, seed) : null;
+                float[][] pr = notch.profile(at, o6, o6, seed, tall, tx, tz), hi = split == 3 ? notch.profile(at - 16, o6, o6, seed, tall, tx, tz) : null;
                 if (split < 3 || at <= 18) one.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(i == 0 && split == 2 ? null : pr[0], i == 0 && split == 1 ? null : pr[1], at));
-                else { pr = notch.profile(16, 6, 6, seed); for (int c = 0; c < com.gigongibus.hungrycows.fell.Notch.CORNERS; c++) { pr[0][c] += at - 16; pr[1][c] += at - 16; }
+                else { pr = notch.profile(16, o6, o6, seed, tall, tx, tz); for (int c = 0; c < com.gigongibus.hungrycows.fell.Notch.CORNERS; c++) { pr[0][c] += at - 16; pr[1][c] += at - 16; }
                     one.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(pr[0], pr[1], at)); }
                 if (split == 3) {
-                    float[][] lowest = notch.profile(0, 6, 6, seed);
+                    float[][] lowest = notch.profile(0, o6, o6, seed, tall, tx, tz);
                     for (int c = 0; c < com.gigongibus.hungrycows.fell.Notch.CORNERS; c++) { lowest[0][c] += at - 16; lowest[1][c] += at - 16; }
                     two.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(lowest[0], lowest[1], at - 16));
                 }
@@ -749,6 +751,124 @@ public class HungryCowTrunkTests {
         h.succeed();
     }
 
+    /** Fij (27.12): два блоки від ніг — удар збоку; третій — згори вниз, зруб вертикальний, рубати довше; четвертого не дістає */
+    @GameTest(template = "arena", batch = "trunk_high", timeoutTicks = 100)
+    public static void thirdBlockVertical(GameTestHelper h) {
+        BlockPos b = start(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        StringBuilder log = new StringBuilder();
+        int[] hits = new int[4];
+        float[][] size = new float[4][];
+        boolean[] fell = new boolean[4];
+        for (int k = 0; k < 4; k++) {
+            HungryCowFellTests.clear(h);
+            HungryCowFellTests.growOak(h, BASE, 7);
+            BlockPos c = b.above(k);
+            p.moveTo(b.getX() + 2.5, b.getY(), b.getZ() + 0.5, 90, 0);           // весь час стоїть на землі
+            for (int i = 0; i < 6; i++) Chopping.chop(lvl, p, c, 0, Direction.Axis.Y, 8, 1F);
+            size[k] = lvl.getBlockEntity(c) instanceof FellingCutBlockEntity be ? span(be) : new float[2];
+            hits[k] = 6;
+            while (hits[k] < 150 && !fell[k]) { hits[k]++; p.moveTo(b.getX() + 2.5, b.getY(), b.getZ() + 0.5, 78 + hits[k] * 7 % 25, 0); fell[k] = Chopping.chop(lvl, p, c, 0, Direction.Axis.Y, 8, 1F) == Chopping.Result.CLEAN; }
+            log.append("\n  блок ").append(k + 1).append(": зруб заввишки ").append(size[k][0]).append(", завширшки ").append(size[k][1]).append(", впало ").append(fell[k]).append(" за ").append(hits[k]);
+            drop(lvl, b);
+        }
+        // удари випадкові — середнє з 12 дерев
+        double[] mean = new double[3];
+        for (int k = 1; k < 3; k++) for (int n = 0; n < 12; n++) {
+            HungryCowFellTests.clear(h);
+            HungryCowFellTests.growOak(h, BASE, 7);
+            int i = 0;
+            do { p.moveTo(b.getX() + 2.5, b.getY(), b.getZ() + 0.5, 78 + i * 7 % 25, 0); i++; } while (Chopping.chop(lvl, p, b.above(k), 0, Direction.Axis.Y, 8, 1F) != Chopping.Result.CLEAN && i < 150);
+            mean[k] += i / 12.0;
+            drop(lvl, b);
+        }
+        log.append("\n  у середньому ударів: другий блок ").append(mean[1]).append(", третій ").append(mean[2]);
+        LOG.info("[тест] thirdBlockVertical:{}", log);
+        HungryCowFellTests.clear(h);
+        h.assertTrue(fell[0] && fell[1] && fell[2] && !fell[3] && size[3][0] == 0, "висота:" + log);
+        h.assertTrue(size[1][0] < size[1][1] && size[2][0] > size[2][1] * 1.4F, "зруб не вертикальний:" + log);
+        h.assertTrue(mean[2] > mean[1] * 1.3, "над головою не довше:" + log);
+        h.succeed();
+    }
+
+    /** Найбільша висота розкритого зрубу і ширина (клітинок по z — рубають зі сходу) */
+    private static float[] span(FellingCutBlockEntity be) {
+        var pr = be.cuts().get(0).profile();
+        float high = 0;
+        int z0 = 16, z1 = -1;
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) if (be.notch().isCut(x, z)) {
+            z0 = Math.min(z0, z);
+            z1 = Math.max(z1, z);
+            for (int i : new int[]{ z * 17 + x, z * 17 + x + 1, z * 17 + x + 17, z * 17 + x + 18 }) high = Math.max(high, pr[1][i] - pr[0][i]);
+        }
+        return new float[]{ high, z1 - z0 + 1 };
+    }
+
+    /** Fij (27.12): сокира в правій руці б'є справа, у лівій — зліва: зруб глибший і вищий з боку руки */
+    @GameTest(template = "arena", batch = "trunk_hands", timeoutTicks = 100)
+    public static void handDecidesSide(GameTestHelper h) {
+        BlockPos b = start(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        StringBuilder log = new StringBuilder();
+        double[] side = new double[2], tilt = new double[2];
+        int[] wear = new int[2];
+        for (int k = 0; k < 2; k++) {
+            HungryCowFellTests.clear(h);
+            HungryCowFellTests.growOak(h, BASE, 7);
+            var axe = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_AXE);
+            p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, k == 0 ? axe : net.minecraft.world.item.ItemStack.EMPTY);
+            p.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, k == 0 ? net.minecraft.world.item.ItemStack.EMPTY : axe);
+            p.moveTo(b.getX() + 0.5, b.getY(), b.getZ() - 1.5, 0, 0);            // дивиться на південь: праворуч — захід (−x)
+            for (int i = 0; i < 10; i++) Chopping.chop(lvl, p, b, 0, Direction.Axis.Y, 8, 1F);
+            var be = (FellingCutBlockEntity) lvl.getBlockEntity(b);
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) if (be.notch().isCut(x, z)) side[k] += (x - 7.5) / be.notch().removed();
+            tilt[k] = be.cuts().get(0).tiltX();
+            wear[k] = axe.getDamageValue();
+            log.append(k == 0 ? " права" : "; ліва").append(": середина зрубу ").append(side[k]).append(", нахил ").append(tilt[k]).append(", знос ").append(wear[k]);
+        }
+        p.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, net.minecraft.world.item.ItemStack.EMPTY);
+        LOG.info("[тест] handDecidesSide:{}", log);
+        HungryCowFellTests.clear(h);
+        h.assertTrue(side[0] < -0.4 && side[1] > 0.4 && tilt[0] < -0.2 && tilt[1] > 0.2, "бік удару:" + log);
+        h.assertTrue(wear[0] > 0 && wear[1] == wear[0], "знос:" + log);
+        h.succeed();
+    }
+
+    /** Fij (27.12): «частина, яка ламається у дерева, що падає, — плоска»: злам нерівний і той самий на пні й на стовбурі */
+    @GameTest(template = "arena", batch = "trunk_tear", timeoutTicks = 100)
+    public static void brokenEndIsRough(GameTestHelper h) {
+        BlockPos b = start(h);
+        var lvl = h.getLevel();
+        var p = HungryCowFellTests.axePlayer(h);
+        chop(lvl, p, b, 8, 90);
+        var stump = ((FellingCutBlockEntity) lvl.getBlockEntity(b)).rest();
+        WoodPiece top = null;
+        for (WoodBodyEntity e : bodies(lvl, b)) for (Part q : e.body.parts) if (q.kind == Part.PIECE && q.piece.carve != null) top = WoodPiece.load(q.piece.save());
+        h.assertTrue(top != null && stump.carve != null, "зрубу на шматках немає");
+        float lo = 99, hi = -99, gap = 0;
+        int n = 0;
+        for (int z = 1; z < 16; z++) for (int x = 1; x < 16; x++) {
+            boolean in = true;
+            for (int k = 0; k < 4; k++) in &= com.gigongibus.hungrycows.fell.Notch.whole(top.carve.hi, x - k % 2, z - k / 2);
+            if (!in) continue;
+            float t = top.carve.hi[z * 17 + x], s = stump.carve.lo[z * 17 + x];
+            lo = Math.min(lo, t);
+            hi = Math.max(hi, t);
+            gap = Math.max(gap, Math.abs(t - s));
+            n++;
+        }
+        float low = 99;                                                          // чи видно це: грані йдуть нижче рівного краю
+        for (var q : com.gigongibus.hungrycows.client.CarvedLog.build(List.of(new com.gigongibus.hungrycows.client.CarvedLog.Sec(null, top.carve.hi, top.carve.at)), top.carve.box))
+            for (float[] v : q.v()) low = Math.min(low, v[1]);
+        LOG.info("[тест] brokenEndIsRough: місць зламу {}, від {} до {} (лінія {}), розбіжність із пнем {}, найнижча грань {}", n, lo, hi, top.carve.at, gap, low);
+        drop(lvl, b);
+        HungryCowFellTests.clear(h);
+        h.assertTrue(n >= 6 && hi - lo > 2 && gap < 0.2F && low < top.carve.at - 0.8F, "злам плоский: " + lo + "…" + hi + ", грань " + low);
+        h.succeed();
+    }
+
     private static final Direction[] SIDES = { Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST };
 
     /**
@@ -784,7 +904,7 @@ public class HungryCowTrunkTests {
                 Vec3 hit = new Vec3(c.getX() + at[0], c.getY() + at[1], c.getZ() + at[2]);
                 if (!lvl.getBlockState(c.relative(side)).isAir()) continue;
                 // очі — збоку, до 4,4 бл. від точки (ноги можуть бути і значно нижче)
-                double far = 1.2 + rnd.nextDouble() * 1.8, low = axis == Direction.Axis.Y ? rnd.nextDouble() * 3 : -rnd.nextDouble() * 2;
+                double far = 1.2 + rnd.nextDouble() * 1.8, low = axis == Direction.Axis.Y ? rnd.nextDouble() * 1.3 : -rnd.nextDouble() * 2;
                 Vec3 eye = hit.add(side.getStepX() * far, -low, side.getStepZ() * far), look = hit.subtract(eye).normalize();
                 var ray = lvl.clip(new net.minecraft.world.level.ClipContext(eye, hit.add(look.scale(0.05)), net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, p));
                 if (ray.getType() == net.minecraft.world.phys.HitResult.Type.MISS || !ray.getBlockPos().equals(c)) continue;

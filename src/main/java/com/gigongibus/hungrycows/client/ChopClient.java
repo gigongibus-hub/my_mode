@@ -64,6 +64,8 @@ public final class ChopClient {
     private static Direction.Axis axis;
     private static float power;
     private static boolean tree;          // рубає стовбур дерева (замах збоку) — інакше колоду / шматок (замах згори)
+    private static boolean high;          // над головою (третій блок від ніг) — згори вниз (Fij, 27.12)
+    private static InteractionHand hand;  // котрою рукою замахнувся: перекинув сокиру посеред замаху — опустити
     private static boolean branch;        // …але це гілка: рубають згори, поперек неї
     // фізичне тіло (Fij, 21.11: «рубається фізичним»): котре тіло й котра частина; рамка й осі — у системі тіла
     private static int bodyId = -1, bodyPart;
@@ -78,6 +80,9 @@ public final class ChopClient {
                 || (pos != null && mc.player != null && (Chopping.canChop(mc.level, mc.player, pos) || treeAt(mc, pos)))) {
             e.setCanceled(true);
             e.setSwingHand(false);
+            // надто високо (четвертий блок) — сокира лише розтинає повітря
+            if (!charging && !holdOff && !PlayerAnims.stuck() && pos != null && mc.player != null && treeAt(mc, pos) && swingAt(mc, Felling.aimAt(mc.level, pos, mc.hitResult.getLocation())) == Felling.Swing.NO)
+                mc.player.swing(Chopping.axeHand(mc.player));
         }
     }
 
@@ -121,6 +126,14 @@ public final class ChopClient {
         return Chopping.holdsAxe(mc.player) && !mc.player.isShiftKeyDown() && mc.hitResult != null && Felling.aimAt(mc.level, pos, mc.hitResult.getLocation()) != null;
     }
 
+    private static Felling.Swing swingAt(Minecraft mc, Felling.Near n) {
+        return Felling.swing(mc.player, Felling.cutAxis(mc.level, n.pos()) == Direction.Axis.Y ? n.pos().getY() + n.at() / 16.0 : mc.hitResult.getLocation().y);
+    }
+
+    private static PlayerAnim chargeAnim() {
+        return !tree ? PlayerAnim.CHOP_LOG_CHARGE : high ? PlayerAnim.CHOP_HIGH_CHARGE : branch ? PlayerAnim.CHOP_LOG_CHARGE : PlayerAnim.CHOP_TREE_CHARGE;
+    }
+
     private static BlockPos lookedPos(Minecraft mc) {
         if (!(mc.hitResult instanceof BlockHitResult bh) || bh.getType() != HitResult.Type.BLOCK) return null;
         // зріз пня (не бік) — не рубається, а ламається, як завжди
@@ -149,11 +162,12 @@ public final class ChopClient {
             charging = true;
             away = 0;
             power = 0;
-            PlayerAnims.playLocal(tree && !branch ? PlayerAnim.CHOP_TREE_CHARGE : PlayerAnim.CHOP_LOG_CHARGE);
+            hand = Chopping.axeHand(mc.player);
+            PlayerAnims.playLocal(chargeAnim());
             return;
         }
         WoodPiece p = current(mc);
-        if (p == null || !Chopping.holdsAxe(mc.player)) { stopCharge(); return; }
+        if (p == null || !Chopping.holdsAxe(mc.player) || Chopping.axeHand(mc.player) != hand) { stopCharge(); return; }
         // лінія йде за поглядом; дивишся повз — рамки немає, сила не росте; відпустив або відвернувся надовго — удару немає
         away = aim(mc, true) ? 0 : away + 1;
         if (away > 0) {
@@ -161,15 +175,16 @@ public final class ChopClient {
             return;
         }
         if (down) {
+            PlayerAnims.playLocal(chargeAnim());                   // перевів погляд вище чи нижче — замах інший
             power = Math.min(1, power + 1F / Chopping.GAUGE_TICKS);
             return;
         }
         if (bodyId >= 0) ModNetwork.CHANNEL.sendToServer(new ChopBodyPacket(bodyId, bodyPart, axis.ordinal(), at, power));
         else ModNetwork.CHANNEL.sendToServer(new ChopPacket(target, index, axis.ordinal(), at, power));
-        mc.player.swing(InteractionHand.MAIN_HAND);
+        mc.player.swing(hand);
         charging = false;
         if (tree && !branch) PlayerAnims.cutAt(cutPoint(mc));
-        PlayerAnims.playLocal(tree && !branch ? PlayerAnim.CHOP_TREE_STRIKE : PlayerAnim.CHOP_LOG_STRIKE);
+        PlayerAnims.playLocal(chargeAnim().hit());
     }
 
     /** Місце, куди влучить сокира: рівно під прицілом (Fij, 26.12: «рубить трохи вище мишки») */
@@ -216,7 +231,9 @@ public final class ChopClient {
         BlockPos pos = lookedPos(mc);
         Felling.Near near = pos == null || !Chopping.holdsAxe(mc.player) || mc.player.isShiftKeyDown() ? null : Felling.aimAt(mc.level, pos, mc.hitResult.getLocation());
         if (near != null) {
-            if (follow && !tree) return false;
+            Felling.Swing s = swingAt(mc, near);
+            if (follow && !tree || s == Felling.Swing.NO) return false;
+            high = s == Felling.Swing.HIGH;
             bodyId = -1;
             target = near.pos();
             index = 0;

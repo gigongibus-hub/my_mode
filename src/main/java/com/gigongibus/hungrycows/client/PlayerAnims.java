@@ -97,6 +97,8 @@ public final class PlayerAnims {
             "treeupdir", new float[]{ 0.6F, 0.65F, 0.45F },
             "tree", new float[]{ -40F, -22F, 15F },             // стовбур, удар: поворот руків'я, нахил донизу, нахил леза (градуси)
             "log", new float[]{ -18F, 0.5F, 0.12F }));          // колода, удар: нахил руків'я донизу (мінус — руки нижче за лезо, щоб лезо було видно); частка повороту лінії в замаху; дуга вперед
+    static { FP.put("highup", new float[]{ 0.4F, 0.62F, -0.2F }); }    // над головою: права рука в замаху
+    public static final float HIGH_HANDLE_DEG = 62F;   // удар над головою: руків'я йде вгору під таким кутом до стовбура
     public static final float FP_ARMS_IN = 3F;         // руки з'являються знизу за перші 1/3 замаху
     public static final float FP_LEFT_IN = 0.2F, FP_LEFT_FROM = 0.25F, FP_LEFT_AT = 0.42F;   // ліве плече йде праворуч (до 0,2), коли руки праворуч (від 0,25 до 0,42): рукав не закриває приціл
     public static final float FP_TURN_LEFT = -45F;     // лінія далі ліворуч, ніж це, — та сама лінія з другого боку (руків'я праворуч)
@@ -298,7 +300,8 @@ public final class PlayerAnims {
         boolean sitting;            // шліфує сидячи (і поки встає) — пояс нижче рівно настільки, наскільки ноги відведені
         float sandAt = Float.NaN;   // де пемза була тік тому (тирса сиплеться, лише поки вона рухається)
         SandPose sand;              // де держак і пемза (для шару в руках)
-        boolean treeLast;           // останній замах був на стовбур
+        PlayerAnim chop = PlayerAnim.CHOP_LOG_CHARGE;    // останній замах: колода, стовбур збоку чи над головою
+        boolean left;               // сокира в лівій руці — усе дзеркально
     }
 
     private static final Map<Integer, Track> TRACKS = new HashMap<>();
@@ -345,8 +348,7 @@ public final class PlayerAnims {
             tr.changeDur = BLEND_IN;
             TRACKS.put(id, tr);
         } else {
-            boolean charged = (tr.kind == PlayerAnim.CHOP_LOG_CHARGE && kind == PlayerAnim.CHOP_LOG_STRIKE)
-                    || (tr.kind == PlayerAnim.CHOP_TREE_CHARGE && kind == PlayerAnim.CHOP_TREE_STRIKE);
+            boolean charged = tr.kind.charge() && kind.strike();
             if (charged) tr.chargeT = chargeT(t - tr.start);
             tr.from = tr.last;
             tr.changeDur = kind == PlayerAnim.NONE ? BLEND_OUT : charged ? 0.04 : CHANGE;
@@ -354,8 +356,15 @@ public final class PlayerAnims {
         if (kind == PlayerAnim.SAND_SIT) tr.sitting = true;
         else if (kind != PlayerAnim.NONE) tr.sitting = false;
         if (kind == PlayerAnim.NONE && tr.sitting) tr.changeDur = SandPose.SIT_SECONDS;
+        // перевів погляд вище чи нижче посеред замаху — інший замах, але так само високо
+        double raised = tr.kind != null && tr.kind.charge() && kind.charge() ? t - tr.start : 0;
         tr.kind = kind;
-        tr.start = t;
+        tr.start = t - raised;
+        if (kind.charge()) {
+            tr.chop = kind;
+            boolean left = Minecraft.getInstance().level.getEntity(id) instanceof Player p && Chopping.left(p);
+            if (left != tr.left) { tr.left = left; tr.fpLast = null; }
+        }
         tr.strokeT = -1;
         tr.cancelSent = false;
         tr.fpStart = tr.fpLast;
@@ -369,6 +378,26 @@ public final class PlayerAnims {
 
     /** Що зараз показати (без плавних переходів); null — позу гри */
     private static Pose target(int player, Track tr, double t, PlayerModel<?> m, Pose vanilla, float walk) {
+        if (!tr.left || !tr.kind.chop()) return targetRight(player, tr, t, m, vanilla, walk);
+        return mirror(targetRight(player, tr, t, m, mirror(vanilla), walk));      // сокира в лівій — та сама поза в дзеркалі (Fij, 27.12)
+    }
+
+    /** Поза в дзеркалі: права рука й нога — лівими */
+    private static Pose mirror(Pose a) {
+        Pose p = new Pose();
+        for (int i = 0; i < 6; i++) {
+            int j = i == RARM ? LARM : i == LARM ? RARM : i == RLEG ? LLEG : i == LLEG ? RLEG : i;
+            p.rot[i] = new float[]{ a.rot[j][0], -a.rot[j][1], -a.rot[j][2] };
+            p.pos[i] = new float[]{ -a.pos[j][0], a.pos[j][1], a.pos[j][2] };
+            p.scale[i] = a.scale[j].clone();
+        }
+        p.root[0] = -a.root[0];
+        p.root[1] = a.root[1];
+        p.root[2] = a.root[2];
+        return p;
+    }
+
+    private static Pose targetRight(int player, Track tr, double t, PlayerModel<?> m, Pose vanilla, float walk) {
         double e = strikeTime(player, tr, t);
         float legs = Math.min(1, walk * WALK_LEGS);
         return switch (tr.kind) {
@@ -376,8 +405,8 @@ public final class PlayerAnims {
             case MILK -> clipPose(clip("milk"), milkTime(e), m, vanilla, MILK_LOOK, 0);
             case MILK_STAND -> clipPose(clip("milk_stand"), Math.min(e, clip("milk_stand").length), m, vanilla, MILK_LOOK, 0);
             case SAND, SAND_SIT -> sandPose((Player) Minecraft.getInstance().level.getEntity(player), tr, e, m, vanilla, legs);
-            case CHOP_LOG_CHARGE, CHOP_TREE_CHARGE -> clipPose(clip(chopClip(tr.kind)), chargeT(e), m, vanilla, 1, legs);
-            case CHOP_LOG_STRIKE, CHOP_TREE_STRIKE -> {
+            case CHOP_LOG_CHARGE, CHOP_TREE_CHARGE, CHOP_HIGH_CHARGE -> clipPose(clip(chopClip(tr.kind)), chargeT(e), m, vanilla, 1, legs);
+            case CHOP_LOG_STRIKE, CHOP_TREE_STRIKE, CHOP_HIGH_STRIKE -> {
                 // удар — та сама дорога, що в кліпі (від замаху до удару, крізь проміжні пози), а різниця від недотягнутого
                 // замаху (відпустив раніше) поступово зникає
                 AnimClip c = clip(chopClip(tr.kind));
@@ -613,15 +642,18 @@ public final class PlayerAnims {
     }
 
     /** Мить удару по стовбуру від першої особи: лезо — у зарубці, хоч куди дивиться гравець; руки й плечі повертаються разом із нею */
-    private static Fp inCut(float pitch, float yaw, Vec3 eye) {
-        if (cutPoint == null || cutPoint.distanceToSqr(eye) > 64) return hit(true, 0, pitch);
+    private static Fp inCut(PlayerAnim style, float pitch, float yaw, Vec3 eye, boolean left) {
+        if (cutPoint == null || cutPoint.distanceToSqr(eye) > 64) return hit(style, 0, pitch);
+        Vector3f d = new Vector3f((float) (cutPoint.x - eye.x), (float) (cutPoint.y - eye.y), (float) (cutPoint.z - eye.z)).rotateY((yaw + 180) * Mth.DEG_TO_RAD);
+        if (left) d.x = -d.x;                                         // ліва рука: усе рахується в дзеркалі, перевертає `Fp.mirrored`
+        yaw = 180;
         Quaternionf view = view(pitch, yaw);
-        Vector3f d = view.transform(new Vector3f((float) (cutPoint.x - eye.x), (float) (cutPoint.y - eye.y), (float) (cutPoint.z - eye.z)));
+        view.transform(d);
         float k = (float) (Math.tan(Math.toRadians(handFov) / 2) / Math.tan(Math.toRadians(worldFov) / 2));   // руки малюються зі своїм полем зору
         d.mul(k, k, 1);
         view.conjugate(new Quaternionf()).transform(d);
         float yawTo = (float) Math.toDegrees(Math.atan2(-d.x, d.z)), pitchTo = (float) -Math.toDegrees(Math.atan2(d.y, Math.sqrt(d.x * d.x + d.z * d.z)));
-        return hit(true, 0, pitchTo).turned(view.mul(view(pitchTo, yawTo).conjugate(), new Quaternionf()));
+        return hit(style, 0, pitchTo).turned(view.mul(view(pitchTo, yawTo).conjugate(), new Quaternionf()));
     }
 
     private static Quaternionf view(float pitch, float yaw) {
@@ -701,7 +733,7 @@ public final class PlayerAnims {
     }
 
     private static String chopClip(PlayerAnim k) {
-        return k == PlayerAnim.CHOP_TREE_CHARGE || k == PlayerAnim.CHOP_TREE_STRIKE ? "chop_tree" : "chop_log";
+        return k == PlayerAnim.CHOP_TREE_CHARGE || k == PlayerAnim.CHOP_TREE_STRIKE ? "chop_tree" : k == PlayerAnim.CHOP_HIGH_CHARGE || k == PlayerAnim.CHOP_HIGH_STRIKE ? "chop_high" : "chop_log";
     }
 
     private static double milkTime(double e) {
@@ -747,7 +779,7 @@ public final class PlayerAnims {
                 pl.yBodyRot = pl.yBodyRotO = st.bodyYaw;
             }
             if (tr.kind == PlayerAnim.NONE) return el > tr.changeDur;
-            if ((tr.kind == PlayerAnim.CHOP_LOG_STRIKE || tr.kind == PlayerAnim.CHOP_TREE_STRIKE) && strikeTime(en.getKey(), tr, t) > STRIKE_SECONDS + strikeAfter(tr.kind)) {
+            if (tr.kind.strike() && strikeTime(en.getKey(), tr, t) > STRIKE_SECONDS + strikeAfter(tr.kind)) {
                 tr.from = tr.last; tr.kind = PlayerAnim.NONE; tr.start = t; tr.changeDur = CHOP_OUT; tr.fpStart = tr.fpLast;
                 return false;
             }
@@ -843,15 +875,21 @@ public final class PlayerAnims {
         if (localMilk() != null) { e.setCanceled(true); return; }
         // рубання від першої особи: сокира піднімається над головою (за шкалою сили) і б'є вниз перед собою
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || e.getHand() != net.minecraft.world.InteractionHand.MAIN_HAND) return;
+        if (mc.player == null) return;
         Track tr = TRACKS.get(mc.player.getId());
+        if (e.getHand() != Chopping.axeHand(mc.player)) {         // друга рука — теж на руків'ї: окремо не малюється
+            if (tr != null && tr.fpLast != null && Chopping.holdsAxe(mc.player)) e.setCanceled(true);
+            return;
+        }
         Fp p = debugFirstPerson(e.getInterpolatedPitch());
         if (p == null) {
             if (tr == null) return;
             tr.fpLast = p = tr.kind.chop() || tr.kind == PlayerAnim.NONE && tr.fpStart != null
                     ? firstPerson(tr, now(e.getPartialTick()), e.getInterpolatedPitch(), mc.player.getViewYRot(e.getPartialTick()), e.getPartialTick()) : null;
             if (p == null) return;
+            if (tr.left) p = p.mirrored();
         }
+        boolean left = tr != null && tr.left;
         e.setCanceled(true);
         var pose = e.getPoseStack();
         pose.pushPose();
@@ -865,8 +903,8 @@ public final class PlayerAnims {
         pose.popPose();
         // руки, що тримають руків'я (гра сама руку з предметом не малює — сокира «висіла б у повітрі»)
         if (!mc.player.isInvisible()) {
-            drawArm(pose, e.getMultiBufferSource(), e.getPackedLight(), true, p);
-            drawArm(pose, e.getMultiBufferSource(), e.getPackedLight(), false, p);
+            drawArm(pose, e.getMultiBufferSource(), e.getPackedLight(), true, p, left);
+            drawArm(pose, e.getMultiBufferSource(), e.getPackedLight(), false, p, left);
         }
         pose.popPose();
     }
@@ -880,6 +918,15 @@ public final class PlayerAnims {
         /** Уся разом — сокира, руки й плечі — повернута довкола ока */
         Fp turned(Quaternionf q) {
             return new Fp(q.transform(new Vector3f(at)), q.mul(rot, new Quaternionf()), arms, q.mul(body, new Quaternionf()));
+        }
+
+        /** Те саме в дзеркалі — для лівої руки; сокира однакова з обох боків, тож лишається собою */
+        Fp mirrored() {
+            Vector3f x = rot.transform(new Vector3f(1, 0, 0)), y = rot.transform(new Vector3f(0, 1, 0));
+            x.x = -x.x;
+            y.x = -y.x;
+            return new Fp(new Vector3f(-at.x, at.y, at.z), new Quaternionf().setFromNormalized(new org.joml.Matrix3f(x, y, new Vector3f(x).cross(y))), arms,
+                    new Quaternionf(body.x, -body.y, -body.z, body.w));
         }
 
         /** Точка сокири: along — уздовж руків'я, out — до вістря (пікс. картинки від середини) */
@@ -928,15 +975,22 @@ public final class PlayerAnims {
         return new Vector3f(0, 0, -1).rotateX(-down * Mth.DEG_TO_RAD).rotateY(turn * Mth.DEG_TO_RAD).rotateX(pitch * Mth.DEG_TO_RAD);
     }
 
-    private static Fp raised(boolean tree, float turn) {
-        if (tree) return Fp.of(FP_HAND_R, fpv("treeup"), fpv("treeupdir"), new Vector3f(0.6F, 0.2F, -1));
+    private static boolean isTree(PlayerAnim k) { return k == PlayerAnim.CHOP_TREE_CHARGE || k == PlayerAnim.CHOP_TREE_STRIKE; }
+
+    private static boolean isHigh(PlayerAnim k) { return k == PlayerAnim.CHOP_HIGH_CHARGE || k == PlayerAnim.CHOP_HIGH_STRIKE; }
+
+    private static Fp raised(PlayerAnim style, float turn) {
+        if (isHigh(style)) return Fp.of(FP_HAND_R, fpv("highup"), fpv("updir"), new Vector3f(0, 0.8F, -0.55F));
+        if (isTree(style)) return Fp.of(FP_HAND_R, fpv("treeup"), fpv("treeupdir"), new Vector3f(0.6F, 0.2F, -1));
         float t = turn * FP.get("log")[1] * Mth.DEG_TO_RAD;
         return Fp.of(FP_HAND_R, fpv("up"), fpv("updir").rotateY(t), new Vector3f(0, 0.8F, -0.55F).rotateY(t));
     }
 
     /** Мить удару: вістря в прицілі, лезо точно в площині розрубу (вона прямовисна й іде вздовж лінії), руків'я — вздовж лінії */
-    private static Fp hit(boolean tree, float turn, float pitch) {
-        if (tree) {
+    private static Fp hit(PlayerAnim style, float turn, float pitch) {
+        // над головою: руків'я майже сторч, лезо вперед, уздовж стовбура
+        if (isHigh(style)) return Fp.of(FP_EDGE, fpv("contact"), worldDir(0, -HIGH_HANDLE_DEG, pitch), worldDir(0, 0, pitch));
+        if (isTree(style)) {
             float[] v = FP.get("tree");
             Vector3f d = worldDir(v[0], v[1], pitch), b = worldDir(v[0] + 90, 0, pitch).rotateAxis(v[2] * Mth.DEG_TO_RAD, d.x, d.y, d.z);
             return Fp.of(FP_EDGE, fpv("contact"), d, b);
@@ -946,28 +1000,28 @@ public final class PlayerAnims {
 
     private static Fp firstPerson(Track tr, double t, float pitch, float yaw, float pt) {
         double e = strikeTime(Minecraft.getInstance().player.getId(), tr, t);
-        if (tr.kind.chop()) tr.treeLast = tr.kind == PlayerAnim.CHOP_TREE_CHARGE || tr.kind == PlayerAnim.CHOP_TREE_STRIKE;
-        boolean tree = tr.treeLast;
-        float turn = tree ? 0 : lineTurn(tr, yaw);
+        PlayerAnim style = tr.chop;
+        boolean tree = isTree(style), high = isHigh(style);
+        float turn = tree || high ? 0 : lineTurn(tr, yaw);
         Fp from = tr.fpStart == null ? Fp.idle() : tr.fpStart;
         return switch (tr.kind) {
-            case CHOP_LOG_CHARGE, CHOP_TREE_CHARGE -> {
+            case CHOP_LOG_CHARGE, CHOP_TREE_CHARGE, CHOP_HIGH_CHARGE -> {
                 float k = (float) (chargeT(e) / CHOP_RAISED);
-                yield Fp.mix(from, raised(tree, turn), k * (2 - k), 0);
+                yield Fp.mix(from, raised(style, turn), k * (2 - k), 0);
             }
-            case CHOP_LOG_STRIKE, CHOP_TREE_STRIKE -> {
+            case CHOP_LOG_STRIKE, CHOP_TREE_STRIKE, CHOP_HIGH_STRIKE -> {
                 float k = (float) Math.min(1, e / STRIKE_SECONDS);
                 float pull = !tree ? 0 : (float) Mth.clamp((e - STRIKE_SECONDS - FP_PULL_FROM) / Math.max(0.05, strikeAfter(tr.kind) - FP_PULL_FROM), 0, 1);
                 var me = Minecraft.getInstance().player;
-                Fp in = tree ? inCut(pitch, yaw, me.getEyePosition(pt)) : hit(false, turn, pitch);
+                Fp in = tree || high ? inCut(style, pitch, yaw, me.getEyePosition(pt), tr.left) : hit(style, turn, pitch);
                 Fp f = Fp.mix(from, in, k * k, FP.get("log")[2]);
                 Stuck s = tree ? STUCK.get(me.getId()) : null;
                 if (s != null && k >= 1) yield lodged(s, f, t, pitch, yaw);
                 if (tr.fpFree != null) {                       // вирвав: сокира вилітає зі стовбура назад
                     float u = (float) Mth.clamp((t - FREED.getOrDefault(me.getId(), t)) / FREE_TIME, 0, 1);
-                    yield Fp.mix(tr.fpFree, Fp.mix(in, raised(true, 0), FREE_PULL, 0), 1 - (1 - u) * (1 - u) * (1 - u), 0);
+                    yield Fp.mix(tr.fpFree, Fp.mix(in, raised(style, 0), FREE_PULL, 0), 1 - (1 - u) * (1 - u) * (1 - u), 0);
                 }
-                yield pull <= 0 ? f : Fp.mix(f, raised(true, 0), FP_PULL * pull * pull * (3 - 2 * pull), 0);
+                yield pull <= 0 ? f : Fp.mix(f, raised(style, 0), FP_PULL * pull * pull * (3 - 2 * pull), 0);
             }
             case NONE -> {
                 float k = (float) Math.min(1, e / tr.changeDur);
@@ -979,13 +1033,17 @@ public final class PlayerAnims {
 
     /** Рука від плеча до руків'я: кулак — точно на ньому, руків'я проходить крізь кулак */
     private static void drawArm(com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buf, int light,
-                                boolean right, Fp p) {
+                                boolean right, Fp p, boolean left) {
+        // left — сокира в лівій: рахуємо, ніби в правій, і перевертаємо
         Vector3f fist = p.point(right ? FP_HAND_R : FP_HAND_L), shoulder = fpv("shoulder");
+        if (left) fist.x = -fist.x;
         if (!right) shoulder.x = Mth.clampedLerp(-shoulder.x, FP_LEFT_IN, (fist.x - FP_LEFT_FROM) / (FP_LEFT_AT - FP_LEFT_FROM));   // замах праворуч — тулуб повертається, ліве плече за руками
         float in = Math.min(1, p.arms * FP_ARMS_IN);
+        if (left) shoulder.x = -shoulder.x;
         p.body.transform(shoulder);
+        fist.x = left ? -fist.x : fist.x;
         fist.lerp(new Vector3f(shoulder.x, -1.1F, -0.4F), 1 - in);
-        arm(pose, buf, light, right, fist, shoulder, p.handle());
+        arm(pose, buf, light, right != left, fist, shoulder, p.handle());
     }
 
     /** Рука від першої особи: від плеча до кулака; h — напрям того, що кулак тримає (руків'я, колода) */
@@ -1023,7 +1081,7 @@ public final class PlayerAnims {
         tr.turnNanos = now;
         Float to = ChopClient.lineTurn(yaw);
         if (to != null) {
-            float a = to % 180;                        // лінія однакова з обох боків
+            float a = (tr.left ? -to : to) % 180;                        // лінія однакова з обох боків
             if (a < FP_TURN_LEFT) a += 180;
             if (a >= 180 + FP_TURN_LEFT) a -= 180;
             tr.turn += (a - tr.turn) * (1 - (float) Math.exp(-dt / FP_TURN_TIME));
@@ -1053,8 +1111,8 @@ public final class PlayerAnims {
         if (!"file".equals(DEBUG_CLIP)) return null;
         try {
             String[] lines = java.nio.file.Files.readString(java.nio.file.Path.of("anim_debug.txt")).trim().split("\n");
-            if (!lines[0].startsWith("fp:") && !lines[0].startsWith("fpt:")) return null;
-            boolean tree = lines[0].startsWith("fpt:");
+            if (!lines[0].startsWith("fp:") && !lines[0].startsWith("fpt:") && !lines[0].startsWith("fph:")) return null;
+            PlayerAnim tree = lines[0].startsWith("fpt:") ? PlayerAnim.CHOP_TREE_CHARGE : lines[0].startsWith("fph:") ? PlayerAnim.CHOP_HIGH_CHARGE : PlayerAnim.CHOP_LOG_CHARGE;
             float v = Float.parseFloat(lines[0].substring(lines[0].indexOf(':') + 1).trim()), turn = 0;
             for (String l : lines) {
                 String[] a = l.trim().split(" ");

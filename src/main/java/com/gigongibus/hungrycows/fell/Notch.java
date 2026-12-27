@@ -27,7 +27,20 @@ public final class Notch {
     public static final int FACETS_MIN = 6, FACETS_MAX = 18;           // скільки плескатих слідів сокири на кожному боці
     public static final float FACET_MIN = 0.7F, FACET_MAX = 2.4F;      // які вони глибокі (пікс.)
     public static final float TILT = 0.22F;                            // кожен слід ще й нахилений по-своєму (пікс. на піксель)
-    public static final float SPLINTERS = 2.2F;      // де стовбур не дорубали, а він зламався, — нерівний злам (зубці до 2,2 пікс.), щоразу інший (Fij, 26.12: «ламалось рандомно»; окремі стовпчики-пікселі прибрано)
+    // Fij (27.12): «частина, яка ламається у дерева, що падає, — плоска»: злам, де не дорубали, — порвані волокна. Поверхня одна на пень і на
+    // стовбур (де на пні горб, там у стовбурі яма), тож поки дерево хилиться, вони розходяться точно по ній
+    public static final float TEAR_BIG = 2.4F, TEAR_FINE = 1.3F;       // великі горби (± пікс.) і дрібні зубці
+    public static final float TEAR_SPIKE = 2.6F, TEAR_SPIKES = 0.14F;  // подекуди (14% місць) — довга скалка ще на стільки
+    public static final float TEAR_MAX = 5F;                           // але не далі від лінії розрубу
+    public static final int TEAR_BOX = 7;                              // на стільки злам може вийти за рівний край шматка (горби + нахил зрубу)
+    // Fij (27.12): сокира в правій руці летить справа, у лівій — зліва: зруб глибший і скошений з того боку
+    public static final float HAND_SIDE = 2.4F;      // починається рівно в прицілі, але в бік руки зруб іде у стільки разів охочіше
+    public static final float HAND_TILT = 0.25F;     // зруб з боку руки вищий (пікс. на піксель убік)
+    // …а на третьому блоці, над головою, б'є згори вниз — зруб вертикальний: вузький і високий, і рубати ним довше
+    public static final float TALL_ROUND = 3F;       // дно вузьке (замість ROUND)
+    public static final float TALL_OPEN = 5.5F;      // розкривається вздовж стовбура ушестеро швидше …
+    public static final float TALL_MAX = 11F;        // … до 11 пікс. угору й униз
+    public static final float TALL_FORCE = 0.6F;     // удар вибирає лише 60%
     public static final int ALONE = 1;               // клітинка, що тримається лише за одну сусідню, відлітає разом з ударом — не стирчить стовпчиком
 
     private final long[] cut = new long[4];
@@ -46,6 +59,9 @@ public final class Notch {
     }
 
     public int removed() { return removed; }
+
+    /** Звідки летів останній удар: від середини стовбура до місця, куди влучив, і назустріч сокирі — порівну (без зсуву в бік руки) */
+    public double hitX, hitZ;
 
     public long[] data() { return cut.clone(); }
 
@@ -69,7 +85,10 @@ public final class Notch {
      * Удар: (px, pz) — звідки летить сокира, (dx, dz) — куди (усе в пікселях перерізу, лише горизонтально); force — скільки клітинок
      * вибрав би удар по цілій корі. Повертає середину вирубаного (для трісок) або null, коли рубати вже нічого.
      */
-    public Vec2 strike(double px, double pz, double dx, double dz, float force, net.minecraft.util.RandomSource rnd) {
+    public Vec2 strike(double px, double pz, double dx, double dz, float force, net.minecraft.util.RandomSource rnd) { return strike(px, pz, dx, dz, force, 0, false, rnd); }
+
+    /** hand — сокира летить справа (1), зліва (−1) чи прямо (0); tall — удар згори вниз: вузька щілина вздовж стовбура */
+    public Vec2 strike(double px, double pz, double dx, double dz, float force, int hand, boolean tall, net.minecraft.util.RandomSource rnd) {
         double l = Math.sqrt(dx * dx + dz * dz);
         double[] in = l < 1e-6 ? null : enter(px, pz, dx / l, dz / l);
         if (in == null) {                                        // дивився трохи повз — у середину стовбура
@@ -81,12 +100,17 @@ public final class Notch {
         }
         dx /= l;
         dz /= l;
+        double ix = in[0] - 8, iz = in[1] - 8, il = Math.max(1e-6, Math.sqrt(ix * ix + iz * iz));
+        hitX = (ix / il - dx) / 2;
+        hitZ = (iz / il - dz) / 2;
+        float round = tall ? TALL_ROUND : ROUND;
+        if (tall) force *= TALL_FORCE;
         float[] cost = new float[N * N];
         float first = Float.MAX_VALUE;
         for (int i = 0; i < cost.length; i++) {
             if (isCut(i % N, i / N)) { cost[i] = Float.MAX_VALUE; continue; }
             double x = i % N + 0.5 - in[0], z = i / N + 0.5 - in[1], t = x * dx + z * dz, s = x * dz - z * dx;
-            cost[i] = (float) (t + s * s / ROUND) + rnd.nextFloat() * RAGGED;
+            cost[i] = (float) (t + s * s / (s * hand < 0 ? round * HAND_SIDE : hand != 0 ? round / HAND_SIDE : round)) + rnd.nextFloat() * RAGGED;
             first = Math.min(first, cost[i]);
         }
         if (first == Float.MAX_VALUE) return null;
@@ -146,15 +170,20 @@ public final class Notch {
     public float[][] profile(int at) { return profile(at, upTo(at, false), downTo(at, false), 0); }
 
     /** Наскільки клин може розкритись угору / вниз: open — далі той самий стовбур, край блока не заважає (Fij, 26.12) */
-    public static float upTo(int at, boolean open) { return open ? MAX_UP : Math.min(MAX_UP, 15 - at); }
-    public static float downTo(int at, boolean open) { return open ? MAX_UP : at - 1; }
+    public static float upTo(int at, boolean open, boolean tall) { float m = tall ? TALL_MAX : MAX_UP; return open ? m : Math.min(m, 15 - at); }
+    public static float downTo(int at, boolean open, boolean tall) { float m = tall ? TALL_MAX : MAX_UP; return open ? m : at - 1; }
+    public static float upTo(int at, boolean open) { return upTo(at, open, false); }
+    public static float downTo(int at, boolean open) { return downTo(at, open, false); }
 
     /** Те саме; seed — сліди сокири в кожної зарубки свої. Висоти можуть вийти за 0…16 — там клин уже в сусідній колоді */
-    public float[][] profile(int at, float up, float room, int seed) {
+    public float[][] profile(int at, float up, float room, int seed) { return profile(at, up, room, seed, false, 0, 0); }
+
+    /** tall — вертикальний зруб; (tx, tz) — нахил зрубу (пікс. висоти на піксель по x і z) */
+    public float[][] profile(int at, float up, float room, int seed, boolean tall, float tx, float tz) {
         float[] lo = new float[PROFILE], hi = new float[PROFILE];
         // угорі колоди клину нема куди розкритись догори — розкривається донизу: зарубка скрізь однаково широка, стику колод не видно (Fij, 26.12)
-        float lack = 1 - up / MAX_UP, down = Math.min(MAX_DOWN + (MAX_UP - MAX_DOWN) * lack, room);
-        float slope = OPEN_DOWN + (OPEN_UP - OPEN_DOWN) * lack;
+        float most = tall ? TALL_MAX : MAX_UP, lack = 1 - up / most, down = Math.min(tall ? TALL_MAX : MAX_DOWN + (MAX_UP - MAX_DOWN) * lack, room);
+        float rise = tall ? TALL_OPEN : OPEN_UP, slope = tall ? TALL_OPEN : OPEN_DOWN + (OPEN_UP - OPEN_DOWN) * lack;
         java.util.Random rnd = new java.util.Random(seed * 0x9E3779B97F4A7C15L);
         float wide = seed == 0 ? 1 : lerp(rnd, WIDE_MIN, WIDE_MAX), deep = lerp(rnd, FACET_MIN, FACET_MAX);
         float[][] low = facets(rnd), high = facets(rnd);
@@ -166,12 +195,35 @@ public final class Notch {
                 d2 = Math.min(d2, ex * ex + ez * ez);
             }
             float d = (float) Math.sqrt(d2), f = Math.min(1, d / 2) * deep;
-            float h = Math.min(up, OPEN_BASE + open(OPEN_UP * wide * d, up)), l = Math.min(down, OPEN_BASE + open(slope * wide * d, down));
-            hi[z * 17 + x] = Math.max(-18, Math.min(18, at + h - Math.min(h * 0.7F, f * facet(high, x, z))));    // ±18 — стільки влазить у збереження
-            lo[z * 17 + x] = Math.max(-18, Math.min(18, at - l + Math.min(l * 0.7F, f * facet(low, x, z))));
+            float h = Math.min(up, OPEN_BASE + open(rise * wide * d, up)), l = Math.min(down, OPEN_BASE + open(slope * wide * d, down));
+            float tilt = tx * (x - 8) + tz * (z - 8), torn = d2 > 0 ? -1 : toCut(x, z);
+            if (torn > 0) h = -(l = -tear(x, z, seed) * Math.min(1, torn / 1.5F));       // посеред цілого дерева: злам — той самий для пня й стовбура
+            hi[z * 17 + x] = Math.max(-18, Math.min(18, at + tilt + h - (torn > 0 ? 0 : Math.min(h * 0.7F, f * facet(high, x, z)))));    // ±18 — стільки влазить у збереження
+            lo[z * 17 + x] = Math.max(-18, Math.min(18, at + tilt - l + (torn > 0 ? 0 : Math.min(l * 0.7F, f * facet(low, x, z)))));
         }
         for (int i = 0; i < N * N; i++) lo[CORNERS + i] = hi[CORNERS + i] = isCut(i % N, i / N) ? 0 : 1;
         return new float[][]{ lo, hi };
+    }
+
+    /** Від кута сітки до найближчого вирубаного (0 — він на краю зарубки) */
+    private float toCut(int x, int z) {
+        int d2 = 64;
+        for (int k = 0; k < N * N; k++) if (isCut(k % N, k / N)) {
+            int cx = k % N, cz = k / N, ex = Math.max(0, Math.max(cx - x, x - cx - 1)), ez = Math.max(0, Math.max(cz - z, z - cz - 1));
+            d2 = Math.min(d2, ex * ex + ez * ez);
+        }
+        return (float) Math.sqrt(d2);
+    }
+
+    /** Порвані волокна: на скільки злам вище (+) чи нижче лінії розрубу в куті сітки */
+    private static float tear(int x, int z, int seed) {
+        float gx = x / 3.5F, gz = z / 3.5F, fx = gx - (int) gx, fz = gz - (int) gz;
+        int ix = (int) gx, iz = (int) gz, s = 71 + seed;
+        float a = noise(ix, iz, s), b = noise(ix + 1, iz, s), c = noise(ix, iz + 1, s), d = noise(ix + 1, iz + 1, s);
+        float big = (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
+        float h = (big * 2 - 1) * TEAR_BIG + (noise(x, z, s + 1) * 2 - 1) * TEAR_FINE, n = noise(x, z, s + 2);
+        if (n < TEAR_SPIKES) h += TEAR_SPIKE * (n < TEAR_SPIKES / 2 ? 1 : -1);
+        return Math.max(-TEAR_MAX, Math.min(TEAR_MAX, h));
     }
 
     private static float lerp(java.util.Random r, float a, float b) { return a + (b - a) * r.nextFloat(); }
