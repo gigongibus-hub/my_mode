@@ -26,7 +26,7 @@ final class WholeLogs {
         int len(int g) { return (int) Math.round(part.h(g) * 2 * FULL); }
     }
 
-    /** Скласти цілі колоди, де від цього їх стане більше; true — щось змінилось (тілу потрібен `recompute`) */
+    /** Скласти цілі колоди, де від цього їх стане більше чи зникне зайва межа; true — щось змінилось (тілу потрібен `recompute`) */
     static boolean join(RigidBody b) {
         boolean any = false;
         for (Direction.Axis axis : Direction.Axis.values())
@@ -75,7 +75,8 @@ final class WholeLogs {
     private static boolean join(RigidBody b, Direction.Axis axis, List<Seg> run) {
         int g = axis.ordinal(), length = 0, whole = 0;
         for (Seg s : run) { length += s.len(g); if (s.len(g) == FULL) whole++; }
-        if (length / FULL <= whole) return false;
+        // цілих колод стане більше, або зайва межа всередині короткого шматка зникне (Fij, 27.12: відрубаний кінець ділився надвоє)
+        if (length / FULL <= whole && run.size() <= (length + FULL - 1) / FULL) return false;
         Seg first = run.get(0), last = run.get(run.size() - 1);
         Carve lo = first.carvedLo ? first.w.carve.grown(axis, 0, length - first.len(g)) : null;
         Carve hi = last.carvedHi ? last.w.carve.grown(axis, length - last.len(g), 0) : null;

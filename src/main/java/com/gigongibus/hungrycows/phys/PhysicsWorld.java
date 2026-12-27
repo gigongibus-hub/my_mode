@@ -399,7 +399,7 @@ public final class PhysicsWorld {
                         real.stream().map(p -> p.getClass().getSimpleName() + " " + p.getName().getString()).toList());
                 continue;
             }
-            if (e.holder != null) {                                  // гравець повертає руками — фізика не рухає (`Turning`)
+            if (e.holder != null || e.easing()) {                    // гравець повертає руками — фізика не рухає (`Turning`)
                 b.asleep = true;
                 b.v.zero();
                 b.w.zero();
@@ -428,8 +428,10 @@ public final class PhysicsWorld {
         for (int i = 0; i < moving; i++) {
             WoodBodyEntity e = active.get(i);
             if (e.dragger == null) continue;
-            Vector3d want = Trunk.pull(level, e);
-            if (want != null) drags.put(e.body, new Vector3d[]{ new Vector3d(e.dragLocal), want, new Vector3d(Trunk.friction(e)) });
+            Vector3d[] d = Trunk.pull(level, e);
+            if (d == null) continue;
+            drags.put(e.body, d);
+            if (Math.abs(d[2].x) >= 0.02) { e.body.asleep = false; e.body.still = 0; }
         }
         // скільки підкроків: жодна точка не зсувається більше MAX_MOVE
         double maxSpeed = 0;
@@ -585,6 +587,7 @@ public final class PhysicsWorld {
             double drag = AIR_DRAG + LEAF_DRAG * b.leafMass / b.mass;
             b.v.mul(Math.max(0, 1 - drag * dt));
             b.w.mul(Math.max(0, 1 - drag * dt));
+            if (drags.containsKey(b)) b.w.y *= Math.max(0, 1 - Trunk.SWING_DRAG * dt);
             b.updateWorld();
             if (b.inWater) buoyancy(b, dt);
         }
@@ -611,13 +614,14 @@ public final class PhysicsWorld {
                 }
             }
         prestep(cs, dt);
+        for (Vector3d[] d : drags.values()) d[2].z = 0;
         // поштовхи
         for (int it = 0; it < ITERATIONS; it++) {
             for (RigidBody b : moving) if (b.hinged) solveHinge(b, dt);
             for (Contact c : cs) if (!c.dead) solve(c);
             // мотузка до коня — разом з дотиками (як і вони): інакше тертя об землю щоразу гасило натяг і колода лишалась позаду
             for (RigidBody b : moving) { Vector3d[] rope = ropes.get(b); if (rope != null) Rope.pull(b, rope[0], rope[1], rope[2], dt); }
-            for (RigidBody b : moving) { Vector3d[] d = drags.get(b); if (d != null) Trunk.pull(b, d[0], d[1]); }
+            for (RigidBody b : moving) { Vector3d[] d = drags.get(b); if (d != null) Trunk.pull(b, d[0], d[1], d[2], dt); }
             for (Tether.Link l : tethers) Tether.solve(l);                 // нитки між колодами — теж разом із дотиками
         }
         if (DEBUG) for (Contact c : cs) if (c.jn > 0.3 && c.a.mass > 3)
@@ -879,7 +883,7 @@ public final class PhysicsWorld {
             if (c.stump) { c.bias = Math.min(c.bias, STUMP_BIAS); c.target = 0; }
             c.mu = c.leaf ? LEAF_FRICTION : FRICTION;
             Vector3d[] drag = drags.get(c.a);
-            if (drag != null) c.mu = drag[2].x;                       // тягнуть по льоду чи снігу
+            if (drag != null) c.mu = drag[2].y;                       // тягнуть по льоду чи снігу
             c.cap = LEAF_HOLD * dt;
             if (c.block != null && broken.contains(c.block)) { c.dead = true; continue; }
             // листок від сильного удару ламається

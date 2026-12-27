@@ -517,6 +517,8 @@ public final class Felling {
             level.setBlock(p, leaf, Block.UPDATE_ALL);
             level.scheduleTick(p, leaf.getBlock(), 1);                   // відстань до колод листок порахує сам
         }
+        com.gigongibus.hungrycows.phys.Physics.shedOver(level, tree.leaves);
+        com.gigongibus.hungrycows.phys.Physics.shedOver(level, tree.logs);
     }
 
     /** Дерева над зарубкою вже немає: лишається пень, а верх колоди над зарубкою відвалюється окремим шматком */

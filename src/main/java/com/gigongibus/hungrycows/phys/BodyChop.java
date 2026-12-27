@@ -228,6 +228,7 @@ public final class BodyChop {
         for (int k = 0; k < all.ea.length; k++) {
             int a = all.ea[k], c = all.eb[k];
             if (a >= first && c >= first) continue;                          // розрубані половинки одна одну не тримають
+            if (index >= 0 && c >= first && other(parts, a, c, first, axis.ordinal())) continue;      // гілка — на тій половинці, до якої прилягає більше
             if (index < 0 && crosses(parts.get(a), parts.get(c), cell, axis.ordinal())) continue;     // стик перерубано
             union(comp, a, c);
         }
@@ -284,6 +285,22 @@ public final class BodyChop {
         if (index < 0) fresh.stream().max(java.util.Comparator.comparingDouble(f -> f.body.mass)).ifPresent(f -> f.parted = e.parted);
         Tether.reattach(level, e, fresh);                                    // нитки — на ту частину, де був вузол
         e.discard();
+    }
+
+    /** Гілка a збоку торкається кількох половинок: чи прилягає вона до іншої, ніж c, більше */
+    private static boolean other(List<Part> parts, int a, int c, int first, int axis) {
+        Part p = parts.get(a);
+        double mine = along(p, parts.get(c), axis);
+        for (int i = first; i < parts.size(); i++) {
+            double o = i == c ? 0 : along(p, parts.get(i), axis);
+            if (o > mine + 1e-6 || o > 0 && Math.abs(o - mine) <= 1e-6 && i < c) return true;
+        }
+        return false;
+    }
+
+    private static double along(Part p, Part o, int axis) {
+        for (int x = 0; x < 3; x++) if (Math.abs(p.c(x) - o.c(x)) - p.h(x) - o.h(x) > 0.02) return -1;
+        return Math.min(p.c(axis) + p.h(axis), o.c(axis) + o.h(axis)) - Math.max(p.c(axis) - p.h(axis), o.c(axis) - o.h(axis));
     }
 
     /** Чи лишився в тілі низ стовбура, на якому воно хилиться */

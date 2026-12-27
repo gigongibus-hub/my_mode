@@ -174,6 +174,28 @@ public final class Physics {
         return b;
     }
 
+    /**
+     * Дерево зрушило — сніг, ліани й інше, що трималось на ньому, не висить у небі, а осипається (Fij, 27.12: «сніг чомусь залишається в
+     * небі»). Листя прибирається тихо, без оновлення сусідів, тож гра сама цього не помічала.
+     */
+    public static void shedOver(ServerLevel level, java.util.Collection<BlockPos> gone) {
+        int snow = 0;
+        for (BlockPos p : gone) {
+            if (!level.getBlockState(p).isAir()) continue;
+            for (Direction d : Direction.values()) {
+                BlockPos n = p.relative(d);
+                BlockState s = level.getBlockState(n);
+                if (s.isAir() || s.is(BlockTags.LEAVES) || s.is(BlockTags.LOGS) || !s.getFluidState().isEmpty()) continue;
+                BlockState now = net.minecraft.world.level.block.Block.updateFromNeighbourShapes(s, level, n);
+                if (now == s) continue;
+                if (!(s.getBlock() instanceof net.minecraft.world.level.block.SnowLayerBlock)) { net.minecraft.world.level.block.Block.updateOrDestroy(s, now, level, n, 3); continue; }
+                level.setBlock(n, now, 3);
+                level.sendParticles(new net.minecraft.core.particles.BlockParticleOption(net.minecraft.core.particles.ParticleTypes.BLOCK, s), n.getX() + 0.5, n.getY() + 0.1, n.getZ() + 0.5, 6, 0.4, 0.05, 0.4, 0.02);
+                if (snow++ % 8 == 0) level.playSound(null, n, SoundEvents.SNOW_BREAK, SoundSource.BLOCKS, 0.8F, 0.7F);
+            }
+        }
+    }
+
     /** Ці колоди, купи й листя зі світу — одним фізичним тілом, на тому самому місці */
     static WoodBodyEntity lift(ServerLevel level, List<BlockPos> logs, List<BlockPos> leaves, BlockPos o) {
         FallenLogs fallen = FallenLogs.get(level);
@@ -188,6 +210,8 @@ public final class Physics {
         for (BlockPos p : leaves) level.setBlock(p, air, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         for (BlockPos p : piles) { fallen.unmark(p); level.setBlock(p, air, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE); }   // спершу купи: без опори вони розсипаються
         for (BlockPos p : logs) { fallen.unmark(p); if (!piles.contains(p)) level.setBlock(p, air, Block.UPDATE_ALL); }
+        shedOver(level, leaves);
+        shedOver(level, logs);
         WoodBodyEntity e = new WoodBodyEntity(level, b, whole ? WoodBodyEntity.TREE : WoodBodyEntity.PIECE);
         level.addFreshEntity(e);
         return e;

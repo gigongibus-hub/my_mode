@@ -45,9 +45,17 @@ public final class Trunk {
     public static final double SNOW_SPEED = 0.55;        // … по снігу
     public static final double DRAG_MASS = 12;           // стільки колод — удвічі повільніше, 24 — утричі …
     public static final double ICE_FRICTION = 0.04, SNOW_FRICTION = 0.12;   // тертя, поки тягнуть
-    public static final double HOLD = 1.35;              // тягне, коли гравець далі від місця, за яке взявся (бл., по землі)
-    public static final double LET_GO = 3.0;             // далі — вислизнуло з рук
+    // Fij (27.12): «камера сильно трясеться», «тягнути можна лише з одної сторони»: стовбур їде за гравцем рівно, без ривків, і з будь-якого боку
+    public static final double HOLD_MIN = 1.1, HOLD_MAX = 2.8;   // тримає на тій відстані, на якій узявся (бл., по землі), у цих межах
+    public static final double SLIP = 1.8;               // гравець далі ще на стільки — вислизнуло з рук
+    public static final double SLACK = 0.08;             // руки ледь згинаються: на стільки ближче чи далі — стовбур ще стоїть
     public static final double PULL_BIAS = 4;            // за кожен блок розтягу — швидше на стільки бл./с (до межі)
+    public static final double DRAG_ACCEL = 5;           // розганяється й гальмує не різкіше (бл./с за с)
+    public static final double PULL_FORCE = 9;           // сила рук: розганяє стовбур не більше ніж на стільки бл./с за с — уперся в пень чи камінь, то стоїть, а не вилазить на нього
+    public static final double SWING_DRAG = 3;           // дальній кінець не мотиляє: обертання гасне (за с)
+    public static final double SPEED_EASE = 0.15;        // межа швидкості міняється поступово (частка за тік)
+    // удар: не стрибок за один тік, а важкий плавний зсув (Fij, 27.12: «занадто топорно»)
+    public static final double EASE_FROM = 0.06, EASE_GROW = 0.05, EASE_MOST = 0.3;   // частка шляху за тік: рушає помалу, далі швидше
     public static final double WALK = 4.3;               // звичайна хода гравця, бл./с: його швидкість — під швидкість дерева
     public static final double STUCK_WALK = 0.25;        // застрягло — гравець майже не йде (бл./с)
     public static final int LOOK_DOWN = 4;               // землю під стовбуром шукає не глибше (бл.)
@@ -97,18 +105,52 @@ public final class Trunk {
         if (u.lengthSquared() < 1e-6) return false;
         u.normalize();
         double dist = Math.max(NUDGE_MIN, NUDGE_LIGHT / Math.max(1, b.mass / NUDGE_MASS)) * strength;
-        Vector3d cw = b.comWorld(new Vector3d()), r = new Vector3d(at.x, at.y, at.z).sub(cw);
+        // ще їде від попереднього удару — цей додається до нього
+        Vector3d from = e.easing() ? e.easePos : b.pos;
+        Quaterniond turn = e.easing() ? e.easeQ : b.q;
+        Vector3d cw = turn.transform(new Vector3d(b.com)).add(from), r = new Vector3d(at.x, at.y, at.z).sub(cw);
         double lever = r.z * u.x - r.x * u.z, spin = b.iWorldInv.m11, k = dist / (b.invMass + lever * lever * spin);
         PhysicsWorld world = PhysicsWorld.of(level);
         int was = world.stuckPoints(e, b.pos, b.q, MARGIN, SAMPLE);
         for (double part = 1; part > 0.2; part /= 2) {
-            Quaterniond q = new Quaterniond(b.q).premul(new Quaterniond().rotateY(lever * spin * k * part)).normalize();
+            Quaterniond q = new Quaterniond(turn).premul(new Quaterniond().rotateY(lever * spin * k * part)).normalize();
             Vector3d pos = new Vector3d(cw).fma(b.invMass * k * part, u).sub(q.transform(new Vector3d(b.com)));
             if (world.stuckPoints(e, pos, q, MARGIN, SAMPLE) > was) continue;
-            e.moveTo(pos, q);
+            e.ease(pos, q);
+            heave(level, e, u);
             return true;
         }
         return false;
+    }
+
+    /** Важке зрушило: шкребе по землі, крона шелестить, стовбур ледь перекочується й вертається (це — у гравця, `WoodBodyEntity.rock`) */
+    private static void heave(ServerLevel level, WoodBodyEntity e, Vector3d u) {
+        RigidBody b = e.body;
+        level.broadcastEntityEvent(e, e.rockSide(u) < 0 ? WoodBodyEntity.ROCK_BACK : WoodBodyEntity.ROCK);
+        Vector3d c = new Vector3d();
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        boolean heard = false;
+        for (Part part : b.parts) {
+            if (part.gone) continue;
+            if (part.leaf ? level.random.nextInt(8) > 0 : level.random.nextInt(2) > 0) continue;
+            b.toWorld(part.c.x, part.c.y, part.c.z, c);
+            if (part.leaf) {
+                level.sendParticles(com.gigongibus.hungrycows.fell.Felling.leafFx(part.state, ParticleTypes.FALLING_DUST), c.x, c.y - 0.3, c.z, 1, 0.3, 0.1, 0.3, 0);
+                continue;
+            }
+            double low = low(b, part, c);
+            BlockState s = level.getBlockState(p.set(c.x, low - 0.1, c.z));
+            if (s.isAir()) continue;
+            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, s), c.x, low + 0.05, c.z, 3, 0.35, 0.02, 0.35, 0.02);
+            if (!heard) level.playSound(null, p, s.getSoundType().getStepSound(), SoundSource.BLOCKS, 0.5F, 0.5F);
+            heard = true;
+        }
+        if (b.leafMass > 0) level.playSound(null, e.blockPosition(), SoundEvents.GRASS_BREAK, SoundSource.BLOCKS, 0.4F, 0.6F);
+    }
+
+    /** Низ частини у світі (c — її середина) */
+    private static double low(RigidBody b, Part p, Vector3d c) {
+        return c.y - Math.abs(b.rot.m01()) * p.hx - Math.abs(b.rot.m11()) * p.hy - Math.abs(b.rot.m21()) * p.hz;
     }
 
     private static void breakLeaf(ServerLevel level, ServerPlayer p, WoodBodyEntity e, Part part) {
@@ -159,12 +201,12 @@ public final class Trunk {
         for (Part part : b.parts) {
             if (part.gone || part.leaf) continue;
             b.toWorld(part.c.x, part.c.y, part.c.z, c);
-            double low = c.y - Math.abs(b.rot.m01()) * part.hx - Math.abs(b.rot.m11()) * part.hy - Math.abs(b.rot.m21()) * part.hz;
-            p.set(c.x, low + 0.05, c.z);
+            p.set(c.x, low(b, part, c) + 0.05, c.z);
             for (int i = 0; i <= LOOK_DOWN; i++, p.move(Direction.DOWN)) {
                 BlockState s = level.getBlockState(p);
-                boolean snow = s.is(BlockTags.SNOW) || s.getBlock() instanceof SnowLayerBlock;
+                boolean snow = snow(s);
                 if (!snow && s.getCollisionShape(level, p).isEmpty()) continue;
+                if (!snow && !s.is(BlockTags.ICE)) snow = snowAround(level, p);
                 n[snow ? 1 : s.is(BlockTags.ICE) ? 0 : 2] += part.mass;
                 break;
             }
@@ -172,6 +214,19 @@ public final class Trunk {
         double sum = n[0] + n[1] + n[2];
         if (sum > 0) for (int i = 0; i < 3; i++) n[i] /= sum;
         return n;
+    }
+
+    private static boolean snow(BlockState s) {
+        return s.is(BlockTags.SNOW) || s.getBlock() instanceof SnowLayerBlock;
+    }
+
+    /** Земля, на якій лежить сніг (Fij, 27.12): просто під стовбуром його нема — він його й заступив, — але довкола є */
+    private static boolean snowAround(ServerLevel level, BlockPos ground) {
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            BlockPos n = ground.relative(d);
+            if (snow(level.getBlockState(n.above())) || snow(level.getBlockState(n))) return true;
+        }
+        return snow(level.getBlockState(ground.above()));
     }
 
     public static boolean slides(ServerLevel level, RigidBody b) {
@@ -186,13 +241,20 @@ public final class Trunk {
         Vec3 at = p.getEyePosition().add(p.getLookAngle().scale(h[1]));
         Turning.release(p);
         e.setDragger(p, e.body.toLocal(new Vector3d(at.x, at.y, at.z), new Vector3d()));
+        e.dragHold = Math.max(HOLD_MIN, Math.min(HOLD_MAX, Math.hypot(at.x - p.getX(), at.z - p.getZ())));
         e.level().playSound(null, BlockPos.containing(at), SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 0.7F, 0.7F);
         return true;
     }
 
     private static double[] pickWood(ServerPlayer p, WoodBodyEntity e) {
-        int[] h = BodyChop.pick(e.body, p.getEyePosition(), p.getLookAngle(), Turning.REACH);
-        return h == null ? null : new double[]{ h[0], h[2] / 1000.0 };
+        return grip(e, p.getEyePosition(), p.getLookAngle(), Turning.REACH);
+    }
+
+    /** За що береться: колода; з боку крони до неї не дістати — тоді за гілля, на яке дивиться (Fij, 27.12). {частина, відстань} або null */
+    public static double[] grip(WoodBodyEntity e, Vec3 eye, Vec3 look, double reach) {
+        int[] h = BodyChop.pick(e.body, eye, look, reach);
+        if (h != null) return new double[]{ h[0], h[2] / 1000.0 };
+        return e.kind == WoodBodyEntity.TREE && e.body.leafMass > 0 ? pick(e.body, eye, look, reach) : null;
     }
 
     /** Чи гравець ще може тягти: живий, на ногах, руки порожні (або сокира), не вдарили */
@@ -201,26 +263,32 @@ public final class Trunk {
                 && !com.gigongibus.hungrycows.carry.Carrying.busy(p) && (p.getMainHandItem().isEmpty() || Chopping.holdsAxe(p));
     }
 
-    /** Раз на тік, поки тягнуть (з `PhysicsWorld.tick`): з якою швидкістю їде місце, за яке взявся; null — не тягнеться */
-    static Vector3d pull(ServerLevel level, WoodBodyEntity e) {
+    /** Раз на тік, поки тягнуть (з `PhysicsWorld.tick`): {місце, за яке взявся; напрям до гравця; (швидкість туди, тертя, поштовх за підкрок)}; null — не тягнеться */
+    static Vector3d[] pull(ServerLevel level, WoodBodyEntity e) {
         ServerPlayer p = e.dragger;
         RigidBody b = e.body;
         Vector3d knot = b.toWorld(e.dragLocal.x, e.dragLocal.y, e.dragLocal.z, new Vector3d());
         Vector3d n = new Vector3d(p.getX() - knot.x, 0, p.getZ() - knot.z);
         double dist = n.length();
-        if (!able(p, e) || e.tied() || dist > LET_GO || Math.abs(knot.y - p.getY() - 0.7) > 2.2) { e.setDragger(null, null); return null; }
-        if (level.getGameTime() % 5 == 0 || e.dragGround == null) e.dragGround = ground(level, b);
+        if (!able(p, e) || e.tied() || dist > e.dragHold + SLIP || Math.abs(knot.y - p.getY() - 0.7) > 3) { e.setDragger(null, null); return null; }
+        boolean first = e.dragGround == null;
+        if (level.getGameTime() % 5 == 0 || first) e.dragGround = ground(level, b);
         double[] g = e.dragGround;
         double slick = g[0] + g[1], max = slick <= SLIDE_SHARE ? 0 : (ICE_SPEED * g[0] + SNOW_SPEED * g[1]) / slick / (1 + b.mass / DRAG_MASS);
-        slow(p, 1 - Math.max(STUCK_WALK, max) / WALK);
-        boolean pulls = dist > HOLD;
-        if (!pulls) return null;
+        e.dragMax = first || max == 0 ? max : e.dragMax + (max - e.dragMax) * SPEED_EASE;
+        slow(p, 1 - Math.max(STUCK_WALK, e.dragMax) / WALK);
+        double off = dist - e.dragHold, away = Math.signum(off) * Math.max(0, Math.abs(off) - SLACK);
         if (max == 0) {                                            // застряг на землі: лише рипить
-            if (level.getGameTime() % 25 == 0) level.playSound(null, BlockPos.containing(knot.x, knot.y, knot.z), com.gigongibus.hungrycows.ModSounds.CREAK.get(), SoundSource.BLOCKS, 0.6F, 0.8F);
+            e.dragSpeed = 0;
+            if (away > 0 && level.getGameTime() % 25 == 0) level.playSound(null, BlockPos.containing(knot.x, knot.y, knot.z), com.gigongibus.hungrycows.ModSounds.CREAK.get(), SoundSource.BLOCKS, 0.6F, 0.8F);
             return null;
         }
+        // відходить — стовбур за ним, іде на нього — штовхає перед собою; розганяється й спиняється плавно
+        double want = Math.max(-e.dragMax, Math.min(e.dragMax, away * PULL_BIAS)), most = DRAG_ACCEL / 20;
+        e.dragSpeed += Math.max(-most, Math.min(most, want - e.dragSpeed));
+        if (dist < 1e-3 || Math.abs(e.dragSpeed) < 1e-3 && b.asleep) return null;
         if (level.getGameTime() % FX_EVERY == 0 && b.v.length() > 0.15) scrape(level, b, g);
-        return n.mul(Math.min(max, (dist - HOLD) * PULL_BIAS + max * 0.3) / dist);
+        return new Vector3d[]{ new Vector3d(e.dragLocal), n.div(dist), new Vector3d(e.dragSpeed, friction(e), 0) };
     }
 
     /** Тертя під тілом, поки його тягнуть (−1 — звичайне) */
@@ -229,15 +297,17 @@ public final class Trunk {
         return e.dragger == null || g == null || g[0] + g[1] <= SLIDE_SHARE ? -1 : g[0] >= g[1] ? ICE_FRICTION : SNOW_FRICTION;
     }
 
-    /** За підкрок, разом із дотиками: місце, за яке взявся, їде не повільніше за want */
-    static void pull(RigidBody b, Vector3d local, Vector3d want) {
+    /** За підкрок, разом із дотиками: місце, за яке взявся, їде до гравця (n) рівно зі швидкістю speed — і не швидше, щоб не наїхало */
+    static void pull(RigidBody b, Vector3d local, Vector3d n, Vector3d state, double dt) {
+        double speed = state.x;
         Vector3d knot = b.toWorld(local.x, local.y, local.z, new Vector3d()), cw = b.comWorld(new Vector3d());
         knot.y = cw.y;                                             // тягне рівно — стовбур не перекидається
-        double speed = want.length();
-        Vector3d n = new Vector3d(want).div(speed);
         double vn = b.velAt(knot, cw, new Vector3d()).dot(n), k = b.invMassAlong(new Vector3d(knot).sub(cw), n);
-        if (vn >= speed || k <= 0) return;
-        b.impulse(n.mul((speed - vn) / k), knot, cw);
+        if (k <= 0) return;
+        double most = b.mass * PULL_FORCE * dt, j = Math.max(-most, Math.min(most, state.z + (speed - vn) / k)) - state.z;   // z — уже за цей підкрок
+        state.z += j;
+        b.impulse(new Vector3d(n).mul(j), knot, cw);
+        if (Math.abs(speed) < 0.02) return;
         b.asleep = false;
         b.still = 0;
     }
@@ -249,7 +319,7 @@ public final class Trunk {
         for (Part p : b.parts) {
             if (p.gone || p.leaf || level.random.nextInt(3) > 0) continue;
             b.toWorld(p.c.x, p.c.y, p.c.z, c);
-            double low = c.y - Math.abs(b.rot.m01()) * p.hx - Math.abs(b.rot.m11()) * p.hy - Math.abs(b.rot.m21()) * p.hz;
+            double low = low(b, p, c);
             level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, under), c.x, low + 0.05, c.z, g[0] >= g[1] ? 2 : 5, 0.4, 0.02, 0.4, 0.02);
         }
         b.comWorld(c);

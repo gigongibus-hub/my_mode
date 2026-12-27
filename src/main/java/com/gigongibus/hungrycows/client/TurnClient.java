@@ -47,6 +47,7 @@ public final class TurnClient {
     public static final int RESEND_TICKS = 10;      // натиснуті клавіші нагадує серверу раз на стільки
 
     public static final float LOOK_SIDE = 40;       // тягне задом: убік від стовбура голову повертає не далі (градусів)
+    public static final float LOOK_EASE = 6;        // … і довертає плавно (що більше, то швидше)
     // руки від першої особи, поки тягне (бл. від очей), і від третьої (рад)
     public static final float FIST_X = 0.24F, FIST_Y = -0.46F, FIST_Z = -0.95F, SHOULDER_X = 0.55F, SHOULDER_Y = -0.62F, SHOULDER_Z = 0.1F;
     public static final float ARM_X = -0.75F, ARM_IN = 0.18F, LEAN = -0.14F;
@@ -85,9 +86,9 @@ public final class TurnClient {
         }
         WoodBodyEntity best = null;
         for (WoodBodyEntity b : BodyCollision.near(mc.level, mc.player.getBoundingBox().inflate(Turning.REACH))) {
-            int[] h = BodyChop.pick(b.body, eye, look, limit);
+            double[] h = Trunk.grip(b, eye, look, limit);
             if (h == null) continue;
-            limit = h[2] / 1000.0;
+            limit = h[1];
             best = b;
         }
         if (best != null) {
@@ -142,7 +143,7 @@ public final class TurnClient {
         for (WoodBodyEntity b : BodyCollision.near(mc.level, mc.player.getBoundingBox().inflate(Turning.REACH + 2)))
             if (b.holderId() == mc.player.getId()) held = b;
             else if (b.draggerId(null) == mc.player.getId()) dragged = b;
-        if (dragged != null) { face(mc); return; }
+        if (dragged != null) { mc.player.setSprinting(false); return; }
         if (held == null) { sent = 0; return; }
         waiting = 0;
         if (!Turning.ready(mc.player) || mc.screen != null) { send(TurnPacket.STOP, -1, BlockPos.ZERO, (byte) 0); held = null; return; }
@@ -157,20 +158,43 @@ public final class TurnClient {
         send(TurnPacket.KEYS, -1, BlockPos.ZERO, k);
     }
 
-    /** Тягне — обличчям до стовбура: іде задом */
-    private static void face(Minecraft mc) {
+    private static long faceNanos;
+
+    /**
+     * Тягне — обличчям до стовбура: іде задом. Щокадру й плавно (Fij, 27.12: «камера сильно трясеться») — раніше голову довертало стрибками, раз на
+     * тік, за місцем стовбура, що й саме їхало ривками.
+     */
+    @SubscribeEvent
+    public static void onFrame(TickEvent.RenderTickEvent e) {
+        if (e.phase != TickEvent.Phase.START) return;
+        Minecraft mc = Minecraft.getInstance();
+        long now = System.nanoTime();
+        double dt = Math.min(0.1, (now - faceNanos) / 1e9);
+        faceNanos = now;
+        WoodBodyEntity b = dragged;
+        if (b == null || b.isRemoved() || mc.player == null || mc.isPaused()) return;
+        float part = e.renderTickTime;
         Vector3d k = new Vector3d();
-        dragged.draggerId(k);
-        dragged.body.toWorld(k.x, k.y, k.z, k);
-        float to = (float) Math.toDegrees(Math.atan2(k.z - mc.player.getZ(), k.x - mc.player.getX())) - 90;
-        float off = net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot() - to);
-        if (Math.abs(off) > LOOK_SIDE) mc.player.setYRot(mc.player.getYRot() - (off - Math.signum(off) * LOOK_SIDE) * 0.5F);
-        mc.player.setSprinting(false);
+        if (b.draggerId(k) < 0) return;
+        Vec3 at = b.getPosition(part), me = mc.player.getPosition(part);
+        new org.joml.Quaterniond(new org.joml.Quaternionf(b.prevQ).slerp(b.curQ, part)).transform(k);
+        float to = (float) Math.toDegrees(Math.atan2(at.z + k.z - me.z, at.x + k.x - me.x)) - 90;
+        float off = net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot() - to), over = Math.abs(off) - LOOK_SIDE;
+        if (over <= 0) return;
+        float turn = -Math.signum(off) * over * (float) (1 - Math.exp(-LOOK_EASE * dt));
+        mc.player.setYRot(mc.player.getYRot() + turn);
+        mc.player.yRotO += turn;
+    }
+
+    /** Гра звужує поле зору, коли гравець повільніший, — поки тягне, воно не міняється (і не тремтить разом зі швидкістю) */
+    @SubscribeEvent
+    public static void onFov(net.minecraftforge.client.event.ComputeFovModifierEvent e) {
+        if (dragged != null && e.getPlayer() == Minecraft.getInstance().player) e.setNewFovModifier(1);
     }
 
     /** Чи тягне цей гравець стовбур (для пози — і чужих) */
     private static boolean drags(net.minecraft.world.entity.Entity p) {
-        for (WoodBodyEntity b : BodyCollision.near(p.level(), p.getBoundingBox().inflate(Trunk.LET_GO + 1))) if (b.draggerId(null) == p.getId()) return true;
+        for (WoodBodyEntity b : BodyCollision.near(p.level(), p.getBoundingBox().inflate(Trunk.HOLD_MAX + Trunk.SLIP))) if (b.draggerId(null) == p.getId()) return true;
         return false;
     }
 

@@ -107,6 +107,15 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     net.minecraft.server.level.ServerPlayer dragger;
     final Vector3d dragLocal = new Vector3d();
     double[] dragGround;
+    double dragHold, dragSpeed, dragMax;               // відстань, на якій тримає; теперішня швидкість; межа за землею й вагою
+    // удар зсуває плавно (`Trunk.nudge`): куди їде
+    Vector3d easePos;
+    org.joml.Quaterniond easeQ;
+    private double easeK;
+    public static final byte ROCK = 80, ROCK_BACK = 81;   // гравцю: стовбур перекотився й вертається
+    public static final float ROCK_DEG = 1.8F, ROCK_FADE = 5, ROCK_SPEED = 11;   // на скільки градусів, як швидко гасне й гойдається (за с)
+    private long rockNanos;
+    private int rockSign;
     private static final EntityDataAccessor<CompoundTag> DATA_DRAG = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);
 
     public RigidBody body = new RigidBody();
@@ -290,7 +299,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         ServerLevel level = (ServerLevel) level();
         PhysicsWorld world = PhysicsWorld.of(level);
         RigidBody b = body;
-        if (holder != null) { Turning.step(this, world); syncQ(); return; }
+        if (holder != null) { easePos = null; Turning.step(this, world); syncQ(); return; }
+        if (easing() && easeStep()) return;
         if (!keepFinite()) { lostPlace++;                                        // запасний захист: місце стало «не-числом» — назад, де було
             com.mojang.logging.LogUtils.getLogger().warn("[фізика] тіло {} втратило місце (NaN) — повернуто на {}", getId(), position());
             if (kind == PIECE) { toBlocks(); return; }
@@ -327,7 +337,11 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         if (!b.inWater && ropeHorse == null && !tethered && (b.asleepTicks >= (kind == TREE && !turned ? TREE_REST_TICKS : PIECE_REST_TICKS) && !staysAsLies()
                 || !b.asleep && tickCount - freeSince > MAX_AGE)) {
             if (kind == PIECE || ++glide >= GLIDE_TICKS) { settleDown(); return; }
-            if (glide == 0) entityData.set(DATA_GLIDE, glidePlan(level));
+            if (glide == 0) {
+                // Fij (27.12): «відрубана частина може поділитись на дві» — не лягає блоками цілим, то лежить одним тілом, як упало
+                if (b.leafMass <= 0 && !Lattice.whole(Lattice.of(level, b, c -> chips(level, c)), b)) { glide = -1; moved = true; return; }
+                entityData.set(DATA_GLIDE, glidePlan(level));
+            }
         } else if (glide >= 0) {                                       // штовхнули, прив'язали — знову просто тіло
             glide = -1;
             entityData.set(DATA_GLIDE, new CompoundTag());
@@ -428,7 +442,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
 
     /** Дерево з кроною або стовбур, який уже зсували руками, — блоками по сітці не стає ніколи, лежить, як упало (Fij, 27.12) */
     private boolean restsForever() {
-        return kind == TREE && (body.leafMass > 0 || moved);
+        return kind == TREE && (body.leafMass > 0 || moved) || kind == PIECE && body.alive() > 1;
     }
 
     private boolean canSettle() {
@@ -463,11 +477,73 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         syncQ();
     }
 
+    boolean easing() {
+        return easePos != null;
+    }
+
+    /** Плавно зсунути туди (удар) */
+    void ease(Vector3d pos, org.joml.Quaterniond q) {
+        if (!easing()) { thaw(); easeK = Trunk.EASE_FROM; }
+        easePos = pos;
+        easeQ = q;
+        body.v.zero();
+        body.w.zero();
+        body.asleep = body.landed = moved = true;
+    }
+
+    /** Крок зсуву; false — щось завадило (налетіло інше тіло), далі рахує фізика */
+    private boolean easeStep() {
+        if (!body.asleep || dragger != null || body.hinged) { easePos = null; return false; }
+        easeK = Math.min(Trunk.EASE_MOST, easeK + Trunk.EASE_GROW);
+        if (body.pos.distance(easePos) + Math.abs(1 - Math.abs(body.q.dot(easeQ))) * 100 < 1e-3) {
+            Vector3d to = easePos;
+            easePos = null;
+            moveTo(to, easeQ);
+            return true;
+        }
+        body.pos.lerp(easePos, easeK);
+        body.q.slerp(easeQ, easeK).normalize();
+        body.updateWorld();
+        setPos(body.pos.x, body.pos.y, body.pos.z);
+        syncQ();
+        return true;
+    }
+
+    /** Вісь стовбура у світі (уздовж волокон першої колоди) */
+    private Vector3d trunkAxis() {
+        for (Part p : body.parts) {
+            WoodPiece w = BodyChop.pieceOf(p);
+            if (w != null) return body.q.transform(new Vector3d(w.grain == Direction.Axis.X ? 1 : 0, w.grain == Direction.Axis.Y ? 1 : 0, w.grain == Direction.Axis.Z ? 1 : 0));
+        }
+        return new Vector3d(1, 0, 0);
+    }
+
+    /** У який бік перекочується від поштовху вздовж u */
+    double rockSide(Vector3d u) {
+        return new Vector3d(0, 1, 0).cross(u).dot(trunkAxis());
+    }
+
+    @Override
+    public void handleEntityEvent(byte id) {
+        if (id == ROCK || id == ROCK_BACK) { rockNanos = System.nanoTime(); rockSign = id == ROCK ? 1 : -1; } else super.handleEntityEvent(id);
+    }
+
+    /** Гравцю: на скільки зараз перекотився стовбур (null — лежить) — лише вигляд */
+    public Quaternionf rock() {
+        if (rockSign == 0) return null;
+        float t = (System.nanoTime() - rockNanos) / 1e9F, a = (float) (Math.exp(-ROCK_FADE * t) * Math.sin(ROCK_SPEED * t)) * ROCK_DEG * rockSign;
+        if (t > 1.2F) { rockSign = 0; return null; }
+        Vector3d ax = trunkAxis();
+        return new Quaternionf().rotationAxis((float) Math.toRadians(a), (float) ax.x, (float) ax.y, (float) ax.z);
+    }
+
     /** Сервер: гравець узявся тягти (null — відпустив) */
     void setDragger(net.minecraft.server.level.ServerPlayer p, Vector3d local) {
         if (p == null && dragger != null) Trunk.slow(dragger, 0);
         dragger = p;
         dragGround = null;
+        dragSpeed = 0;
+        easePos = null;
         CompoundTag t = new CompoundTag();
         if (p != null) {
             dragLocal.set(local);

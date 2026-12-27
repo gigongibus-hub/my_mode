@@ -97,6 +97,13 @@ final class Lattice {
         return new Lattice(turn, cells);
     }
 
+    /** Чи всі колоди й шматки мають своє місце */
+    static boolean whole(Lattice l, RigidBody b) {
+        if (l == null) return false;
+        for (int i = 0; i < l.cells.length; i++) if (!b.parts.get(i).gone && !b.parts.get(i).leaf && l.cells[i] == null) return false;
+        return true;
+    }
+
     /** Рівний поворот, за якого СТОВБУР (вісь y дерева) відхиляється найменше; далі — найменше прокрутити його довкола себе */
     static Quaterniond nearest(org.joml.Quaterniondc q) {
         Vector3d trunk = q.transform(new Vector3d(0, 1, 0));

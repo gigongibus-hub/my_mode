@@ -41,11 +41,21 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
         float gl = cells.length == 0 ? 0 : smooth((System.nanoTime() - e.glideNanos) / 5.0E7F / WoodBodyEntity.GLIDE_TICKS);
         BodyLight shade = BodyLight.of(e);
         List<Runnable> cuts = new ArrayList<>();
+        Quaternionf rock = e.rock();                                  // від удару ледь перекотився довкола своєї середини й вертається
+        pose.pushPose();
+        if (rock != null) {
+            Vector3f mid = new Vector3f();
+            int n = 0;
+            for (Part p : e.body.parts) if (!p.gone && !p.leaf) { mid.add((float) p.c.x, (float) p.c.y, (float) p.c.z); n++; }
+            q.transform(mid.div(Math.max(1, n)));
+            pose.rotateAround(rock, mid.x, mid.y, mid.z);
+        }
         // лежить нерухомо — готовий малюнок із пам'яті відеокарти (`WoodMesh`), інакше — кожну грань щокадру
         if (cells.length == 0 && shade.restTicks >= WoodMesh.AFTER_TICKS && WoodMesh.allowed()) {
             WoodMesh.draw(e, shade.stamp, q, pose, (own, b) -> parts(e, q, origin, cells, axes, whole, gl, own, b, shade, new ArrayList<>()));
             seams(e, q, origin, pose, buf, cuts);
         } else parts(e, q, origin, cells, axes, whole, gl, pose, buf, shade, cuts);
+        pose.popPose();
         for (Runnable r : cuts) r.run();
         rope(e, partial, pose, buf, q, origin);
         ties(e, partial, pose, buf, q, origin);
