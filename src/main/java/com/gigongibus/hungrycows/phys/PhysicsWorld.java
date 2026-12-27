@@ -91,7 +91,12 @@ public final class PhysicsWorld {
     public static final double RIM_DEEP = 0.15;       // верхнє ребро блока тримає брусок, що влажений на нього не глибше (бл.)
     public static final double RIM_TOUCH = 0.003;     // запас, щоб ребро рівно під гранню бруска теж рахувалось (бл.)
     public static final double THIN = 0.6;            // тонші блоки (паркан, шибка) ловляться ще й своїми кутами
-    public static final double KICK_MAX = Math.toRadians(15);   // далі 15° зарубка вже не «штовхає»
+    public static final double KICK_MAX = Math.toRadians(30);   // далі 30° зарубка вже не «штовхає» (було 15 — крона, що тягне в інший бік, повертала дерево назад)
+    public static final double STUMP_BIAS = 0.3;      // з власного пня низ стовбура виштовхує не швидше 0,3 бл./с (було 3 — дерево підстрибувало й хилилось назад; Fij, 26.12)
+    public static final double CROWN_FROM = 0.35;     // нахилене більше ніж на ~70° і торкнулось землі — крона гасить …
+    public static final double CROWN_ROLL = 12;       // … перекид через себе (частка за с) …
+    public static final double CROWN_YAW = 12;        // … і розворот на землі
+    public static final double HINGE_HIT_FROM = Math.toRadians(20);   // нахилене далі 20° і вдарилось стовбуром — волокна рвуться
     public static final int HINGE_STUCK_TICKS = 60;  // дерево сперлося на щось і не хилиться (3 с) — волокна рвуться під вагою
     public static final int HINGE_MAX_TICKS = 300;   // за 15 с — однаково
     public static final double SLEEP_V = 0.08, SLEEP_W = 0.1;   // повільніше — «майже стоїть»
@@ -113,7 +118,7 @@ public final class PhysicsWorld {
     public static final int MAX_LAID = 800;           // розкладених руками шматків — стільки (далі найстаріший стає купою)
     public static final double FIRM_TOUCH = 0.03;     // щойно покладений: опора не далі стількох блоків під низом
 
-    public static boolean DEBUG = false, DEBUG_BREAK = false, DEBUG_WAKE = false;
+    public static boolean DEBUG = true, DEBUG_BREAK = false, DEBUG_WAKE = false;
     private static final Map<ServerLevel, PhysicsWorld> ALL = new WeakHashMap<>();
     /** Світ закрився — забути його (інакше старий світ лишається в пам'яті; ModForgeEvents.onLevelUnload) */
     public static void forget(net.minecraft.world.level.Level level) {
@@ -177,6 +182,13 @@ public final class PhysicsWorld {
         s = shape.isEmpty() ? new AABB[0] : shape.toAabbs().stream().map(b -> b.move(p)).toArray(AABB[]::new);
         shapes.put(k, s);
         return s;
+    }
+
+    /** Тверде тут чи це верх паркана, що стоїть блоком нижче (паркан для зіткнень заввишки 1,5) */
+    private boolean solidTall(double x, double y, double z) {
+        if (solidAt(x, y, z)) return true;
+        for (AABB b : shapes((int) Math.floor(x), (int) Math.floor(y) - 1, (int) Math.floor(z))) if (b.contains(x, y, z)) return true;
+        return false;
     }
 
     private boolean solidAt(double x, double y, double z) {
@@ -317,7 +329,7 @@ public final class PhysicsWorld {
         BlockPos block;
         final Vector3d ra = new Vector3d(), rb = new Vector3d(), t1 = new Vector3d(), t2 = new Vector3d();
         double mn, mt1, mt2, bias, target, jn, jt1, jt2, vn0, mu, cap;
-        boolean dead;
+        boolean dead, stump;
     }
 
     // ---------- крок світу ----------
@@ -548,7 +560,7 @@ public final class PhysicsWorld {
             System.out.printf("[фізика]   удар jn %.2f vn0 %.2f глиб %.2f n (%.2f %.2f %.2f) лист %s блок %s част %d %s%n", c.jn, c.vn0, c.depth, c.n.x, c.n.y, c.n.z, c.leaf,
                     c.block == null ? "тіло" : level.getBlockState(c.block).getBlock().getName().getString() + " " + c.block, c.pa,
                     c.a.parts.get(c.pa).kind == Part.PIECE ? "обрубок" : c.a.parts.get(c.pa).state.getBlock().getName().getString());
-        for (RigidBody b : moving) if (b.hinged) kick(b, dt);
+        for (RigidBody b : moving) if (b.hinged) kick(b, cs, dt); else if (b.falling) settleCrown(b, cs, dt);
         for (RigidBody b : moving) b.integrate(dt);
         // згин на стиках — лише від сильного удару
         for (RigidBody b : moving) {
@@ -691,6 +703,11 @@ public final class PhysicsWorld {
                                 boolean inner = false;
                                 for (Part o : b.parts) if (o != part && !o.gone && !o.leaf && o.contains(ox, oy, oz, 0)) { inner = true; break; }
                                 if (inner) continue;
+                                // у той бік паркан іде далі (з'єднаний із сусіднім) — там не край: інакше стовбур, що падав рівно на
+                                // паркан, «протискався» між стовпчиками й не ламав його (26.12)
+                                Vector3d side = b.rot.transform(new Vector3d(a == 0 ? -sg[0] : 0, a == 1 ? -sg[1] : 0, a == 2 ? -sg[2] : 0)).mul(0.03);
+                                if (solidTall(corner.x + side.x + ((k & 1) == 0 ? 0.01 : -0.01), corner.y + side.y + ((k & 2) == 0 ? 0.01 : -0.01),
+                                        corner.z + side.z + ((k & 4) == 0 ? 0.01 : -0.01))) continue;
                                 if (best < 0 || pen[a] < pen[best]) best = a;
                             }
                             if (best < 0) continue;
@@ -701,7 +718,7 @@ public final class PhysicsWorld {
                     }
     }
 
-    private static void add(List<Contact> out, RigidBody a, RigidBody b, int pa, Vector3d p, double[] r, boolean leaf) {
+    private void add(List<Contact> out, RigidBody a, RigidBody b, int pa, Vector3d p, double[] r, boolean leaf) {
         Contact c = new Contact();
         c.a = a;
         c.b = b;
@@ -711,7 +728,20 @@ public final class PhysicsWorld {
         c.depth = r[3];
         c.leaf = leaf;
         if (r.length > 4) c.block = new BlockPos((int) r[4], (int) r[5], (int) r[6]);
+        // власний пень тримає лише знизу, на висоті зрубу: форми зрубаних країв заходять одна в одну, і пень тягнув низ стовбура
+        // вбік чи донизу — крона, що вже лягла, знову піднімалась (Fij, 26.12: «може впасти назад»)
+        if (!a.hinged && a.fallDir.lengthSquared() > 0 && c.block != null && ownStump(a, c.block)) {
+            c.n.set(0, 1, 0);
+            c.depth = a.pivot.y - p.y;
+            if (c.depth <= 0) return;
+            c.stump = true;
+        }
         out.add(c);
+    }
+
+    private boolean ownStump(RigidBody b, BlockPos pos) {
+        return pos.getY() == (int) Math.floor(b.pivot.y) && Math.abs(pos.getX() + 0.5 - b.pivot.x) < 2 && Math.abs(pos.getZ() + 0.5 - b.pivot.z) < 2
+                && level.getBlockState(pos).is(Felling.FELLING_CUT.get());
     }
 
     /** Точки тіла a, що всередині брусків тіла b */
@@ -773,8 +803,10 @@ public final class PhysicsWorld {
             c.mt1 = k1 > 0 ? 1 / k1 : 0;
             c.mt2 = k2 > 0 ? 1 / k2 : 0;
             boolean landed = c.a.landed && !c.a.hinged;
-            c.bias = Math.min(landed && c.depth < LANDED_DEEP ? LANDED_BIAS : MAX_BIAS, BAUMGARTE / dt * Math.max(0, c.depth - SLOP));
+            c.bias = Math.min(landed && (c.depth < LANDED_DEEP || c.a.falling && Math.abs(c.a.rot.get(1, 1)) < CROWN_FROM) ? LANDED_BIAS : MAX_BIAS, BAUMGARTE / dt * Math.max(0, c.depth - SLOP));
             c.target = !landed && c.vn0 < -RESTITUTION_FROM ? -RESTITUTION * c.vn0 : 0;
+            // відірвалось від пня — низ стовбура ще в ньому: з'їжджає, а не вистрілює вгору
+            if (c.stump) { c.bias = Math.min(c.bias, STUMP_BIAS); c.target = 0; }
             c.mu = c.leaf ? LEAF_FRICTION : FRICTION;
             c.cap = LEAF_HOLD * dt;
             if (c.block != null && broken.contains(c.block)) { c.dead = true; continue; }
@@ -886,6 +918,19 @@ public final class PhysicsWorld {
         if (b != null) b.impulse(jt.negate(), c.p, cb);
     }
 
+    /**
+     * Крона вдарилась об землю (Fij, 26.12: «скакає настільки, що може впасти назад»): гілки гнуться й тріщать — дерево не котиться через
+     * крону, не задирає пень угору й не розвертається на землі. Лише перше падіння, поки торкається землі.
+     */
+    private static void settleCrown(RigidBody b, List<Contact> cs, double dt) {
+        boolean touch = false;
+        for (Contact c : cs) if (c.a == b && !c.dead && c.jn > 0) { touch = true; break; }
+        if (!touch) return;
+        double up = b.rot.get(1, 1), pitch = b.w.dot(b.axis);           // up — косинус нахилу; pitch — перекидається вперед
+        if (up < CROWN_FROM && pitch > 0) b.w.fma(-pitch * Math.min(1, CROWN_ROLL * dt), b.axis);
+        b.w.y -= b.w.y * Math.min(1, CROWN_YAW * dt);
+    }
+
     // ---------- шарнір на пні ----------
 
     private void solveHinge(RigidBody b, double dt) {
@@ -913,11 +958,13 @@ public final class PhysicsWorld {
      * Перші градуси: зарубка не тримає, дерево ледь-ледь хилиться (тріщить) і щоразу швидше, поки центр ваги не перейде через
      * край пня — далі падає само. Хилиться далі hingeRelease — волокна рвуться, дерево відривається від пня.
      */
-    private void kick(RigidBody b, double dt) {
+    private void kick(RigidBody b, List<Contact> cs, double dt) {
         Vector3d cw = b.comWorld(new Vector3d());
         Vector3d up = b.rot.transform(new Vector3d(0, 1, 0));
         double tilt = Math.acos(Math.max(-1, Math.min(1, up.y)));
-        if (tilt > b.hingeRelease || b.hingeTicks > HINGE_STUCK_TICKS && b.w.length() < 0.3 || b.hingeTicks > HINGE_MAX_TICKS) {
+        boolean hit = false;                                      // стовбур чи гілка вже вдарились об щось — далі пень не тримає
+        if (tilt > HINGE_HIT_FROM) for (Contact c : cs) if (c.a == b && !c.dead && !c.leaf && c.jn > 0) { hit = true; break; }
+        if (hit || tilt > b.hingeRelease || b.hingeTicks > HINGE_STUCK_TICKS && b.w.length() < 0.3 || b.hingeTicks > HINGE_MAX_TICKS) {
             b.hinged = false;
             level.playSound(null, BlockPos.containing(b.pivot.x, b.pivot.y, b.pivot.z), com.gigongibus.hungrycows.ModSounds.CRACK.get(),
                     SoundSource.BLOCKS, 1.3F, 0.8F);

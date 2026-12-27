@@ -831,6 +831,7 @@ public class HungryCowTrunkTests {
         HungryCowFellTests.clear(h);
         var lvl = h.getLevel();
         var p = HungryCowFellTests.axePlayer(h);
+        noWalls(h);
         var rnd = RandomSource.create(11);
         BlockPos[] at = { b.offset(-4, 0, -4), b.offset(4, 0, -4), b.offset(-4, 0, 4), b.offset(4, 0, 4) };
         int early = 0;
@@ -864,7 +865,7 @@ public class HungryCowTrunkTests {
                     double flat = 0, low = e.getY() - b.getY();                    // котрась грань рівно донизу — лежить чи стоїть
                     for (int k = 0; k < 3; k++) flat = Math.max(flat, Math.abs(e.body.q.transform(new org.joml.Vector3d(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0)).y));
                     double tilt = Math.toDegrees(Math.acos(Math.min(1, flat)));
-                    log.append(String.format(" [нахил %.0f°, висота %.2f, спить %s, шарнір %s]", tilt, low, e.body.asleep, e.body.hinged));
+                    log.append(String.format(" [нахил %.0f°, висота %.2f, спить %s, місце %.1f %.1f, куди %.1f %.1f]", tilt, low, e.body.asleep, e.getX() - b.getX(), e.getZ() - b.getZ(), e.body.fallDir.x, e.body.fallDir.z));
                     if (tilt > 12) hang++;
                 }
                 LOG.info("[тест] bareStumpFallsOnlyWhenCut: зарано {}, саме впало {}, перерубано {}, косо лежать {}:{}", early1, al, before, hang, log);
@@ -954,4 +955,125 @@ public class HungryCowTrunkTests {
         h.assertTrue(bad.isEmpty(), "не рубається:" + bad);
         h.succeed();
     }
+
+    // ---- куди падає (Fij, 26.12): до зарубки, а штовхнули — куди штовхнули; не скаче й не перекидається назад ----
+
+    private static final int DIR_TICKS = 130;
+
+    /** Один випадок: дерево зрубали чи повалили кулаком; куди мало впасти, куди впало, чи скакало */
+    private static final class Fall {
+        WoodBodyEntity e;
+        Vec3 want, center;
+        String name;
+        double plan, off, rise, bounce, low = 1e9, back;
+        boolean flat, done;
+        int age;
+        double tall;
+        org.joml.Vector3d axis;
+        final StringBuilder trace = new StringBuilder();
+
+        void look() {
+            var b = e.body;
+            if (e.isRemoved() || b.mass <= 0) { done = true; return; }
+            var up = b.q.transform(new org.joml.Vector3d(0, 1, 0));
+            var com = b.comWorld(new org.joml.Vector3d());
+            if (tall == 0) { tall = com.y - center.y; axis = b.toLocal(new org.joml.Vector3d(center.x, center.y, center.z), new org.joml.Vector3d()); }
+            var butt = b.toWorld(axis.x, axis.y, axis.z, new org.joml.Vector3d());         // середина стовбура на висоті зрубу
+            low = Math.min(low, com.y);
+            if (++age % 6 == 0) trace.append(String.format(" [%.0f°/%.0f низ %.1f центр %.1f/%.1f к%d%s]", Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, up.y)))), off, butt.y - center.y, com.y - center.y,
+                    (com.x - center.x) * want.x + (com.z - center.z) * want.z, b.parts.stream().filter(q -> !q.gone && !q.leaf).count(), b.hinged ? " ш" : b.asleep ? " спить" : ""));
+            bounce = Math.max(bounce, com.y - low);
+            rise = Math.max(rise, butt.y - center.y);
+            back = (com.x - center.x) * want.x + (com.z - center.z) * want.z;
+            flat = up.y < 0.5;
+            double k = Math.hypot(up.x, up.z);
+            if (k > 0.05) off = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, (up.x * want.x + up.z * want.z) / k))));
+        }
+    }
+
+    private static Fall falling(GameTestHelper h, int i, boolean push) {
+        var lvl = h.getLevel();
+        BlockPos b = h.absolutePos(BASE);
+        wipe(lvl, b);
+        HungryCowFellTests.clear(h);
+        lvl.setBlock(b.below(), Blocks.GRASS_BLOCK.defaultBlockState(), 3);
+        var key = i % 3 == 0 ? TreeFeatures.OAK : i % 3 == 1 ? TreeFeatures.FANCY_OAK : TreeFeatures.SPRUCE;
+        lvl.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).getHolderOrThrow(key).value()
+                .place(lvl, lvl.getChunkSource().getGenerator(), RandomSource.create(500 + i), b);
+        Wind.set(lvl, i * 1.7, i % 2 == 0);
+        var p = HungryCowFellTests.axePlayer(h);
+        double side = Math.toRadians(i * 45 + (i % 4) * 7);
+        Fall f = new Fall();
+        for (int k = 0; k < 120 && !felled(lvl, b); k++) {
+            if (push && lvl.getBlockEntity(b) instanceof FellingCutBlockEntity be && be.depth() >= 8.3F) break;
+            around(p, b, side);
+            Chopping.chop(lvl, p, b, 0, Direction.Axis.Y, 5 + i % 7, push ? 0.5F : 1F);
+        }
+        f.want = new Vec3(Math.cos(side), 0, Math.sin(side));
+        if (push && !felled(lvl, b)) {                                    // штовхає: навпроти зарубки, збоку, з другого боку, з боку зарубки
+            double from = side + new double[]{ Math.PI, Math.PI / 2, -Math.PI / 2, 0, 2.4 }[i % 5];
+            p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
+            around(p, b, from);
+            f.want = new Vec3(-Math.cos(from), 0, -Math.sin(from));
+            for (int k = 0; k < 200 && lvl.getBlockEntity(b) instanceof FellingCutBlockEntity be && !be.felled(); k++) { be.lastPush = -100; Felling.push(lvl, p, b); }
+        }
+        p.moveTo(b.getX() + 0.5, b.getY() + 40, b.getZ() + 0.5);
+        f.name = new String[]{ "дуб", "великий", "ялина" }[i % 3] + (push ? " кулак" + i % 5 : "") + " " + (int) Math.toDegrees(side);
+        for (WoodBodyEntity e : bodies(lvl, b)) if (e.body.hinged) f.e = e;
+        if (f.e == null) return null;
+        var d = f.e.body.fallDir;
+        f.plan = Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, d.x * f.want.x + d.z * f.want.z))));
+        f.center = new Vec3(b.getX() + 0.5, f.e.body.pivot.y, b.getZ() + 0.5);
+        return f;
+    }
+
+    /** Без скляної огорожі майданчика: дерево, що сперлось на неї, лежало б косо */
+    private static void noWalls(GameTestHelper h) {
+        for (int x = 0; x < 15; x++) for (int z = 0; z < 15; z++) if (x == 0 || z == 0 || x == 14 || z == 14) for (int y = 2; y < 5; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+    }
+
+    private static void directions(GameTestHelper h, boolean push, int cases) {
+        start(h);
+        noWalls(h);
+        List<BlockPos> floor = new ArrayList<>();                         // довге дерево падає за майданчик — там земля нижча: рівна підлога
+        for (int x = -14; x < 29; x++) for (int z = -14; z < 29; z++) {
+            BlockPos q = h.absolutePos(new BlockPos(x, 1, z));
+            if (h.getLevel().getBlockState(q).isAir()) { floor.add(q); h.getLevel().setBlock(q, Blocks.STONE.defaultBlockState(), 2); }
+        }
+        List<Fall> all = new ArrayList<>();
+        Fall[] now = new Fall[1];
+        int[] n = { 0, 0 };
+        h.onEachTick(() -> {
+            if (now[0] != null) now[0].look();
+            if (now[0] != null && !now[0].done && n[1]++ < DIR_TICKS) return;
+            n[1] = 0;
+            if (n[0] < cases) {
+                now[0] = falling(h, n[0]++, push);
+                if (now[0] != null) all.add(now[0]);
+                return;
+            }
+            if (n[0]++ > cases) return;
+            now[0] = null;
+            int bad = 0;
+            StringBuilder log = new StringBuilder();
+            for (Fall f : all) {
+                boolean wrong = f.plan > 20 || f.off > 35 || f.back < 0.5 || f.bounce > Math.max(0.5, f.tall * 0.15) || f.rise > Math.max(0.8, f.tall * 0.4) || !f.flat;
+                if (wrong) bad++;
+                log.append(String.format("%n   %s%s: задумано хибно на %.0f°, лягло на %.0f°, центр уперед %.1f, підскок %.2f, низ угору %.2f, лежить %s", wrong ? "! " : "", f.name, f.plan, f.off, f.back, f.bounce, f.rise, f.flat)).append(wrong ? f.trace : "");
+            }
+            LOG.info("[тест] directions {}: {} випадків, погано {}{}", push ? "кулак" : "сокира", all.size(), bad, log);
+            wipe(h.getLevel(), h.absolutePos(BASE));
+            HungryCowFellTests.clear(h);
+            for (BlockPos q : floor) h.getLevel().setBlock(q, Blocks.AIR.defaultBlockState(), 2);
+            Wind.set(h.getLevel(), 0, true);
+            if (all.size() < cases || bad > cases / 10) h.fail("не туди чи скаче: " + bad + " з " + all.size());
+            else h.succeed();
+        });
+    }
+
+    @GameTest(template = "arena", batch = "trunk_dir", timeoutTicks = 6000)
+    public static void fallsTowardNotch(GameTestHelper h) { directions(h, false, 32); }
+
+    @GameTest(template = "arena", batch = "trunk_dir_push", timeoutTicks = 6000)
+    public static void fallsWherePushed(GameTestHelper h) { directions(h, true, 30); }
 }

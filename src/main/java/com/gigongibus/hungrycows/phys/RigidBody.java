@@ -35,6 +35,7 @@ public final class RigidBody {
     public boolean hinged;
     public final Vector3d pivot = new Vector3d(), anchor = new Vector3d(), axis = new Vector3d(), fallDir = new Vector3d();
     public double hingeRelease;
+    public boolean falling;                             // дерево падає вперше: крона гасить перекид через себе (`PhysicsWorld.settleCrown`)
     double kickOmega;
     int hingeTicks;
 
@@ -47,6 +48,7 @@ public final class RigidBody {
     /** Далі хилиться на тому самому пні (тіло складено наново після удару сокирою; система координат та сама) */
     void keepHinge(RigidBody o) {
         hinged = true;
+        falling = o.falling;
         pivot.set(o.pivot);
         anchor.set(o.anchor);
         axis.set(o.axis);

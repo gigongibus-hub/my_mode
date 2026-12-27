@@ -73,12 +73,13 @@ public final class Felling {
     // Fij (25.12): підрубане з одного боку можна штовхати кулаком з іншого — впаде швидше
     public static final int PUSH_EVERY = 8;          // штовхати не частіше, ніж раз на 0,4 с
     public static final float PUSHES_HALF = 14, PUSHES_DEEP = 3;         // скільки поштовхів звалять: підрубане наполовину — 14, майже дорубане — 3
-    public static final float PUSH_WRONG = 0.15F;    // штовхає з боку зарубки (проти падіння) — майже без толку
-    public static final float PUSH_CALM = 1F / 500;  // перестав — розхитане заспокоюється за ~25 с
+    public static final float PUSH_WRONG = 0.5F;     // штовхає з боку зарубки — удвічі довше (було 0,15 — виходило «ніколи»; Fij, 26.12), і впаде від гравця
+    public static final float PUSH_CALM = 1F / 500;  // перестав — розхитане заспокоюється за ~25 с …
+    public static final int PUSH_CALM_AFTER = 40;    // … але не раніше, ніж за 2 с після останнього поштовху
     public static final float PUSH_STAND = 0.12F;    // і кожен поштовх скорочує час, поки впаде само, на 12%
-    public static final double PUSH_TURN = 0.7;      // падає ще й геть від того, хто штовхав (відносно зарубки)
+    public static final double SWAY = 0.12;          // рубане з одного боку падає до зарубки: крона й вітер відхиляють не більше, ніж на ~7° (Fij, 26.12)
     public static final float PUSH_TIRED = 0.1F;     // стомлює
-    public static final double STRAIGHT = 0.35;      // лягає майже рівно вздовж блоків: від відхилення лишається 35% (Fij: «падає не рівно»)
+    public static final double STRAIGHT = 0.8;       // лягає трохи рівніше вздовж блоків: від відхилення лишається 80% (було 35% — Fij, 26.12: «не падає по зрубу»; у ряд його ставить `Lattice`)
     public static final int MIN_AT = 1, MAX_AT = 15; // висота розрубу в колоді (пікс.): будь-яка (Fij, 26.12: «рубати де завгодно»; було 3–13)
     public static final int SLIDE_LOGS = 4;          // голий верх до 4 колод над зарубкою, упавши, з'їжджає з пня геть, а не спирається на нього навскіс (`WoodBodyEntity.slideOff`)
     public static final double SLICE_SPEED = 1.2;    // відрубане від пня відсувається від гравця (бл./с)
@@ -88,7 +89,7 @@ public final class Felling {
     public static final double WIND_WEIGHT = 0.25;   // … + вітер
     public static final int WEAR_EVERY = 5;          // сокира −1 за кожен п'ятий удар (ударів тепер близько 25)
     // Fij (20.11, «реальна фізика»): дерево хилиться на «шарнірі» — недорубаних волокнах — і відривається від пня
-    public static final double HINGE_RELEASE_DEG = 21;   // волокна рвуться на 21° (падає, коли лишилось ¼ — разом 33°, як і до 1.0.8) …
+    public static final double HINGE_RELEASE_DEG = 70;   // волокна рвуться, коли стовбур чи гілка торкнулись землі, або з 70° … (було 33° — далі дерево крутило крону вбік, підстрибувало на пні й падало назад; Fij, 26.12)
     public static final double HINGE_PER_PX = 3;         // … +3° за кожен недорубаний піксель (товща зарубка тримає довше)
     public static final double KICK_ALPHA = 0.6;         // поки центр ваги не перейшов через край пня — хилиться з таким прискоренням (рад/с²; Fij 25.12 «довго не падає»: було 0,25)
     public static final double START_OMEGA = 0.07;       // з чого починає (рад/с) — тріщить і хилиться (було 0,03)
@@ -310,7 +311,7 @@ public final class Felling {
         if ((level.getGameTime() + pos.asLong()) % 20 == 0) be.bare = bare(level, pos);
         if (be.bare) return;
         if (be.standFor() <= 0) be.standFor(standTicks(be.depth(), level.random));
-        be.pushed(Math.max(0, be.pushed() - PUSH_CALM));
+        if (level.getGameTime() - be.lastPush > PUSH_CALM_AFTER) be.pushed(Math.max(0, be.pushed() - PUSH_CALM));
         float before = be.standFor();
         Wind w = Wind.of(level);
         be.standFor(before - (1 + (w.calm() ? 0 : WEAK_WIND) + (level.isThundering() ? WEAK_STORM : 0)));
@@ -365,7 +366,7 @@ public final class Felling {
         level.sendParticles(new BlockParticleOption(SAWDUST.get(), WoodPiece.block(be.wood(), true).defaultBlockState()),
                 pos.getX() + 0.5, pos.getY() + be.at() / 16.0, pos.getZ() + 0.5, 3 + Math.round(8 * shown), 0.25, 0.03, 0.25, 0.02);
         if (be.pushed() < 1 || !readyToFall(level, pos, WEAK_DEPTH)) return;
-        fell(level, pos, be, notch.add(dir.scale(PUSH_TURN)).normalize());
+        fell(level, pos, be, dir);                                           // куди штовхнув — туди й падає (Fij, 26.12)
     }
 
     /** Скільки тіків простоїть підрубане дерево */
@@ -422,7 +423,7 @@ public final class Felling {
         cx /= tree.cuts.size();
         cz /= tree.cuts.size();
         Vec3 center = new Vec3(cx, pos.getY() + be.at() / 16.0, cz);
-        Vec3 dir = fallDirection(level, tree, center, push != null ? push : notchSide(level, tree, cx, cz), be.side());
+        Vec3 dir = push != null ? straighten(push) : fallDirection(level, tree, center, notchSide(level, tree, cx, cz), be.side());
         double half = 0;
         for (BlockPos c : tree.cuts) half = Math.max(half, (c.getX() + 0.5 - cx) * dir.x + (c.getZ() + 0.5 - cz) * dir.z + 0.5);
         Vec3 pivot = center.add(dir.scale(half * 0.9));                 // шарнір — край пня з того боку, куди падає
@@ -443,6 +444,7 @@ public final class Felling {
         body.anchor.zero();
         body.fallDir.set(dir.x, 0, dir.z);
         body.axis.set(dir.z, 0, -dir.x);
+        body.falling = true;
         body.hingeRelease = Math.toRadians(HINGE_RELEASE_DEG + HINGE_PER_PX * Math.max(0, 16 - Math.max(FELL_DEPTH, maxDepth)));
         body.recompute();
         WoodBodyEntity e = new WoodBodyEntity(level, body, WoodBodyEntity.TREE);
@@ -578,6 +580,8 @@ public final class Felling {
         lift(level, tree);
         body.pos.set(o);
         body.recompute();
+        body.axis.set(dir.z, 0, -dir.x);
+        body.falling = true;
         body.w.set(dir.z, 0, -dir.x).mul(COLLAPSE_SPIN);               // хилиться в бік dir
         WoodBodyEntity e = new WoodBodyEntity(level, body, WoodBodyEntity.TREE);
         level.addFreshEntity(e);
@@ -616,9 +620,18 @@ public final class Felling {
         Vec3 lean = m > 0 ? new Vec3(mx / m, 0, mz / m) : Vec3.ZERO;
         Wind w = Wind.of(level);
         Vec3 wind = w.calm() ? Vec3.ZERO : w.direction().multiply(1, 0, 1);
-        Vec3 d = notch.scale(NOTCH_WEIGHT).add(lean.scale(LEAN_WEIGHT)).add(wind.scale(WIND_WEIGHT));
+        // є явний бік зарубки — вирішує він, крона й вітер лише трохи відхиляють; рубане рівно по колу — вирішують вони
+        double one = Math.min(1, notch.length() * 2);
+        Vec3 sway = lean.scale(LEAN_WEIGHT).add(wind.scale(WIND_WEIGHT));
+        double most = SWAY + (1 - one) * 2;
+        if (sway.length() > most) sway = sway.scale(most / sway.length());
+        Vec3 d = (one > 0 ? notch.normalize().scale(one * NOTCH_WEIGHT) : Vec3.ZERO).add(sway);
         if (d.lengthSqr() < 1e-6) d = Vec3.atLowerCornerOf(side.getNormal());
-        // майже рівно вздовж блоків: навскіс повалене дерево не стає рядом колод
+        return straighten(d);
+    }
+
+    /** Трохи рівніше вздовж блоків: повалене зовсім навскіс довго довертається, стаючи рядом колод */
+    private static Vec3 straighten(Vec3 d) {
         double a = Math.atan2(d.z, d.x), grid = Math.rint(a / (Math.PI / 2)) * Math.PI / 2;
         a = grid + (a - grid) * STRAIGHT;
         return new Vec3(Math.cos(a), 0, Math.sin(a));
