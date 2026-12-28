@@ -174,7 +174,15 @@ public final class TurnClient {
         if (dist < 1e-3) return;
         double far = dist - Trunk.near(b.body, local, p.position());
         Vec3 v = p.getDeltaMovement();
-        double out = (v.x * dx + v.z * dz) / dist, most = Math.max(Trunk.STRETCH_WALK, Math.min(0.2, (Trunk.STRETCH * 2 - far) * 0.3));
+        double out = (v.x * dx + v.z * dz) / dist;
+        // штовхає перед собою (Fij, 28.12: «дерево скаче»): не врізається в стовбур раз у раз, а йде рівно з ним
+        Vector3d was = new org.joml.Quaterniond(b.prevQ).transform(new Vector3d(local)).add(b.xo, b.yo, b.zo);
+        double least = ((k.x - was.x) * dx + (k.z - was.z) * dz) / dist - Math.max(-0.2, (far + Trunk.PRESS) * Trunk.PRESS_EASE);
+        if (out < least) {
+            p.setDeltaMovement(v.x + dx / dist * (least - out), v.y, v.z + dz / dist * (least - out));
+            return;
+        }
+        double most = Math.max(Trunk.STRETCH_WALK, Math.min(0.2, (Trunk.STRETCH * 2 - far) * 0.3));
         if (far <= Trunk.STRETCH || out <= most) return;
         p.setDeltaMovement(v.x - dx / dist * (out - most), v.y, v.z - dz / dist * (out - most));
     }

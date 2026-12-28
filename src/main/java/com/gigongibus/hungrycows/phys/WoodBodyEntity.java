@@ -114,11 +114,12 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     // удар зсуває плавно (`Trunk.nudge`): куди їде
     Vector3d easePos;
     org.joml.Quaterniond easeQ;
-    private double easeK;
+    private final Vector3d easeV = new Vector3d(), easeW = new Vector3d();   // з якою швидкістю вже їде (бл. і рад за тік)
     public static final byte ROCK = 80, ROCK_BACK = 81;   // гравцю: стовбур перекотився й вертається
-    public static final float ROCK_DEG = 1.8F, ROCK_FADE = 5, ROCK_SPEED = 11;   // на скільки градусів, як швидко гасне й гойдається (за с)
+    public static final float ROCK_DEG = 1.2F, ROCK_FADE = 7;   // стовбур з кроною: на скільки градусів хитнеться і як швидко вертається (за с); голий лежить рівно
+    private float rockA, rockV;                        // кут і швидкість у мить останнього удару — наступний додається, а не починає з нуля
     private long rockNanos;
-    private int rockSign;
+    private boolean rocking;
     private static final EntityDataAccessor<CompoundTag> DATA_DRAG = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);
 
     public RigidBody body = new RigidBody();
@@ -251,6 +252,9 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     // гравця веде його сама за виміряною швидкістю й лише м'яко підправляє до того, що каже сервер.
     private static final double GLIDE_FIX = 0.3, GLIDE_LEARN = 0.05;   // за тік: частка похибки в місці … і у швидкості
     private static final double GLIDE_JUMP = 1.5;                      // розійшлось більше (бл.) — одразу на місце
+    private static final double GLIDE_HIT = 0.4, GLIDE_HIT_GROW = 3;    // від удару: частка похибки за тік, а розійшлось більше — швидше
+    private static final int GLIDE_HIT_TICKS = 60;                     // … і стільки тіків після удару
+    private boolean glideHit;
     private static final int GLIDE_AFTER = 20;                         // відпустили — ще стільки тіків плавно доїжджає
     private final Vector3d netPos = new Vector3d(), glideLocal = new Vector3d(), glideAt = new Vector3d(), glideV = new Vector3d(), glideW = new Vector3d();
     private final Quaterniond glideQ = new Quaterniond();
@@ -260,6 +264,22 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps, boolean teleport) {
         netPos.set(x, y, z);
         if (gliding == 0) super.lerpTo(x, y, z, yRot, xRot, steps, teleport);
+    }
+
+    /** Гравцю: по стовбуру вдарили — зсув від удару теж показувати рівно (місце від сервера доходить сходинками) */
+    private void glideFromHit() {
+        if (draggerId(null) >= 0) return;
+        if (gliding == 0) {
+            Vector3d mid = new Vector3d();
+            int n = 0;
+            for (Part p : body.parts) if (!p.gone && !p.leaf) { mid.add(p.c); n++; }
+            glideLocal.set(mid.div(Math.max(1, n)));
+            netPos.set(getX(), getY(), getZ());
+            glideQ.set(curQ.x, curQ.y, curQ.z, curQ.w);
+            glideQ.transform(glideAt.set(glideLocal)).add(getX(), getY(), getZ());
+        }
+        glideHit = true;
+        gliding = GLIDE_HIT_TICKS;
     }
 
     private void glideDragged() {
@@ -272,19 +292,20 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             glideLocal.set(local);
             glideQ.transform(glideAt.set(local)).add(getX(), getY(), getZ());
         }
+        if (now) glideHit = false;
+        if (glideHit) { glideV.zero(); glideW.zero(); }
         gliding = now ? GLIDE_AFTER : gliding - 1;
         Vector3d miss = net.transform(new Vector3d(glideLocal)).add(netPos).sub(glideAt.add(glideV));
         turnBy(glideQ, glideW, 1);
-        Quaterniond dq = new Quaterniond(net).mul(new Quaterniond(glideQ).conjugate());
-        if (dq.w < 0) dq.set(-dq.x, -dq.y, -dq.z, -dq.w);
-        Vector3d turn = new Vector3d(dq.x, dq.y, dq.z);
-        double s = turn.length();
-        turn.mul(s < 1e-9 ? 2 : 2 * Math.atan2(s, dq.w) / s);
+        Vector3d turn = turnTo(glideQ, net);
         if (gliding == 0 && miss.length() + turn.length() > 0.004) gliding = 1;            // ще не доїхав
         if (gliding == 0 || miss.length() > GLIDE_JUMP) {
             glideV.zero(); glideW.zero();
             glideQ.set(net);
             net.transform(glideAt.set(glideLocal)).add(netPos);
+        } else if (glideHit) {
+            glideAt.fma(Math.min(1, GLIDE_HIT + GLIDE_HIT_GROW * miss.length()), miss);
+            turnBy(glideQ, turn, Math.min(1, GLIDE_HIT + GLIDE_HIT_GROW * turn.length()));
         } else {
             glideAt.fma(GLIDE_FIX, miss);
             glideV.fma(GLIDE_LEARN, miss);
@@ -294,6 +315,15 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         curQ.set((float) glideQ.x, (float) glideQ.y, (float) glideQ.z, (float) glideQ.w);
         Vector3d o = glideQ.transform(new Vector3d(glideLocal)).negate().add(glideAt);
         setPos(o.x, o.y, o.z);
+    }
+
+    /** Найкоротший поворот від a до b: вісь × кут */
+    private static Vector3d turnTo(Quaterniond a, Quaterniond b) {
+        Quaterniond dq = new Quaterniond(b).mul(new Quaterniond(a).conjugate());
+        if (dq.w < 0) dq.set(-dq.x, -dq.y, -dq.z, -dq.w);
+        Vector3d turn = new Vector3d(dq.x, dq.y, dq.z);
+        double s = turn.length();
+        return turn.mul(s < 1e-9 ? 2 : 2 * Math.atan2(s, dq.w) / s);
     }
 
     /** Повернути q на вектор w (вісь × кут) × k */
@@ -577,7 +607,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
 
     /** Плавно зсунути туди (удар) */
     void ease(Vector3d pos, org.joml.Quaterniond q) {
-        if (!easing()) { thaw(); easeK = Trunk.EASE_FROM; }
+        if (!easing()) { thaw(); easeV.zero(); easeW.zero(); }
         easePos = pos;
         easeQ = q;
         body.v.zero();
@@ -602,15 +632,19 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             fall();
             return false;
         }
-        easeK = Math.min(Trunk.EASE_MOST, easeK + Trunk.EASE_GROW);
-        if (body.pos.distance(easePos) + Math.abs(1 - Math.abs(body.q.dot(easeQ))) * 100 < 1e-3) {
+        // як пружина без перегойдування: рушає й спиняється плавно, новий удар лише відсуває ціль
+        double k = Trunk.EASE;
+        Vector3d left = new Vector3d(easePos).sub(body.pos), turn = turnTo(body.q, easeQ);
+        easeV.fma(k * k, left).fma(-2 * k, easeV);
+        easeW.fma(k * k, turn).fma(-2 * k, easeW);
+        if (left.length() + turn.length() + easeV.length() + easeW.length() < 1e-3) {
             Vector3d to = easePos;
             easePos = null;
             moveTo(to, easeQ);
             return true;
         }
-        body.pos.lerp(easePos, easeK);
-        body.q.slerp(easeQ, easeK).normalize();
+        body.pos.add(easeV);
+        turnBy(body.q, easeW, 1);
         body.updateWorld();
         setPos(body.pos.x, body.pos.y, body.pos.z);
         syncQ();
@@ -633,14 +667,29 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
 
     @Override
     public void handleEntityEvent(byte id) {
-        if (id == ROCK || id == ROCK_BACK) { rockNanos = System.nanoTime(); rockSign = id == ROCK ? 1 : -1; } else super.handleEntityEvent(id);
+        if (id != ROCK && id != ROCK_BACK) { super.handleEntityEvent(id); return; }
+        glideFromHit();
+        if (body.parts.stream().noneMatch(p -> p.leaf && !p.gone)) return;      // голий стовбур (і одна колода) лежить на грані — не хитається
+        float[] now = rockNow();
+        rockA = now[0];
+        rockV = now[1] + (id == ROCK ? 1 : -1) * ROCK_DEG * ROCK_FADE * (float) Math.E;
+        rockV = Math.max(-ROCK_DEG * ROCK_FADE * 4, Math.min(ROCK_DEG * ROCK_FADE * 4, rockV));
+        rockNanos = System.nanoTime();
+        rocking = true;
+    }
+
+    /** Кут (градуси) і його швидкість зараз: хитнувся й один раз вернувся, без тремтіння */
+    private float[] rockNow() {
+        if (!rocking) return new float[2];
+        float t = (System.nanoTime() - rockNanos) / 1e9F, b = rockV + ROCK_FADE * rockA, k = (float) Math.exp(-ROCK_FADE * t);
+        return new float[]{ (rockA + b * t) * k, (b - ROCK_FADE * (rockA + b * t)) * k };
     }
 
     /** Гравцю: на скільки зараз перекотився стовбур (null — лежить) — лише вигляд */
     public Quaternionf rock() {
-        if (rockSign == 0) return null;
-        float t = (System.nanoTime() - rockNanos) / 1e9F, a = (float) (Math.exp(-ROCK_FADE * t) * Math.sin(ROCK_SPEED * t)) * ROCK_DEG * rockSign;
-        if (t > 1.2F) { rockSign = 0; return null; }
+        if (!rocking) return null;
+        float a = rockNow()[0];
+        if (System.nanoTime() - rockNanos > 1_500_000_000L) { rocking = false; return null; }
         Vector3d ax = trunkAxis();
         return new Quaternionf().rotationAxis((float) Math.toRadians(a), (float) ax.x, (float) ax.y, (float) ax.z);
     }

@@ -229,14 +229,28 @@ public final class Carrying {
         if (!ready(p) || e.isRemoved() || e.left() || e.holderId() >= 0 || e.body.hinged || e.tied()) return false;
         if (BodyChop.pick(e.body, p.getEyePosition(), p.getLookAngle(), REACH + 1) == null) return false;
         Part only = null;
-        int solid = 0;
-        for (Part a : e.body.parts) if (!a.gone && !a.leaf) { only = a; solid++; }
+        int solid = 0, logs = 0;
+        for (Part a : e.body.parts) {
+            if (a.gone || a.leaf) continue;
+            solid++;
+            if (a.vol > 0.99) logs++;
+            if (only == null || a.vol > only.vol) only = a;
+        }
         if (solid == 0) return false;
         e.air();
-        if (solid > 1) return haul(p, e);
+        // Fij (28.12: «все одно не можу брати колоди»): відрубане на кілька пікселів довше за блок — колода й короткий залишок. Беруть колоду, а
+        // залишок відламується й лишається лежати; дві цілі колоди разом — уже стовбур
+        if (solid > 1 && logs > 1) return haul(p, e);
         ItemStack s = only.kind == Part.PIECE ? stackOf(only.piece) : WoodWeight.wet(new ItemStack(only.state.getBlock()), only.moist());
         if (fraction(s) <= 0) return false;
         if (tooHeavy(s) && !p.getAbilities().instabuild) return haul(p, e);
+        if (solid > 1) {
+            BlockPos at = e.blockPosition();
+            BodyChop.rebuild(p.serverLevel(), e, e.body.parts.indexOf(only), List.of(), new Vector3d(only.c), Direction.Axis.Y, 0, false);
+            p.level().playSound(null, at, com.gigongibus.hungrycows.ModSounds.CRACK.get(), SoundSource.BLOCKS, 0.6F, 1.2F);
+            took(p, s, at);
+            return true;
+        }
         for (Part a : e.body.parts) {                                  // листя, що ще трималось, осипається
             if (a.gone || !a.leaf) continue;
             Vector3d c = e.body.toWorld(a.c.x, a.c.y, a.c.z, new Vector3d());

@@ -208,7 +208,7 @@ public final class BodyChop {
      * Тіло наново: частина index → шматки work (у тій самій клітинці); що розпалось — окремими тілами. Старе тіло зникає (гравцям
      * нове приходить звичайною появою — так усі бачать нові частини). index −1 — розруб по стику колод: cell — точка на ньому.
      */
-    static void rebuild(ServerLevel level, WoodBodyEntity e, int index, List<WoodPiece> work, Vector3d cell, Direction.Axis axis,
+    public static void rebuild(ServerLevel level, WoodBodyEntity e, int index, List<WoodPiece> work, Vector3d cell, Direction.Axis axis,
                         float power, boolean hard) {
         RigidBody old = e.body;
         old.updateWorld();

@@ -70,13 +70,16 @@ public final class Trunk {
     public static final double SLIP = 1.8;               // гравець далі ще на стільки — вислизнуло з рук
     public static final double SLACK = 0.03;             // руки ледь згинаються: на стільки ближче чи далі — стовбур ще стоїть
     public static final double PULL_BIAS = 8;            // за кожен блок розтягу — швидше на стільки бл./с (до межі)
+    public static final double PUSH_BIAS = 22;           // … а штовхає — на стільки: щоб рушив раніше, ніж гравець упреться в нього грудьми
+    public static final double PRESS = 0.15, PRESS_EASE = 0.35;   // штовхаючи, гравець підходить ближче на стільки, далі йде рівно зі стовбуром (`TurnClient`)
     public static final double DRAG_ACCEL = 5;           // розганяється й гальмує не різкіше (бл./с за с)
     public static final double PULL_FORCE = 9;           // сила рук: розганяє стовбур не більше ніж на стільки бл./с за с — уперся в пень чи камінь, то стоїть, а не вилазить на нього
     public static final double SWING_DRAG = 3;           // дальній кінець не мотиляє: обертання гасне (за с)
     public static final double AWAY_EASE = 0.4;          // місце гравця доходить до сервера нерівно — відстань згладжує (частка за тік)
     public static final double SPEED_EASE = 0.15;        // межа швидкості міняється поступово (частка за тік)
     // удар: не стрибок за один тік, а важкий плавний зсув (Fij, 27.12: «занадто топорно»)
-    public static final double EASE_FROM = 0.06, EASE_GROW = 0.05, EASE_MOST = 0.3;   // частка шляху за тік: рушає помалу, далі швидше
+    // Fij (28.12): «скаче, коли штовхаєш ударами»: швидкість не обривається й не стрибає — наступний удар лише додає до того, що вже їде
+    public static final double EASE = 0.34;              // що більше, то швидше доїжджає (за тік); рушає й спиняється завжди плавно
     public static final double WALK = 4.3;               // звичайна хода гравця, бл./с: його швидкість — під швидкість дерева
     public static final double STUCK_WALK = 0.25;        // застрягло — гравець майже не йде (бл./с)
     public static final int LOOK_DOWN = 4;               // землю під стовбуром шукає не глибше (бл.)
@@ -386,7 +389,7 @@ public final class Trunk {
             return null;
         }
         // відходить — стовбур за ним, іде на нього — штовхає перед собою; розганяється й спиняється плавно
-        double want = Math.max(-e.dragMax, Math.min(e.dragMax, away * PULL_BIAS)), most = DRAG_ACCEL / 20;
+        double want = Math.max(-e.dragMax, Math.min(e.dragMax, away * (away < 0 ? PUSH_BIAS : PULL_BIAS))), most = DRAG_ACCEL / 20;
         e.dragSpeed += Math.max(-most, Math.min(most, want - e.dragSpeed));
         if (dist < 1e-3 || Math.abs(e.dragSpeed) < 1e-3 && b.asleep) return null;
         if (level.getGameTime() % FX_EVERY == 0 && b.v.length() > 0.15) scrape(level, b, g);

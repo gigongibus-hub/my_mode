@@ -103,6 +103,60 @@ public class HungryCowWeightTests {
         h.succeed();
     }
 
+    // Fij (28.12): «все одно не можу брати колоди»: відрубав від поваленого стовбура 14…22 пікселі — усе, що завбільшки з колоду, береться
+    @GameTest(template = "arena", batch = "trunk_weight_take", timeoutTicks = 200)
+    public static void cutLogsToHands(GameTestHelper h) {
+        TestWorld.calm(h);
+        HungryCowFellTests.clear(h);
+        var lvl = h.getLevel();
+        FakePlayer p = player(h, "take_cut");
+        int[] cuts = { 14, 16, 17, 18, 20, 22 };
+        StringBuilder out = new StringBuilder(), bad = new StringBuilder();
+        for (int k = 0; k < cuts.length; k++) {
+            int cut = cuts[k];
+            h.runAfterDelay(1 + k * 30, () -> {
+                BlockPos abs = h.absolutePos(new BlockPos(5, 2, 7));
+                WoodBodyEntity log = Physics.spawnLog(lvl, abs, 0, 3);
+                p.setPos(abs.getX() + 1, abs.getY(), abs.getZ() - 1.1);
+                h.runAfterDelay(8, () -> {
+                    p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_AXE));
+                    for (int i = 0; i < 4; i++) {
+                        if (log.isRemoved()) break;
+                        com.gigongibus.hungrycows.phys.BodyChop.chop(lvl, p, log, (cut - 1) / 16, Direction.Axis.X, cut - (cut - 1) / 16 * 16, 1F);
+                    }
+                });
+                h.runAfterDelay(20, () -> {
+                    WoodBodyEntity e = null;
+                    for (var x : lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(abs).inflate(6, 2, 4))) if (e == null || x.body.comWorld(new Vector3d()).x < e.body.comWorld(new Vector3d()).x) e = x;
+                    Vector3d c = e.body.comWorld(new Vector3d());
+                    p.setPos(c.x, abs.getY(), c.z - 1.6);
+                    p.setShiftKeyDown(true);
+                    look(p, c);
+                    double wood = 0;
+                    for (var x : lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(abs).inflate(8, 3, 6))) for (var q : x.body.parts) if (!q.gone) wood += q.vol;
+                    long n = e.body.parts.stream().filter(q -> !q.gone && !q.leaf).count();
+                    boolean took = Carrying.take(p, e) && Carrying.busy(p);
+                    out.append(cut).append(" пікс.: частин ").append(n).append(", у руках ").append(took).append(took ? " " + Math.round(WoodWeight.kg(Carrying.held(p))) + " кг" : "").append("; ");
+                    if (!took) bad.append(cut).append(' ');
+                    p.setShiftKeyDown(false);
+                    double left = took ? Carrying.fraction(Carrying.held(p)) : 0;
+                    for (var x : lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(abs).inflate(8, 3, 6))) if (!x.isRemoved()) for (var q : x.body.parts) if (!q.gone) left += q.vol;
+                    if (took && Math.abs(left - wood) > 0.01) bad.append(cut).append("(дерева ").append(wood).append(" → ").append(left).append(") ");
+                    if (took) Carrying.drop(p);
+                    Turning.release(p);
+                    lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(abs).inflate(8, 3, 6)).forEach(WoodBodyEntity::discard);
+                });
+            });
+        }
+        h.runAfterDelay(190, () -> {
+            LOG.info("[тест] cutLogsToHands: {}", out);
+            p.setPos(0, -200, 0);
+            HungryCowFellTests.clear(h, 0);
+            h.assertTrue(bad.isEmpty(), "не взяв: " + bad + "| " + out);
+            h.succeed();
+        });
+    }
+
     // 2. Цілу свіжу колоду піднімає (Fij, 28.12); волочити її по землі теж можна, відпустив — знову блок; суху піднімає теж
     @GameTest(template = "arena", batch = "trunk_weight_haul", timeoutTicks = 400)
     public static void freshLogDraggedDryLifted(GameTestHelper h) {
