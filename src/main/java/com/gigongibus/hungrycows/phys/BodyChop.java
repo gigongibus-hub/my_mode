@@ -118,7 +118,9 @@ public final class BodyChop {
     public static WoodPiece pieceOf(Part p) {
         if (p == null || p.gone || p.leaf) return null;
         if (p.kind == Part.PIECE) return p.piece;
-        return p.state == null ? null : Chopping.pieceOfLog(p.state);
+        WoodPiece w = p.state == null ? null : Chopping.pieceOfLog(p.state);
+        if (w != null) w.moist = p.moist;
+        return w;
     }
 
     /** Нижній кут клітинки (у системі тіла), у якій лежить шматок частини (пікселі шматка — від нього) */
@@ -175,6 +177,7 @@ public final class BodyChop {
     public static Chopping.Result chop(ServerLevel level, Player player, WoodBodyEntity e, int index, Direction.Axis axis, int at, float power) {
         if (e == null || e.isRemoved() || !Chopping.holdsAxe(player) || player.isShiftKeyDown()) return Chopping.Result.NONE;
         if (com.gigongibus.hungrycows.fell.AxeStuck.is(player)) { com.gigongibus.hungrycows.fell.AxeStuck.tug(player); return Chopping.Result.STUCK; }
+        e.air();
         RigidBody b = e.body;
         if (index < 0 || index >= b.parts.size()) return Chopping.Result.NONE;
         Part target = b.parts.get(index);
@@ -215,7 +218,7 @@ public final class BodyChop {
         List<Part> parts = new ArrayList<>();
         for (int i = 0; i < old.parts.size(); i++) if (i != index && !old.parts.get(i).gone) parts.add(old.parts.get(i).copy());
         int first = parts.size();
-        for (WoodPiece wp : work) parts.add(Part.piece(wp, cell, PhysicsWorld.LOG_MASS));
+        for (WoodPiece wp : work) parts.add(Part.piece(wp, cell));
         // хто з ким тримається: тимчасове тіло з усіма частинами (граф стиків), без стику між самими половинками
         RigidBody all = new RigidBody();
         all.parts.addAll(parts);

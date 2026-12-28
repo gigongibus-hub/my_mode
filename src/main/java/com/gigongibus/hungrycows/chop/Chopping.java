@@ -301,6 +301,8 @@ public final class Chopping {
         List<WoodPiece> work = new ArrayList<>(pieces);
         WoodPiece target = index >= 0 && index < work.size() ? work.get(index).copy() : null;
         if (target == null) return Result.NONE;
+        if (wasLog) target.moist = com.gigongibus.hungrycows.weight.WetLogs.get(level, pos);
+        else target.moist = com.gigongibus.hungrycows.weight.Moist.now(target.moist, com.gigongibus.hungrycows.weight.Moist.at(level, pos));
         work.set(index, target);
         if (axis != target.grain && com.gigongibus.hungrycows.phys.BlockSeam.held(level, pos, target)) return Result.NONE;     // посеред стовбура — лише впоперек
         at = com.gigongibus.hungrycows.phys.BlockSeam.stay(level, pos, target, axis, at);

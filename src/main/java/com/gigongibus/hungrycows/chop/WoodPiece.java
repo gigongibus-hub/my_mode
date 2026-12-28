@@ -52,6 +52,9 @@ public final class WoodPiece {
         faces[d.get3DDataValue()] = SPLIT;
     }
 
+    /** Скільки в ньому води (Fij, 28.12); null — ще не записано: свіжий */
+    public com.gigongibus.hungrycows.weight.Moist moist;
+
     /** Зруб сокирою (Fij, 25.12): низ стовбура, верх пня; null — рівний. Лише вигляд */
     public Carve carve;
 
@@ -157,6 +160,7 @@ public final class WoodPiece {
         p.cut = cut;
         p.notch = notch; p.notchAxis = notchAxis; p.notchAt = notchAt;
         p.wood = wood;
+        p.moist = moist;
         p.flip = flip;
         p.sanded = sanded;
         p.carve = carve;
@@ -214,6 +218,7 @@ public final class WoodPiece {
         int[] s = { sx, sy, sz };
         WoodPiece p = new WoodPiece(0, 0, 0, s[perm[0]], s[perm[1]], s[perm[2]], ax[indexOf(perm, grain.ordinal())]);
         p.wood = wood;
+        p.moist = moist;
         p.flip = flip;
         if (carve != null) {
             int[] r = new int[9];
@@ -319,6 +324,7 @@ public final class WoodPiece {
         for (int i = 0; i < 3; i++) p.set(ax[i], 0, n[i]);
         p.grain = g;
         p.wood = wood;
+        p.moist = moist;
         p.flip = flip;
         if (carve != null) {
             int[] m = new int[9];
@@ -386,6 +392,7 @@ public final class WoodPiece {
         if (from[0] >= 0 || from[1] >= 0 || from[2] >= 0) t.putIntArray("Origin", from.clone());
         if (carve != null) t.put("Carve", carve.save());
         if (notch > 0) { t.putFloat("Notch", notch); t.putInt("NotchAxis", notchAxis); t.putInt("NotchAt", notchAt); }
+        if (moist != null) t.put("Moist", moist.save());
         if (!DARK_OAK.equals(wood)) t.putString("Wood", wood);     // старі шматки — темний дуб
         return t;
     }
@@ -407,6 +414,7 @@ public final class WoodPiece {
         p.notch = t.getFloat("Notch");
         p.notchAxis = t.contains("NotchAxis") ? t.getInt("NotchAxis") : -1;
         p.notchAt = t.contains("NotchAt") ? t.getInt("NotchAt") : -1;
+        if (t.contains("Moist")) p.moist = com.gigongibus.hungrycows.weight.Moist.load(t.getCompound("Moist"));
         if (t.contains("Wood")) p.wood = t.getString("Wood");
         return p;
     }

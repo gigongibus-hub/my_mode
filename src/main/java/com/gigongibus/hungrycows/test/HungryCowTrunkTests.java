@@ -1067,7 +1067,7 @@ public class HungryCowTrunkTests {
             var c = body.body.toWorld(body.body.parts.get(1).c.x, body.body.parts.get(1).c.y, body.body.parts.get(1).c.z, new org.joml.Vector3d());
             p.moveTo(c.x, c.y - 1.6, c.z - 2, 0, 0);
             var res = BodyChop.chop(lvl, p, body, 1, Direction.Axis.X, at, 1F);
-            var axis = Chopping.onlyAcross(BodyChop.pieceOf(Part.block(x, new org.joml.Vector3d(), 1, false)), Direction.NORTH, null, true, Chopping::unit);
+            var axis = Chopping.onlyAcross(BodyChop.pieceOf(Part.log(x, new org.joml.Vector3d(), null)), Direction.NORTH, null, true, Chopping::unit);
             if (res == no || res == Chopping.Result.STUCK || axis != Direction.Axis.X) bad.append(" нахил ").append(tilt).append("/").append(at).append(" ").append(res);
             drop(lvl, b);
             body.discard();

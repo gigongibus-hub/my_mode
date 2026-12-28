@@ -17,6 +17,8 @@ import com.gigongibus.hungrycows.phys.Part;
 import com.gigongibus.hungrycows.phys.PhysicsWorld;
 import com.gigongibus.hungrycows.phys.RigidBody;
 import com.gigongibus.hungrycows.phys.WoodBodyEntity;
+import com.gigongibus.hungrycows.weight.WetLogs;
+import com.gigongibus.hungrycows.weight.WoodWeight;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -77,8 +79,13 @@ public final class Carrying {
 
     // ================= ТАБЛИЦЯ ЧИСЕЛ (ПРОПОЗИЦІЯ) =================
     public static final float POCKET_MAX = 0.5F;          // частка блока, яка ще влазить в інвентар (Fij: 50% і менше)
-    public static final double SLOW_HALF = 0.10;          // несе трохи більше половини блока — на стільки повільніший…
-    public static final double SLOW_FULL = 0.30;          // …цілий блок — на стільки
+    // за вагою (Fij, 28.12: «реальна тяжкість»)
+    public static final double LIFT_MAX = 700;            // кг — більше сам не піднімеш, лише волочити: свіжа колода — ні, висушена дубова — так
+    public static final double SLOW_FROM = 250, SLOW_LIGHT = 0.10;   // від стількох кг повільніший на стільки …
+    public static final double SLOW_HEAVY = 0.45;         // … а з LIFT_MAX — на стільки
+    public static final double TIRE_PER_BLOCK = 0.1;      // голодніє: за блок ходи з вантажем LIFT_MAX (біг без вантажу — 0,1)
+    public static final int BREATH_MAX = 90, BREATH_MIN = 35;        // важко дихає раз на стільки тіків ходи: легкий вантаж … найважчий
+    public static final double THROW_EASY = 0.4;          // до стількох тонн кидає на повну, важче — ближче
     public static final double REACH = 6;                 // звідки можна взяти / куди поставити (бл. від очей)
     public static final double THROW_SPEED = 5;           // кинув — швидкість цілої колоди, бл./с (легший шматок — трохи швидше)
     public static final double THROW_UP = 1.5;            // і трохи вгору
@@ -124,7 +131,7 @@ public final class Carrying {
             for (String id : new String[] { "%s_log", "stripped_%s_log", "%s_wood", "stripped_%s_wood" }) {
                 Block b = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation("minecraft", id.formatted(w.wood)));
                 WoodPiece whole = b == null ? null : Chopping.pieceOfLog(b.defaultBlockState());
-                if (whole != null && whole.canonical().look() == w.canonical().look()) return new ItemStack(b);
+                if (whole != null && whole.canonical().look() == w.canonical().look()) return WoodWeight.wet(new ItemStack(b), w.moist);
             }
         return WoodPieceItem.of(w);
     }
@@ -153,15 +160,44 @@ public final class Carrying {
         var speed = p.getAttribute(Attributes.MOVEMENT_SPEED);
         if (speed != null) {
             speed.removeModifier(SLOW_ID);
-            if (!s.isEmpty()) speed.addTransientModifier(new AttributeModifier(SLOW_ID, "hungrycows carry", -slow(fraction(s)), AttributeModifier.Operation.MULTIPLY_TOTAL));
+            if (!s.isEmpty()) speed.addTransientModifier(new AttributeModifier(SLOW_ID, "hungrycows carry", -slow(WoodWeight.kg(s)), AttributeModifier.Operation.MULTIPLY_TOTAL));
         }
         if (p instanceof FakePlayer || p.connection == null) return;
         ModNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> p), new CarryPacket.State(p.getId(), s));
     }
 
-    public static double slow(float fraction) {
-        double k = Math.max(0, Math.min(1, (fraction - POCKET_MAX) / (1 - POCKET_MAX)));
-        return SLOW_HALF + (SLOW_FULL - SLOW_HALF) * k;
+    public static double slow(double kg) {
+        double k = Math.max(0, Math.min(1, (kg - SLOW_FROM) / (LIFT_MAX - SLOW_FROM)));
+        return SLOW_LIGHT + (SLOW_HEAVY - SLOW_LIGHT) * k;
+    }
+
+    /** Стільки руками не підняти */
+    public static boolean tooHeavy(ItemStack s) {
+        return WoodWeight.kg(s) > LIFT_MAX;
+    }
+
+    /** Іде з вантажем (чи волочить): голодніє й важко дихає; load — 0…1 (1 — найбільше, що може) */
+    public static void toil(ServerPlayer p, double load) {
+        if (p.getAbilities().instabuild) return;
+        CompoundTag t = p.getPersistentData();
+        double dx = p.getX() - t.getDouble("HcToilX"), dz = p.getZ() - t.getDouble("HcToilZ"), d = Math.hypot(dx, dz);
+        t.putDouble("HcToilX", p.getX());
+        t.putDouble("HcToilZ", p.getZ());
+        if (d < 0.01 || d > 1) return;                                // стоїть (або щойно взявся чи телепортувався)
+        load = Math.max(0, Math.min(1, load));
+        p.causeFoodExhaustion((float) (TIRE_PER_BLOCK * load * d));
+        int left = t.getInt("HcBreath") - 1;
+        if (left <= 0) {
+            left = (int) (BREATH_MAX - (BREATH_MAX - BREATH_MIN) * load);
+            p.level().playSound(null, p.getX(), p.getEyeY(), p.getZ(), SoundEvents.PLAYER_BREATH, SoundSource.PLAYERS, 0.25F + 0.35F * (float) load, 0.85F + p.getRandom().nextFloat() * 0.15F);
+        }
+        t.putInt("HcBreath", left);
+    }
+
+    @SubscribeEvent
+    public static void onPlayerTick(net.minecraftforge.event.TickEvent.PlayerTickEvent e) {
+        if (e.phase != net.minecraftforge.event.TickEvent.Phase.END || !(e.player instanceof ServerPlayer p) || !busy(p)) return;
+        toil(p, WoodWeight.kg(held(p)) / LIFT_MAX);
     }
 
     /** Гра гравця: сервер сказав, що несе гравець id */
@@ -177,9 +213,9 @@ public final class Carrying {
     /** Дати гравцю деревину: легку — в інвентар, важку — в руки (руки зайняті — на землю тілом); у творчому — завжди в інвентар */
     public static void give(Player p, ItemStack s) {
         if (heavy(fraction(s)) && !p.getAbilities().instabuild && p instanceof ServerPlayer sp) {
-            if (busy(sp)) release(sp, s, DROP_SPEED, 0);
+            if (busy(sp) || tooHeavy(s)) release(sp, s, DROP_SPEED, 0);
             else set(sp, s);
-        } else if (!p.getInventory().add(s)) p.drop(s, false);
+        } else if (!p.getInventory().add(isLog(s) ? WoodWeight.plain(s) : s)) p.drop(s, false);
     }
 
     // ---------- взяти ----------
@@ -196,9 +232,11 @@ public final class Carrying {
         int solid = 0;
         for (Part a : e.body.parts) if (!a.gone && !a.leaf) { only = a; solid++; }
         if (solid == 0) return false;
-        if (solid > 1) { creak(p.serverLevel(), e.blockPosition()); return false; }
-        ItemStack s = only.kind == Part.PIECE ? stackOf(only.piece) : new ItemStack(only.state.getBlock());
+        e.air();
+        if (solid > 1) return haul(p, e);
+        ItemStack s = only.kind == Part.PIECE ? stackOf(only.piece) : WoodWeight.wet(new ItemStack(only.state.getBlock()), only.moist());
         if (fraction(s) <= 0) return false;
+        if (tooHeavy(s) && !p.getAbilities().instabuild) return haul(p, e);
         for (Part a : e.body.parts) {                                  // листя, що ще трималось, осипається
             if (a.gone || !a.leaf) continue;
             Vector3d c = e.body.toWorld(a.c.x, a.c.y, a.c.z, new Vector3d());
@@ -209,20 +247,30 @@ public final class Carrying {
         return true;
     }
 
+    /** Не підняти — узятись і волочити за собою (`Trunk`); і цього не зрушить — лише рипнуло */
+    private static boolean haul(ServerPlayer p, WoodBodyEntity e) {
+        if (com.gigongibus.hungrycows.phys.Trunk.haul(p, e)) return true;
+        creak(p.serverLevel(), e.blockPosition());
+        return false;
+    }
+
     /** Блок: поставлена чи повалена колода (не з дерева, що росте), шматок з купи, перев'язана купа цілою */
     public static boolean take(ServerPlayer p, BlockPos pos) {
         ServerLevel level = p.serverLevel();
         if (!ready(p) || !level.hasChunkAt(pos) || p.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) > REACH + 1 || !level.mayInteract(p, pos)) return false;
         ItemStack s;
         if (level.getBlockEntity(pos) instanceof WoodPileBlockEntity pile) {
+            pile.air();
             if (pile.tied()) {
                 s = WoodBundleItem.of(pile);
                 if (!heavy(fraction(s))) return false;
+                if (tooHeavy(s) && !p.getAbilities().instabuild) { creak(level, pos); return false; }      // розв'яжи й неси частинами
                 level.removeBlock(pos, false);
             } else {
                 if (pile.strings() > 0) return false;
                 int[] hit = Chopping.pick(pile.pieces(), pos, p.getEyePosition(), p.getLookAngle());
                 if (hit == null) return false;
+                if (heavy(pile.pieces().get(hit[0]).fraction()) && WoodWeight.kg(pile.pieces().get(hit[0])) > LIFT_MAX && !p.getAbilities().instabuild) return haul(p, pos);
                 s = stackOf(pile.pieces().remove(hit[0]));
                 if (pile.pieces().isEmpty()) level.removeBlock(pos, false);
                 else pile.changed();
@@ -233,6 +281,7 @@ public final class Carrying {
             if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut && cut.real()) {
                 if (isWood(level.getBlockState(pos.above()))) { creak(level, pos); return false; }
                 s = stackOf(cut.rest());
+                if (tooHeavy(s) && !p.getAbilities().instabuild) { creak(level, pos); return false; }
                 level.removeBlock(pos, false);
                 PhysicsWorld.of(level).wakeNear(pos);
                 took(p, s, pos);
@@ -240,13 +289,21 @@ public final class Carrying {
             }
             if (Chopping.woodOf(st) == null) return false;
             if (growing(level, pos)) { creak(level, pos); return false; }
-            s = new ItemStack(st.getBlock());
+            s = WoodWeight.wet(new ItemStack(st.getBlock()), WetLogs.get(level, pos));
+            if (tooHeavy(s) && !p.getAbilities().instabuild) return haul(p, pos);
+            WetLogs.take(level, pos);
             FallenLogs.get(level).unmark(pos);
             level.removeBlock(pos, false);
         }
         PhysicsWorld.of(level).wakeNear(pos);
         took(p, s, pos);
         return true;
+    }
+
+    /** Колода чи шматок, що стоїть блоком: стає тілом — і волочити */
+    private static boolean haul(ServerPlayer p, BlockPos pos) {
+        WoodBodyEntity e = com.gigongibus.hungrycows.phys.Turning.lift(p, pos);
+        return e != null && haul(p, e);
     }
 
     private static void took(ServerPlayer p, ItemStack s, BlockPos pos) {
@@ -285,7 +342,13 @@ public final class Carrying {
                 || p.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) > REACH + 1 || !level.mayInteract(p, pos)) return false;
         boolean ok;
         if (level.getBlockEntity(pos) instanceof WorkpieceBlockEntity) ok = Carving.tryPlace(level, p, pos, s);
-        else ok = s.getItem().useOn(new UseOnContext(level, p, InteractionHand.MAIN_HAND, s, hit)).consumesAction();
+        else {
+            UseOnContext ctx = new UseOnContext(level, p, InteractionHand.MAIN_HAND, s, hit);
+            BlockPos at = isLog(s) ? new net.minecraft.world.item.context.BlockPlaceContext(ctx).getClickedPos() : null;
+            var wet = WoodWeight.moist(s);
+            ok = s.getItem().useOn(ctx).consumesAction();
+            if (ok && at != null && Chopping.woodOf(level.getBlockState(at)) != null) WetLogs.put(level, at, wet == null ? null : wet.now(com.gigongibus.hungrycows.weight.Moist.Place.ROOF));
+        }
         if (ok) {
             set(p, ItemStack.EMPTY);
             p.swing(InteractionHand.MAIN_HAND, true);
@@ -340,7 +403,7 @@ public final class Carrying {
             WoodBodyEntity e = body(level, one);
             List<Vector3d> at = new ArrayList<>();
             for (double[] h : HOLD_AT) at.add(new Vector3d(p.getX() + fwd.x * h[0], p.getY() + h[1], p.getZ() + fwd.z * h[0]));
-            double k = speed / Math.sqrt(Math.max(0.5, e.body.mass));
+            double k = speed * Math.min(1, THROW_EASY / Math.max(1e-3, e.body.mass));
             spawn(level, e, q, at, new Vector3d(look.x * k, look.y * k + up, look.z * k));
         }
     }
@@ -348,8 +411,8 @@ public final class Carrying {
     private static WoodBodyEntity body(ServerLevel level, ItemStack s) {
         RigidBody b = new RigidBody();
         boolean log = isLog(s);
-        b.parts.add(log ? Part.block(((BlockItem) s.getItem()).getBlock().defaultBlockState(), new Vector3d(), PhysicsWorld.LOG_MASS, false)
-                : Part.piece(WoodPieceItem.piece(s), new Vector3d(), PhysicsWorld.LOG_MASS));
+        b.parts.add(log ? Part.log(((BlockItem) s.getItem()).getBlock().defaultBlockState(), new Vector3d(), WoodWeight.moist(s))
+                : Part.piece(WoodPieceItem.piece(s), new Vector3d()));
         b.recompute();
         WoodBodyEntity e = new WoodBodyEntity(level, b, log ? WoodBodyEntity.TREE : WoodBodyEntity.PIECE);
         e.plain = log;
@@ -418,6 +481,7 @@ public final class Carrying {
         List<ItemStack> out = new ArrayList<>();
         Quaterniond q = new Quaterniond();
         if (level.getBlockEntity(pos) instanceof WoodPileBlockEntity pile) {
+            pile.air();
             float all = total(pile.pieces());
             if (pile.tied() && !heavy(all)) out.add(WoodBundleItem.of(pile));
             else {
@@ -428,7 +492,7 @@ public final class Carrying {
             out.add(stackOf(cut.rest()));                                          // зруб лишається на зламаному пні й на недорубаній колоді (Fij, 25.12)
             q = grain(cut.axis());
         } else {
-            out.add(new ItemStack(st.getBlock()));
+            out.add(WoodWeight.wet(new ItemStack(st.getBlock()), WetLogs.take(level, pos)));
             if (st.hasProperty(RotatedPillarBlock.AXIS)) q = grain(st.getValue(RotatedPillarBlock.AXIS));
         }
         e.setCanceled(true);

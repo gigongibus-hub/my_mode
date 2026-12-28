@@ -48,6 +48,9 @@ public final class ModNetwork {
                 com.gigongibus.hungrycows.anim.PlayerAnimPacket.Play::decode, com.gigongibus.hungrycows.anim.PlayerAnimPacket.Play::handle);
         CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.anim.PlayerAnimPacket.Request.class, com.gigongibus.hungrycows.anim.PlayerAnimPacket.Request::encode,
                 com.gigongibus.hungrycows.anim.PlayerAnimPacket.Request::decode, com.gigongibus.hungrycows.anim.PlayerAnimPacket.Request::handle);
+        // вага деревини числами (Fij, 28.12; тестове)
+        CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.weight.WoodInfo.Packet.class, com.gigongibus.hungrycows.weight.WoodInfo.Packet::encode,
+                com.gigongibus.hungrycows.weight.WoodInfo.Packet::decode, com.gigongibus.hungrycows.weight.WoodInfo.Packet::handle);
         // шліфування держака (Fij, 26.12)
         CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.axe.HandAxe.Packet.class, com.gigongibus.hungrycows.axe.HandAxe.Packet::encode,
                 com.gigongibus.hungrycows.axe.HandAxe.Packet::decode, com.gigongibus.hungrycows.axe.HandAxe.Packet::handle);

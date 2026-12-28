@@ -320,7 +320,7 @@ public final class WoodPlacing {
         w.x = w.y = w.z = 0;
         w.fromMove = null;
         RigidBody b = new RigidBody();
-        b.parts.add(Part.piece(w, new Vector3d(), PhysicsWorld.LOG_MASS));
+        b.parts.add(Part.piece(w, new Vector3d()));
         b.q.set(q).normalize();
         b.pos.set(pos(o, c, q));
         b.recompute();

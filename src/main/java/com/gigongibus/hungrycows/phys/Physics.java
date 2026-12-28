@@ -2,6 +2,7 @@ package com.gigongibus.hungrycows.phys;
 
 import com.gigongibus.hungrycows.HungryCowsMod;
 import com.gigongibus.hungrycows.chop.Chopping;
+import com.gigongibus.hungrycows.weight.WetLogs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -105,7 +106,7 @@ public final class Physics {
     public static WoodBodyEntity spawnLog(ServerLevel level, BlockPos pos, double angle, int len) {
         RigidBody b = new RigidBody();
         BlockState log = net.minecraft.world.level.block.Blocks.OAK_LOG.defaultBlockState().setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS, Direction.Axis.X);
-        for (int i = 0; i < len; i++) b.parts.add(Part.block(log, new Vector3d(i, 0, 0), PhysicsWorld.LOG_MASS, false));
+        for (int i = 0; i < len; i++) b.parts.add(Part.log(log, new Vector3d(i, 0, 0), null));
         b.recompute();
         Vector3d mid = new Vector3d(pos.getX() + len / 2.0, pos.getY() + 0.5 + 0.01, pos.getZ() + 0.5);
         b.q.rotateY(Math.toRadians(angle));
@@ -165,11 +166,12 @@ public final class Physics {
         RigidBody b = new RigidBody();
         for (BlockPos p : logs) {
             Vector3d at = new Vector3d(p.getX() - o.getX(), p.getY() - o.getY(), p.getZ() - o.getZ());
-            if (level.getBlockEntity(p) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity pile)
-                for (com.gigongibus.hungrycows.chop.WoodPiece w : pile.pieces()) b.parts.add(Part.piece(w, at, PhysicsWorld.LOG_MASS));
-            else b.parts.add(Part.block(level.getBlockState(p), at, PhysicsWorld.LOG_MASS, false));
+            if (level.getBlockEntity(p) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity pile) {
+                pile.air();
+                for (com.gigongibus.hungrycows.chop.WoodPiece w : pile.pieces()) b.parts.add(Part.piece(w, at));
+            } else b.parts.add(Part.log(level.getBlockState(p), at, WetLogs.get(level, p)));
         }
-        for (BlockPos p : leaves) b.parts.add(Part.block(level.getBlockState(p), new Vector3d(p.getX() - o.getX(), p.getY() - o.getY(), p.getZ() - o.getZ()), PhysicsWorld.LEAF_MASS, true));
+        for (BlockPos p : leaves) b.parts.add(Part.leaf(level.getBlockState(p), new Vector3d(p.getX() - o.getX(), p.getY() - o.getY(), p.getZ() - o.getZ())));
         b.pos.set(o.getX(), o.getY(), o.getZ());
         return b;
     }
@@ -209,7 +211,7 @@ public final class Physics {
         b.recompute();
         for (BlockPos p : leaves) level.setBlock(p, air, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         for (BlockPos p : piles) { fallen.unmark(p); level.setBlock(p, air, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE); }   // спершу купи: без опори вони розсипаються
-        for (BlockPos p : logs) { fallen.unmark(p); if (!piles.contains(p)) level.setBlock(p, air, Block.UPDATE_ALL); }
+        for (BlockPos p : logs) { fallen.unmark(p); WetLogs.take(level, p); if (!piles.contains(p)) level.setBlock(p, air, Block.UPDATE_ALL); }
         shedOver(level, leaves);
         shedOver(level, logs);
         WoodBodyEntity e = new WoodBodyEntity(level, b, whole ? WoodBodyEntity.TREE : WoodBodyEntity.PIECE);

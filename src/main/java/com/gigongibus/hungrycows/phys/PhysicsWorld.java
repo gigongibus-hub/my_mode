@@ -44,7 +44,7 @@ import java.util.WeakHashMap;
 public final class PhysicsWorld {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final double GRAVITY = 15;          // бл./с² (Fij 21.11 «важче»: було 12; справжнє 9,8 — у грі так тягнеться)
-    public static final double LOG_MASS = 1.0;        // колода (блок деревини); шматок — частка
+    public static final double LOG_MASS = 1.0;        // колода «під яку все підібрано» — свіжий дуб, 1000 кг; справжня вага — `weight/WoodWeight` (Fij, 28.12)
     public static final double LEAF_MASS = 0.06;      // листок
     public static final int MIN_SUBSTEPS = 4, MAX_SUBSTEPS = 20;
     public static final double MAX_MOVE = 0.15;       // жодна точка не зсувається більше за підкрок (не проскакує крізь блок)
@@ -71,7 +71,7 @@ public final class PhysicsWorld {
     public static final double LANDED_DEEP = 0.15;    // … хіба що застрягло глибше 0,15 бл. — тоді як завжди (інакше ялина зависала навскіс)
     public static final double AIR_DRAG = 0.02;       // опір повітря (за с)
     // ВОДА (Fij, 21.11: «дерево на воді не повинно тонути й лишатися завжди фізичним»)
-    public static final double WOOD_DENSITY = 0.65;   // деревина легша за воду: пливе, занурена на ~2/3
+    public static final double LEAF_DENSITY = 0.65;   // листя легше за воду; деревина — за породою й вологою (`WoodWeight`)
     public static final double WATER_DRAG = 2.5;      // опір води (за с, × частка в воді) — колода гойдається й швидко вгамовується
     public static final double WATER_SPIN_DRAG = 1.5; // і обертання у воді гасне
     public static final double CURRENT = 1.2;         // течія несе зі швидкістю до 1,2 бл./с
@@ -598,7 +598,7 @@ public final class PhysicsWorld {
             if (p.gone || p.wet <= 0) continue;
             b.toWorld(p.c.x, p.c.y, p.c.z, c);
             b.velAt(c, cw, vp);
-            double up = p.wet * p.mass / WOOD_DENSITY * GRAVITY * dt;
+            double up = p.wet * p.water() * GRAVITY * dt;
             double k = Math.min(1, WATER_DRAG * p.wet * dt) * p.mass;   // опір — до повної зупинки бруска за підкрок
             Vector3d j = new Vector3d((p.flowX - vp.x) * k, up - vp.y * k, (p.flowZ - vp.z) * k);
             b.impulse(j, c, cw);
@@ -616,7 +616,7 @@ public final class PhysicsWorld {
     private boolean supported(RigidBody b) {
         if (b.inWater) {                                          // пливе — вода тримає
             double lift = 0;
-            for (Part p : b.parts) if (!p.gone) lift += p.wet * p.mass / WOOD_DENSITY;
+            for (Part p : b.parts) if (!p.gone) lift += p.wet * p.water();
             if (lift >= b.mass * 0.95) return true;
         }
         List<Contact> cs = new ArrayList<>();
@@ -628,6 +628,23 @@ public final class PhysicsWorld {
         int leafSupport = 0;
         for (Contact c : cs) if (c.n.y > 0.3 && c.leaf) leafSupport++;
         return leafSupport >= LEAF_SUPPORT_POINTS;
+    }
+
+    /** На які блоки й скільки (тонн) тисне тіло, що лежить: вага ділиться порівну між усім, на що спирається */
+    Map<BlockPos, Double> load(RigidBody b) {
+        List<Contact> cs = new ArrayList<>();
+        worldContacts(b, cs);
+        Set<BlockPos> under = new HashSet<>();
+        for (Contact c : cs) if (c.n.y > 0.5 && !c.leaf && c.block != null) under.add(c.block.immutable());
+        int n = under.size();
+        for (WoodBodyEntity o : bodies) if (o.body != b && o.body.mass > 0 && close(b, o.body, 0.05)) {    // частину тримають інші стовбури
+            List<Contact> on = new ArrayList<>();
+            bodyContacts(b, o.body, on);
+            if (on.stream().anyMatch(c -> Math.abs(c.n.y) > 0.5)) n++;
+        }
+        Map<BlockPos, Double> l = new HashMap<>();
+        for (BlockPos p : under) l.put(p, b.mass / n);
+        return l;
     }
 
     private void substep(List<WoodBodyEntity> active, double dt) {
@@ -751,20 +768,21 @@ public final class PhysicsWorld {
         Vector3d c = b.toWorld(part.c.x, part.c.y, part.c.z, new Vector3d());
         double[] e = new double[3], h = { part.hx, part.hy, part.hz };
         for (int a = 0; a < 3; a++) e[a] = Math.abs(b.rot.get(0, a)) * part.hx + Math.abs(b.rot.get(1, a)) * part.hy + Math.abs(b.rot.get(2, a)) * part.hz;
-        int y0 = (int) Math.floor(c.y - e[1] - 0.01), y1 = (int) Math.floor(c.y);
+        int y0 = (int) Math.floor(c.y - e[1] - 0.51), y1 = (int) Math.floor(c.y);
         Vector3d p = new Vector3d(), q = new Vector3d(), lp = new Vector3d(), lq = new Vector3d();
         for (int x = (int) Math.floor(c.x - e[0]); x <= (int) Math.floor(c.x + e[0]); x++)
             for (int z = (int) Math.floor(c.z - e[2]); z <= (int) Math.floor(c.z + e[2]); z++)
                 for (int y = y0; y <= y1; y++)
                     for (AABB box : shapes(x, y, z)) {
-                        if (Math.min(box.getXsize(), Math.min(box.getYsize(), box.getZsize())) <= THIN && box.getYsize() > THIN) continue;   // паркан — `blockCorners`
+                        if (Math.min(box.getXsize(), Math.min(box.getYsize(), box.getZsize())) <= THIN && box.getYsize() > THIN
+                                && box.maxY <= y + 1) continue;                      // шибка — `blockCorners`; паркан вищий за свій блок — тримає зверху (Fij, 28.12: колода провалювалась крізь нього)
                         for (int k = 0; k < 4; k++) {                                // чотири верхні ребра
                             double ox = k == 0 ? -0.01 : k == 1 ? 0.01 : 0, oz = k == 2 ? -0.01 : k == 3 ? 0.01 : 0;
                             p.set(k == 1 ? box.maxX : box.minX, box.maxY, k == 3 ? box.maxZ : box.minZ);
                             q.set(k == 0 ? box.minX : box.maxX, box.maxY, k == 2 ? box.minZ : box.maxZ);
                             double mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2;
-                            if (solidAt(mx + ox, box.maxY - 0.01, mz + oz)) continue;           // далі така сама поверхня — не край
-                            if (solidAt(mx - ox, box.maxY + 0.01, mz - oz)) continue;           // згори інший блок
+                            if (solidTall(mx + ox, box.maxY - 0.01, mz + oz)) continue;           // далі така сама поверхня — не край
+                            if (solidTall(mx - ox, box.maxY + 0.01, mz - oz)) continue;           // згори інший блок
                             b.toLocal(p, lp);
                             b.toLocal(q, lq);
                             double t0 = 0, t1 = 1;                                    // частина ребра всередині бруска

@@ -110,6 +110,7 @@ public final class CarryClient {
         boolean click = false;
         while (KEY.consumeClick()) click = true;
         if (!click || waiting > 0 || mc.player.isSpectator()) return;
+        if (TurnClient.letGo()) { waiting = WAIT_TICKS; return; }
         if (Carrying.busy(mc.player)) { send(CarryPacket.Do.of(CarryPacket.TOSS)); return; }
         if (!mc.player.isShiftKeyDown()) return;
         Vec3 eye = mc.player.getEyePosition(), look = mc.player.getLookAngle();

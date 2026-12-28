@@ -84,9 +84,18 @@ public final class RigidBody {
     boolean slick;
 
     public void recompute() {
-        box = null;
         hard = null;
         dirty = false;
+        weigh();
+        if (mass <= 1e-9) return;
+        buildSamples();
+        buildGraph();
+        updateWorld();
+    }
+
+    /** Лише вага, її середина й інерція (деревина підсохла чи намокла) */
+    void weigh() {
+        box = null;
         mass = 0;
         leafMass = 0;
         com.zero();
@@ -114,8 +123,6 @@ public final class RigidBody {
         }
         iLocal.set(xx, xy, xz, xy, yy, yz, xz, yz, zz);
         iLocalInv.set(iLocal).invert();
-        buildSamples();
-        buildGraph();
         updateWorld();
     }
 

@@ -81,6 +81,9 @@ final class WholeLogs {
         Carve lo = first.carvedLo ? first.w.carve.grown(axis, 0, length - first.len(g)) : null;
         Carve hi = last.carvedHi ? last.w.carve.grown(axis, length - last.len(g), 0) : null;
         int rest = length % FULL;
+        com.gigongibus.hungrycows.weight.Moist moist = null;             // волога — порівну на весь відрізок
+        double wet = 0;
+        for (Seg s : run) { moist = wet == 0 ? s.part.moist() : com.gigongibus.hungrycows.weight.Moist.mix(moist, wet, s.part.moist(), s.part.vol); wet += s.part.vol; }
         boolean restLast = last.carvedHi && !first.carvedLo;             // коротке — на тому кінці, де зруб: решта колод рівні
         Vector3d start = new Vector3d(first.part.c);
         start.setComponent(g, first.part.c(g) - first.part.h(g));
@@ -97,12 +100,13 @@ final class WholeLogs {
                 if (end != null) w.cut |= (byte) (end.w.cut & 1 << f);
             }
             Carve c0 = lo == null ? null : lo.part(axis, length, at, n), c1 = hi == null ? null : hi.part(axis, length, at, n);
+            w.moist = moist;
             w.carve = c0 == null ? c1 : c1 == null ? c0 : c0.with(c1);
             Vector3d corner = new Vector3d(start).sub(0.5, 0.5, 0.5);
             corner.setComponent(g, start.get(g) + (at - pos) / (double) FULL);
             b.parts.add(n == FULL && w.carve == null
-                    ? Part.block(WoodPiece.block(w.wood, !first.bark).defaultBlockState().setValue(RotatedPillarBlock.AXIS, axis), corner, PhysicsWorld.LOG_MASS, false)
-                    : Part.piece(w, corner, PhysicsWorld.LOG_MASS));
+                    ? Part.log(WoodPiece.block(w.wood, !first.bark).defaultBlockState().setValue(RotatedPillarBlock.AXIS, axis), corner, moist)
+                    : Part.piece(w, corner));
             at += n;
         }
         return true;

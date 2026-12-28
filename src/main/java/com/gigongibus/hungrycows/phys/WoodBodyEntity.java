@@ -66,7 +66,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     public static final int GLIDE_TICKS = 14;           // повалене дерево: стільки тіків плавно довертається по сітці, потім стає блоками
     public static final int LEAVE_TICKS = 4;            // блоки вже стоять, а тіло ще стільки тіків видно: гра малює нові блоки не одразу, дерево блимало
     public static final int THUD_GAP = 6;              // гупає не частіше раз на 0,3 с
-    public static final double HEAVY = 20;             // така вага — найсильніше тремтіння землі (Fij «важче, гупає»: було 40)
+    public static final double HEAVY = 12;             // стільки тонн — найсильніше тремтіння землі (Fij «важче»: було 40, потім 20)
+    public static final double SHAKES = 2, DULL = 0.45;    // від стількох тонн земля здригається; від стількох гупає глухо
     public static final double PUNCH = 0.9;            // ЛКМ по шматку: поштовх (маса × бл./с; Fij «важче»: було 1,5)
     public static final int CREAK_EVERY = 9;           // поки хилиться на пні — тріщить
     public static final double LEAF_SHED = 0.25;       // листя обривається в польоті: частинок за тік на рад/с
@@ -301,6 +302,10 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         if (a > 1e-9 || a < -1e-9) q.premul(new Quaterniond().rotateAxis(a, w.x, w.y, w.z)).normalize();
     }
 
+    private final Pressing pressing = new Pressing();
+    final it.unimi.dsi.fastutil.longs.LongOpenHashSet dented = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();   // де вже примʼяло землю
+    private int denting;
+
     private int leaving;
 
     /** Стало блоками, лише домальовується */
@@ -374,6 +379,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             discard();
             return;
         }
+        if (tickCount % AIR_EVERY == 0) air();
         slide();
         if (!b.asleep) {
             world.crushPlants(this);
@@ -391,9 +397,15 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         setPos(b.pos.x, b.pos.y, b.pos.z);
         world.entities(this);
         b.asleepTicks = b.asleep ? b.asleepTicks + 1 : 0;
+        // тисне на те, на чому лежить (Fij, 28.12); поки тріщить — не застигає й блоками не стає
+        if (!b.asleep) pressing.clear(level, this);
+        else if (Math.floorMod(b.asleepTicks, Pressing.EVERY) == 1 && !b.inWater && !b.hinged) {
+            if (pressing.step(level, this, world.load(b))) { b.asleep = false; b.still = b.asleepTicks = 0; freeSince = tickCount; }
+            else if (pressing.busy()) b.asleepTicks = 1 - Pressing.EVERY;
+        }
         if ((laid || restsForever() && !b.hinged && !tied() && dragger == null) && !b.asleep && !b.inWater && tickCount - freeSince > MAX_AGE) { b.asleep = true; b.v.zero(); b.w.zero(); free(); }
         // на воді — завжди фізичне (Fij, 21.11): пливе, гойдається, тече за водою; блоками не стає
-        if (!b.inWater && ropeHorse == null && !tethered && (b.asleepTicks >= (kind == TREE && !turned ? TREE_REST_TICKS : PIECE_REST_TICKS) && !staysAsLies()
+        if (!b.inWater && ropeHorse == null && !tethered && dragger == null && (b.asleepTicks >= (kind == TREE && !turned ? TREE_REST_TICKS : PIECE_REST_TICKS) && !staysAsLies()
                 || !b.asleep && tickCount - freeSince > MAX_AGE)) {
             if (kind == PIECE || ++glide >= GLIDE_TICKS) { settleDown(); return; }
             if (glide == 0) {
@@ -405,13 +417,14 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             glide = -1;
             entityData.set(DATA_GLIDE, new CompoundTag());
         }
-        if (b.asleepTicks >= FREEZE_TICKS && canSettle()) {
+        if (denting > 0) { denting--; Dents.press(level, this); if (denting == 0) dented.clear(); }
+        if (b.asleepTicks >= FREEZE_TICKS && canSettle() && !pressing.busy()) {
             frozen = true;
             check = false;
             syncQ();
             return;
         }
-        if (kind == PIECE && !b.inWater && ropeHorse == null && !tethered && jammed(level)) {
+        if (kind == PIECE && !b.inWater && ropeHorse == null && !tethered && dragger == null && jammed(level)) {
             if (insideTicks < INSIDE_TICKS && staysAsLies()) { b.asleep = true; b.v.zero(); b.w.zero(); jamTicks = 0; }   // тремтить косо — хай уже лежить
             else { settleDown(); return; }
         }
@@ -510,10 +523,32 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                 && (laid || restsForever() || (kind == PIECE || body.leafMass <= 0) && turnToGrid() > SETTLE_TURN_DEG && !leaningChip());
     }
 
+    /**
+     * Скільки підсохло чи намокло, відколи дивились востаннє (Fij, 28.12), — і нова вага. Лежить на місці — усе однаково: просто неба, під
+     * дахом чи у воді; плаваюче — кожна частина за тим, чи вона у воді.
+     */
+    public void air() {
+        if (level().isClientSide || body.alive() == 0) return;
+        Vector3d c = body.comWorld(new Vector3d());
+        var where = com.gigongibus.hungrycows.weight.Moist.at(level(), BlockPos.containing(c.x, body.aabb()[4], c.z));
+        double was = 0, now = 0;
+        for (Part p : body.parts) {
+            if (p.gone || p.leaf) continue;
+            was += p.mass;
+            p.moist(com.gigongibus.hungrycows.weight.Moist.now(p.moist(), p.wet > 0.1 ? com.gigongibus.hungrycows.weight.Moist.Place.WATER : where));
+            now += p.mass;
+        }
+        if (Math.abs(now - was) > was * REWEIGH) body.weigh();
+    }
+
+    public static final double REWEIGH = 1e-4;         // вага змінилась хоч на таку частку — перерахувати
+    public static final int AIR_EVERY = 100;           // поки не застигло — сохне й мокне раз на стільки тіків
+
     /** Знову рахується */
     void thaw() {
         if (!frozen) return;
         frozen = false;
+        air();
         body.still = body.asleepTicks = 0;
         free();
         PhysicsWorld.of((ServerLevel) level()).recheck(this);
@@ -613,25 +648,56 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     /** Сервер: гравець узявся тягти (null — відпустив) */
     void setDragger(net.minecraft.server.level.ServerPlayer p, Vector3d local) {
         if (p == null && dragger != null) Trunk.slow(dragger, 0);
+        if (p == null) { helpers.keySet().forEach(o -> Trunk.slow(o, 0)); helpers.clear(); }
         dragger = p;
         dragGround = null;
         dragSpeed = 0;
         easePos = null;
-        CompoundTag t = new CompoundTag();
         if (p != null) {
             dragLocal.set(local);
-            t.putInt("P", p.getId());
-            t.putDouble("X", local.x);
-            t.putDouble("Y", local.y);
-            t.putDouble("Z", local.z);
-            moved = true;
+            if (kind == TREE && !turned) moved = true;             // окрему колоду переволочив — вона лишається звичайною
         }
-        entityData.set(DATA_DRAG, t);
+        syncDrag();
         thaw();
         body.asleep = false;
         body.landed = true;
         body.still = body.asleepTicks = 0;
         free();
+    }
+
+    /** Помічники (Fij, 28.12: «двоє гравців»): хто й за яке місце взявся */
+    final java.util.Map<net.minecraft.server.level.ServerPlayer, Vector3d> helpers = new java.util.LinkedHashMap<>();
+
+    void syncDrag() {
+        CompoundTag t = new CompoundTag();
+        if (dragger != null) {
+            grip(t, dragger, dragLocal);
+            ListTag l = new ListTag();
+            helpers.forEach((p, at) -> { CompoundTag x = new CompoundTag(); grip(x, p, at); l.add(x); });
+            if (!l.isEmpty()) t.put("Help", l);
+        }
+        entityData.set(DATA_DRAG, t);
+    }
+
+    private static void grip(CompoundTag t, Player p, Vector3d at) {
+        t.putInt("P", p.getId());
+        t.putDouble("X", at.x);
+        t.putDouble("Y", at.y);
+        t.putDouble("Z", at.z);
+    }
+
+    /** Чи цей гравець тягне (сам чи допомагає) і за яке місце взявся; і в гравця */
+    public boolean gripOf(int player, Vector3d local) {
+        CompoundTag t = entityData.get(DATA_DRAG);
+        if (!t.contains("P")) return false;
+        ListTag l = t.getList("Help", Tag.TAG_COMPOUND);
+        for (int i = -1; i < l.size(); i++) {
+            CompoundTag x = i < 0 ? t : l.getCompound(i);
+            if (x.getInt("P") != player) continue;
+            if (local != null) local.set(x.getDouble("X"), x.getDouble("Y"), x.getDouble("Z"));
+            return true;
+        }
+        return false;
     }
 
     /** Id гравця, що тягне (−1 — ніхто), і місце, за яке взявся (система тіла); і в гравця */
@@ -709,19 +775,21 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             if (!g.isAir()) level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, g), at.x, at.y, at.z,
                     (int) Math.min(30, 3 + energy / 4), 0.3, 0.05, 0.3, 0.1);
         }
+        if (ground != null && energy > Dents.ENERGY && denting == 0) denting = Dents.TICKS;
         float vol = (float) Math.min(3, 0.3 + energy / 25);           // Fij «гупає» (було / 40)
         if (body.mass >= 3) {
             level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CRACK.get(), SoundSource.BLOCKS, vol, 0.6F);
             level.playSound(null, pos, SoundEvents.GENERIC_BIG_FALL, SoundSource.BLOCKS, vol, 0.5F);
         }
         if (body.mass >= 3) level.playSound(null, pos, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, Math.min(1.5F, vol + 0.3F), 0.5F);
-        else level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.KNOCK.get(), SoundSource.BLOCKS, Math.min(1.5F, vol + 0.3F), 0.9F + level.random.nextFloat() * 0.25F);
+        else if (body.mass >= DULL) level.playSound(null, pos, SoundEvents.GENERIC_BIG_FALL, SoundSource.BLOCKS, vol, 0.6F);   // і одна колода — тонна: глухо
+        if (body.mass < 3) level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.KNOCK.get(), SoundSource.BLOCKS, Math.min(1.5F, vol + 0.3F), 0.9F + level.random.nextFloat() * 0.25F);
         if (!thudded && energy > 15) {
             CowHearing.onSound(level, "hungrycows:tree_fall", new Vec3(at.x, at.y, at.z), this, vol);
             thudded = true;
         }
         // земля здригається один раз — від першого великого удару (Fij: «екран бігає вгору-вниз» — раніше від кожного підскоку)
-        if (body.mass >= 4 && energy > 20 && !shook && (shook = true))
+        if (body.mass >= SHAKES && energy > 20 && !shook && (shook = true))
             entityData.set(DATA_THUD, ++thudSeq * 1000 + (int) Math.min(100, body.mass / HEAVY * 100 * Math.min(1, speed / 8)));
     }
 
@@ -750,6 +818,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
 
     private void layDown() {
         ServerLevel level = (ServerLevel) level();
+        air();
         RigidBody b = body;
         b.updateWorld();
         FallenLogs fallen = FallenLogs.get(level);
@@ -783,6 +852,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                         level.scheduleTick(cell, st.getBlock(), 1);     // листя саме перерахує відстань до колод
                         laid.add(cell);
                     }
+                    if (logPass) com.gigongibus.hungrycows.weight.WetLogs.put(level, cell, p.moist);
                     if (logPass && !plain) fallen.mark(cell);
                     if (logPass) placedAt.put(p, cell);
                     placed = true;
@@ -1191,7 +1261,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     /** Для тестів і команд: тіло в одному шматку */
     public static WoodBodyEntity spawnPiece(ServerLevel level, WoodPiece piece, Vector3d corner, Vector3d v, Vector3d w) {
         RigidBody b = new RigidBody();
-        b.parts.add(Part.piece(piece, new Vector3d(), PhysicsWorld.LOG_MASS));
+        b.parts.add(Part.piece(piece, new Vector3d()));
         b.pos.set(corner);
         b.recompute();
         b.v.set(v);

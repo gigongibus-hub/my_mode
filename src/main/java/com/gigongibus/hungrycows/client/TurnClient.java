@@ -129,6 +129,13 @@ public final class TurnClient {
         return true;
     }
 
+    /** R, поки волочить, — теж відпустити */
+    public static boolean letGo() {
+        if (dragged == null) return false;
+        send(TurnPacket.STOP, -1, BlockPos.ZERO, (byte) 0);
+        return true;
+    }
+
     private static void send(byte what, int entity, BlockPos pos, byte keys) {
         ModNetwork.CHANNEL.sendToServer(new TurnPacket(what, entity, pos, keys));
     }
@@ -142,7 +149,7 @@ public final class TurnClient {
         if (waiting > 0) waiting--;
         for (WoodBodyEntity b : BodyCollision.near(mc.level, mc.player.getBoundingBox().inflate(Turning.REACH + 2)))
             if (b.holderId() == mc.player.getId()) held = b;
-            else if (b.draggerId(null) == mc.player.getId()) dragged = b;
+            else if (b.gripOf(mc.player.getId(), null)) dragged = b;
         if (dragged != null) { mc.player.setSprinting(false); stayClose(mc.player, dragged); return; }
         if (held == null) { sent = 0; return; }
         waiting = 0;
@@ -161,7 +168,7 @@ public final class TurnClient {
     /** Руки не гумові (Fij, 27.12): від стовбура, який тягне, гравець не відходить далі, ніж дістає, — іде разом із ним */
     private static void stayClose(net.minecraft.world.entity.player.Player p, WoodBodyEntity b) {
         Vector3d local = new Vector3d();
-        if (b.draggerId(local) < 0) return;
+        if (!b.gripOf(p.getId(), local)) return;
         Vector3d k = b.body.toWorld(local.x, local.y, local.z, new Vector3d());
         double dx = p.getX() - k.x, dz = p.getZ() - k.z, dist = Math.hypot(dx, dz);
         if (dist < 1e-3) return;
@@ -189,7 +196,7 @@ public final class TurnClient {
         if (b == null || b.isRemoved() || mc.player == null || mc.isPaused()) return;
         float part = e.renderTickTime;
         Vector3d k = new Vector3d();
-        if (b.draggerId(k) < 0) return;
+        if (!b.gripOf(mc.player.getId(), k)) return;
         Vec3 at = b.getPosition(part), me = mc.player.getPosition(part);
         new org.joml.Quaterniond(new org.joml.Quaternionf(b.prevQ).slerp(b.curQ, part)).transform(k);
         float to = (float) Math.toDegrees(Math.atan2(at.z + k.z - me.z, at.x + k.x - me.x)) - 90;
@@ -208,7 +215,7 @@ public final class TurnClient {
 
     /** Чи тягне цей гравець стовбур (для пози — і чужих) */
     private static boolean drags(net.minecraft.world.entity.Entity p) {
-        for (WoodBodyEntity b : BodyCollision.near(p.level(), p.getBoundingBox().inflate(Trunk.HOLD_MAX + Trunk.SLIP))) if (b.draggerId(null) == p.getId()) return true;
+        for (WoodBodyEntity b : BodyCollision.near(p.level(), p.getBoundingBox().inflate(Trunk.HOLD_MAX + Trunk.SLIP))) if (b.gripOf(p.getId(), null)) return true;
         return false;
     }
 

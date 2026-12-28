@@ -206,6 +206,7 @@ public class HungryCowPlaceTests {
         BlockPos at = new BlockPos(4, 2, 4), o = h.absolutePos(BlockPos.ZERO);
         h.setBlock(at, com.gigongibus.hungrycows.chop.Chopping.WOOD_PILE.get());
         ((WoodPileBlockEntity) h.getBlockEntity(at)).pieces().add(new WoodPiece(0, 0, 0, 12, 16, 16, Direction.Axis.Y));
+        ((WoodPileBlockEntity) h.getBlockEntity(at)).pieces().get(0).moist = com.gigongibus.hungrycows.weight.Moist.of(0);   // сухий: свіжий заважкий (Fij, 28.12)
         look(h, p, new Vec3(4.4, 2, 2.4), new Vec3(4.4, 2.5, 4));
         p.setShiftKeyDown(true);
         boolean took = com.gigongibus.hungrycows.carry.Carrying.take(p, h.absolutePos(at));

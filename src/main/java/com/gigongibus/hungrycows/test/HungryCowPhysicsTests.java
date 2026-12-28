@@ -728,7 +728,7 @@ public class HungryCowPhysicsTests {
             double[] pb = piece.isRemoved() ? null : piece.body.aabb();
             LOG.info("[тест] logFloats: колода фізична {}, у воді {}, над водою {} / під водою {} (найнижче {} під водою), спить {}; шматок фізичний {}, над водою {}",
                     !log.isRemoved(), log.body.inWater, above, below, surface - low[0], log.body.asleep, !piece.isRemoved(), pb == null ? -1 : pb[4] - surface);
-            boolean ok = !log.isRemoved() && log.body.inWater && above > 0.15 && above < 0.6 && !piece.isRemoved() && pb[4] - surface > 0;
+            boolean ok = !log.isRemoved() && log.body.inWater && above > 0.01 && above < 0.6 && !piece.isRemoved() && pb[4] - surface > 0;
             log.discard();
             piece.discard();
             for (int x = 2; x <= 12; x++) for (int z = 2; z <= 12; z++) for (int y = 0; y <= 1; y++)

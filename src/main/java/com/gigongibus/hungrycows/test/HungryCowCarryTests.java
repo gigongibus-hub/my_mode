@@ -102,6 +102,7 @@ public class HungryCowCarryTests {
         TestWorld.calm(h);
         BlockPos at = new BlockPos(4, 2, 7), to = new BlockPos(4, 1, 9);
         h.setBlock(at, Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X));
+        com.gigongibus.hungrycows.weight.WetLogs.put(h.getLevel(), h.absolutePos(at), com.gigongibus.hungrycows.weight.Moist.of(0));       // суха: свіжу не підняти (Fij, 28.12)
         var p = player(h, "carry_take", at, ItemStack.EMPTY);
         double was = p.getAttributeValue(Attributes.MOVEMENT_SPEED);
         p.setShiftKeyDown(false);
@@ -131,6 +132,7 @@ public class HungryCowCarryTests {
             // ударили (урон справжньою подією — тестовий гравець невразливий)
             BlockPos third = new BlockPos(4, 2, 12);
             h.setBlock(third, Blocks.OAK_LOG);
+            com.gigongibus.hungrycows.weight.WetLogs.put(h.getLevel(), h.absolutePos(third), com.gigongibus.hungrycows.weight.Moist.of(0));
             look(p, h.absolutePos(third));
             boolean t3 = Carrying.take(p, h.absolutePos(third));
             net.minecraftforge.common.ForgeHooks.onLivingDamage(p, h.getLevel().damageSources().starve(), 1);
@@ -142,7 +144,7 @@ public class HungryCowCarryTests {
                     standing, took, gone, slow, back, placed, there, empty, again, far, lies, starving, dropped, body);
             HungryCowFellTests.clear(h, 0);
             h.assertTrue(!standing && took && gone, "не взялась (або взялась не присівши)");
-            h.assertTrue(Math.abs(slow - (1 - Carrying.SLOW_FULL)) < 0.01 && Math.abs(back - 1) < 0.01, "швидкість: " + slow + " / " + back);
+            h.assertTrue(Math.abs(slow - (1 - Carrying.slow(com.gigongibus.hungrycows.weight.WoodWeight.SPRUCE_DRY))) < 0.01 && Math.abs(back - 1) < 0.01, "швидкість: " + slow + " / " + back);
             h.assertTrue(placed && there && empty, "не поставилась блоком");
             h.assertTrue(again && far > 2, "не кинулась: " + far);
             h.assertTrue(t3 && starving && dropped && body == 1, "від удару не випала");
@@ -180,11 +182,12 @@ public class HungryCowCarryTests {
                 h.setBlock(at, Blocks.AIR);
             }
         }
-        // в'язанка на 3/4 блока
+        // в'язанка на 3/4 блока (суха)
         h.setBlock(at, Chopping.WOOD_PILE.get());
         var pile = (WoodPileBlockEntity) h.getBlockEntity(at);
         pile.pieces().add(new WoodPiece(0, 0, 0, 8, 16, 16, Direction.Axis.Y));
         pile.pieces().add(new WoodPiece(8, 0, 0, 4, 16, 16, Direction.Axis.Y));
+        for (WoodPiece w : pile.pieces()) w.moist = com.gigongibus.hungrycows.weight.Moist.of(0);
         pile.setStrings(WoodPileBlockEntity.STRINGS_TO_TIE);
         p.setShiftKeyDown(true);
         boolean bundle = Carrying.take(p, abs), bundleBack = Carrying.place(p, top(abs.below())) && h.getBlockEntity(at) instanceof WoodPileBlockEntity b && b.tied() && b.pieces().size() == 2;

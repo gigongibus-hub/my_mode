@@ -82,8 +82,14 @@ public class WoodPieceItem extends Item {
     }
 
     private static void setLooks(ItemStack s, int[] l) {
+        setLooks(s, l, base(s).moist);
+    }
+
+    private static void setLooks(ItemStack s, int[] l, com.gigongibus.hungrycows.weight.Moist moist) {
         if (s.isEmpty() || l.length == 0) return;
-        s.getOrCreateTag().put("Piece", base(s).withLook(l[l.length - 1]).save());
+        WoodPiece top = base(s).withLook(l[l.length - 1]);
+        top.moist = moist;
+        s.getOrCreateTag().put("Piece", top.save());
         if (java.util.Arrays.stream(l).distinct().count() < 2) s.getTag().remove("Looks");
         else s.getTag().putIntArray("Looks", l);
     }
@@ -94,7 +100,8 @@ public class WoodPieceItem extends Item {
         int had = into.getCount() - moved;
         int[] a = had > 0 ? looks(into, had) : new int[0], b = looks(from, fromCount), l = java.util.Arrays.copyOf(a, had + moved);
         System.arraycopy(b, b.length - moved, l, had, moved);
-        setLooks(into, l);
+        // волога в стосі порівну (Fij, 28.12)
+        setLooks(into, l, had > 0 ? com.gigongibus.hungrycows.weight.Moist.mix(base(into).moist, had, base(from).moist, moved) : base(from).moist);
     }
 
     /** Перекласти до max штук з from в into; скільки переклало */

@@ -78,6 +78,14 @@ public class WoodPileBlockEntity extends BlockEntity {
         else changed();
     }
 
+    /** Скільки підсохли чи намокли, відколи дивились востаннє (Fij, 28.12) */
+    public void air() {
+        if (level == null || level.isClientSide) return;
+        var where = com.gigongibus.hungrycows.weight.Moist.at(level, worldPosition);
+        for (WoodPiece p : pieces) p.moist = com.gigongibus.hungrycows.weight.Moist.now(p.moist, where);
+        setChanged();
+    }
+
     public void changed() {
         settle();
         shape = null;

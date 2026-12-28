@@ -50,7 +50,12 @@ public final class Trunk {
     public static final double ICE_SPEED = 3.6;          // легке по льоду, бл./с …
     public static final double SNOW_SPEED = 0.75;        // … по снігу
     public static final double DRAG_MASS = 6;            // стільки колод — удвічі повільніше, 12 — утричі … (Fij, 27.12: «що більше, то слабкіше»)
-    public static final double ICE_FRICTION = 0.04, SNOW_FRICTION = 0.12;   // тертя, поки тягнуть
+    public static final double ICE_FRICTION = 0.04, SNOW_FRICTION = 0.12, GROUND_FRICTION = 0.2;   // тертя, поки тягнуть
+    // СИЛА ОДНІЄЇ ЛЮДИНИ (Fij, 28.12: «реальна тяжкість»): важче — ні з місця; двоє гравців тягнуть удвічі більше, далі — розрубати чи кінь
+    public static final double ICE_MOST = 16, SNOW_MOST = 9, GROUND_MOST = 1.1;   // тонн на лід / сніг / землю
+    public static final double GROUND_SPEED = 0.8, GROUND_FASTEST = 1.4;   // одну тонну по землі, бл./с; легше — швидше, але не більше
+    public static final double STRAIN = 0.35;            // що ближче до межі сили, то повільніше: на межі — така частка швидкості
+    public static final double HIT_MOST = 16;            // удар кулаком важчого не зрушить зовсім
     // Fij (27.12): «камера сильно трясеться», «тягнути можна лише з одної сторони»: стовбур їде за гравцем рівно, без ривків, і з будь-якого боку
     public static final double HOLD_MIN = 0.6, HOLD_MAX = 2.8;   // відстань від гравця до місця, за яке взявся (бл., по землі), — у цих межах
     // Fij (27.12): «гравець занадто далеко відходить, а повинен прямо біля нього стояти», «штовхає — відводить убік», «сильно заносить»
@@ -132,6 +137,7 @@ public final class Trunk {
             b.impulse(new Vector3d(u).mul(PUSH_FALLING * strength), new Vector3d(at.x, at.y, at.z), b.comWorld(new Vector3d()));
             return true;
         }
+        if (b.mass > HIT_MOST) return false;                       // заважке — лише глухий стук (Fij, 28.12)
         if (ground(level, b)[0] > SLIDE_SHARE) {                   // на льоду — їде
             double v = Math.min(ICE_HIT_MAX, ICE_HIT / (1 + b.mass)) * strength;
             e.fall();
@@ -179,7 +185,7 @@ public final class Trunk {
     }
 
     /** Низ частини у світі (c — її середина) */
-    private static double low(RigidBody b, Part p, Vector3d c) {
+    static double low(RigidBody b, Part p, Vector3d c) {
         return c.y - Math.abs(b.rot.m01()) * p.hx - Math.abs(b.rot.m11()) * p.hy - Math.abs(b.rot.m21()) * p.hz;
     }
 
@@ -264,6 +270,51 @@ public final class Trunk {
         return g[0] + g[1] > SLIDE_SHARE;
     }
 
+    /** Найбільша швидкість, з якою стільки людей зрушить це тіло на такій землі (бл./с); 0 — не зрушить */
+    public static double pace(double[] g, double mass, int people) {
+        double slick = g[0] + g[1], most, v;
+        if (slick > SLIDE_SHARE) {
+            most = (ICE_MOST * g[0] + SNOW_MOST * g[1]) / slick * people;
+            v = (ICE_SPEED * g[0] + SNOW_SPEED * g[1]) / slick / (1 + mass / people / DRAG_MASS);
+        } else {
+            most = GROUND_MOST * people;
+            v = Math.min(GROUND_FASTEST, GROUND_SPEED * people / Math.max(1e-3, mass));
+        }
+        if (mass > most) return 0;
+        double k = mass / most;
+        return v * (1 - (1 - STRAIN) * Math.max(0, (k - 0.5) * 2));
+    }
+
+    /** Присів + R: підняти заважко — узятись і волочити за собою, хоч і по землі. false — і так не зрушить */
+    public static boolean haul(ServerPlayer p, WoodBodyEntity e) {
+        if (e.isRemoved() || e.left() || e.holder != null || e.body.hinged || e.tied()) return false;
+        if (!p.getMainHandItem().isEmpty() && !Chopping.holdsAxe(p)) return false;
+        if (e.dragger != null) return e.dragger != p && help(p, e);
+        return pace(ground(p.serverLevel(), e.body), e.body.mass, 1) > 0 && grab(p, e);
+    }
+
+    /** Ще один гравець береться за той самий стовбур: удвох — сильніші */
+    static boolean help(ServerPlayer p, WoodBodyEntity e) {
+        double[] h = pickWood(p, e);
+        if (h == null || p.isPassenger() || !able(p, e)) return false;
+        Vec3 at = p.getEyePosition().add(p.getLookAngle().scale(h[1]));
+        e.helpers.put(p, e.body.toLocal(new Vector3d(at.x, at.y, at.z), new Vector3d()));
+        e.syncDrag();
+        e.level().playSound(null, BlockPos.containing(at), SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 0.7F, 0.7F);
+        return true;
+    }
+
+    /** Помічники, що відійшли чи відпустили, — більше не рахуються */
+    private static void checkHelpers(WoodBodyEntity e) {
+        boolean gone = e.helpers.entrySet().removeIf(x -> {
+            Vector3d k = e.body.toWorld(x.getValue().x, x.getValue().y, x.getValue().z, new Vector3d());
+            if (able(x.getKey(), e) && Math.hypot(k.x - x.getKey().getX(), k.z - x.getKey().getZ()) < HOLD_MAX + SLIP) return false;
+            slow(x.getKey(), 0);
+            return true;
+        });
+        if (gone) e.syncDrag();
+    }
+
     /** Узятись за стовбур, що лежить на льоду чи снігу */
     static boolean grab(ServerPlayer p, WoodBodyEntity e) {
         double[] h = pickWood(p, e);
@@ -314,13 +365,17 @@ public final class Trunk {
         Vector3d knot = b.toWorld(e.dragLocal.x, e.dragLocal.y, e.dragLocal.z, new Vector3d());
         Vector3d n = new Vector3d(p.getX() - knot.x, 0, p.getZ() - knot.z);
         double dist = n.length();
+        if (!e.helpers.isEmpty()) checkHelpers(e);
         if (!able(p, e) || e.tied() || dist > e.dragHold + SLIP || Math.abs(knot.y - p.getY() - 0.7) > 3) { e.setDragger(null, null); return null; }
         boolean first = e.dragGround == null;
         if (level.getGameTime() % 5 == 0 || first) e.dragGround = ground(level, b);
         double[] g = e.dragGround;
-        double slick = g[0] + g[1], max = slick <= SLIDE_SHARE ? 0 : (ICE_SPEED * g[0] + SNOW_SPEED * g[1]) / slick / (1 + b.mass / DRAG_MASS);
+        double max = pace(g, b.mass, 1 + e.helpers.size());
         e.dragMax = first || max == 0 ? max : e.dragMax + (max - e.dragMax) * SPEED_EASE;
         slow(p, 1 - Math.max(STUCK_WALK, e.dragMax) / WALK);
+        double load = max <= 0 ? 1 : Math.min(1, 0.4 + 0.6 * b.mass / (1 + e.helpers.size()) / (g[0] + g[1] > SLIDE_SHARE ? ICE_MOST : GROUND_MOST));
+        com.gigongibus.hungrycows.carry.Carrying.toil(p, load);
+        for (ServerPlayer o : e.helpers.keySet()) { slow(o, 1 - Math.max(STUCK_WALK, e.dragMax) / WALK); com.gigongibus.hungrycows.carry.Carrying.toil(o, load); }
         double near = near(b, e.dragLocal, p.position());
         if (max > 0 && dist < e.dragHold + STRETCH) e.dragHold = Math.max(near, Math.min(dist, e.dragHold - CLOSER / 20));
         double off = dist - e.dragHold, away = Math.signum(off) * Math.max(0, Math.abs(off) - SLACK);
@@ -357,7 +412,8 @@ public final class Trunk {
     /** Тертя під тілом, поки його тягнуть (−1 — звичайне) */
     static double friction(WoodBodyEntity e) {
         double[] g = e.dragGround;
-        return e.dragger == null || g == null || g[0] + g[1] <= SLIDE_SHARE ? -1 : g[0] >= g[1] ? ICE_FRICTION : SNOW_FRICTION;
+        if (e.dragger == null || g == null) return -1;
+        return g[0] + g[1] <= SLIDE_SHARE ? GROUND_FRICTION : g[0] >= g[1] ? ICE_FRICTION : SNOW_FRICTION;
     }
 
     /** За підкрок, разом із дотиками: місце, за яке взявся, їде до гравця (n) рівно зі швидкістю speed — і не швидше, щоб не наїхало */
@@ -389,7 +445,11 @@ public final class Trunk {
     /** З-під стовбура летить сніг чи крига, шурхоче */
     private static void scrape(ServerLevel level, RigidBody b, double[] g) {
         BlockState under = (g[0] >= g[1] ? net.minecraft.world.level.block.Blocks.ICE : net.minecraft.world.level.block.Blocks.SNOW_BLOCK).defaultBlockState();
-        Vector3d c = new Vector3d();
+        Vector3d c = b.comWorld(new Vector3d());
+        if (g[0] + g[1] <= SLIDE_SHARE) {                          // по землі — те, що справді під ним
+            BlockState s = level.getBlockState(BlockPos.containing(c.x, b.aabb()[1] - 0.1, c.z));
+            if (!s.isAir()) under = s;
+        }
         for (Part p : b.parts) {
             if (p.gone || p.leaf || level.random.nextInt(3) > 0) continue;
             b.toWorld(p.c.x, p.c.y, p.c.z, c);

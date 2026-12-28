@@ -23,6 +23,7 @@ public final class Turning {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final double TURN_SPEED = 90;       // градусів за секунду (легке, до однієї колоди)
     public static final double MAX_MASS = 8;          // важче (колод) руками не повернути — спершу розрубай
+    public static final double TOO_HEAVY = 15;        // тонн: таке дерево людина й по колу не зрушить (Fij, 28.12)
     public static final double REACH = 6;             // далі від гравця (бл.) — випускає
     public static final double LIFT = 0.04;           // поки тримає, ледь припіднято над землею (бл.)
     public static final double SHIFT_MAX = 0.6;       // заважають сусіди — відсувається вбік щонайбільше на стільки (за тік — до MOVE_SPEED)
@@ -44,12 +45,14 @@ public final class Turning {
 
     /** Взяти фізичне тіло */
     public static boolean hold(ServerPlayer p, WoodBodyEntity e) {
+        if (e.dragger != null && e.dragger != p && ready(p) && !e.isRemoved() && !far(p, e)) return Trunk.help(p, e);   // удвох — сильніші (Fij, 28.12)
         if (!ready(p) || e.isRemoved() || e.left() || e.holder != null || e.dragger != null || e.body.hinged || e.ropeHorse != null || e.tethered || !e.ties.isEmpty()) return false;
         if (e.body.dirty) e.body.recompute();
         if (far(p, e)) return false;
         // цілий стовбур на льоду чи снігу — тягти за собою; на землі — лише крутити по колу (Fij, 27.12)
         if (e.kind == WoodBodyEntity.TREE && Trunk.slides(p.serverLevel(), e.body)) return Trunk.grab(p, e);
-        if (e.body.mass > MAX_MASS && e.kind != WoodBodyEntity.TREE) {                                 // заважка: лише рипнула
+        e.air();
+        if (e.body.mass > MAX_MASS && e.kind != WoodBodyEntity.TREE || e.body.mass > TOO_HEAVY) {     // заважка: лише рипнула
             e.level().playSound(null, e.blockPosition(), SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 0.8F, 0.5F);
             return false;
         }
@@ -67,6 +70,12 @@ public final class Turning {
 
     /** Взяти те, що стоїть блоком: шматок з купи, цілу колоду (`freeLog`) або колоду поваленого дерева (її — порожньою рукою). null — нема чого */
     public static WoodBodyEntity hold(ServerPlayer p, BlockPos pos) {
+        WoodBodyEntity e = lift(p, pos);
+        return e != null && hold(p, e) ? e : null;
+    }
+
+    /** Те саме, але лише перетворити на тіло (хто й що з ним робитиме — окремо) */
+    public static WoodBodyEntity lift(ServerPlayer p, BlockPos pos) {
         ServerLevel level = p.serverLevel();
         if (!ready(p) || !level.hasChunkAt(pos) || p.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) > REACH + 1 || !level.mayInteract(p, pos)) return null;
         WoodBodyEntity e;
@@ -74,6 +83,7 @@ public final class Turning {
             if (pile.strings() > 0) return null;
             int[] hit = Chopping.pick(pile.pieces(), pos, p.getEyePosition(), p.getLookAngle());
             if (hit == null) return null;
+            pile.air();
             WoodPiece w = pile.pieces().remove(hit[0]);
             if (pile.pieces().isEmpty()) level.removeBlock(pos, false);
             else pile.changed();
@@ -85,10 +95,10 @@ public final class Turning {
                 e = Physics.wake(level, pos, Vec3.ZERO, Vec3.atCenterOf(pos));
                 if (e == null) return null;
                 e.turned = e.body.parts.size() == 1;
-                return hold(p, e) ? e : null;
+                return e;
             }
             RigidBody b = new RigidBody();
-            b.parts.add(Part.block(level.getBlockState(pos), new Vector3d(), PhysicsWorld.LOG_MASS, false));
+            b.parts.add(Part.log(level.getBlockState(pos), new Vector3d(), com.gigongibus.hungrycows.weight.WetLogs.take(level, pos)));
             b.pos.set(pos.getX(), pos.getY(), pos.getZ());
             b.recompute();
             level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
@@ -98,7 +108,7 @@ public final class Turning {
             level.addFreshEntity(e);
         }
         PhysicsWorld.of(level).wakeNear(pos);
-        return hold(p, e) ? e : null;
+        return e;
     }
 
     /** Випустити все, що тримає гравець */
@@ -106,6 +116,7 @@ public final class Turning {
         for (WoodBodyEntity e : PhysicsWorld.of(p.serverLevel()).bodies()) {
             if (e.holder == p) e.setHolder(null);
             if (e.dragger == p) e.setDragger(null, null);
+            if (e.helpers.remove(p) != null) { Trunk.slow(p, 0); e.syncDrag(); }
         }
     }
 

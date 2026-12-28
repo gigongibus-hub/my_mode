@@ -459,10 +459,10 @@ public final class Felling {
         for (BlockPos p : tree.logs) body.parts.add(logPart(level, p, new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o)));
         for (BlockPos c : tree.cuts) {                                  // обрубок над зарубкою — частина дерева
             if (level.getBlockEntity(c) instanceof FellingCutBlockEntity cb)
-                body.parts.add(Part.piece(cb.part(true), new Vector3d(c.getX(), c.getY(), c.getZ()).sub(o), PhysicsWorld.LOG_MASS));
+                body.parts.add(Part.piece(cb.part(true), new Vector3d(c.getX(), c.getY(), c.getZ()).sub(o)));
         }
         for (BlockPos p : tree.leaves)
-            body.parts.add(Part.block(level.getBlockState(p), new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o), PhysicsWorld.LEAF_MASS, true));
+            body.parts.add(Part.leaf(level.getBlockState(p), new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o)));
         lift(level, tree);
         for (BlockPos c : tree.cuts) if (level.getBlockEntity(c) instanceof FellingCutBlockEntity cb) cb.fell();
         body.pos.set(o);
@@ -484,8 +484,8 @@ public final class Felling {
 
     /** Колода дерева, що падає: ціла — блоком, із зарубкою чи пень угорі — шматком з тим самим зрубом */
     private static Part logPart(ServerLevel level, BlockPos p, Vector3d corner) {
-        return level.getBlockEntity(p) instanceof FellingCutBlockEntity c ? Part.piece(c.rest(), corner, PhysicsWorld.LOG_MASS)
-                : Part.block(level.getBlockState(p), corner, PhysicsWorld.LOG_MASS, false);
+        return level.getBlockEntity(p) instanceof FellingCutBlockEntity c ? Part.piece(c.rest(), corner)
+                : Part.log(level.getBlockState(p), corner, null);
     }
 
     /** Гілка перерубана (Fij, 26.12): усе, що трималось лише за неї, падає вільно, без шарніра; на дереві лишається цурпалок */
@@ -493,9 +493,9 @@ public final class Felling {
         Vector3d o = new Vector3d(pos.getX(), pos.getY(), pos.getZ());
         RigidBody body = new RigidBody();
         for (BlockPos p : tree.logs) body.parts.add(logPart(level, p, new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o)));
-        body.parts.add(Part.piece(be.part(tree.hiFalls), new Vector3d(), PhysicsWorld.LOG_MASS));
+        body.parts.add(Part.piece(be.part(tree.hiFalls), new Vector3d()));
         for (BlockPos p : tree.leaves)
-            body.parts.add(Part.block(level.getBlockState(p), new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o), PhysicsWorld.LEAF_MASS, true));
+            body.parts.add(Part.leaf(level.getBlockState(p), new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o)));
         lift(level, tree);
         be.fell(!tree.hiFalls);
         body.pos.set(o);
@@ -609,7 +609,7 @@ public final class Felling {
         RigidBody body = new RigidBody();
         for (BlockPos p : tree.logs) body.parts.add(logPart(level, p, new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o)));
         for (BlockPos p : tree.leaves)
-            body.parts.add(Part.block(level.getBlockState(p), new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o), PhysicsWorld.LEAF_MASS, true));
+            body.parts.add(Part.leaf(level.getBlockState(p), new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o)));
         lift(level, tree);
         body.pos.set(o);
         body.recompute();

@@ -352,6 +352,16 @@ public final class ChopClient {
 
     /** Шкала сили біля прицілу (сама сила — без цифр): знизу вгору, колір від зеленого до червоного */
     public static void registerOverlay(RegisterGuiOverlaysEvent e) {
+        // ТЕСТОВЕ (Fij, 28.12): вага й вологість того, на що дивишся
+        e.registerAbove(VanillaGuiOverlay.CROSSHAIR.id(), "wood_weight", (gui, g, partial, w, h) -> {
+            var line = com.gigongibus.hungrycows.weight.WoodInfo.shown;
+            Minecraft mc = Minecraft.getInstance();
+            if (!com.gigongibus.hungrycows.weight.WoodWeight.SHOW_NUMBERS || mc.options.hideGui || line.getString().isEmpty()
+                    || System.nanoTime() - com.gigongibus.hungrycows.weight.WoodInfo.shownAt > 4e9) return;
+            int half = mc.font.width(line) / 2, y = h / 2 + 14;
+            g.fill(w / 2 - half - 3, y - 2, w / 2 + half + 3, y + 10, 0x70000000);
+            g.drawString(mc.font, line, w / 2 - half, y, 0xFFE8E0D0, false);
+        });
         e.registerAbove(VanillaGuiOverlay.CROSSHAIR.id(), "chop_gauge", (gui, g, partial, w, h) -> {
             if (!charging || away > 0) return;
             int x = w / 2 + BAR_DX, y = h / 2 - BAR_H / 2, fill = Math.round(power * BAR_H);

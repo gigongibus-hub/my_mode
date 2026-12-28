@@ -719,6 +719,7 @@ public class ModForgeEvents {
         if (event.phase == TickEvent.Phase.END && event.level instanceof ServerLevel level) {
             VillageCows.tick(level);
             WorldClock.tick(level);
+            com.gigongibus.hungrycows.weight.WoodClock.tick(level);
             Regrowth.tick(level);
             GrassSpread.tick(level);
             if (level.getGameTime() % CowSmell.TRAIL_EVERY == 0) CowSmell.recordTrails(level);   // сліди запаху
