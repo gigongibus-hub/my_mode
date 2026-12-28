@@ -635,12 +635,14 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         // як пружина без перегойдування: рушає й спиняється плавно, новий удар лише відсуває ціль
         double k = Trunk.EASE;
         Vector3d left = new Vector3d(easePos).sub(body.pos), turn = turnTo(body.q, easeQ);
-        easeV.fma(k * k, left).fma(-2 * k, easeV);
-        easeW.fma(k * k, turn).fma(-2 * k, easeW);
+        easeV.mul(1 - 2 * k).fma(k * k, left);
+        easeW.mul(1 - 2 * k).fma(k * k, turn);
         if (left.length() + turn.length() + easeV.length() + easeW.length() < 1e-3) {
             Vector3d to = easePos;
             easePos = null;
             moveTo(to, easeQ);
+            // лежить твердо (`balanced` вище) — спинилось і все; фізика, прокинувшись, ще совала його туди-сюди на третину пікселя (Fij, 28.12: «скаче»)
+            body.asleep = true;
             return true;
         }
         body.pos.add(easeV);
