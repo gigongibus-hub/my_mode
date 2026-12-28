@@ -103,7 +103,7 @@ public class HungryCowWeightTests {
         h.succeed();
     }
 
-    // 2. Свіжу колоду не підняти — береться й волочиться по землі; відпустив — знову блок; суху — піднімає
+    // 2. Цілу свіжу колоду піднімає (Fij, 28.12); волочити її по землі теж можна, відпустив — знову блок; суху піднімає теж
     @GameTest(template = "arena", batch = "trunk_weight_haul", timeoutTicks = 400)
     public static void freshLogDraggedDryLifted(GameTestHelper h) {
         TestWorld.calm(h);
@@ -116,7 +116,15 @@ public class HungryCowWeightTests {
         p.setPos(abs.getX() - 0.8, abs.getY(), abs.getZ() + 0.5);
         p.setShiftKeyDown(true);
         look(p, new Vector3d(abs.getX() + 0.5, abs.getY() + 0.5, abs.getZ() + 0.5));
-        boolean took = Carrying.take(p, abs), hands = Carrying.busy(p);
+        boolean fresh = Carrying.take(p, abs) && Carrying.busy(p);
+        double full = WoodWeight.kg(Carrying.held(p)), laden = p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+        Carrying.drop(p);
+        HungryCowFellTests.clear(h, 0);
+        h.assertTrue(fresh && Math.abs(full - WoodWeight.OAK_WET) < 2, "свіжу цілу не підняв: " + fresh + ", " + full + " кг, швидкість " + laden);
+        h.setBlock(at, Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X));
+        WetLogs.put(lvl, abs, Moist.fresh());
+        WoodBodyEntity up = Turning.lift(p, abs);
+        boolean took = up != null && Trunk.haul(p, up), hands = Carrying.busy(p);
         p.setShiftKeyDown(false);
         var l = lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(abs).inflate(1));
         h.assertTrue(took && !hands && l.size() == 1 && l.get(0).draggerId(null) == p.getId(), "свіжа колода: узяв " + took + ", у руках " + hands + ", тіл " + l.size());

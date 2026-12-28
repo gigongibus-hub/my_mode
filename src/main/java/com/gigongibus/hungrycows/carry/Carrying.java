@@ -80,7 +80,7 @@ public final class Carrying {
     // ================= ТАБЛИЦЯ ЧИСЕЛ (ПРОПОЗИЦІЯ) =================
     public static final float POCKET_MAX = 0.5F;          // частка блока, яка ще влазить в інвентар (Fij: 50% і менше)
     // за вагою (Fij, 28.12: «реальна тяжкість»)
-    public static final double LIFT_MAX = 700;            // кг — більше сам не піднімеш, лише волочити: свіжа колода — ні, висушена дубова — так
+    public static final double LIFT_MAX = 1100;           // кг — найважчий вантаж: будь-яка ціла колода, і свіжа (Fij, 28.12: «не просив прибрати»); більше — лише волочити
     public static final double SLOW_FROM = 250, SLOW_LIGHT = 0.10;   // від стількох кг повільніший на стільки …
     public static final double SLOW_HEAVY = 0.45;         // … а з LIFT_MAX — на стільки
     public static final double TIRE_PER_BLOCK = 0.1;      // голодніє: за блок ходи з вантажем LIFT_MAX (біг без вантажу — 0,1)
