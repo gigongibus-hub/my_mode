@@ -178,6 +178,10 @@ public final class Chopping {
         double px = (hit.x - pos.getX()) * 16 - face.getStepX() * 0.01, py = (hit.y - pos.getY()) * 16 - face.getStepY() * 0.01,
                 pz = (hit.z - pos.getZ()) * 16 - face.getStepZ() * 0.01;
         for (int i = pieces.size() - 1; i >= 0; i--) if (pieces.get(i).contains(px, py, pz, 0.02)) return i;
+        for (int i = pieces.size() - 1; i >= 0; i--) {                    // приціл у сніг — той шматок, на якому він лежить
+            WoodPiece p = pieces.get(i);
+            if (p.snow && py > p.y + p.sy && py < p.y + p.sy + 2.1 && p.contains(px, p.y + p.sy - 0.1, pz, 0.02)) return i;
+        }
         return -1;
     }
 
@@ -300,6 +304,7 @@ public final class Chopping {
         boolean wasLog = !(level.getBlockEntity(pos) instanceof WoodPileBlockEntity);
         List<WoodPiece> work = new ArrayList<>(pieces);
         WoodPiece target = index >= 0 && index < work.size() ? work.get(index).copy() : null;
+        if (target != null) target.snow = false;                      // від удару сніг осипається
         if (target == null) return Result.NONE;
         if (wasLog) target.moist = com.gigongibus.hungrycows.weight.WetLogs.get(level, pos);
         else target.moist = com.gigongibus.hungrycows.weight.Moist.now(target.moist, com.gigongibus.hungrycows.weight.Moist.at(level, pos));

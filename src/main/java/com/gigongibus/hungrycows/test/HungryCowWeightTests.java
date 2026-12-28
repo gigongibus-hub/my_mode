@@ -373,6 +373,113 @@ public class HungryCowWeightTests {
         h.succeed();
     }
 
+    /** Точка (пікс.) не лежить на жодній намальованій грані снігу */
+    private static boolean faceless(java.util.List<com.gigongibus.hungrycows.client.SnowShape.Face> mesh, Vec3 at) {
+        double[] q = { at.x, at.y, at.z };
+        for (var f : mesh) {
+            int n = f.d().getAxis().ordinal();
+            boolean on = true;
+            for (int i = 0; i < 3 && on; i++) if (i != n) on = q[i] > f.lo()[i] - 0.1 && q[i] < f.hi()[i] + 0.1;
+            if (on && Math.abs(q[n] - (f.d().getAxisDirection().getStep() > 0 ? f.hi()[n] : f.lo()[n])) < 0.15) return false;
+        }
+        return true;
+    }
+
+    // Fij (28.12): сніг лягає й на купки шматків; ЛКМ по снігу — спершу зникає сніг, лопатою — сніжка; дерево не чіпає
+    @GameTest(template = "arena", batch = "trunk_snow_sweep", timeoutTicks = 200)
+    public static void sweepSnow(GameTestHelper h) {
+        TestWorld.calm(h);
+        HungryCowFellTests.clear(h);
+        var lvl = h.getLevel();
+        BlockPos a = h.absolutePos(new BlockPos(0, 0, 0)), b = h.absolutePos(new BlockPos(14, 8, 14));
+        String box = " " + Math.min(a.getX(), b.getX()) + " " + a.getY() + " " + Math.min(a.getZ(), b.getZ()) + " " + Math.max(a.getX(), b.getX()) + " " + b.getY() + " " + Math.max(a.getZ(), b.getZ());
+        var src = lvl.getServer().createCommandSourceStack().withLevel(lvl).withSuppressedOutput();
+        FakePlayer p = player(h, "sweep");
+        // купа: дві половинки поруч, на лівій — ще одна
+        BlockPos s = h.absolutePos(new BlockPos(4, 2, 4));
+        lvl.setBlock(s, com.gigongibus.hungrycows.chop.Chopping.WOOD_PILE.get().defaultBlockState(), 3);
+        var pile = (com.gigongibus.hungrycows.chop.WoodPileBlockEntity) lvl.getBlockEntity(s);
+        var whole = com.gigongibus.hungrycows.chop.WoodPiece.whole(Direction.Axis.X, true, false, "spruce");
+        var half = whole.split(Direction.Axis.Y, 8, 0)[0].split(Direction.Axis.Z, 8, 0);
+        var up = half[0].copy();
+        up.y = 8;
+        pile.setPieces(new java.util.ArrayList<>(java.util.List.of(half[0], half[1], up)));
+        lvl.getServer().getCommands().performPrefixedCommand(src, "fillbiome" + box + " minecraft:snowy_plains");
+        com.gigongibus.hungrycows.phys.SnowOnWood.pile(lvl, s, pile, 1);
+        String lies = pile.pieces().get(0).snow + " " + pile.pieces().get(1).snow + " " + pile.pieces().get(2).snow;
+        int faces = com.gigongibus.hungrycows.client.SnowShape.pile(pile.pieces()).size();
+        int saved = pile.saveWithoutMetadata().getIntArray("Snowy").length;
+        boolean item = com.gigongibus.hungrycows.chop.WoodPieceItem.of(pile.pieces().get(1)).getTag().toString().contains("now");
+        p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SHOVEL));
+        p.setPos(s.getX() + 0.5, s.getY() + 1, s.getZ() + 2);
+        look(p, new Vector3d(s.getX() + 0.5, s.getY() + 1, s.getZ() + 0.25));
+        var ev = new net.minecraftforge.event.entity.player.PlayerInteractEvent.LeftClickBlock(p, s, Direction.UP, net.minecraftforge.event.entity.player.PlayerInteractEvent.LeftClickBlock.Action.START);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(ev);
+        boolean swept = ev.isCanceled() && !pile.snow() && pile.pieces().size() == 3;
+        // пеньки: дивиться на сніг під різними кутами й у різні місця — прибирається щоразу; на кору нижче — ні
+        int cleaned = 0, bark = 0, tries = 0;
+        var rnd = net.minecraft.util.RandomSource.create(3);
+        BlockPos st = h.absolutePos(new BlockPos(11, 2, 11));
+        for (int n = 0; n < 40; n++) {
+            lvl.setBlock(st, com.gigongibus.hungrycows.fell.Felling.FELLING_CUT.get().defaultBlockState(), 3);
+            var be = (com.gigongibus.hungrycows.fell.FellingCutBlockEntity) lvl.getBlockEntity(st);
+            be.start(Direction.WEST, 6 + rnd.nextInt(6), "oak", 1, Direction.Axis.Y, false);
+            for (int k = 0; k < 25; k++) { double r = rnd.nextDouble() * 6.3; be.strike(8 - 8 * Math.cos(r), 8 - 8 * Math.sin(r), Math.cos(r), Math.sin(r), 1, 1, false, rnd); }
+            be.fell();
+            be.snow(true);
+            var mesh = be.snowMesh();
+            double high = be.snowShape().max(Direction.Axis.Y);
+            for (int k = 0; k < 2; k++) {
+                be.snow(true);
+                double r = rnd.nextDouble() * 6.3, far = 1 + rnd.nextDouble() * 1.5;
+                p.setPos(st.getX() + 0.5 + Math.cos(r) * far, st.getY(), st.getZ() + 0.5 + Math.sin(r) * far);
+                look(p, k == 0 ? new Vector3d(st.getX() + 0.3 + rnd.nextDouble() * 0.4, st.getY() + high - 0.01, st.getZ() + 0.3 + rnd.nextDouble() * 0.4) : new Vector3d(st.getX() + 0.5, st.getY() + 0.02, st.getZ() + 0.5));
+                if (!(p.pick(p.getBlockReach(), 1, false) instanceof net.minecraft.world.phys.BlockHitResult hit) || !hit.getBlockPos().equals(st)) continue;
+                var px = hit.getLocation().subtract(st.getX(), st.getY(), st.getZ()).scale(16);
+                if (k == 1 && !(faceless(mesh, px) && faceless(mesh, px.add(0, 0.7, 0)))) continue;        // сніг звисає аж сюди
+                var click = new net.minecraftforge.event.entity.player.PlayerInteractEvent.LeftClickBlock(p, st, hit.getDirection(), net.minecraftforge.event.entity.player.PlayerInteractEvent.LeftClickBlock.Action.START);
+                com.gigongibus.hungrycows.phys.SnowOnWood.forgetClick(p);
+                com.gigongibus.hungrycows.phys.SnowOnWood.onLeftClick(click);
+                if (k == 0) {
+                    if (faceless(mesh, px)) continue;                      // тут у шапці дірка — видно дерево
+                }
+                if (k == 0) { tries++; if (!be.snow()) cleaned++; } else if (!be.snow()) bark++;
+            }
+        }
+        lvl.setBlock(st, Blocks.AIR.defaultBlockState(), 3);
+        lvl.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new AABB(st).inflate(1.5)).forEach(net.minecraft.world.entity.Entity::discard);
+        p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SHOVEL));
+        java.util.function.IntSupplier balls = () -> lvl.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new AABB(a, b), i -> i.getItem().is(net.minecraft.world.item.Items.SNOWBALL)).size();
+        int first = balls.getAsInt();
+        // повалена колода ребром угору: рукою — без сніжки, лише той бік, на який дивиться; удруге — інший, лопатою; колода не зрушила
+        WoodBodyEntity e = log(h, Blocks.SPRUCE_LOG.defaultBlockState(), 6, 3, 9, 3, 1);
+        e.body.q.identity().rotateX(Math.PI / 4);
+        e.body.updateWorld();
+        e.body.asleep = true;
+        com.gigongibus.hungrycows.phys.SnowOnWood.step(lvl, e, 1);
+        int was = e.body.parts.stream().mapToInt(x -> faces(x)).sum();
+        Vector3d c = e.body.toWorld(1, 0, 0, new Vector3d()), pos0 = new Vector3d(e.body.pos);
+        int[] left = new int[3];
+        for (int k = 0; k < 2; k++) {
+            int side = k == 0 ? 1 : -1;
+            p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, k == 0 ? net.minecraft.world.item.ItemStack.EMPTY : new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SHOVEL));
+            p.setPos(c.x, c.y - 0.5, c.z + 1.8 * side);
+            look(p, new Vector3d(c.x, c.y + 0.35, c.z + 0.35 * side));
+            Trunk.hit(p, e);
+            left[k] = e.body.parts.stream().mapToInt(x -> faces(x)).sum();
+        }
+        int second = balls.getAsInt();
+        boolean still = e.body.pos.distance(pos0) < 1e-6 && e.body.asleep;
+        int wear = p.getMainHandItem().getDamageValue();
+        lvl.getServer().getCommands().performPrefixedCommand(src, "fillbiome" + box + " minecraft:plains");
+        lvl.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new AABB(a, b)).forEach(net.minecraft.world.entity.Entity::discard);
+        HungryCowFellTests.clear(h);
+        String got = "пеньки: сніг " + cleaned + " з " + tries + ", від кори " + bark + "; купа " + lies + ", граней " + faces + ", збережено " + saved + ", прибрано " + swept + ", сніжок " + first + "; колода: боків " + was + " → " + left[0] + " → " + left[1] + ", сніжок " + second + ", на місці " + still + ", знос " + wear;
+        LOG.info("[тест] sweepSnow: {}", got);
+        h.assertTrue(tries >= 25 && cleaned == tries && bark == 0 && lies.equals("false true true") && faces == 10 && saved == 2 && !item && swept && first == 1 && was == 6 && left[0] == 5 && left[1] == 4 && second == 2 && still && wear == 1, got);
+        h.succeed();
+    }
+
     // Fij (28.12): «на зрубі сніг заходить не туди» — на зрубаних колодах, хоч як повернутих, шар лежить рівно на дереві й не виходить за нього
     @GameTest(template = "arena", batch = "trunk_snow_shape", timeoutTicks = 100)
     public static void snowFollowsCut(GameTestHelper h) {

@@ -68,6 +68,9 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
             moving.removeIf(w -> w == taken);
         }
         if (!lying.isEmpty()) drawPile(lying, be.strings(), pose, buf, light, true, true, be.getLevel() == null ? null : new BlockLight(be.getLevel(), be.getBlockPos()), be.getLevel());
+        if (be.snow() && moving.isEmpty() && be.getLevel() != null) {
+            SnowMesh.draw(be.snowMesh(), pose.last(), buf.getBuffer(RenderType.solid()), new BlockLight(be.getLevel(), be.getBlockPos()), be.getLevel(), null);
+        }
         for (WoodPiece w : moving) {
             float k = 1 - WoodBodyRenderer.smooth(((now - w.fromNanos) / 5.0E7F - WoodPileBlockEntity.HOLD_TICKS) / WoodPileBlockEntity.GLIDE_TICKS);
             float cx = (w.x + w.sx / 2F) / 16, cy = (w.y + w.sy / 2F) / 16, cz = (w.z + w.sz / 2F) / 16;
@@ -225,35 +228,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
         TextureAtlasSprite[] tex = { atlas.apply(rl[w.anyBark() ? 0 : 1]), atlas.apply(FellingCutRenderer.fresh(w.wood)), atlas.apply(rl[w.anyBark() ? 2 : 3]) };
-        for (Cut c : cuts(w)) carved(w, c.of, c.mesh, tex, vc, p, lit, level, turn, light, shaded);
-    }
-
-    /** Шар снігу на боці up шматка: зі зрубом — за справжньою поверхнею */
-    static java.util.List<SnowShape.Face> snow(WoodPiece w, Direction up, java.util.List<Direction> over) {
-        if (w.carve == null) return SnowShape.flat(new float[]{ w.x, w.y, w.z }, new float[]{ w.x + w.sx, w.y + w.sy, w.z + w.sz }, up, over);
-        java.util.List<float[][]> q = new java.util.ArrayList<>();
-        for (Cut c : cuts(w)) for (CarvedLog.Quad f : c.mesh) q.add(new float[][]{ c.of.point(w, f.v()[0]), c.of.point(w, f.v()[1]), c.of.point(w, f.v()[2]), c.of.point(w, f.v()[3]) });
-        return SnowShape.rough(q, new int[]{ w.x, w.y, w.z }, new int[]{ w.x + w.sx, w.y + w.sy, w.z + w.sz }, up, over, up.getAxis() == w.grain);
-    }
-
-    private record Cut(com.gigongibus.hungrycows.chop.Carve of, java.util.List<CarvedLog.Quad> mesh) {}
-
-    /** Грані зрубаного шматка: зруби з тієї самої колоди — разом (`CarvedLog.build`); складено з різних колод — кожен до середини між ними */
-    private static java.util.List<Cut> cuts(WoodPiece w) {
-        java.util.List<com.gigongibus.hungrycows.chop.Carve> all = new java.util.ArrayList<>();
-        boolean one = true;
-        for (var c = w.carve; c != null; c = c.other) { all.add(c); one &= java.util.Arrays.equals(c.box, w.carve.box) && java.util.Arrays.equals(c.m, w.carve.m); }
-        if (one) {
-            if (w.carve.mesh == null) w.carve.mesh = CarvedLog.build(all.stream().map(c -> new CarvedLog.Sec(c.lo, c.hi, c.at)).toList(), w.carve.box);
-            return java.util.List.of(new Cut(w.carve, w.carve.mesh));
-        }
-        java.util.List<Cut> out = new java.util.ArrayList<>();
-        for (var c : all) {
-            int[] box = c.shareAll(w.carve);
-            if (c.mesh == null) c.mesh = box[1] >= box[4] ? java.util.List.of() : CarvedLog.build(java.util.List.of(new CarvedLog.Sec(c.lo, c.hi, c.at)), box);
-            out.add(new Cut(c, c.mesh));
-        }
-        return out;
+        for (SnowShape.Cut c : SnowShape.cuts(w)) carved(w, c.of(), c.mesh(), tex, vc, p, lit, level, turn, light, shaded);
     }
 
     private static void carved(WoodPiece w, com.gigongibus.hungrycows.chop.Carve carve, java.util.List<CarvedLog.Quad> mesh, TextureAtlasSprite[] tex, VertexConsumer vc,

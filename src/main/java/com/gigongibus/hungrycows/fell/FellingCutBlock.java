@@ -32,7 +32,7 @@ public class FellingCutBlock extends BaseEntityBlock {
     @Override
     @SuppressWarnings("deprecation")
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
-        if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity be && be.felled()) return be.solid();      // і прицілитись можна лише в саме дерево
+        if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity be && be.felled()) return be.snow() ? net.minecraft.world.phys.shapes.Shapes.or(be.solid(), be.snowShape()) : be.solid();      // і прицілитись можна лише в саме дерево
         return Shapes.block();
     }
 

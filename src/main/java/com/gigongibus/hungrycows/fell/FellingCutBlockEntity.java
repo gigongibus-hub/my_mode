@@ -133,7 +133,45 @@ public class FellingCutBlockEntity extends BlockEntity {
     public java.util.List<com.gigongibus.hungrycows.client.CarvedLog.Quad> mesh;     // грані для малювання (лише в грі гравця); null — порахувати знову
 
     private boolean snow;                        // зверху лежить сніг (`phys/SnowOnWood.stump`)
-    public java.util.List<com.gigongibus.hungrycows.client.SnowShape.Face> snowMesh;                 // його грані (лише в грі гравця)
+    private java.util.List<com.gigongibus.hungrycows.client.SnowShape.Face> snowMesh;                // його грані
+    private net.minecraft.world.phys.shapes.VoxelShape snowShape;
+
+    public java.util.List<com.gigongibus.hungrycows.client.SnowShape.Face> snowMesh() {
+        if (snowMesh == null) snowMesh = com.gigongibus.hungrycows.client.SnowShape.rough(surface(), new int[3], new int[]{ 16, 16, 16 }, Direction.UP, java.util.List.of(), axis() == Direction.Axis.Y);
+        return snowMesh;
+    }
+
+    /** Де лежить сніг — для прицілу; порожньо — немає */
+    public net.minecraft.world.phys.shapes.VoxelShape snowShape() {
+        if (!snow) return net.minecraft.world.phys.shapes.Shapes.empty();
+        return snowShape == null ? snowShape = com.gigongibus.hungrycows.client.SnowShape.outline(snowMesh()) : snowShape;
+    }
+
+    /** Грані дерева так, як вони стоять у світі (гілка — лежить) */
+    private java.util.List<float[][]> surface() {
+        java.util.List<float[][]> l = new java.util.ArrayList<>();
+        for (com.gigongibus.hungrycows.client.CarvedLog.Quad q : com.gigongibus.hungrycows.client.CarvedLog.build(sections(), com.gigongibus.hungrycows.client.CarvedLog.ALL)) {
+            float[][] o = new float[4][];
+            for (int i = 0; i < 4; i++) {
+                net.minecraft.world.phys.Vec3 v = fromLog(new net.minecraft.world.phys.Vec3(q.v()[i][0], q.v()[i][1], q.v()[i][2]));
+                o[i] = new float[]{ (float) v.x, (float) v.y, (float) v.z };
+            }
+            l.add(o);
+        }
+        return l;
+    }
+
+    /** Усі зарубки колоди разом із краями сусідніх (дерево — одне ціле); у пня перша — та, по якій упало */
+    public java.util.List<com.gigongibus.hungrycows.client.CarvedLog.Sec> sections() {
+        java.util.List<com.gigongibus.hungrycows.client.CarvedLog.Sec> l = new java.util.ArrayList<>();
+        for (var c : cuts()) {
+            boolean end = felled() && c == cuts().get(0);
+            l.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(end && hiStays() ? null : c.profile()[0], end && !hiStays() ? null : c.profile()[1], c.at()));
+        }
+        for (var c : spills()) l.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(c.profile()[0], c.profile()[1], c.at()));
+        return l;
+    }
+
 
     public boolean snow() { return snow; }
 
@@ -352,6 +390,7 @@ public class FellingCutBlockEntity extends BlockEntity {
         solid = null;
         mesh = null;
         snowMesh = null;
+        snowShape = null;
         for (Cut c : cuts) c.profile = null;
         for (Cut c : spills) c.profile = null;
         setChanged();
@@ -393,6 +432,7 @@ public class FellingCutBlockEntity extends BlockEntity {
         for (var one : tag.getList("More", net.minecraft.nbt.Tag.TAG_COMPOUND)) cuts.add(Cut.load((CompoundTag) one));
         mesh = null;
         snowMesh = null;
+        snowShape = null;
         snow = tag.getBoolean("Snow");
         spills.clear();
         for (var one : tag.getList("Spills", net.minecraft.nbt.Tag.TAG_COMPOUND)) spills.add(Cut.load((CompoundTag) one));

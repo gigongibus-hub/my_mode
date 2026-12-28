@@ -120,7 +120,7 @@ public final class WoodPlacing {
         WoodPiece w = pile.pieces().get(i < 0 ? pile.pieces().size() - 1 : i);
         return new Target(pile, w, new Vector3d(b.getX() + (w.x + w.sx / 2.0) / 16, b.getY() + (w.y + w.sy / 2.0) / 16, b.getZ() + (w.z + w.sz / 2.0) / 16),
                 new double[]{ w.sx / 32.0, w.sy / 32.0, w.sz / 32.0 }, new Quaterniond(), hit.getDirection(),
-                new Vector3d(hit.getLocation().x, hit.getLocation().y, hit.getLocation().z));
+                new Vector3d(hit.getLocation().x, w.snow ? Math.min(hit.getLocation().y, b.getY() + (w.y + w.sy) / 16.0) : hit.getLocation().y, hit.getLocation().z));      // крізь сніг — на саме дерево
     }
 
     /** Просто ПКМ по купі: лежачи вздовж погляду (на той, що стоїть, — стоячи) — у цю клітинку, інакше туди, куди дивиться грань, чи зверху */

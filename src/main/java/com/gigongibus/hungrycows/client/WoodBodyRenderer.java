@@ -162,7 +162,7 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
             if (!p.snowOn(up)) continue;
             List<Direction> over = new ArrayList<>(2);                // спільне ребро двох засніжених боків закриває один із них
             for (Direction o : Direction.values()) if (o.ordinal() > up.ordinal() && o.getAxis() != up.getAxis() && p.snowOn(o)) over.add(o);
-            SnowMesh.draw(p.piece == null ? SnowShape.flat(new float[3], new float[]{ 16, 16, 16 }, up, over) : WoodPileRenderer.snow(p.piece, up, over), at, vc, lit, e.level(), turn);
+            SnowMesh.draw(p.piece == null ? SnowShape.flat(new float[3], new float[]{ 16, 16, 16 }, up, over) : SnowShape.snow(p.piece, up, over), at, vc, lit, e.level(), turn);
         }
     }
 

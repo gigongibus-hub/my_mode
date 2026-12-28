@@ -44,6 +44,13 @@ public class WoodPileBlock extends BaseEntityBlock {
     @Override
     @SuppressWarnings("deprecation")
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
+        return level.getBlockEntity(pos) instanceof WoodPileBlockEntity be ? be.snow() ? net.minecraft.world.phys.shapes.Shapes.or(be.shape(), be.snowShape()) : be.shape() : box(4, 0, 4, 12, 4, 12);
+    }
+
+    /** Сніг видно й можна прицілитись у нього, але він не твердий */
+    @Override
+    @SuppressWarnings("deprecation")
+    public VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
         return level.getBlockEntity(pos) instanceof WoodPileBlockEntity be ? be.shape() : box(4, 0, 4, 12, 4, 12);
     }
 
@@ -113,6 +120,14 @@ public class WoodPileBlock extends BaseEntityBlock {
             if (be.strings() > 0) out.add(new ItemStack(Items.STRING, be.strings()));
         }
         return out;
+    }
+
+    /** Сніг лягає й на купу (Fij, 28.12) */
+    @Override
+    public <T extends BlockEntity> net.minecraft.world.level.block.entity.BlockEntityTicker<T> getTicker(Level level, BlockState state,
+            net.minecraft.world.level.block.entity.BlockEntityType<T> type) {
+        return level.isClientSide ? null : createTickerHelper(type, Chopping.WOOD_PILE_BE.get(),
+                (l, p, s, be) -> com.gigongibus.hungrycows.phys.SnowOnWood.pile((net.minecraft.server.level.ServerLevel) l, p, be));
     }
 
     @Override

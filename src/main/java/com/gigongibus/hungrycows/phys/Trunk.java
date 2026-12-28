@@ -98,6 +98,7 @@ public final class Trunk {
         ServerLevel level = p.serverLevel();
         if (e.level() != level) return;
         if (e.body.dirty) e.body.recompute();
+        if (SnowOnWood.sweep(p, e)) { e.lastNudge = level.getGameTime(); return; }      // спершу сніг, як зі звичайного блока (Fij, 28.12)
         Vec3 eye = p.getEyePosition(), look = p.getLookAngle();
         double[] h = pick(e.body, eye, look, REACH + 0.5);
         if (h == null) return;

@@ -898,6 +898,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                 if (!logPass && !piecePass && !leafPass) continue;
                 Vector3d c = b.toWorld(p.c.x, p.c.y, p.c.z, new Vector3d());
                 if (piecePass) {
+                    p.piece.snow = p.snow != 0;                            // сніг лишається й на купі
                     if (own != null && placeOwn(level, own, whole.piece(p.piece))) fallen.mark(own);
                     else if (!placeAtLog(level, p, placedAt, fallen)) placePiece(level, p, c);
                     continue;
@@ -1118,6 +1119,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     public boolean hurt(DamageSource src, float amount) {
         if (level().isClientSide || !isPiece() || holder != null) return false;
         if (src.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION)) return false;   // вибух штовхає сам (`Blast`), не як удар гравця
+        if (src.getEntity() instanceof net.minecraft.server.level.ServerPlayer pl && !Chopping.holdsAxe(pl) && SnowOnWood.sweep(pl, this)) return true;
         if (src.getEntity() instanceof Player pl && Chopping.holdsAxe(pl) && !pl.isShiftKeyDown()) {
             // Fij (20.11: «фізичні частинки не можна розрубити»): сокирою — шматок одразу лягає купою, і його рубаєш як завжди
             toBlocks();

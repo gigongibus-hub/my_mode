@@ -89,6 +89,40 @@ public class WoodPileBlockEntity extends BlockEntity {
     public void changed() {
         settle();
         shape = null;
+        for (WoodPiece p : pieces) if (p.snow && !open(p)) p.snow = false;
+        sync();
+    }
+
+    /** Верх шматка хоч трохи не закритий іншими */
+    public boolean open(WoodPiece p) {
+        int under = 0;
+        for (WoodPiece o : pieces) if (o.y == p.y + p.sy)
+            under += Math.max(0, Math.min(p.x + p.sx, o.x + o.sx) - Math.max(p.x, o.x)) * Math.max(0, Math.min(p.z + p.sz, o.z + o.sz) - Math.max(p.z, o.z));
+        return under < p.sx * p.sz;
+    }
+
+    public boolean snow() {
+        for (WoodPiece p : pieces) if (p.snow) return true;
+        return false;
+    }
+
+    private java.util.List<com.gigongibus.hungrycows.client.SnowShape.Face> snowMesh;                // грані снігу
+    private VoxelShape snowShape;
+
+    public java.util.List<com.gigongibus.hungrycows.client.SnowShape.Face> snowMesh() {
+        return snowMesh == null ? snowMesh = com.gigongibus.hungrycows.client.SnowShape.pile(pieces) : snowMesh;
+    }
+
+    /** Де лежить сніг — для прицілу; порожньо — немає */
+    public VoxelShape snowShape() {
+        if (snowShape == null) snowShape = snow() ? com.gigongibus.hungrycows.client.SnowShape.outline(snowMesh()) : net.minecraft.world.phys.shapes.Shapes.empty();
+        return snowShape;
+    }
+
+    /** Зберегти й показати гравцям */
+    public void sync() {
+        snowMesh = null;
+        snowShape = null;
         setChanged();
         if (level != null && !level.isClientSide) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
     }
@@ -354,6 +388,7 @@ public class WoodPileBlockEntity extends BlockEntity {
         for (WoodPiece p : pieces) l.add(p.save());
         tag.put("Pieces", l);
         if (strings > 0) tag.putInt("Strings", strings);
+        if (snow()) tag.putIntArray("Snowy", java.util.stream.IntStream.range(0, pieces.size()).filter(i -> pieces.get(i).snow).toArray());
     }
 
     /** Шматки списком для в'язанки */
@@ -383,6 +418,9 @@ public class WoodPileBlockEntity extends BlockEntity {
             pieces.add(p);
         }
         strings = tag.getInt("Strings");
+        for (int i : tag.getIntArray("Snowy")) if (i >= 0 && i < pieces.size()) pieces.get(i).snow = true;
+        snowMesh = null;
+        snowShape = null;
         shape = null;
     }
 

@@ -107,6 +107,8 @@ public final class Part {
     public static Part piece(WoodPiece p, Vector3d corner) {
         Vector3d c = new Vector3d(corner).add((p.x + p.sx / 2.0) / 16, (p.y + p.sy / 2.0) / 16, (p.z + p.sz / 2.0) / 16);
         Part part = new Part(PIECE, null, p.copy(), c, p.sx / 32.0, p.sy / 32.0, p.sz / 32.0, 0, false);
+        if (p.snow) part.snow = (byte) (1 << net.minecraft.core.Direction.UP.ordinal());     // купа зі снігом стала тілом
+        part.piece.snow = false;
         if (part.piece.moist == null) part.piece.moist = Moist.fresh();
         part.weigh();
         return part;

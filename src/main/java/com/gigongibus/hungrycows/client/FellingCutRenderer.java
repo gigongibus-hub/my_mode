@@ -63,35 +63,9 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
                         .normal(p.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
             }
         };
-        if (be.mesh == null) be.mesh = CarvedLog.build(sections(be), CarvedLog.ALL);
+        if (be.mesh == null) be.mesh = CarvedLog.build(be.sections(), CarvedLog.ALL);
         CarvedLog.draw(be.mesh, out);
         if (!be.snow()) return;
-        if (be.snowMesh == null) be.snowMesh = SnowShape.rough(surface(be), new int[3], new int[]{ 16, 16, 16 }, Direction.UP, java.util.List.of(), be.axis() == Direction.Axis.Y);
-        SnowMesh.draw(be.snowMesh, p, vc, lit, be.getLevel(), null);
-    }
-
-    /** Грані дерева так, як вони стоять у світі (гілка — лежить) */
-    public static java.util.List<float[][]> surface(FellingCutBlockEntity be) {
-        java.util.List<float[][]> l = new java.util.ArrayList<>();
-        for (CarvedLog.Quad q : CarvedLog.build(sections(be), CarvedLog.ALL)) {
-            float[][] o = new float[4][];
-            for (int i = 0; i < 4; i++) {
-                Vec3 v = be.fromLog(new Vec3(q.v()[i][0], q.v()[i][1], q.v()[i][2]));
-                o[i] = new float[]{ (float) v.x, (float) v.y, (float) v.z };
-            }
-            l.add(o);
-        }
-        return l;
-    }
-
-    /** Усі зарубки колоди разом із краями сусідніх (дерево — одне ціле); у пня перша — та, по якій упало */
-    private static java.util.List<CarvedLog.Sec> sections(FellingCutBlockEntity be) {
-        java.util.List<CarvedLog.Sec> l = new java.util.ArrayList<>();
-        for (var c : be.cuts()) {
-            boolean end = be.felled() && c == be.cuts().get(0);
-            l.add(new CarvedLog.Sec(end && be.hiStays() ? null : c.profile()[0], end && !be.hiStays() ? null : c.profile()[1], c.at()));
-        }
-        for (var c : be.spills()) l.add(new CarvedLog.Sec(c.profile()[0], c.profile()[1], c.at()));
-        return l;
+        SnowMesh.draw(be.snowMesh(), p, vc, lit, be.getLevel(), null);
     }
 }

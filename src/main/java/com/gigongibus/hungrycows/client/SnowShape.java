@@ -36,6 +36,80 @@ public final class SnowShape {
         return out;
     }
 
+    /** Купа шматків: на відкритому верху кожного засніженого; сусідні однієї висоти — одним шаром. Зрубані (`carve`) — окремо, за своєю поверхнею */
+    public static List<Face> pile(List<com.gigongibus.hungrycows.chop.WoodPiece> pieces) {
+        int n = com.gigongibus.hungrycows.chop.WoodPiece.FULL;
+        com.gigongibus.hungrycows.chop.WoodPiece[] top = new com.gigongibus.hungrycows.chop.WoodPiece[n * n];
+        for (var p : pieces) for (int z = Math.max(0, p.z); z < Math.min(n, p.z + p.sz); z++) for (int x = Math.max(0, p.x); x < Math.min(n, p.x + p.sx); x++)
+            if (top[z * n + x] == null || top[z * n + x].y + top[z * n + x].sy < p.y + p.sy) top[z * n + x] = p;
+        int[] high = new int[n * n];
+        for (int c = 0; c < high.length; c++) high[c] = top[c] != null && top[c].snow && top[c].carve == null ? top[c].y + top[c].sy : -1;
+        List<Face> out = new ArrayList<>();
+        for (int z = 0; z < n; z++) for (int x = 0; x < n; x++) {
+            int h = high[z * n + x], w = 1, d = 1;
+            if (h < 0) continue;
+            while (x + w < n && high[z * n + x + w] == h) w++;
+            grow:
+            while (z + d < n) {
+                for (int k = 0; k < w; k++) if (high[(z + d) * n + x + k] != h) break grow;
+                d++;
+            }
+            for (int j = 0; j < d; j++) Arrays.fill(high, (z + j) * n + x, (z + j) * n + x + w, -1);
+            out.addAll(flat(new float[]{ x, 0, z }, new float[]{ x + w, h, z + d }, Direction.UP, List.of()));
+        }
+        for (var p : pieces) {
+            if (!p.snow || p.carve == null) continue;
+            boolean free = true;
+            for (int z = Math.max(0, p.z); z < Math.min(n, p.z + p.sz); z++) for (int x = Math.max(0, p.x); x < Math.min(n, p.x + p.sx); x++) free &= top[z * n + x] == p;
+            if (free) out.addAll(snow(p, Direction.UP, List.of()));
+        }
+        return out;
+    }
+
+    /** Шар снігу на боці up шматка: зі зрубом — за справжньою поверхнею */
+    public static List<Face> snow(com.gigongibus.hungrycows.chop.WoodPiece w, Direction up, List<Direction> over) {
+        if (w.carve == null) return flat(new float[]{ w.x, w.y, w.z }, new float[]{ w.x + w.sx, w.y + w.sy, w.z + w.sz }, up, over);
+        List<float[][]> q = new ArrayList<>();
+        for (Cut c : cuts(w)) for (CarvedLog.Quad f : c.mesh) q.add(new float[][]{ c.of.point(w, f.v()[0]), c.of.point(w, f.v()[1]), c.of.point(w, f.v()[2]), c.of.point(w, f.v()[3]) });
+        return rough(q, new int[]{ w.x, w.y, w.z }, new int[]{ w.x + w.sx, w.y + w.sy, w.z + w.sz }, up, over, up.getAxis() == w.grain);
+    }
+
+    record Cut(com.gigongibus.hungrycows.chop.Carve of, List<CarvedLog.Quad> mesh) {}
+
+    /** Грані зрубаного шматка: зруби з тієї самої колоди — разом (`CarvedLog.build`); складено з різних колод — кожен до середини між ними */
+    static List<Cut> cuts(com.gigongibus.hungrycows.chop.WoodPiece w) {
+        List<com.gigongibus.hungrycows.chop.Carve> all = new ArrayList<>();
+        boolean one = true;
+        for (var c = w.carve; c != null; c = c.other) { all.add(c); one &= Arrays.equals(c.box, w.carve.box) && Arrays.equals(c.m, w.carve.m); }
+        if (one) {
+            if (w.carve.mesh == null) w.carve.mesh = CarvedLog.build(all.stream().map(c -> new CarvedLog.Sec(c.lo, c.hi, c.at)).toList(), w.carve.box);
+            return List.of(new Cut(w.carve, w.carve.mesh));
+        }
+        List<Cut> out = new ArrayList<>();
+        for (var c : all) {
+            int[] box = c.shareAll(w.carve);
+            if (c.mesh == null) c.mesh = box[1] >= box[4] ? List.of() : CarvedLog.build(List.of(new CarvedLog.Sec(c.lo, c.hi, c.at)), box);
+            out.add(new Cut(c, c.mesh));
+        }
+        return out;
+    }
+
+    /** Форма шару для прицілу (пікс. → бл.): сніг під прицілом — такий самий, як видно */
+    public static net.minecraft.world.phys.shapes.VoxelShape outline(List<Face> faces) {
+        var out = net.minecraft.world.phys.shapes.Shapes.empty();
+        for (Face f : faces) {
+            float[] lo = f.lo().clone(), hi = f.hi().clone();
+            int n = f.d().getAxis().ordinal();
+            if (f.d() == Direction.UP) lo[1] = hi[1] - THICK;
+            else if (n != 1) { if (positive(f.d())) lo[n] = hi[n] - 1; else hi[n] = lo[n] + 1; }       // край, що звисає нижче
+            else continue;
+            for (int i = 0; i < 3; i++) { lo[i] = Math.max(0, lo[i] / 16); hi[i] = i == 1 ? hi[i] / 16 : Math.min(1, hi[i] / 16); }
+            if (lo[0] < hi[0] && lo[1] < hi[1] && lo[2] < hi[2]) out = net.minecraft.world.phys.shapes.Shapes.joinUnoptimized(out,
+                    net.minecraft.world.phys.shapes.Shapes.box(lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]), net.minecraft.world.phys.shapes.BooleanOp.OR);
+        }
+        return out.optimize();
+    }
+
     /** Нерівна поверхня: quads — грані дерева, lo…hi — брусок, у якому воно лежить; end — це торець (зруб, пень), а не бік колоди */
     public static List<Face> rough(List<float[][]> quads, int[] lo, int[] hi, Direction up, List<Direction> over, boolean end) {
         int n = up.getAxis().ordinal(), u = n == 0 ? 1 : 0, v = n == 2 ? 1 : 2, sg = positive(up) ? 1 : -1;

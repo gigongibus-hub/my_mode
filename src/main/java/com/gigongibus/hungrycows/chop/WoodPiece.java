@@ -153,6 +153,9 @@ public final class WoodPiece {
         return volume() / (float) (FULL * FULL * FULL);
     }
 
+    /** Зверху лежить сніг (`phys/SnowOnWood`). Зберігає купа чи тіло, у предмет не переходить */
+    public boolean snow;
+
     public WoodPiece copy() {
         WoodPiece p = new WoodPiece(x, y, z, sx, sy, sz, grain);
         System.arraycopy(faces, 0, p.faces, 0, 6);
@@ -164,6 +167,7 @@ public final class WoodPiece {
         p.flip = flip;
         p.sanded = sanded;
         p.carve = carve;
+        p.snow = snow;
         p.fromMove = fromMove; p.fromTurn = fromTurn; p.fromTick = fromTick; p.fromNanos = fromNanos;
         return p;
     }
