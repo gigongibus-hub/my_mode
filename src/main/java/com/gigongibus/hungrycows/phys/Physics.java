@@ -169,7 +169,11 @@ public final class Physics {
             if (level.getBlockEntity(p) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity pile) {
                 pile.air();
                 for (com.gigongibus.hungrycows.chop.WoodPiece w : pile.pieces()) b.parts.add(Part.piece(w, at));
-            } else b.parts.add(Part.log(level.getBlockState(p), at, WetLogs.get(level, p)));
+            } else {
+                Part log = Part.log(level.getBlockState(p), at, WetLogs.get(level, p));
+                if (SnowOnWood.on(level, p)) log.snow = (byte) (Direction.UP.ordinal() + 1);
+                b.parts.add(log);
+            }
         }
         for (BlockPos p : leaves) b.parts.add(Part.leaf(level.getBlockState(p), new Vector3d(p.getX() - o.getX(), p.getY() - o.getY(), p.getZ() - o.getZ())));
         b.pos.set(o.getX(), o.getY(), o.getZ());
@@ -209,6 +213,7 @@ public final class Physics {
         boolean whole = false;
         for (Part p : b.parts) whole |= p.kind == Part.BLOCK && !p.leaf;
         b.recompute();
+        for (BlockPos p : logs) if (!piles.contains(p) && SnowOnWood.on(level, p)) level.setBlock(p.above(), air, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);   // уже на тілі
         for (BlockPos p : leaves) level.setBlock(p, air, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         for (BlockPos p : piles) { fallen.unmark(p); level.setBlock(p, air, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE); }   // спершу купи: без опори вони розсипаються
         for (BlockPos p : logs) { fallen.unmark(p); WetLogs.take(level, p); if (!piles.contains(p)) level.setBlock(p, air, Block.UPDATE_ALL); }

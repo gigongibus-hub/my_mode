@@ -79,6 +79,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
 
     private static final EntityDataAccessor<Quaternionf> DATA_Q = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.QUATERNION);
     private static final EntityDataAccessor<CompoundTag> DATA_GONE = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);
+    private static final EntityDataAccessor<CompoundTag> DATA_SNOW = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private static final EntityDataAccessor<Integer> DATA_THUD = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.INT);
     // мотузка до коня (`Rope`): гравцю — id коня й вузол у системі тіла (−1 — немає)
     private static final EntityDataAccessor<CompoundTag> DATA_ROPE = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);
@@ -159,6 +160,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         entityData.define(DATA_Q, new Quaternionf());
         entityData.define(DATA_GONE, new CompoundTag());
         entityData.define(DATA_THUD, 0);
+        entityData.define(DATA_SNOW, new CompoundTag());
         entityData.define(DATA_ROPE, new CompoundTag());
         entityData.define(DATA_TIES, new CompoundTag());
         entityData.define(DATA_GLIDE, new CompoundTag());
@@ -203,6 +205,15 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         t.putLongArray("G", b.toLongArray());
         entityData.set(DATA_GONE, t);
         body.dirty = true;
+    }
+
+    /** Сніг на колодах змінився — показати гравцям */
+    void syncSnow() {
+        byte[] s = new byte[body.parts.size()];
+        for (int i = 0; i < s.length; i++) s[i] = body.parts.get(i).snow;
+        CompoundTag t = new CompoundTag();
+        t.putByteArray("S", s);
+        entityData.set(DATA_SNOW, t);
     }
 
     public boolean isPiece() {
@@ -544,7 +555,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
 
     /** Дерево з кроною або стовбур, який уже зсували руками, — блоками по сітці не стає ніколи, лежить, як упало (Fij, 27.12) */
     private boolean restsForever() {
-        return kind == TREE && (body.leafMass > 0 || moved) || kind == PIECE && body.alive() > 1;
+        // колода трохи довша за блок (до 20 пікс.) — теж одне ціле: блоками розпалась би на колоду й окремий кінець (Fij, 28.12)
+        return kind == TREE && (body.leafMass > 0 || moved || com.gigongibus.hungrycows.carry.Armful.joined(body)) || kind == PIECE && body.alive() > 1;
     }
 
     private boolean canSettle() {
@@ -910,6 +922,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                 }
                 if (!placed && logPass) Block.popResource(level, BlockPos.containing(c.x, c.y, c.z), new ItemStack(st.getBlock()));
             }
+        placedAt.forEach((p, cell) -> { if (p.snow != 0) SnowOnWood.lay(level, cell); });
         // Fij (25.12): листок, який ліг далеко від будь-якої колоди, не висить у повітрі — одразу осипається
         for (BlockPos p : com.gigongibus.hungrycows.fell.TreeShape.hanging(level, laid, java.util.Set.of()))
             level.destroyBlock(p, level.random.nextFloat() < PhysicsWorld.LEAF_DROP);
@@ -1137,6 +1150,10 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             for (int i = 0; i < body.parts.size(); i++) body.parts.get(i).gone = g.get(i);
             body.boxDirty();
             refreshDimensions();
+        }
+        if (DATA_SNOW.equals(key)) {
+            byte[] s = entityData.get(DATA_SNOW).getByteArray("S");
+            if (s.length == body.parts.size()) for (int i = 0; i < s.length; i++) body.parts.get(i).snow = s[i];
         }
         if (DATA_GLIDE.equals(key)) glideNanos = System.nanoTime();
         if (DATA_THUD.equals(key) && entityData.get(DATA_THUD) > 0) {

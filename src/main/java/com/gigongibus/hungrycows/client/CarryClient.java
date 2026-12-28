@@ -155,6 +155,21 @@ public final class CarryClient {
     private static void draw(ItemStack s, PoseStack pose, MultiBufferSource buf, int light, LivingEntity who, float size) {
         pose.scale(size, size, size);
         pose.mulPose(Axis.ZP.rotationDegrees(90));
+        if (com.gigongibus.hungrycows.carry.Armful.is(s)) {                     // довша за блок: усі частини на своїх місцях
+            pose.mulPose(new org.joml.Quaternionf(com.gigongibus.hungrycows.carry.Armful.upright(s)));
+            for (var p : com.gigongibus.hungrycows.carry.Armful.parts(s, who.level())) {
+                pose.pushPose();
+                if (p.piece == null) {
+                    pose.translate(p.c.x - 0.5, p.c.y - 0.5, p.c.z - 0.5);
+                    Minecraft.getInstance().getBlockRenderer().renderSingleBlock(p.state, pose, buf, light, OverlayTexture.NO_OVERLAY);
+                } else {
+                    pose.translate(p.c.x - (p.piece.x + p.piece.sx / 2.0) / 16, p.c.y - (p.piece.y + p.piece.sy / 2.0) / 16, p.c.z - (p.piece.z + p.piece.sz / 2.0) / 16);
+                    WoodPileRenderer.drawPile(java.util.List.of(p.piece), 0, pose, buf, light, false, false);
+                }
+                pose.popPose();
+            }
+            return;
+        }
         Minecraft.getInstance().getItemRenderer().renderStatic(who, s, ItemDisplayContext.NONE, false, pose, buf, who.level(), light,
                 OverlayTexture.NO_OVERLAY, 0);
     }

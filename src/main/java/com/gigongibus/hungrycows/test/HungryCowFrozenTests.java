@@ -281,7 +281,7 @@ public class HungryCowFrozenTests {
             h.assertTrue(drags[0] && drags[1] && !drags[2] && !drags[3], "узявся: " + java.util.Arrays.toString(drags));
             h.assertTrue(gone[0] > 1.5, "по льоду лише " + gone[0]);
             h.assertTrue(gone[1] > 0.3 && gone[1] < gone[0] * 0.5, "по снігу " + gone[1]);
-            h.assertTrue(gone[2] > 15, "на землі не крутиться: " + gone[2]);
+            h.assertTrue(gone[2] < 3, "цілий стовбур крутиться руками: " + gone[2]);   // Fij, 28.12
             h.assertTrue(Math.abs(end[0] - 0.1) < 1e-6, "гравець лишився повільним " + end[0]);
             h.succeed();
         });

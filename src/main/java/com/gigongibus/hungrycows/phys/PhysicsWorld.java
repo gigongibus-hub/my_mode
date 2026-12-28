@@ -423,6 +423,7 @@ public final class PhysicsWorld {
         shapes.clear();
         bodies.removeIf(Entity::isRemoved);
         if (bodies.isEmpty()) return;
+        SnowOnWood.tick(level, bodies);
         // лише справжні гравці (перевірка 20.12: несправжні гравці — інших модів чи тестів — «будили» облік відстані, і тіла
         // далеко від них застигали в повітрі, не засинали й не ставали блоками)
         List<? extends net.minecraft.world.entity.player.Player> real = level.players().stream()

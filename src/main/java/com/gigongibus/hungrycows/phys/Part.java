@@ -28,6 +28,7 @@ public final class Part {
     public Moist moist;                   // BLOCK: волога колоди (шматок пам'ятає сам)
     public final boolean leaf;            // листок (і ліана): м'який, ламається
     public boolean gone;                  // відламався / розчавлено
+    public byte snow;                     // на якому боці лежить сніг: 1 + номер боку в системі тіла, 0 — немає (`SnowOnWood`)
     /** Скільки бруска у воді (0…1) і куди тече вода там (бл./с) — рахує `PhysicsWorld` раз на тік, не зберігається */
     public double wet, flowX, flowZ;
     /** Точки дотику (у системі тіла), що не всередині сусідніх частин; null — ще не пораховано */
@@ -47,7 +48,7 @@ public final class Part {
     }
 
     /** Котра це частина тіла (`RigidBody.parts`); base — для бруска зрубаної частини: сама частина */
-    int of;
+    public int of;
     Part base;
 
     /** Тверда форма частини: рівна — сама вона; зі зрубом — кілька брусків, як вона виглядає (Fij, 27.12) */
@@ -120,6 +121,7 @@ public final class Part {
     public Part copy() {
         Part p = new Part(kind, state, piece == null ? null : piece.copy(), new Vector3d(c), hx, hy, hz, mass, leaf);
         p.gone = gone;
+        p.snow = snow;
         p.moist = moist;
         return p;
     }
@@ -143,6 +145,7 @@ public final class Part {
         if (moist != null) t.put("Moist", moist.save());
         if (leaf) t.putBoolean("L", true);
         if (gone) t.putBoolean("G", true);
+        if (snow != 0) t.putByte("Snow", snow);
         return t;
     }
 
@@ -153,6 +156,7 @@ public final class Part {
         Part part = new Part(k, s, p, new Vector3d(t.getDouble("X"), t.getDouble("Y"), t.getDouble("Z")),
                 t.getDouble("HX"), t.getDouble("HY"), t.getDouble("HZ"), t.getDouble("M"), t.getBoolean("L"));
         part.gone = t.getBoolean("G");
+        part.snow = t.getByte("Snow");
         if (t.contains("Moist")) part.moist = Moist.load(t.getCompound("Moist"));
         part.weigh();
         if (t.contains("C") && p != null) p.carve = com.gigongibus.hungrycows.chop.Carve.old(t.getByteArray("C"), p);   // до 1.0.12
@@ -171,6 +175,7 @@ public final class Part {
         buf.writeFloat((float) hy);
         buf.writeFloat((float) hz);
         buf.writeBoolean(leaf);
+        buf.writeByte(snow);
     }
 
     public static Part read(net.minecraft.network.FriendlyByteBuf buf) {
@@ -180,6 +185,8 @@ public final class Part {
         Vector3d c = new Vector3d(buf.readFloat(), buf.readFloat(), buf.readFloat());
         double hx = buf.readFloat(), hy = buf.readFloat(), hz = buf.readFloat();
         boolean leaf = buf.readBoolean();
-        return new Part(k, k == BLOCK ? Block.stateById(sid) : null, p, c, hx, hy, hz, 0, leaf);
+        Part part = new Part(k, k == BLOCK ? Block.stateById(sid) : null, p, c, hx, hy, hz, 0, leaf);
+        part.snow = buf.readByte();
+        return part;
     }
 }

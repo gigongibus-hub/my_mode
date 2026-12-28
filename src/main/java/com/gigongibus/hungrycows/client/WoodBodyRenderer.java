@@ -145,9 +145,63 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
                 pose.translate(p.c.x - 0.5, p.c.y - 0.5, p.c.z - 0.5);
                 block(e, p, pose, buf, lit, turn, origin.x + wc.x, origin.y + wc.y, origin.z + wc.z, blocks);
             }
+            if (p.snow != 0) {
+                PoseStack.Pose at = copy(pose.last());
+                Quaternionf snowTurn = turn;
+                blocks.computeIfAbsent(RenderType.solid(), t -> new ArrayList<>()).add(() -> snow(e, p, at, buf.getBuffer(RenderType.solid()), lit, snowTurn));
+            }
             pose.popPose();
         }
         for (var kind : blocks.values()) for (Runnable r : kind) r.run();
+    }
+
+    public static final float SNOW_THICK = 2 / 16F;      // шар снігу — як звичайний у грі
+
+    /** Сніг на верхньому боці колоди: лежить разом із нею, під тим самим кутом; на зрубаному кінці — сходинками, як саме дерево */
+    private static void snow(WoodBodyEntity e, Part p, PoseStack.Pose at, VertexConsumer vc, BodyLight.Lit lit, Quaternionf turn) {
+        Direction up = Direction.from3DDataValue(p.snow - 1);
+        var tex = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(new ResourceLocation("minecraft", "block/snow"));
+        int a = up.getAxis().ordinal(), sign = up.getAxisDirection().getStep(), own = e.body.parts.indexOf(p);
+        double[] corner = new double[3];                              // куток клітинки цієї частини в системі тіла
+        int[] from = p.piece == null ? null : new int[]{ p.piece.x, p.piece.y, p.piece.z };
+        for (int i = 0; i < 3; i++) corner[i] = p.c(i) - p.h(i) - (from == null ? 0 : from[i] / 16.0);
+        lit.set(p);
+        List<Part> boxes = new ArrayList<>();
+        for (Part s : e.body.hard()) if (s.of == own) boxes.add(s);
+        for (Part s : boxes) {
+            double k = s.h(a) + 0.02;
+            boolean under = false;
+            for (Part o : boxes) if (o != s && o.contains(s.c.x + up.getStepX() * k, s.c.y + up.getStepY() * k, s.c.z + up.getStepZ() * k, 0)) under = true;
+            if (under) continue;
+            float[] lo = new float[3], hi = new float[3];
+            for (int i = 0; i < 3; i++) { lo[i] = (float) (s.c(i) - s.h(i) - corner[i]); hi[i] = (float) (s.c(i) + s.h(i) - corner[i]); }
+            if (sign > 0) { lo[a] = hi[a]; hi[a] += SNOW_THICK; } else { hi[a] = lo[a]; lo[a] -= SNOW_THICK; }
+            for (Direction d : Direction.values()) {
+                if (d == up.getOpposite()) continue;
+                int n = d.getAxis().ordinal(), u = n == 0 ? 2 : 0, v = n == 1 ? 2 : 1;
+                boolean plus = d.getAxisDirection() == Direction.AxisDirection.POSITIVE;
+                float side = 1;
+                if (d == up) lit.face(e.level(), d, turn);
+                else {                                                // боки шару — над колодою, а не всередині: світло сусідніх клітинок
+                    lit.carved(e.level(), d, turn);
+                    Vector3f w = turn.transform(new Vector3f(d.getStepX(), d.getStepY(), d.getStepZ()));
+                    side = w.x * w.x * e.level().getShade(Direction.EAST, true) + w.z * w.z * e.level().getShade(Direction.NORTH, true) + w.y * w.y;
+                }
+                boolean flip = plus == (n == 2);                      // обхід вершин — щоб грань дивилась назовні
+                for (int c = 0; c < 4; c++) {
+                    int w = flip ? c : 3 - c;
+                    float[] q = new float[3];
+                    q[n] = plus ? hi[n] : lo[n];
+                    q[u] = w == 1 || w == 2 ? hi[u] : lo[u];
+                    q[v] = w >= 2 ? hi[v] : lo[v];
+                    lit.at(q[0], q[1], q[2]);
+                    float tu = net.minecraft.util.Mth.clamp(q[u], 0, 1), tv = net.minecraft.util.Mth.clamp(q[v], 0, 1);
+                    if (d != up) { if (u == a) tu = q[u] == lo[u] ? 0 : SNOW_THICK; if (v == a) tv = q[v] == lo[v] ? 0 : SNOW_THICK; }
+                    vc.vertex(at.pose(), q[0], q[1], q[2]).color(lit.bright * side, lit.bright * side, lit.bright * side, 1F).uv(tex.getU(tu * 16), tex.getV(tv * 16)).uv2(lit.light)
+                            .normal(at.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
+                }
+            }
+        }
     }
 
     private static PoseStack.Pose copy(PoseStack.Pose p) {

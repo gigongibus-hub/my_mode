@@ -22,8 +22,8 @@ import org.joml.Vector3d;
 public final class Turning {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final double TURN_SPEED = 90;       // градусів за секунду (легке, до однієї колоди)
-    public static final double MAX_MASS = 8;          // важче (колод) руками не повернути — спершу розрубай
-    public static final double TOO_HEAVY = 15;        // тонн: таке дерево людина й по колу не зрушить (Fij, 28.12)
+    // Fij (28.12, фото: стовбур на 3,6 т крутився однією рукою): повернути можна лише те, що можна й підняти; цілий стовбур — ні
+    public static final double TOO_HEAVY = com.gigongibus.hungrycows.carry.Carrying.LIFT_MAX / com.gigongibus.hungrycows.weight.WoodWeight.UNIT;
     public static final double REACH = 6;             // далі від гравця (бл.) — випускає
     public static final double LIFT = 0.04;           // поки тримає, ледь припіднято над землею (бл.)
     public static final double SHIFT_MAX = 0.6;       // заважають сусіди — відсувається вбік щонайбільше на стільки (за тік — до MOVE_SPEED)
@@ -49,10 +49,10 @@ public final class Turning {
         if (!ready(p) || e.isRemoved() || e.left() || e.holder != null || e.dragger != null || e.body.hinged || e.ropeHorse != null || e.tethered || !e.ties.isEmpty()) return false;
         if (e.body.dirty) e.body.recompute();
         if (far(p, e)) return false;
-        // цілий стовбур на льоду чи снігу — тягти за собою; на землі — лише крутити по колу (Fij, 27.12)
+        // цілий стовбур на льоду чи снігу — тягти за собою
         if (e.kind == WoodBodyEntity.TREE && Trunk.slides(p.serverLevel(), e.body)) return Trunk.grab(p, e);
         e.air();
-        if (e.body.mass > MAX_MASS && e.kind != WoodBodyEntity.TREE || e.body.mass > TOO_HEAVY) {     // заважка: лише рипнула
+        if (e.body.mass > TOO_HEAVY) {     // заважка: лише рипнула
             e.level().playSound(null, e.blockPosition(), SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 0.8F, 0.5F);
             return false;
         }
@@ -143,17 +143,6 @@ public final class Turning {
         }
         q.normalize();
         Vector3d com = b.comWorld(new Vector3d());
-        if (b.mass > MAX_MASS) {                                      // велике — лише по колу, на місці, і поки ніщо не заважає
-            if (yaw == 0) return;
-            Quaterniond turn = new Quaterniond(b.q).premul(new Quaterniond().rotateY(yaw * a)).normalize();
-            Vector3d at = place(b, turn, com.x, com.y, com.z);
-            if (world.stuckPoints(e, at, turn, Trunk.MARGIN, Trunk.SAMPLE) > world.stuckPoints(e, b.pos, b.q, Trunk.MARGIN, Trunk.SAMPLE)) return;
-            b.q.set(turn);
-            b.pos.set(at);
-            b.updateWorld();
-            e.setPos(at.x, at.y, at.z);
-            return;
-        }
         // де так вільно: на місці; заважають сусіди — трохи вбік; і вбік ніяк — над ними
         double rest = e.holdFloor + LIFT - lowest(b, q);
         Vector3d want = room(e, world, q, com.x, rest, com.z);

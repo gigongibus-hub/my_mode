@@ -68,7 +68,7 @@ public final class RigidBody {
     private int hardParts;
 
     /** Усе тверде в тілі (і листя): замість зрубаної частини — її справжні бруски (`Part.solids`); номер частини — `Part.of` */
-    List<Part> hard() {
+    public List<Part> hard() {
         List<Part> l = hard;
         if (l == null || hardParts != parts.size()) {
             l = new ArrayList<>(parts.size() + 8);

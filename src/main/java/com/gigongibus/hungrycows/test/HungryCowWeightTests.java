@@ -103,7 +103,7 @@ public class HungryCowWeightTests {
         h.succeed();
     }
 
-    // Fij (28.12): «все одно не можу брати колоди»: відрубав від поваленого стовбура 14…22 пікселі — усе, що завбільшки з колоду, береться
+    // Fij (28.12): у руки — до 20 пікселів завдовжки, цілою, і чим довша, тим важча; 22 — уже ні. Випала — та сама довжина
     @GameTest(template = "arena", batch = "trunk_weight_take", timeoutTicks = 200)
     public static void cutLogsToHands(GameTestHelper h) {
         TestWorld.calm(h);
@@ -111,6 +111,7 @@ public class HungryCowWeightTests {
         var lvl = h.getLevel();
         FakePlayer p = player(h, "take_cut");
         int[] cuts = { 14, 16, 17, 18, 20, 22 };
+        double[] last = { 0 };
         StringBuilder out = new StringBuilder(), bad = new StringBuilder();
         for (int k = 0; k < cuts.length; k++) {
             int cut = cuts[k];
@@ -137,12 +138,20 @@ public class HungryCowWeightTests {
                     long n = e.body.parts.stream().filter(q -> !q.gone && !q.leaf).count();
                     boolean took = Carrying.take(p, e) && Carrying.busy(p);
                     out.append(cut).append(" пікс.: частин ").append(n).append(", у руках ").append(took).append(took ? " " + Math.round(WoodWeight.kg(Carrying.held(p))) + " кг" : "").append("; ");
-                    if (!took) bad.append(cut).append(' ');
+                    if (took != cut <= 20) bad.append(cut).append(' ');
+                    double kg = took ? WoodWeight.kg(Carrying.held(p)) : 1e9;
+                    if (kg <= last[0]) bad.append(cut).append("(не важча) ");
+                    last[0] = kg;
                     p.setShiftKeyDown(false);
                     double left = took ? Carrying.fraction(Carrying.held(p)) : 0;
                     for (var x : lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(abs).inflate(8, 3, 6))) if (!x.isRemoved()) for (var q : x.body.parts) if (!q.gone) left += q.vol;
                     if (took && Math.abs(left - wood) > 0.01) bad.append(cut).append("(дерева ").append(wood).append(" → ").append(left).append(") ");
-                    if (took) Carrying.drop(p);
+                    if (took) {
+                        Carrying.drop(p);
+                        double vol = 0;
+                        for (var x : lvl.getEntitiesOfClass(WoodBodyEntity.class, p.getBoundingBox().inflate(3))) if (!x.isRemoved() && x != log && x.tickCount == 0) for (var q : x.body.parts) vol += q.vol;
+                        if (Math.abs(vol - cut / 16.0) > 0.01) bad.append(cut).append("(випало ").append(vol).append(") ");
+                    }
                     Turning.release(p);
                     lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(abs).inflate(8, 3, 6)).forEach(WoodBodyEntity::discard);
                 });
@@ -222,6 +231,114 @@ public class HungryCowWeightTests {
         return k;
     }
 
+    /** Колода 20 пікселів у руках гравця */
+    private static void give20(GameTestHelper h, FakePlayer p, BlockPos abs) {
+        WoodBodyEntity log = Physics.spawnLog(h.getLevel(), abs, 0, 2);
+        p.setPos(abs.getX() + 1, abs.getY(), abs.getZ() - 1.1);
+        p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_AXE));
+        for (int i = 0; i < 4 && !log.isRemoved(); i++) com.gigongibus.hungrycows.phys.BodyChop.chop(h.getLevel(), p, log, 1, Direction.Axis.X, 4, 1F);
+        WoodBodyEntity big = null;
+        for (var x : h.getLevel().getEntitiesOfClass(WoodBodyEntity.class, new AABB(abs).inflate(5))) if (!x.isRemoved() && (big == null || x.body.mass > big.body.mass)) big = x;
+        p.setShiftKeyDown(true);
+        look(p, big.body.comWorld(new Vector3d()));
+        h.assertTrue(Carrying.take(p, big) && Carrying.busy(p), "20 пікс. не взяв");
+        p.setShiftKeyDown(false);
+    }
+
+    // Fij (28.12): упав у воду — колода випала з рук; а в мілкій воді на дні — ні; покладена довга колода лишається цілою
+    @GameTest(template = "arena", batch = "trunk_weight_water", timeoutTicks = 200)
+    public static void waterTakesLog(GameTestHelper h) {
+        TestWorld.calm(h, false);
+        HungryCowFellTests.clear(h);
+        var lvl = h.getLevel();
+        FakePlayer p = player(h, "water20");
+        BlockPos at = h.absolutePos(new BlockPos(5, 2, 7));
+        give20(h, p, at);
+        lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(at).inflate(8)).forEach(WoodBodyEntity::discard);
+        // покласти на підлогу
+        p.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+        BlockPos floor = h.absolutePos(new BlockPos(5, 1, 9));
+        boolean put = Carrying.place(p, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(floor).add(0, 0.5, 0), Direction.UP, floor, false));
+        h.runAfterDelay(60, () -> {
+            var l = lvl.getEntitiesOfClass(WoodBodyEntity.class, new AABB(at).inflate(8));
+            double vol = l.stream().flatMap(x -> x.body.parts.stream()).mapToDouble(x -> x.vol).sum();
+            boolean flat = l.size() == 1 && l.get(0).body.aabb()[4] - l.get(0).body.aabb()[1] < 1.05;
+            boolean again = false;
+            if (l.size() == 1) {
+                Vector3d c = l.get(0).body.comWorld(new Vector3d());
+                p.setPos(c.x, at.getY(), c.z - 1.8);
+                p.setShiftKeyDown(true);
+                look(p, c);
+                again = Carrying.take(p, l.get(0)) && Carrying.busy(p);
+                p.setShiftKeyDown(false);
+            }
+            // мілко й на дні → несе далі; глибоко → випало
+            for (int y = 2; y <= 3; y++) h.setBlock(new BlockPos(11, y, 11), Blocks.WATER);
+            BlockPos w = h.absolutePos(new BlockPos(11, 2, 11));
+            p.setPos(w.getX() + 0.5, w.getY(), w.getZ() + 0.5);
+            p.updateFluidHeightAndDoFluidPushing(net.minecraft.tags.FluidTags.WATER, 0.014);
+            Carrying.onPlayerTick(new net.minecraftforge.event.TickEvent.PlayerTickEvent(net.minecraftforge.event.TickEvent.Phase.END, p));
+            boolean lost = !Carrying.busy(p);
+            for (int y = 2; y <= 3; y++) h.setBlock(new BlockPos(11, y, 11), Blocks.AIR);
+            p.setPos(0, -200, 0);
+            HungryCowFellTests.clear(h);
+            LOG.info("[тест] waterTakesLog: поклав {}, лежить {} шт. {} бл. рівно {}, узяв знову {}, у воді випала {}", put, l.size(), vol, flat, again, lost);
+            h.assertTrue(put && l.size() == 1 && Math.abs(vol - 1.25) < 0.01 && flat && again && lost, "поклав " + put + ", тіл " + l.size() + ", " + vol + ", рівно " + flat + ", знову " + again + ", випала " + lost);
+            h.succeed();
+        });
+    }
+
+    // Fij (28.12): сніг лягає й на косий стовбур — на верхній бік кожної колоди; зрушили — осипався
+    @GameTest(template = "arena", batch = "trunk_snow_tilt", timeoutTicks = 300)
+    public static void snowOnCrookedTrunk(GameTestHelper h) {
+        TestWorld.calm(h);
+        HungryCowFellTests.clear(h);
+        var lvl = h.getLevel();
+        BlockPos a = h.absolutePos(new BlockPos(0, 0, 0)), b = h.absolutePos(new BlockPos(14, 8, 14));
+        String box = " " + Math.min(a.getX(), b.getX()) + " " + a.getY() + " " + Math.min(a.getZ(), b.getZ()) + " " + Math.max(a.getX(), b.getX()) + " " + b.getY() + " " + Math.max(a.getZ(), b.getZ());
+        var src = lvl.getServer().createCommandSourceStack().withLevel(lvl).withSuppressedOutput();
+        WoodBodyEntity e = Physics.spawnLog(lvl, h.absolutePos(new BlockPos(5, 2, 5)), 30, 4);
+        h.runAfterDelay(100, () -> {
+            boolean asleep = e.body.asleep;
+            com.gigongibus.hungrycows.phys.SnowOnWood.step(lvl, e, 1);
+            int warm = snowy(e);
+            lvl.getServer().getCommands().performPrefixedCommand(src, "fillbiome" + box + " minecraft:snowy_plains");
+            com.gigongibus.hungrycows.phys.SnowOnWood.step(lvl, e, 1);
+            int cold = snowy(e);
+            boolean top = e.body.parts.stream().allMatch(x -> x.snow == 0 || e.body.rot.transform(dir(x.snow)).y > 0.9);
+            var tag = new net.minecraft.nbt.CompoundTag();
+            e.saveWithoutId(tag);
+            int saved = 0;
+            for (var t : tag.getList("Parts", 10)) if (((net.minecraft.nbt.CompoundTag) t).getByte("Snow") != 0) saved++;
+            e.body.asleep = false;
+            e.body.v.set(3, 0, 0);
+            com.gigongibus.hungrycows.phys.SnowOnWood.step(lvl, e, 0);
+            int after = snowy(e);
+            lvl.getServer().getCommands().performPrefixedCommand(src, "fillbiome" + box + " minecraft:plains");
+            // рівна колода: сніг переходить на блок і назад на тіло
+            WoodBodyEntity flat = Physics.spawnLog(lvl, h.absolutePos(new BlockPos(10, 2, 11)), 0, 1);
+            flat.body.parts.get(0).snow = 2;
+            flat.toBlocks();
+            BlockPos at = BlockPos.betweenClosedStream(new AABB(h.absolutePos(new BlockPos(10, 2, 11))).inflate(1)).map(BlockPos::immutable)
+                    .filter(x -> lvl.getBlockState(x).is(Blocks.OAK_LOG)).findFirst().orElse(BlockPos.ZERO);
+            boolean layer = lvl.getBlockState(at.above()).is(Blocks.SNOW);
+            WoodBodyEntity up = com.gigongibus.hungrycows.phys.Physics.wake(lvl, at, net.minecraft.world.phys.Vec3.ZERO, net.minecraft.world.phys.Vec3.atCenterOf(at));
+            boolean back = up != null && snowy(up) == 1 && lvl.getBlockState(at.above()).isAir();
+            h.assertTrue(layer && back, "сніг на блок " + layer + ", назад на тіло " + back);
+            LOG.info("[тест] snowOnCrookedTrunk: спить {}, тепло {}, холодно {} (угорі {}), збережено {}, зрушили {}", asleep, warm, cold, top, saved, after);
+            HungryCowFellTests.clear(h);
+            h.assertTrue(asleep && warm == 0 && cold == 4 && top && saved == 4 && after == 0, "спить " + asleep + ", тепло " + warm + ", холодно " + cold + " угорі " + top + ", збережено " + saved + ", зрушили " + after);
+            h.succeed();
+        });
+    }
+
+    private static int snowy(WoodBodyEntity e) { return (int) e.body.parts.stream().filter(x -> x.snow != 0).count(); }
+
+    private static Vector3d dir(int snow) {
+        var d = Direction.from3DDataValue(snow - 1);
+        return new Vector3d(d.getStepX(), d.getStepY(), d.getStepZ());
+    }
+
     // 3. Дві колоди (2 т) один по землі не зрушить, удвох — зрушать; по льоду й один; 20 т по льоду один — ні
     @GameTest(template = "arena", batch = "trunk_weight_two", timeoutTicks = 200)
     public static void twoPlayersStronger(GameTestHelper h) {
@@ -237,9 +354,9 @@ public class HungryCowWeightTests {
             b.setPos(c.x - 1.7, a.getY(), c.z + 0.25);
             for (FakePlayer p : new FakePlayer[]{ a, b }) { p.setShiftKeyDown(true); look(p, new Vector3d(c.x - 0.9, c.y, p.getZ())); }
             boolean alone = Trunk.haul(a, e);
-            boolean turning = Turning.hold(a, e);                      // крутити по колу можна
+            boolean turning = Turning.hold(a, e);                      // і крутити — теж ні (Fij, 28.12)
             Turning.release(a);
-            h.assertTrue(!alone && turning, "2 т сам: " + alone + ", крутити " + turning);
+            h.assertTrue(!alone && !turning, "2 т сам: " + alone + ", крутити " + turning);
             double[] ground = { 0, 0, 1 }, ice = { 1, 0, 0 };
             h.assertTrue(Trunk.pace(ground, 2, 1) == 0 && Trunk.pace(ground, 2, 2) > 0.2 && Trunk.pace(ice, 2, 1) > 1 && Trunk.pace(ice, 20, 1) == 0 && Trunk.pace(ice, 20, 2) > 0,
                     "сила: " + Trunk.pace(ground, 2, 2) + ", " + Trunk.pace(ice, 2, 1) + ", " + Trunk.pace(ice, 20, 2));
