@@ -65,6 +65,23 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
         };
         if (be.mesh == null) be.mesh = CarvedLog.build(sections(be), CarvedLog.ALL);
         CarvedLog.draw(be.mesh, out);
+        if (!be.snow()) return;
+        if (be.snowMesh == null) be.snowMesh = SnowShape.rough(surface(be), new int[3], new int[]{ 16, 16, 16 }, Direction.UP, java.util.List.of());
+        SnowMesh.draw(be.snowMesh, p, vc, lit, be.getLevel(), null);
+    }
+
+    /** Грані дерева так, як вони стоять у світі (гілка — лежить) */
+    public static java.util.List<float[][]> surface(FellingCutBlockEntity be) {
+        java.util.List<float[][]> l = new java.util.ArrayList<>();
+        for (CarvedLog.Quad q : CarvedLog.build(sections(be), CarvedLog.ALL)) {
+            float[][] o = new float[4][];
+            for (int i = 0; i < 4; i++) {
+                Vec3 v = be.fromLog(new Vec3(q.v()[i][0], q.v()[i][1], q.v()[i][2]));
+                o[i] = new float[]{ (float) v.x, (float) v.y, (float) v.z };
+            }
+            l.add(o);
+        }
+        return l;
     }
 
     /** Усі зарубки колоди разом із краями сусідніх (дерево — одне ціле); у пня перша — та, по якій упало */

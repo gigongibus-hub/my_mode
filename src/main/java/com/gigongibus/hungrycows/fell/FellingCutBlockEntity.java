@@ -132,6 +132,17 @@ public class FellingCutBlockEntity extends BlockEntity {
 
     public java.util.List<com.gigongibus.hungrycows.client.CarvedLog.Quad> mesh;     // грані для малювання (лише в грі гравця); null — порахувати знову
 
+    private boolean snow;                        // зверху лежить сніг (`phys/SnowOnWood.stump`)
+    public java.util.List<com.gigongibus.hungrycows.client.SnowShape.Face> snowMesh;                 // його грані (лише в грі гравця)
+
+    public boolean snow() { return snow; }
+
+    public void snow(boolean on) {
+        snow = on;
+        setChanged();
+        if (level != null && !level.isClientSide) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+    }
+
     public static final int STUMP_MIN = 2;       // пень (цурпалок) у 1 пікс. уже не рубається — ламається сокирою (Fij, 26.12: «є місця, які не можливо розрубати»; було 4)
 
     private final java.util.List<Cut> cuts = new java.util.ArrayList<>(java.util.List.of(new Cut()));
@@ -290,6 +301,7 @@ public class FellingCutBlockEntity extends BlockEntity {
     /** Удар сокирою (див. `Notch.strike`) */
     public net.minecraft.world.phys.Vec2 strike(double px, double pz, double dx, double dz, float force, int hand, boolean tall, net.minecraft.util.RandomSource rnd) {
         int before = now.notch.removed();
+        snow = false;                                 // від удару осипався
         if (before == 0) now.tall = tall;             // який зруб почав, такий він і лишиться
         var chip = now.notch.strike(px, pz, dx, dz, force, hand, tall, rnd);
         int got = now.notch.removed() - before;
@@ -320,6 +332,7 @@ public class FellingCutBlockEntity extends BlockEntity {
     public void fell(boolean hiStays) {
         this.hiStays = hiStays;
         felled = true;
+        snow = false;
         cuts.removeIf(c -> c != now && (hiStays ? c.at <= now.at : c.at >= now.at));      // решта зарубок — на тих частинах, де були
         spills.removeIf(c -> c.at > 8 != hiStays);
         cuts.remove(now);
@@ -338,6 +351,7 @@ public class FellingCutBlockEntity extends BlockEntity {
     public void changed() {
         solid = null;
         mesh = null;
+        snowMesh = null;
         for (Cut c : cuts) c.profile = null;
         for (Cut c : spills) c.profile = null;
         setChanged();
@@ -367,6 +381,7 @@ public class FellingCutBlockEntity extends BlockEntity {
         tag.putString("Axis", axis.getName());
         tag.putBoolean("Stripped", stripped);
         tag.putBoolean("HiStays", hiStays);
+        tag.putBoolean("Snow", snow);
     }
 
     @Override
@@ -377,6 +392,8 @@ public class FellingCutBlockEntity extends BlockEntity {
         if (tag.contains("Second")) cuts.add(Cut.load(tag.getCompound("Second")));      // 1.0.26
         for (var one : tag.getList("More", net.minecraft.nbt.Tag.TAG_COMPOUND)) cuts.add(Cut.load((CompoundTag) one));
         mesh = null;
+        snowMesh = null;
+        snow = tag.getBoolean("Snow");
         spills.clear();
         for (var one : tag.getList("Spills", net.minecraft.nbt.Tag.TAG_COMPOUND)) spills.add(Cut.load((CompoundTag) one));
         now = cuts.get(0);

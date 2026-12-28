@@ -305,11 +305,12 @@ public class HungryCowWeightTests {
             lvl.getServer().getCommands().performPrefixedCommand(src, "fillbiome" + box + " minecraft:snowy_plains");
             com.gigongibus.hungrycows.phys.SnowOnWood.step(lvl, e, 1);
             int cold = snowy(e);
-            boolean top = e.body.parts.stream().allMatch(x -> x.snow == 0 || e.body.rot.transform(dir(x.snow)).y > 0.9);
+            boolean top = e.body.parts.stream().allMatch(x -> faces(x) == 1);
+            boolean up1 = e.body.parts.stream().allMatch(x -> { for (Direction d : Direction.values()) if (x.snowOn(d) && e.body.rot.transform(new Vector3d(d.getStepX(), d.getStepY(), d.getStepZ())).y < 0.8) return false; return true; });
             var tag = new net.minecraft.nbt.CompoundTag();
             e.saveWithoutId(tag);
             int saved = 0;
-            for (var t : tag.getList("Parts", 10)) if (((net.minecraft.nbt.CompoundTag) t).getByte("Snow") != 0) saved++;
+            for (var t : tag.getList("Parts", 10)) if (((net.minecraft.nbt.CompoundTag) t).getByte("Snowy") != 0) saved++;
             e.body.asleep = false;
             e.body.v.set(3, 0, 0);
             com.gigongibus.hungrycows.phys.SnowOnWood.step(lvl, e, 0);
@@ -317,7 +318,7 @@ public class HungryCowWeightTests {
             lvl.getServer().getCommands().performPrefixedCommand(src, "fillbiome" + box + " minecraft:plains");
             // рівна колода: сніг переходить на блок і назад на тіло
             WoodBodyEntity flat = Physics.spawnLog(lvl, h.absolutePos(new BlockPos(10, 2, 11)), 0, 1);
-            flat.body.parts.get(0).snow = 2;
+            flat.body.parts.get(0).snow = 1 << 1;
             flat.toBlocks();
             BlockPos at = BlockPos.betweenClosedStream(new AABB(h.absolutePos(new BlockPos(10, 2, 11))).inflate(1)).map(BlockPos::immutable)
                     .filter(x -> lvl.getBlockState(x).is(Blocks.OAK_LOG)).findFirst().orElse(BlockPos.ZERO);
@@ -327,16 +328,88 @@ public class HungryCowWeightTests {
             h.assertTrue(layer && back, "сніг на блок " + layer + ", назад на тіло " + back);
             LOG.info("[тест] snowOnCrookedTrunk: спить {}, тепло {}, холодно {} (угорі {}), збережено {}, зрушили {}", asleep, warm, cold, top, saved, after);
             HungryCowFellTests.clear(h);
-            h.assertTrue(asleep && warm == 0 && cold == 4 && top && saved == 4 && after == 0, "спить " + asleep + ", тепло " + warm + ", холодно " + cold + " угорі " + top + ", збережено " + saved + ", зрушили " + after);
+            h.assertTrue(asleep && warm == 0 && cold == 4 && top && up1 && saved == 4 && after == 0, "спить " + asleep + ", тепло " + warm + ", холодно " + cold + " угорі " + top + ", збережено " + saved + ", зрушили " + after);
             h.succeed();
         });
     }
 
     private static int snowy(WoodBodyEntity e) { return (int) e.body.parts.stream().filter(x -> x.snow != 0).count(); }
 
-    private static Vector3d dir(int snow) {
-        var d = Direction.from3DDataValue(snow - 1);
-        return new Vector3d(d.getStepX(), d.getStepY(), d.getStepZ());
+    private static int faces(com.gigongibus.hungrycows.phys.Part p) { return Integer.bitCount(p.snow & 63); }
+
+    // Fij (28.12): колода лежить ребром угору — сніг на обох верхніх боках; і на пеньку теж, від удару осипається
+    @GameTest(template = "arena", batch = "trunk_snow_sides", timeoutTicks = 200)
+    public static void snowOnBothSidesAndStump(GameTestHelper h) {
+        TestWorld.calm(h);
+        HungryCowFellTests.clear(h);
+        var lvl = h.getLevel();
+        BlockPos a = h.absolutePos(new BlockPos(0, 0, 0)), b = h.absolutePos(new BlockPos(14, 8, 14));
+        String box = " " + Math.min(a.getX(), b.getX()) + " " + a.getY() + " " + Math.min(a.getZ(), b.getZ()) + " " + Math.max(a.getX(), b.getX()) + " " + b.getY() + " " + Math.max(a.getZ(), b.getZ());
+        var src = lvl.getServer().createCommandSourceStack().withLevel(lvl).withSuppressedOutput();
+        WoodBodyEntity e = log(h, Blocks.SPRUCE_LOG.defaultBlockState().setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS, Direction.Axis.X), 4, 3, 5, 4, 1);
+        e.body.q.identity().rotateX(Math.PI / 4);
+        e.body.updateWorld();
+        e.body.asleep = true;
+        BlockPos s = h.absolutePos(new BlockPos(10, 2, 11));
+        lvl.setBlock(s, com.gigongibus.hungrycows.fell.Felling.FELLING_CUT.get().defaultBlockState(), 3);
+        var be = (com.gigongibus.hungrycows.fell.FellingCutBlockEntity) lvl.getBlockEntity(s);
+        be.start(Direction.WEST, 8, "oak", 1, Direction.Axis.Y, false);
+        be.deepen(12);
+        be.fell();
+        com.gigongibus.hungrycows.phys.SnowOnWood.stump(lvl, s, be, 1);
+        boolean warm = be.snow();
+        lvl.getServer().getCommands().performPrefixedCommand(src, "fillbiome" + box + " minecraft:snowy_plains");
+        e.body.asleep = true;
+        com.gigongibus.hungrycows.phys.SnowOnWood.step(lvl, e, 1);
+        com.gigongibus.hungrycows.phys.SnowOnWood.stump(lvl, s, be, 1);
+        String got = e.body.parts.stream().map(x -> "" + faces(x)).toList().toString();
+        boolean two = e.body.parts.stream().allMatch(x -> faces(x) == 2), cold = be.snow(), saved = be.saveWithoutMetadata().getBoolean("Snow");
+        be.strike(1, 8, 1, 0, 1, 1, false, lvl.random);
+        boolean hit = be.snow();
+        lvl.getServer().getCommands().performPrefixedCommand(src, "fillbiome" + box + " minecraft:plains");
+        LOG.info("[тест] snowOnBothSidesAndStump: боків {}, пень: тепло {}, холодно {}, ударили {}", got, warm, cold, hit);
+        HungryCowFellTests.clear(h);
+        h.assertTrue(two && !warm && cold && saved && !hit, "боків " + got + ", пень: тепло " + warm + ", холодно " + cold + ", збережено " + saved + ", ударили " + hit);
+        h.succeed();
+    }
+
+    // Fij (28.12): «на зрубі сніг заходить не туди» — на зрубаних колодах, хоч як повернутих, шар лежить рівно на дереві й не виходить за нього
+    @GameTest(template = "arena", batch = "trunk_snow_shape", timeoutTicks = 100)
+    public static void snowFollowsCut(GameTestHelper h) {
+        var rnd = net.minecraft.util.RandomSource.create(5);
+        int faces = 0, bad = 0;
+        for (int n = 0; n < 60; n++) {
+            var be = new com.gigongibus.hungrycows.fell.FellingCutBlockEntity(BlockPos.ZERO, com.gigongibus.hungrycows.fell.Felling.FELLING_CUT.get().defaultBlockState());
+            be.start(Direction.WEST, 4 + rnd.nextInt(8), "oak", 1, Direction.Axis.Y, false);
+            for (int k = 0; k < 25; k++) { double r = rnd.nextDouble() * 6.3; be.strike(8 - 8 * Math.cos(r), 8 - 8 * Math.sin(r), Math.cos(r), Math.sin(r), 1, 1, false, rnd); }
+            var w = be.part(rnd.nextBoolean());
+            if (w.carve == null) continue;
+            var secs = new java.util.ArrayList<com.gigongibus.hungrycows.client.CarvedLog.Sec>();
+            for (var c = w.carve; c != null; c = c.other) secs.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(c.lo, c.hi, c.at));
+            var quads = com.gigongibus.hungrycows.client.CarvedLog.build(secs, w.carve.box).stream().map(q -> q.v()).toList();
+            Direction up = Direction.values()[rnd.nextInt(6)];
+            int[] lo = { w.x, w.y, w.z }, hi = { w.x + w.sx, w.y + w.sy, w.z + w.sz };
+            int g = up.getAxis().ordinal(), sg = up.getAxisDirection().getStep();
+            for (var f : com.gigongibus.hungrycows.client.SnowShape.rough(quads, lo, hi, up, java.util.List.of())) {
+                if (f.d() != up) continue;
+                faces++;
+                float top = sg > 0 ? f.hi()[g] : -f.lo()[g];
+                double[] c = { (f.lo()[0] + f.hi()[0]) / 2 + 0.01, (f.lo()[1] + f.hi()[1]) / 2 + 0.013, (f.lo()[2] + f.hi()[2]) / 2 + 0.017 };
+                double wood = -99;                                     // промінь згори: найвище дерево під серединою плитки снігу
+                int u = g == 0 ? 1 : 0, v = g == 2 ? 1 : 2;
+                for (float[][] q : quads) for (int t = 0; t < 2; t++) {
+                    float[] p0 = q[0], p1 = q[1 + t], p2 = q[2 + t];
+                    double det = (p1[u] - p0[u]) * (p2[v] - p0[v]) - (p2[u] - p0[u]) * (p1[v] - p0[v]);
+                    if (Math.abs(det) < 1e-6) continue;
+                    double x = c[u] - p0[u], y = c[v] - p0[v], k = (x * (p2[v] - p0[v]) - (p2[u] - p0[u]) * y) / det, m = ((p1[u] - p0[u]) * y - x * (p1[v] - p0[v])) / det;
+                    if (k >= 0 && m >= 0 && k + m <= 1) wood = Math.max(wood, sg * (p0[g] + (p1[g] - p0[g]) * k + (p2[g] - p0[g]) * m));
+                }
+                if (top - wood < 0.4 || top - wood > 3.6) bad++;
+            }
+        }
+        LOG.info("[тест] snowFollowsCut: плиток {}, не на дереві {}", faces, bad);
+        h.assertTrue(faces > 500 && bad <= faces / 300, "плиток " + faces + ", не на дереві " + bad);
+        h.succeed();
     }
 
     // 3. Дві колоди (2 т) один по землі не зрушить, удвох — зрушать; по льоду й один; 20 т по льоду один — ні

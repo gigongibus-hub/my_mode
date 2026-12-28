@@ -171,7 +171,7 @@ public final class Physics {
                 for (com.gigongibus.hungrycows.chop.WoodPiece w : pile.pieces()) b.parts.add(Part.piece(w, at));
             } else {
                 Part log = Part.log(level.getBlockState(p), at, WetLogs.get(level, p));
-                if (SnowOnWood.on(level, p)) log.snow = (byte) (Direction.UP.ordinal() + 1);
+                if (SnowOnWood.on(level, p)) log.snow = (byte) (1 << Direction.UP.ordinal());
                 b.parts.add(log);
             }
         }

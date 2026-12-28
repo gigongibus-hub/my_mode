@@ -60,7 +60,10 @@ public class FellingCutBlock extends BaseEntityBlock {
     public <T extends BlockEntity> net.minecraft.world.level.block.entity.BlockEntityTicker<T> getTicker(net.minecraft.world.level.Level level, BlockState state,
             net.minecraft.world.level.block.entity.BlockEntityType<T> type) {
         return level.isClientSide ? null : createTickerHelper(type, Felling.FELLING_CUT_BE.get(),
-                (l, p, s, be) -> Felling.weaken((net.minecraft.server.level.ServerLevel) l, p, be));
+                (l, p, s, be) -> {
+                    com.gigongibus.hungrycows.phys.SnowOnWood.stump((net.minecraft.server.level.ServerLevel) l, p, be);
+                    Felling.weaken((net.minecraft.server.level.ServerLevel) l, p, be);
+                });
     }
 
     @Override

@@ -1954,6 +1954,10 @@
   (глибше `WATER_DEEP` 1, або `WATER_DROP` 0,5 і не дістає дна) — випадає з рук. 3) `phys/SnowOnWood`: сніг лягає на верхній бік кожної колоди фізичного тіла (`Part.snow` — бік у системі тіла), за правилами гри (сніжить, холодно, просто неба, так само
   часто); нахилений разом із деревом (`WoodBodyRenderer.snow`); зрушили швидко, перевернули, крутіше ~40°, у воду, поруч вогонь — зникає. Стало блоками — звичайний сніг, прокинулось — назад на тіло (один шар). 4) `Turning.TOO_HEAVY` = `LIFT_MAX`: Shift + ПКМ повертає лише
   те, що можна й підняти; цілий стовбур — ні (по льоду й снігу тягнеться, як було). Скасовує «на землі крутити по колу» від 27.12. Тести waterTakesLog, snowOnCrookedTrunk, cutLogsToHands. У грі видно: косий сніг, 20 пікс. у руках, покласти, кинути; вода — лише тестом.
+- СНІГ НА ДВОХ БОКАХ, НА ЗРУБІ Й НА ПЕНЬКАХ (Fij, 28.12, 3 фото; 1.0.50): 1) колода лежить ребром угору — сніг на обох верхніх боках (`Part.snow` тепер біт на бік, `snowOn`; лягає до ~57° — `LAY_UP`, тримається до 60°; старе
+  збереження читається). 2) `client/SnowShape` — форма шару за справжньою поверхнею дерева (кожен піксель: найвища точка граней `CarvedLog`; крутіше `STEEP` — снігу немає; спільне ребро двох боків загорнуте), малює `client/SnowMesh`; раніше шар
+  лежав на грубій твердій формі (4×4) і вилазив крізь кору. 3) Пень і колода із зарубкою — `FellingCutBlockEntity.snow` (`SnowOnWood.stump`, з тікера блока; звичайний сніг на них не лягає — тег `snow_layer_cannot_survive_on`), від удару осипається.
+  УРОК: `Quaterniond.rotationX` у цій версії JOML повертає не те — брати `identity().rotateX`. Тести snowOnBothSidesAndStump, snowFollowsCut. У грі видно все три. На купах шматків (поліна) свого снігу немає.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

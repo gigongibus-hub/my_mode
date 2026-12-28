@@ -16,14 +16,15 @@ import java.util.Collection;
 
 /**
  * Сніг на повалених стовбурах і колодах, що лежать косо (Fij, 28.12: «щоб на кривих стовбурах теж падав сніг і був так само кривим»). Гра кладе
- * сніг лише на рівні блоки. Тут він лягає на верхній бік кожної колоди за тими самими правилами (сніжить, холодно, просто неба, так само
- * часто) і лежить разом із нею — під тим самим кутом. Дерево зрушили, перевернули чи поруч вогонь — осипається.
+ * сніг лише на рівні блоки. Тут він лягає на верхні боки кожної колоди за тими самими правилами (сніжить, холодно, просто неба, так само
+ * часто) і лежить разом із нею — під тим самим кутом. Дерево зрушили, перевернули чи поруч вогонь — осипається. Пень — так само (`stump`).
  */
 public final class SnowOnWood {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     static final int EVERY = 20;                       // раз на стільки тіків
     static final int COLUMN_TICKS = 4096;              // гра засипає кожну клітинку в середньому раз на стільки тіків (16 × 256)
-    static final double HOLD_UP = 0.77;                // тримається, поки бік нахилений не крутіше ~40°
+    static final double LAY_UP = 0.55;                 // лягає на бік, нахилений не крутіше ~57° (колода ребром угору — на обидва верхні боки; Fij, 28.12)
+    static final double HOLD_UP = 0.5;                 // … і тримається до 60°
     static final double SHED_SPEED = 0.8;              // рухається швидше (бл./с) — осипається
     static final int MELT_LIGHT = 11;                  // світло від вогню яскравіше — тане, як звичайний сніг
     static final int MELT_TICKS = 1365;                // … у середньому за стільки тіків
@@ -42,43 +43,65 @@ public final class SnowOnWood {
         for (Part p : b.parts) if (p.snow != 0) { any = true; break; }
         if (!any && (chance <= 0 || !b.asleep)) return;
         Vector3d up = b.rot.transformTranspose(new Vector3d(0, 1, 0));
-        Direction top = Direction.getNearest(up.x, up.y, up.z);
-        double steep = up.x * top.getStepX() + up.y * top.getStepY() + up.z * top.getStepZ();
         boolean moves = !b.asleep && b.v.length() + b.w.length() > SHED_SPEED;
         boolean changed = false;
         for (Part p : b.parts) {
             if (p.gone || p.leaf) continue;
-            if (p.snow != 0) {
-                boolean fell = moves || b.inWater || steep < HOLD_UP || p.snow != top.ordinal() + 1;
-                if (!fell && level.random.nextInt(MELT_TICKS / EVERY) == 0) {
-                    BlockPos at = above(b, p, top);
-                    if (level.getBrightness(LightLayer.BLOCK, at) > MELT_LIGHT) { p.snow = 0; changed = true; }
-                }
-                if (fell) { shed(level, b, p); p.snow = 0; changed = true; }
-                continue;
+            int was = p.snow;
+            for (Direction d : Direction.values()) {
+                double steep = up.x * d.getStepX() + up.y * d.getStepY() + up.z * d.getStepZ();
+                if (p.snowOn(d)) {
+                    boolean fell = moves || b.inWater || steep < HOLD_UP;
+                    if (fell) shed(level, b, p);
+                    if (fell || level.random.nextInt(MELT_TICKS / EVERY) == 0 && level.getBrightness(LightLayer.BLOCK, above(b, p, d)) > MELT_LIGHT) p.snow &= (byte) ~(1 << d.ordinal());
+                } else if (b.asleep && !b.inWater && steep >= LAY_UP && level.random.nextDouble() < chance && snows(level, above(b, p, d)) && !covered(b, p, d, up))
+                    p.snow |= (byte) (1 << d.ordinal());
             }
-            if (!b.asleep || b.inWater || steep < HOLD_UP || level.random.nextDouble() >= chance) continue;
-            BlockPos at = above(b, p, top);
-            if (!level.getBiome(at).value().coldEnoughToSnow(at) || level.getHeight(Heightmap.Types.MOTION_BLOCKING, at.getX(), at.getZ()) > at.getY()) continue;
-            if (level.getBrightness(LightLayer.BLOCK, at) >= 10 || covered(b, p, top)) continue;
-            p.snow = (byte) (top.ordinal() + 1);
-            changed = true;
+            changed |= was != p.snow;
         }
         if (changed) e.syncSnow();
     }
 
-    /** Клітинка просто над верхнім боком колоди */
-    private static BlockPos above(RigidBody b, Part p, Direction top) {
-        Vector3d c = b.toWorld(p.c.x, p.c.y, p.c.z, new Vector3d());
-        return BlockPos.containing(c.x, c.y + p.h(top.getAxis().ordinal()) + 0.1, c.z);
+    /** Тут може лягти сніг: холодно, просто неба, не біля вогню */
+    private static boolean snows(ServerLevel level, BlockPos at) {
+        return level.getBiome(at).value().coldEnoughToSnow(at) && level.getHeight(Heightmap.Types.MOTION_BLOCKING, at.getX(), at.getZ()) <= at.getY()
+                && level.getBrightness(LightLayer.BLOCK, at) < 10;
     }
 
-    /** Над цим боком — своя ж гілка чи крона */
-    private static boolean covered(RigidBody b, Part p, Direction top) {
-        for (double d = 0.3; d < 4; d += 0.5) {
-            double k = p.h(top.getAxis().ordinal()) + d;
-            for (Part o : b.parts) if (o != p && !o.gone && o.contains(p.c.x + top.getStepX() * k, p.c.y + top.getStepY() * k, p.c.z + top.getStepZ() * k, 0)) return true;
+    /** Сніг на пні чи колоді із зарубкою (Fij, 28.12): верх нерівний, звичайний сніг на нього не лягає. Кличе сам блок щотіку */
+    public static void stump(ServerLevel level, BlockPos pos, com.gigongibus.hungrycows.fell.FellingCutBlockEntity be) {
+        if ((level.getGameTime() + pos.asLong()) % EVERY == 0) stump(level, pos, be, level.isRaining() ? (double) EVERY / COLUMN_TICKS : 0);
+    }
+
+    public static void stump(ServerLevel level, BlockPos pos, com.gigongibus.hungrycows.fell.FellingCutBlockEntity be, double chance) {
+        BlockPos at = pos.above();
+        if (be.snow()) {
+            if (level.getBlockState(at).blocksMotion() || level.random.nextInt(MELT_TICKS / EVERY) == 0 && level.getBrightness(LightLayer.BLOCK, at) > MELT_LIGHT) be.snow(false);
+        } else if (level.random.nextDouble() < chance && level.getBlockState(at).isAir() && snows(level, at) && !under(level, at)) be.snow(true);
+    }
+
+    /** Над пнем лежить фізичне дерево */
+    private static boolean under(ServerLevel level, BlockPos at) {
+        Vector3d q = new Vector3d();
+        for (WoodBodyEntity e : level.getEntitiesOfClass(WoodBodyEntity.class, new net.minecraft.world.phys.AABB(at).inflate(0, 2, 0))) for (double y = -0.3; y < 3; y += 0.4) {
+            e.body.toLocal(new Vector3d(at.getX() + 0.5, at.getY() + y, at.getZ() + 0.5), q);
+            for (Part p : e.body.parts) if (!p.gone && p.contains(q.x, q.y, q.z, 0)) return true;
         }
+        return false;
+    }
+
+    /** Клітинка просто над серединою боку колоди */
+    private static BlockPos above(RigidBody b, Part p, Direction d) {
+        double k = p.h(d.getAxis().ordinal());
+        Vector3d c = b.toWorld(p.c.x + d.getStepX() * k, p.c.y + d.getStepY() * k, p.c.z + d.getStepZ() * k, new Vector3d());
+        return BlockPos.containing(c.x, c.y + 0.1, c.z);
+    }
+
+    /** Над цим боком (угору, до неба) — своя ж колода чи крона */
+    private static boolean covered(RigidBody b, Part p, Direction d, Vector3d up) {
+        double k = p.h(d.getAxis().ordinal());
+        for (double y = 0.3; y < 4; y += 0.5) for (Part o : b.parts) if (o != p && !o.gone
+                && o.contains(p.c.x + d.getStepX() * k + up.x * y, p.c.y + d.getStepY() * k + up.y * y, p.c.z + d.getStepZ() * k + up.z * y, 0)) return true;
         return false;
     }
 

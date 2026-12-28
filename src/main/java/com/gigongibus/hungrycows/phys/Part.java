@@ -28,7 +28,10 @@ public final class Part {
     public Moist moist;                   // BLOCK: волога колоди (шматок пам'ятає сам)
     public final boolean leaf;            // листок (і ліана): м'який, ламається
     public boolean gone;                  // відламався / розчавлено
-    public byte snow;                     // на якому боці лежить сніг: 1 + номер боку в системі тіла, 0 — немає (`SnowOnWood`)
+    public byte snow;                     // на яких боках лежить сніг: біт на бік у системі тіла, 0 — немає (`SnowOnWood`)
+
+    public boolean snowOn(net.minecraft.core.Direction d) { return (snow >> d.ordinal() & 1) != 0; }
+
     /** Скільки бруска у воді (0…1) і куди тече вода там (бл./с) — рахує `PhysicsWorld` раз на тік, не зберігається */
     public double wet, flowX, flowZ;
     /** Точки дотику (у системі тіла), що не всередині сусідніх частин; null — ще не пораховано */
@@ -145,7 +148,7 @@ public final class Part {
         if (moist != null) t.put("Moist", moist.save());
         if (leaf) t.putBoolean("L", true);
         if (gone) t.putBoolean("G", true);
-        if (snow != 0) t.putByte("Snow", snow);
+        if (snow != 0) t.putByte("Snowy", snow);
         return t;
     }
 
@@ -156,7 +159,7 @@ public final class Part {
         Part part = new Part(k, s, p, new Vector3d(t.getDouble("X"), t.getDouble("Y"), t.getDouble("Z")),
                 t.getDouble("HX"), t.getDouble("HY"), t.getDouble("HZ"), t.getDouble("M"), t.getBoolean("L"));
         part.gone = t.getBoolean("G");
-        part.snow = t.getByte("Snow");
+        part.snow = t.contains("Snow") ? (byte) (1 << t.getByte("Snow") - 1) : t.getByte("Snowy");      // "Snow" — 1.0.49: один бік
         if (t.contains("Moist")) part.moist = Moist.load(t.getCompound("Moist"));
         part.weigh();
         if (t.contains("C") && p != null) p.carve = com.gigongibus.hungrycows.chop.Carve.old(t.getByteArray("C"), p);   // до 1.0.12
