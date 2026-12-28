@@ -1958,6 +1958,8 @@
   збереження читається). 2) `client/SnowShape` — форма шару за справжньою поверхнею дерева (кожен піксель: найвища точка граней `CarvedLog`; крутіше `STEEP` — снігу немає; спільне ребро двох боків загорнуте), малює `client/SnowMesh`; раніше шар
   лежав на грубій твердій формі (4×4) і вилазив крізь кору. 3) Пень і колода із зарубкою — `FellingCutBlockEntity.snow` (`SnowOnWood.stump`, з тікера блока; звичайний сніг на них не лягає — тег `snow_layer_cannot_survive_on`), від удару осипається.
   УРОК: `Quaterniond.rotationX` у цій версії JOML повертає не те — брати `identity().rotateX`. Тести snowOnBothSidesAndStump, snowFollowsCut. У грі видно все три. На купах шматків (поліна) свого снігу немає.
+- СНІГ НА ЗРУБІ — ПЛАСКИЙ (Fij, 28.12: «більш по-майнкрафтськи, на пнях плаский, просто трохи під форму пня»; 1.0.51; скасовує «за кожним пікселем» з 1.0.50): `SnowShape.rough(…, end)` — одна рівна
+  шапка: верх плаский, знизу край за деревом; поодинокі тріски ледь стирчать, глибші за `END_DEEP` / `SIDE_DEEP` місця — без снігу; `OUT` — виступ за кору, щоб край не блимав. Пробував сходинки по 4 пікс. — гірше. У грі видно.
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

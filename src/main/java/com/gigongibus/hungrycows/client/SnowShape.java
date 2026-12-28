@@ -7,13 +7,17 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Шар снігу на дереві (Fij, 28.12: «на зрубі сніг заходить не туди») — точно за його справжньою поверхнею: для кожного пікселя міряємо, де
- * найвища точка дерева з боку up, і кладемо сніг на неї. Де поверхня надто крута (бік зарубки, порвані волокна) — снігу немає.
+ * Шар снігу на дереві. На зрубі (Fij, 28.12: «більш по-майнкрафтськи: плаский, просто трохи під форму пня») — одна рівна шапка: верх плаский, знизу
+ * вона доходить до дерева, хоч яке воно нерівне. Нема снігу лише там, де дерево вирубане зовсім глибоко.
  */
 public final class SnowShape {
     // ================= ТАБЛИЦЯ ЧИСЕЛ (пікселі) =================
     static final float THICK = 2;                 // шар — як звичайний у грі
-    static final float STEEP = 2.5F;              // у межах одного пікселя поверхня скаче більше — надто круто, сніг не тримається
+    static final float CAP = 1;                   // на зрубі: на скільки шапка вища за дерево
+    static final float ABOVE = 5;                 // шапка не вища за середину зрубу більш ніж на стільки (вищі тріски стирчать)
+    static final float END_DEEP = 9;              // дерево глибше під шапкою — снігу там немає
+    static final float SIDE_DEEP = 2.5F;          // те саме на боці колоди
+    static final float OUT = 0.06F;               // шар ледь виступає за кору — щоб край не блимав
     static final float INTO = 0.3F;               // краї шару трохи заходять у дерево — щоб не було щілин
 
     private SnowShape() {}
@@ -32,8 +36,8 @@ public final class SnowShape {
         return out;
     }
 
-    /** Нерівна поверхня: quads — грані дерева, lo…hi — брусок, у якому воно лежить */
-    public static List<Face> rough(List<float[][]> quads, int[] lo, int[] hi, Direction up, List<Direction> over) {
+    /** Нерівна поверхня: quads — грані дерева, lo…hi — брусок, у якому воно лежить; end — це торець (зруб, пень), а не бік колоди */
+    public static List<Face> rough(List<float[][]> quads, int[] lo, int[] hi, Direction up, List<Direction> over, boolean end) {
         int n = up.getAxis().ordinal(), u = n == 0 ? 1 : 0, v = n == 2 ? 1 : 2, sg = positive(up) ? 1 : -1;
         int e = (int) THICK, nu = hi[u] - lo[u] + 2 * e, nv = hi[v] - lo[v] + 2 * e;
         float u0 = lo[u] - e, v0 = lo[v] - e;
@@ -57,13 +61,25 @@ public final class SnowShape {
         float none = Float.NEGATIVE_INFINITY;
         float[] top = new float[nu * nv], base = new float[nu * nv];
         Arrays.fill(top, none);
+        float[] wood = new float[top.length];                          // висота дерева в пікселі (none — його там немає)
+        float[] all = new float[top.length];
+        int count = 0;
         for (int c = 0; c < top.length; c++) {
-            float min = Float.MAX_VALUE, max = none, sum = 0;
-            for (int s = 0; s < 4; s++) { float h = at[c * 4 + s]; min = Math.min(min, h); max = Math.max(max, h); sum += h; }
-            if (min == none || max - min > STEEP) continue;
-            top[c] = Math.round(sum / 4 * 2) / 2F + THICK;
+            float min = Float.MAX_VALUE, sum = 0;
+            int got = 0;
+            for (int s = 0; s < 4; s++) { float h = at[c * 4 + s]; if (h == none) continue; min = Math.min(min, h); sum += h; got++; }
+            wood[c] = got < 2 ? none : sum / got;
             base[c] = min - INTO;
+            if (got >= 2) all[count++] = wood[c];
         }
+        if (count == 0) return List.of();
+        Arrays.sort(all, 0, count);
+        int high = Math.round(Math.min(all[count - 1], all[count / 2] + ABOVE));
+        float deep = end ? END_DEEP : SIDE_DEEP, level = high + (end ? CAP : THICK) + 0.02F;
+        boolean[] lies = new boolean[top.length];
+        for (int c = 0; c < top.length; c++) lies[c] = wood[c] != none && high - wood[c] <= deep;
+        for (int pass = 0; pass < 2; pass++) lies = calm(lies, wood, nu, nv);
+        for (int c = 0; c < top.length; c++) if (lies[c] && high - wood[c] <= deep + 2 && base[c] < level) top[c] = level;
         float full = positive(up) ? hi[n] : -lo[n];
         for (Direction o : over) {                                     // загорнути за ребро — лише там, де дерево доходить до нього
             boolean plus = positive(o), alongU = o.getAxis().ordinal() == u;
@@ -99,6 +115,26 @@ public final class SnowShape {
             }
             for (int y = 0; y < h; y++) for (int k = 0; k < w; k++) done[c + y * nu + k] = true;
             out.add(face(up, n, u, v, sg, u0 + i, v0 + j, u0 + i + w, v0 + j + h, base[c], top[c]));
+        }
+        for (Face f : out) for (int a : new int[]{ u, v }) {
+            if (f.lo()[a] == lo[a]) f.lo()[a] -= OUT;
+            if (f.hi()[a] == lo[a]) f.hi()[a] -= OUT;
+            if (f.hi()[a] == hi[a]) f.hi()[a] += OUT;
+            if (f.lo()[a] == hi[a]) f.lo()[a] += OUT;
+        }
+        return out;
+    }
+
+    /** Кожен піксель стає таким, яких довкола більше: край шару рівний, поодиноких плям немає */
+    private static boolean[] calm(boolean[] lies, float[] wood, int nu, int nv) {
+        boolean[] out = lies.clone();
+        for (int j = 0; j < nv; j++) for (int i = 0; i < nu; i++) {
+            if (wood[j * nu + i] == Float.NEGATIVE_INFINITY) continue;
+            int votes = 0;
+            int e = (int) THICK;                                       // запас сітки поза бруском не рахуємо, а вирубане — «без снігу»
+            for (int y = Math.max(e, j - 2); y <= Math.min(nv - 1 - e, j + 2); y++) for (int x = Math.max(e, i - 2); x <= Math.min(nu - 1 - e, i + 2); x++)
+                votes += lies[y * nu + x] ? 1 : -1;
+            if (votes != 0) out[j * nu + i] = votes > 0;
         }
         return out;
     }

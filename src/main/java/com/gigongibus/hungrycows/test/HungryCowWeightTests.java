@@ -377,7 +377,7 @@ public class HungryCowWeightTests {
     @GameTest(template = "arena", batch = "trunk_snow_shape", timeoutTicks = 100)
     public static void snowFollowsCut(GameTestHelper h) {
         var rnd = net.minecraft.util.RandomSource.create(5);
-        int faces = 0, bad = 0;
+        int faces = 0, bad = 0, most = 0;
         for (int n = 0; n < 60; n++) {
             var be = new com.gigongibus.hungrycows.fell.FellingCutBlockEntity(BlockPos.ZERO, com.gigongibus.hungrycows.fell.Felling.FELLING_CUT.get().defaultBlockState());
             be.start(Direction.WEST, 4 + rnd.nextInt(8), "oak", 1, Direction.Axis.Y, false);
@@ -390,7 +390,8 @@ public class HungryCowWeightTests {
             Direction up = Direction.values()[rnd.nextInt(6)];
             int[] lo = { w.x, w.y, w.z }, hi = { w.x + w.sx, w.y + w.sy, w.z + w.sz };
             int g = up.getAxis().ordinal(), sg = up.getAxisDirection().getStep();
-            for (var f : com.gigongibus.hungrycows.client.SnowShape.rough(quads, lo, hi, up, java.util.List.of())) {
+            var tops = new java.util.HashSet<Float>();
+            for (var f : com.gigongibus.hungrycows.client.SnowShape.rough(quads, lo, hi, up, java.util.List.of(), up.getAxis() == w.grain)) {
                 if (f.d() != up) continue;
                 faces++;
                 float top = sg > 0 ? f.hi()[g] : -f.lo()[g];
@@ -404,11 +405,13 @@ public class HungryCowWeightTests {
                     double x = c[u] - p0[u], y = c[v] - p0[v], k = (x * (p2[v] - p0[v]) - (p2[u] - p0[u]) * y) / det, m = ((p1[u] - p0[u]) * y - x * (p1[v] - p0[v])) / det;
                     if (k >= 0 && m >= 0 && k + m <= 1) wood = Math.max(wood, sg * (p0[g] + (p1[g] - p0[g]) * k + (p2[g] - p0[g]) * m));
                 }
-                if (top - wood < 0.4 || top - wood > 3.6) bad++;
+                if (wood > -99 && (top - wood < -4 || top - wood > 13)) bad++;     // під серединою плитки: тріска стирчить або глибока яма
+                tops.add(top);
             }
+            most = Math.max(most, tops.size());
         }
-        LOG.info("[тест] snowFollowsCut: плиток {}, не на дереві {}", faces, bad);
-        h.assertTrue(faces > 500 && bad <= faces / 300, "плиток " + faces + ", не на дереві " + bad);
+        LOG.info("[тест] snowFollowsCut: плиток {}, не на дереві {}, найбільше рівнів {}", faces, bad, most);
+        h.assertTrue(faces > 100 && bad <= faces / 20 && most == 1, "плиток " + faces + ", не на дереві " + bad + ", рівнів " + most);
         h.succeed();
     }
 

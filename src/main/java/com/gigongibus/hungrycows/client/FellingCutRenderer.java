@@ -66,7 +66,7 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
         if (be.mesh == null) be.mesh = CarvedLog.build(sections(be), CarvedLog.ALL);
         CarvedLog.draw(be.mesh, out);
         if (!be.snow()) return;
-        if (be.snowMesh == null) be.snowMesh = SnowShape.rough(surface(be), new int[3], new int[]{ 16, 16, 16 }, Direction.UP, java.util.List.of());
+        if (be.snowMesh == null) be.snowMesh = SnowShape.rough(surface(be), new int[3], new int[]{ 16, 16, 16 }, Direction.UP, java.util.List.of(), be.axis() == Direction.Axis.Y);
         SnowMesh.draw(be.snowMesh, p, vc, lit, be.getLevel(), null);
     }
 
