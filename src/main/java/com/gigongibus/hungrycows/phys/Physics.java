@@ -77,7 +77,8 @@ public final class Physics {
             // спершу повалений стовбур: під ним могла стояти й поставлена колода (раніше він тоді лишався висіти)
             if (FallenLogs.get(level).isFallen(level, up)) {
                 if (!level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP)) wake(level, up, new Vec3(0, 0, 0), Vec3.atCenterOf(up));
-            } else if (trunk && level.getBlockState(pos).isAir() && com.gigongibus.hungrycows.fell.TreeShape.woodAt(level, up) != null)
+            } else if (trunk && level.getBlockState(pos).isAir() && com.gigongibus.hungrycows.fell.TreeShape.woodAt(level, up) != null
+                    && !com.gigongibus.hungrycows.fell.Felling.held(level, pos))
                 com.gigongibus.hungrycows.fell.Felling.collapse(level, pos, Vec3.atCenterOf(pos).subtract(from));
         }));
     }

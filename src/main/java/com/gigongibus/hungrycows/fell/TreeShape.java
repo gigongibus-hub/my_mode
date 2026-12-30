@@ -60,11 +60,88 @@ public final class TreeShape {
     // Fij (26.12): «немає обмежень, можна рубати де завгодно на дереві»
     public static final int BIG_SPAN = 6;            // велика ялина: зарубки на 4 стовбурах можуть бути на різній висоті, до 6 бл.
 
-    /** Вид дерева колоди-стовбура: «oak», «spruce»; null — такі не валимо */
+    /** Котрі дерева бувають велетнями — стовбур 2×2 */
+    public static boolean canBeGiant(String wood) { return "spruce".equals(wood) || "dark_oak".equals(wood); }
+
+    public static Block leafOf(String wood) {
+        return "spruce".equals(wood) ? Blocks.SPRUCE_LEAVES : "dark_oak".equals(wood) ? Blocks.DARK_OAK_LEAVES : Blocks.OAK_LEAVES;
+    }
+
+    private static final int QUAD_LOOK = 2;          // стовбур темного дуба вгорі зсувається вбік: шукаємо квадрат 2×2 поруч
+
+    /**
+     * Велетень (Fij, 30.12): 4 колоди стовбура 2×2 на рівні pos, за порядком x + 2z; де колоди вже немає — null. Не велетень (чи це гілка поруч
+     * зі стовбуром) — null.
+     */
+    public static BlockPos[] quad(BlockGetter level, BlockPos pos) {
+        String wood = woodAt(level, pos);
+        if (!canBeGiant(wood) || axisAt(level, pos) != Direction.Axis.Y) return null;
+        if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity be && be.quadrant() >= 0) {      // уже рубали — відомо, котра це колода
+            int q = be.quadrant();
+            return members(level, pos.offset(-(q & 1), 0, -(q >> 1)), pos, wood);
+        }
+        BlockPos best = null;
+        int least = Integer.MAX_VALUE;
+        for (int ox = -1; ox <= 0; ox++) for (int oz = -1; oz <= 0; oz++) {
+            BlockPos o = pos.offset(ox, 0, oz);
+            int s = toGround(level, o, wood);
+            if (s < least) { least = s; best = o; }
+        }
+        if (best == null) return null;
+        // колода поруч зі справжнім стовбуром (гілка темного дуба) теж складе квадрат — але «кривіший» до землі
+        for (int ox = -QUAD_LOOK; ox <= 1 && least > 0; ox++) for (int oz = -QUAD_LOOK; oz <= 1; oz++)
+            if (toGround(level, pos.offset(ox, 0, oz), wood) < least) return null;
+        return members(level, best, pos, wood);
+    }
+
+    private static BlockPos[] members(BlockGetter level, BlockPos o, BlockPos pos, String wood) {
+        BlockPos[] q = new BlockPos[4];
+        FellingCutBlockEntity me = level.getBlockEntity(pos) instanceof FellingCutBlockEntity b && b.felled() ? b : null;
+        for (int i = 0; i < 4; i++) {
+            BlockPos c = o.offset(i & 1, 0, i >> 1);
+            if (!logAt(level, c, wood) || axisAt(level, c) != Direction.Axis.Y) continue;
+            FellingCutBlockEntity f = level.getBlockEntity(c) instanceof FellingCutBlockEntity b && b.felled() ? b : null;
+            if (me == null ? f == null : f != null && f.to() == me.to()) q[i] = c;                  // пень — лише з пнями тієї самої висоти
+        }
+        return q;
+    }
+
+    private static int here(BlockGetter level, BlockPos o, String wood) {
+        int n = 0;
+        for (int i = 0; i < 4; i++) {
+            BlockPos c = o.offset(i & 1, 0, i >> 1);
+            if (logAt(level, c, wood) && axisAt(level, c) == Direction.Axis.Y) n++;
+        }
+        return n;
+    }
+
+    /** Скільки разів квадрат 2×2 зсувається, поки дійде донизу до землі; не дійшов — не стовбур велетня */
+    private static int toGround(BlockGetter level, BlockPos o, String wood) {
+        if (here(level, o, wood) < 3) return Integer.MAX_VALUE;
+        int shifts = 0;
+        for (int d = 0; d < HEIGHT; d++) {
+            BlockPos b = o.below();
+            if (here(level, b, wood) >= 3) { o = b; continue; }
+            BlockPos side = null;
+            for (Direction k : Direction.Plane.HORIZONTAL) if (here(level, b.relative(k), wood) == 4) { side = b.relative(k); break; }
+            if (side != null) { o = side; shifts++; continue; }
+            int ground = 0;
+            for (int i = 0; i < 4; i++) {
+                BlockPos u = b.offset(i & 1, 0, i >> 1);
+                BlockState s = level.getBlockState(u);
+                if (woodAt(level, u) == null && s.isFaceSturdy(level, u, Direction.UP) && !(s.getBlock() instanceof LeavesBlock)) ground++;
+            }
+            return ground >= 2 ? shifts : Integer.MAX_VALUE;
+        }
+        return Integer.MAX_VALUE;
+    }
+
+    /** Вид дерева колоди-стовбура: «oak», «spruce», «dark_oak»; null — такі не валимо */
     public static String woodOf(BlockState s) {
         // обтесана, поки дерево стоїть, — теж його частина (Fij, 26.12: «цей блок залишиться, а дерево впаде з нього»)
         if (s.is(Blocks.OAK_LOG) || s.is(Blocks.OAK_WOOD) || s.is(Blocks.STRIPPED_OAK_LOG) || s.is(Blocks.STRIPPED_OAK_WOOD)) return "oak";
         if (s.is(Blocks.SPRUCE_LOG) || s.is(Blocks.SPRUCE_WOOD) || s.is(Blocks.STRIPPED_SPRUCE_LOG) || s.is(Blocks.STRIPPED_SPRUCE_WOOD)) return "spruce";
+        if (com.gigongibus.hungrycows.chop.Chopping.isDarkOak(s)) return "dark_oak";      // Fij (30.12): «темний дуб» — теж велетень
         return null;
     }
 
@@ -103,8 +180,7 @@ public final class TreeShape {
     }
 
     public static boolean isLeaf(BlockState s, String wood) {
-        Block leaves = "spruce".equals(wood) ? Blocks.SPRUCE_LEAVES : Blocks.OAK_LEAVES;
-        return s.is(leaves) && !s.getValue(LeavesBlock.PERSISTENT);
+        return s.is(leafOf(wood)) && !s.getValue(LeavesBlock.PERSISTENT);
     }
 
     /**
@@ -112,10 +188,15 @@ public final class TreeShape {
      * Сусідні дерева (Fij, 24.12) лишаються цілими: колоди ділимо між стовбурами, що стоять на землі, а кожен листок — тому дереву,
      * до чиєї колоди ближче через листя; порівну — тому, що стоїть.
      */
-    public static TreeShape scan(BlockGetter level, BlockPos base) {
+    public static TreeShape scan(BlockGetter level, BlockPos at) {
+        boolean solid = woodAt(level, at) != null;
+        BlockPos[] quad = solid ? quad(level, at) : null;
+        BlockPos over = null;
+        if (quad != null && woodAt(level, at.above()) == null)           // над цією колодою велетня вже нічого, а над сусідньою стовбур іде далі
+            for (BlockPos c : quad) if (c != null && over == null && woodAt(level, c.above()) != null) over = c;
+        BlockPos base = over == null ? at : over;
         // гілка — або колода, що стоїть, але не на землі: рахуємо, що тримається за неї
-        boolean solid = woodAt(level, base) != null;
-        if (solid && (axisAt(level, base) != Direction.Axis.Y || !grounded(level, base))) {
+        if (solid && quad == null && (axisAt(level, base) != Direction.Axis.Y || !grounded(level, base))) {
             TreeShape t = scanBranch(level, base);
             if (t != null || axisAt(level, base) != Direction.Axis.Y) return t;
         }
@@ -196,7 +277,7 @@ public final class TreeShape {
         t.vines(level, base.getY());
         // що під деревом на рівні зарубки: інші зарубки (велика ялина) або ще цілі стовбури
         for (BlockPos under : trunk) {
-            if (under.equals(base) || !own.contains(under.above())) continue;
+            if (under.equals(base) || quad == null && !own.contains(under.above())) continue;
             if (level.getBlockEntity(under) instanceof FellingCutBlockEntity be && !be.felled() && be.real()) t.cuts.add(under);
             else if (logAt(level, under, wood) && !stump(level, under)) {
                 BlockPos c = otherCut(level, under, wood);
@@ -358,20 +439,15 @@ public final class TreeShape {
         return near;
     }
 
-    /** Місця свого стовбура на рівні base: одне, а у великої ялини — квадрат 2×2 (хоч один стовбур з 4 уже могли прибрати) */
+    /** Місця свого стовбура на рівні base: одне, а у велетня (велика ялина, темний дуб) — квадрат 2×2 (одного стовбура з 4 може вже не бути) */
     private static Set<BlockPos> ownTrunk(BlockGetter level, BlockPos base, String wood) {
-        Set<BlockPos> best = Set.of(base);
-        if (!"spruce".equals(wood)) return best;
-        for (int ox = -1; ox <= 0; ox++)
-            for (int oz = -1; oz <= 0; oz++) {
-                Set<BlockPos> sq = new HashSet<>();
-                for (int i = 0; i < 4; i++) {
-                    BlockPos c = base.offset(ox + (i & 1), 0, oz + (i >> 1));
-                    if (upright(level, c.above(), wood)) sq.add(c);
-                }
-                if (sq.size() >= 3 && sq.size() > best.size() && sq.contains(base)) best = sq;
-            }
-        return best;
+        BlockPos[] q = quad(level, base);
+        int dy = 0;
+        if (q == null && woodAt(level, base) == null) { q = quad(level, base.above()); dy = -1; }      // base — земля під стовбуром чи вже зламана колода
+        if (q == null) return Set.of(base);
+        Set<BlockPos> out = new HashSet<>();
+        for (BlockPos c : q) if (c != null) out.add(c.above(dy));
+        return out;
     }
 
     private static boolean upright(BlockGetter level, BlockPos p, String wood) {

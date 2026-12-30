@@ -31,11 +31,11 @@ public class FellingCutBlockEntity extends BlockEntity {
         public boolean tall() { return tall; }
         public float tiltX() { return tiltX; }
         public float tiltZ() { return tiltZ; }
-        public float depth() { return notch.removed() / 16F; }
+        public float depth() { return notch.depth(); }
 
         /** Форма зарубки (див. `Notch.profile`); рахується раз на зміну */
         public float[][] profile() {
-            if (profile == null) profile = notch.profile(at, up < 0 ? Notch.upTo(at, false, tall) : up, down < 0 ? Notch.downTo(at, false, tall) : down, seed, tall, tiltX, tiltZ);
+            if (profile == null) profile = notch.profile(at, up < 0 ? Notch.upTo(at, false, tall, notch.big()) : up, down < 0 ? Notch.downTo(at, false, tall, notch.big()) : down, seed, tall, tiltX, tiltZ);
             return profile;
         }
 
@@ -43,6 +43,7 @@ public class FellingCutBlockEntity extends BlockEntity {
             tag.putString("Side", side.getName());
             tag.putInt("At", at);
             tag.putLongArray("Notch", notch.data());
+            if (notch.big()) tag.putByte("Quad", (byte) notch.quadrant());
             tag.putFloat("Tough", tough);
             tag.putInt("Hits", hits);
             tag.putFloat("StandFor", standFor);
@@ -61,7 +62,7 @@ public class FellingCutBlockEntity extends BlockEntity {
             Direction d = Direction.byName(tag.getString("Side"));
             c.side = d == null || d.getAxis().isVertical() ? Direction.NORTH : d;
             c.at = tag.contains("At") ? tag.getInt("At") : 8;
-            if (tag.contains("Notch")) c.notch.load(tag.getLongArray("Notch"));
+            if (tag.contains("Notch")) c.notch.load(tag.getLongArray("Notch"), tag.contains("Quad") ? tag.getByte("Quad") & 3 : -1);
             else { c.notch.load(new long[4]); c.notch.slab(c.side, tag.getFloat("Depth")); }    // збережено до 1.0.8
             c.tough = tag.contains("Tough") ? tag.getFloat("Tough") : 1;
             c.hits = tag.getInt("Hits");
@@ -94,8 +95,8 @@ public class FellingCutBlockEntity extends BlockEntity {
 
     /** Зарубка now може розкритись через стик угору / вниз (там той самий стовбур) */
     void open(boolean hi, boolean lo) {
-        now.up = Notch.upTo(now.at, hi, now.tall);
-        now.down = Notch.downTo(now.at, lo, now.tall);
+        now.up = Notch.upTo(now.at, hi, now.tall, giant());
+        now.down = Notch.downTo(now.at, lo, now.tall, giant());
         if (now.seed == 0) now.seed = 1 + (worldPosition.hashCode() * 31 + now.at * 7919 & 0xFFFF);
         now.profile = null;
     }
@@ -118,7 +119,7 @@ public class FellingCutBlockEntity extends BlockEntity {
             Cut c = new Cut();
             c.side = n.side;
             c.at = n.at + shift;
-            c.notch.load(n.notch.data());
+            c.notch.copy(n.notch, n.notch.quadrant());
             c.up = n.up;
             c.down = n.down;
             c.seed = n.seed;
@@ -166,9 +167,9 @@ public class FellingCutBlockEntity extends BlockEntity {
         java.util.List<com.gigongibus.hungrycows.client.CarvedLog.Sec> l = new java.util.ArrayList<>();
         for (var c : cuts()) {
             boolean end = felled() && c == cuts().get(0);
-            l.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(end && hiStays() ? null : c.profile()[0], end && !hiStays() ? null : c.profile()[1], c.at()));
+            l.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(end && hiStays() ? null : c.profile()[0], end && !hiStays() ? null : c.profile()[1], c.at(), c.notch.quadrant()));
         }
-        for (var c : spills()) l.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(c.profile()[0], c.profile()[1], c.at()));
+        for (var c : spills()) l.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(c.profile()[0], c.profile()[1], c.at(), c.notch.quadrant()));
         return l;
     }
 
@@ -215,6 +216,46 @@ public class FellingCutBlockEntity extends BlockEntity {
     public java.util.List<Cut> cuts() { return cuts; }
 
     public void select(Cut c) { now = c; }
+
+    // ---------- велетень: 4 колоди, одна зарубка на всіх (Fij, 30.12) ----------
+
+    /** Зарубка, з якою працюємо, — велетня: переріз 32×32, спільний з трьома сусідніми колодами */
+    public boolean giant() { return now.notch.big(); }
+
+    /** Котра з 4 колод велетня (0…3); −1 — не велетень */
+    public int quadrant() {
+        for (Cut c : cuts) if (c.notch.big()) return c.notch.quadrant();
+        return -1;
+    }
+
+    /** Зарубка now стає зарубкою велетня: quad — його 4 колоди (null — вже немає), me — котра з них ця */
+    void join(FellingCutBlockEntity[] quad, int me, float tough) {
+        now.notch.grow(me);
+        for (int k = 0; k < 4; k++) if (k != me) {
+            if (quad[k] == null) { now.notch.lose(k); continue; }
+            quad[k].aim(now.at);
+            quad[k].now.notch.grow(k);
+            now.notch.add(quad[k].now.notch);
+        }
+        now.tough = tough;
+    }
+
+    /** Після удару: в усіх колодах велетня — та сама зарубка */
+    void mirror(FellingCutBlockEntity[] quad) {
+        for (int k = 0; k < 4; k++) if (quad[k] != null && quad[k] != this) {
+            Cut c = quad[k].now;
+            c.notch.copy(now.notch, k);
+            c.side = now.side; c.at = now.at; c.tough = now.tough; c.hits = now.hits; c.standFor = now.standFor; c.pushed = now.pushed;
+            c.seed = now.seed; c.tall = now.tall; c.tiltX = now.tiltX; c.tiltZ = now.tiltZ; c.fromX = now.fromX; c.fromZ = now.fromZ;
+            quad[k].snow = false;
+        }
+    }
+
+    /** Та сама зарубка, що й у сусідній колоді велетня; звичайне дерево — найглибша */
+    void same(FellingCutBlockEntity of) {
+        if (of.giant()) for (Cut c : cuts) if (c.notch.big() && c.at == of.now.at && !(felled && c == cuts.get(0) && c != now)) { now = c; return; }
+        deepest();
+    }
 
     /** Найглибша зарубка — по ній дерево й порветься */
     public FellingCutBlockEntity deepest() {
@@ -305,13 +346,13 @@ public class FellingCutBlockEntity extends BlockEntity {
         for (Cut c : cuts) {
             if (c.at < y0 || c.at > y1) continue;
             boolean lo = c.at > y0, hi = c.at < y1;
-            var one = com.gigongibus.hungrycows.chop.Carve.of(lo ? c.profile()[0] : null, hi ? c.profile()[1] : null, c.at, w);
+            var one = com.gigongibus.hungrycows.chop.Carve.of(lo ? c.profile()[0] : null, hi ? c.profile()[1] : null, c.at, w, c.notch.quadrant());
             if (one != null) w.carve = w.carve == null ? one : w.carve.with(one);
         }
         for (Cut c : spills) {                       // край зарубки сусідньої колоди
             boolean hi = c.at > 8;
             if (hi ? y1 < 16 : y0 > 0) continue;
-            var one = com.gigongibus.hungrycows.chop.Carve.of(hi ? c.profile()[0] : null, hi ? null : c.profile()[1], c.at, w);
+            var one = com.gigongibus.hungrycows.chop.Carve.of(hi ? c.profile()[0] : null, hi ? null : c.profile()[1], c.at, w, c.notch.quadrant());
             if (one != null) w.carve = w.carve == null ? one : w.carve.with(one);
         }
         if (axis == Direction.Axis.Y) return w;
@@ -333,7 +374,7 @@ public class FellingCutBlockEntity extends BlockEntity {
     /** Рівно на px пікселів з боку зарубки (команда) */
     public void deepen(float px) {
         now.notch.slab(now.side, px);
-        spread();
+        if (!giant()) spread();
     }
 
     /** Удар сокирою (див. `Notch.strike`) */
@@ -350,13 +391,13 @@ public class FellingCutBlockEntity extends BlockEntity {
         }
         double l = Math.sqrt(dx * dx + dz * dz);
         if (got > 0 && l > 1e-6 && !now.tall) {       // нахил — середній з усіх ударів, за тим, скільки кожен вибрав
-            float k = got / (float) now.notch.removed(), g = Notch.HAND_TILT * hand;
+            float k = got / (float) now.notch.removed(), g = Notch.HAND_TILT * hand * (giant() ? 0.5F : 1);
             now.tiltX += ((float) (-dz / l) * g - now.tiltX) * k;
             now.tiltZ += ((float) (dx / l) * g - now.tiltZ) * k;
         }
         now.hits++;
         now.standFor = 0;                            // вирубано більше — відлік наново
-        spread();
+        if (!giant()) spread();                      // велетень — усі 4 колоди разом (`Felling.spreadGiant`)
         return chip;
     }
 

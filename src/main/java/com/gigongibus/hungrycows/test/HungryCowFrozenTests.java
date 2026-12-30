@@ -204,11 +204,13 @@ public class HungryCowFrozenTests {
                 Vector3d later = e.body.toWorld(local.x, local.y, local.z, new Vector3d());
                 shift[1] = new Vector3d(later).sub(aim).dot(side) * 16;
                 shift[2] = e.frozen ? 1 : 0;
-                // опора зникла без гравця (поршень, інший мод) — прокидається
+                // опора зникла без гравця (поршень, інший мод) — прокидається; кінцем може спертись на пень, тож міряємо колоду, що опустилась найбільше
+                double[] high = { log(e, 0).y, log(e, 1).y, log(e, 2).y, log(e, 3).y };
                 for (BlockPos q : BlockPos.betweenClosed(abs.offset(-3, -1, -4), abs.offset(11, -1, 10))) lvl.setBlock(q, Blocks.AIR.defaultBlockState(), 3);
-                h.runAfterDelay(12, () -> {
+                h.runAfterDelay(20, () -> {
                     shift[3] = e.frozen ? 1 : 0;
-                    double fell = at[1].y - e.getY();
+                    double fell = 0;
+                    for (int k = 0; k < high.length; k++) fell = Math.max(fell, high[k] - log(e, k).y);
                     for (BlockPos q : BlockPos.betweenClosed(abs.offset(-3, -1, -4), abs.offset(11, -1, 10))) lvl.setBlock(q, Blocks.STONE.defaultBlockState(), 3);
                     double moved = at[0].distanceTo(at[1]);
                     LOG.info("[тест] frozen: застигло на {} тіку, за 27 с зсунулось на {}, {}; удар: {} пікс., відлежалось {} пікс., застигло знову {}; без опори впало на {}",

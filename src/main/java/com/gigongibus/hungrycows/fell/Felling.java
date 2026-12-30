@@ -68,7 +68,14 @@ public final class Felling {
     public static final float AXE_PER_EFFICIENCY = 0.06F;                 // «Ефективність»: +6% за рівень
     public static final int TOUGH_FROM = 8;          // дерево понад 8 колод рубати довше …
     public static final float TOUGH_PER_LOG = 0.04F, TOUGH_MAX = 1.7F;    // … на 4% за кожну колоду, до ×1,7
-    public static final float TOUGH_BIG = 0.75F;     // велика ялина 2×2: кожен із 4 стовбурів — ×0,75 (разом утричі довше за звичайну)
+    // Fij (30.12): велетень (велика ялина, темний дуб) — стовбур 2×2, одна зарубка на всі 4 колоди; рубати справжні 7–10 хвилин
+    public static final float TOUGH_GIANT = 2.9F;    // удар вибирає у стільки разів менше (залізною сокирою — близько 250–320 повних ударів)
+    public static final float GIVE_GIANT = 0.12F;    // ударів багато — кожен валить завчасно вдесятеро рідше
+    public static final float STAND_GIANT = 5;       // підрубане наполовину стоїть у 5 разів довше: ~20 хв, майже дорубане — ~75 с
+    public static final float TIRED_GIANT = 0.08F;   // один удар стомлює вдвічі менше (усе дерево — близько 6 голоду)
+    public static final float STUCK_GIANT = 0.4F;    // і сокира застрягає рідше: ×0,4
+    public static final double GIANT_KICK = 0.35;    // велетень хилиться поволі: спершу втричі повільніше за звичайне дерево …
+    public static final double GIANT_MASS = 20;      // … від 20 т
     public static final float TIRED = 0.16F;         // повний удар стомлює, як 1,6 удару мечем: ціле дерево — близько 1 голоду
     // Fij (25.12): підрубане з одного боку можна штовхати кулаком з іншого — впаде швидше
     public static final int PUSH_EVERY = 8;          // штовхати не частіше, ніж раз на 0,4 с
@@ -182,8 +189,7 @@ public final class Felling {
     private static void startCut(Level level, BlockPos pos, Direction side, int at) {
         String wood = woodAt(level, pos);
         TreeShape t = TreeShape.scan(level, pos);
-        float tough = t == null ? 1 : t.cuts.size() + t.holders.size() > 1 ? TOUGH_BIG
-                : Math.min(TOUGH_MAX, 1 + TOUGH_PER_LOG * Math.max(0, t.logs.size() + 1 - TOUGH_FROM));
+        float tough = t == null ? 1 : Math.min(TOUGH_MAX, 1 + TOUGH_PER_LOG * Math.max(0, t.logs.size() + 1 - TOUGH_FROM));
         WoodPiece log = Chopping.pieceOfLog(level.getBlockState(pos));
         Direction.Axis axis = cutAxis(level, pos);
         if (level instanceof ServerLevel l) com.gigongibus.hungrycows.weight.WetLogs.take(l, pos);
@@ -202,7 +208,10 @@ public final class Felling {
 
     /** Зарубка розкривається через стик колод (Fij, 26.12: «дерево — одне ціле»): її край вирізається й у сусідній колоді */
     static void spread(ServerLevel level, BlockPos pos, FellingCutBlockEntity be) {
-        boolean up = goesOn(level, pos, be, true), down = goesOn(level, pos, be, false);
+        spread(level, pos, be, goesOn(level, pos, be, true), goesOn(level, pos, be, false));
+    }
+
+    private static void spread(ServerLevel level, BlockPos pos, FellingCutBlockEntity be, boolean up, boolean down) {
         be.open(up, down);
         for (int k = 0; k < 2; k++) {
             boolean hi = k == 0;
@@ -212,6 +221,46 @@ public final class Felling {
             if (!(level.getBlockEntity(n) instanceof FellingCutBlockEntity o)) continue;
             o.share(be, hi ? -16 : 16);
             be.share(o, hi ? 16 : -16);
+        }
+    }
+
+    public static final int HOLD_LOGS = 2;           // зламали одну з 4 колод велетня: поки на тому рівні стоїть хоч 2 — тримається
+
+    /** Замість колоди pos порожньо, та решта колод велетня ще тримає дерево над нею */
+    public static boolean held(ServerLevel level, BlockPos pos) {
+        BlockPos[] up = TreeShape.quad(level, pos.above());
+        int n = 0;
+        if (up != null) for (BlockPos c : up) if (c != null && TreeShape.woodAt(level, c.below()) != null
+                && !(level.getBlockEntity(c.below()) instanceof FellingCutBlockEntity f && f.felled())) n++;
+        return n >= HOLD_LOGS;
+    }
+
+    /** Колоди велетня із зарубкою на тій самій висоті, що й у pos (де не було — з'являється); null — звичайне дерево */
+    private static FellingCutBlockEntity[] giant(ServerLevel level, BlockPos pos, FellingCutBlockEntity be) {
+        BlockPos[] at = be.axis() == Direction.Axis.Y ? TreeShape.quad(level, pos) : null;
+        if (at == null) return null;
+        FellingCutBlockEntity[] q = new FellingCutBlockEntity[4];
+        int me = 0;
+        for (int i = 0; i < 4; i++) if (at[i] != null) {
+            if (at[i].equals(pos)) me = i;
+            if (!(level.getBlockEntity(at[i]) instanceof FellingCutBlockEntity)) startCut(level, at[i], be.side(), be.at());
+            q[i] = level.getBlockEntity(at[i]) instanceof FellingCutBlockEntity b ? b : null;
+        }
+        be.join(q, me, TOUGH_GIANT);
+        return q;
+    }
+
+    /** Після удару зарубка велетня однакова в усіх його колодах — і вгорі, і внизу розкривається разом */
+    private static void spreadGiant(ServerLevel level, FellingCutBlockEntity be, FellingCutBlockEntity[] q) {
+        be.mirror(q);
+        boolean up = true, down = true;
+        for (FellingCutBlockEntity b : q) if (b != null) {
+            up &= goesOn(level, b.getBlockPos(), b, true);
+            down &= goesOn(level, b.getBlockPos(), b, false);
+        }
+        for (FellingCutBlockEntity b : q) if (b != null) {
+            spread(level, b.getBlockPos(), b, up, down);
+            b.changed();
         }
     }
 
@@ -225,6 +274,8 @@ public final class Felling {
         }
         if (!(level.getBlockEntity(pos) instanceof FellingCutBlockEntity be)) return Chopping.Result.NONE;
         be.aim(at);
+        FellingCutBlockEntity[] quad = giant(level, pos, be);
+        BlockPos org = quad == null ? pos : pos.offset(-(be.quadrant() & 1), 0, -(be.quadrant() >> 1));      // звідки рахуються пікселі перерізу
         power = Math.max(0, Math.min(1, power));
         // куди влучив: звідки гравець дивиться і куди (лише горизонтально) — у пікселях перерізу
         Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
@@ -233,13 +284,14 @@ public final class Felling {
         int hand = branch || tall ? 0 : Chopping.left(player) ? -1 : 1;
         Vec3 from = branch ? be.toLog(player.getEyePosition().subtract(pos.getX(), pos.getY(), pos.getZ()).scale(16)) : null, along = branch ? be.dirToLog(player.getLookAngle()) : null;
         var chip = branch ? be.strike(from.x, from.z, along.x, along.z, force, 0, false, level.random)
-                : be.strike((player.getX() - pos.getX()) * 16, (player.getZ() - pos.getZ()) * 16, look.x, look.z, force, hand, tall, level.random);
+                : be.strike((player.getX() - org.getX()) * 16, (player.getZ() - org.getZ()) * 16, look.x, look.z, force, hand, tall, level.random);
+        if (quad != null) spreadGiant(level, be, quad);
         if (chip != null && branch) {
             Vec3 c = be.fromLog(new Vec3(chip.x, be.at(), chip.y)).scale(1 / 16.0).add(pos.getX(), pos.getY(), pos.getZ());
             sawdust(level, be.wood(), c.subtract(player.getLookAngle().scale(0.35)), look, power);
         } else if (chip != null) {
             // тріски летять з місця удару назад, до гравця
-            Vec3 at0 = new Vec3(pos.getX() + chip.x / 16, pos.getY() + be.at() / 16.0, pos.getZ() + chip.y / 16);
+            Vec3 at0 = new Vec3(org.getX() + chip.x / 16, pos.getY() + be.at() / 16.0, org.getZ() + chip.y / 16);
             Vec3 out = at0.subtract(look.scale(0.35)).add(0, 0.05, 0);
             sawdust(level, be.wood(), out, look, power);
             level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, WoodPiece.block(be.wood(), false).defaultBlockState()),
@@ -247,16 +299,17 @@ public final class Felling {
         }
         level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CHOP.get(), SoundSource.BLOCKS, 1F, 0.7F + power * 0.3F);
         player.swing(Chopping.axeHand(player), true);
-        player.causeFoodExhaustion(TIRED * power);
+        player.causeFoodExhaustion((quad == null ? TIRED : TIRED_GIANT) * power);
         if (!player.getAbilities().instabuild && be.hits() % WEAR_EVERY == 0)
             Chopping.wear(player, 1);
         com.gigongibus.hungrycows.axe.HandAxe.splinter(player);          // шорсткий держак — часом скалка
         boolean gives = be.depth() >= FELL_DEPTH
-                || !bare(level, pos) && level.random.nextFloat() < GIVE_CHANCE * power * (be.depth() - GIVE_FROM) / (FELL_DEPTH - GIVE_FROM);
+                || !bare(level, pos) && level.random.nextFloat() < GIVE_CHANCE * (quad == null ? 1 : GIVE_GIANT) * power * (be.depth() - GIVE_FROM) / (FELL_DEPTH - GIVE_FROM);
         if (stump) {
             if (!gives) return Chopping.Result.STUCK;
             level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.SPLIT.get(), SoundSource.BLOCKS, 1F, 0.9F);
             Vector3d out = new Vector3d(look.x, 0.5, look.z).mul(SLICE_SPEED);
+            if (quad != null) { sliceGiant(level, be, quad, out.mul(0.5)); return Chopping.Result.CLEAN; }
             WoodBodyEntity.spawnPiece(level, be.slice(), new Vector3d(pos.getX(), pos.getY() + 0.02, pos.getZ()), out, new Vector3d());
             return Chopping.Result.CLEAN;
         }
@@ -265,11 +318,33 @@ public final class Felling {
                 level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CREAK.get(), SoundSource.BLOCKS, 0.6F, 0.8F);
                 shedLeaves(level, pos, 6);
             }
-            if (!branch && !tall) AxeStuck.roll(level, player, pos, power, be.depth());
+            if (!branch && !tall && (quad == null || AxeStuck.testChance >= 0 || level.random.nextFloat() < STUCK_GIANT)) AxeStuck.roll(level, player, pos, power, be.depth());
             return Chopping.Result.STUCK;
         }
         fell(level, pos, be);
         return Chopping.Result.CLEAN;
+    }
+
+    public static final float NOTHING = 0.05F;       // від чверті стовбура лишилось менше 5% — її вже немає
+
+    private static void piece(RigidBody body, WoodPiece w, Vector3d corner) {
+        if (w.carve == null || w.carve.quad < 0 || w.carve.filled() >= NOTHING) body.parts.add(Part.piece(w, corner));
+    }
+
+    /** Верх пня велетня відрубано — один товстий кругляк з 4 частин */
+    private static void sliceGiant(ServerLevel level, FellingCutBlockEntity be, FellingCutBlockEntity[] quad, Vector3d v) {
+        RigidBody body = new RigidBody();
+        Vector3d o = new Vector3d(be.getBlockPos().getX(), be.getBlockPos().getY() + 0.02, be.getBlockPos().getZ());
+        for (FellingCutBlockEntity b : quad) if (b != null) {
+            BlockPos p = b.getBlockPos();
+            b.same(be);
+            piece(body, b.slice(), new Vector3d(p.getX(), p.getY() + 0.02, p.getZ()).sub(o));
+        }
+        if (body.parts.isEmpty()) return;
+        body.pos.set(o);
+        body.recompute();
+        body.v.set(v);
+        level.addFreshEntity(new WoodBodyEntity(level, body, WoodBodyEntity.TREE));
     }
 
     /** Як дістає до цього місця стовбура: SIDE — збоку, HIGH — над головою, згори вниз, NO — не дістає */
@@ -336,9 +411,13 @@ public final class Felling {
 
     private static void weakenOne(ServerLevel level, BlockPos pos, FellingCutBlockEntity be) {
         if (be.depth() < WEAK_DEPTH) return;
+        for (int k = 0; be.giant() && k < be.quadrant(); k++) {              // велетень: час рахує одна з 4 колод
+            BlockPos c = pos.offset((k & 1) - (be.quadrant() & 1), 0, (k >> 1) - (be.quadrant() >> 1));
+            if (level.getBlockEntity(c) instanceof FellingCutBlockEntity o && !o.felled() && o.quadrant() == k) return;
+        }
         if ((level.getGameTime() + pos.asLong()) % 20 == 0) be.bare = bare(level, pos);
         if (be.bare) return;
-        if (be.standFor() <= 0) be.standFor(standTicks(be.depth(), level.random));
+        if (be.standFor() <= 0) be.standFor(standTicks(be.depth(), level.random) * (be.giant() ? STAND_GIANT : 1));
         if (level.getGameTime() - be.lastPush > PUSH_CALM_AFTER) be.pushed(Math.max(0, be.pushed() - PUSH_CALM));
         float before = be.standFor();
         Wind w = Wind.of(level);
@@ -373,7 +452,7 @@ public final class Felling {
         player.causeFoodExhaustion(PUSH_TIRED);
         level.playSound(null, pos.above(), SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 0.9F, 0.6F);
         TreeShape tree = TreeShape.scan(level, pos);
-        if (tree == null || be.depth() < WEAK_DEPTH) return;             // ще міцно стоїть — лише глухий стук
+        if (tree == null || be.depth() < WEAK_DEPTH || be.giant()) return;             // ще міцно стоїть (а велетня руками не розхитати) — лише глухий стук
         double cx = 0, cz = 0;
         for (BlockPos c : tree.cuts) { cx += c.getX() + 0.5; cz += c.getZ() + 0.5; }
         cx /= tree.cuts.size();
@@ -403,12 +482,16 @@ public final class Felling {
         return (float) (WEAK_TICKS * Math.pow((double) WEAK_TICKS_DEEP / WEAK_TICKS, k)) * (0.6F + 0.8F * rnd.nextFloat());
     }
 
-    /** Велику ялину (2×2) тримає кожен стовбур: падає, лише коли всі підрубані досить глибоко */
+    /** Дерево падає, лише коли досить глибоко підрубано все, що його тримає (у велетня зарубка на 4 колоди одна) */
     public static boolean readyToFall(ServerLevel level, BlockPos pos, float depth) {
         TreeShape t = TreeShape.scan(level, pos);
         if (t == null) return true;
         if (!t.holders.isEmpty()) return false;
-        for (BlockPos c : t.cuts) if (level.getBlockEntity(c) instanceof FellingCutBlockEntity be && (c.equals(pos) ? be : be.deepest()).depth() < depth) return false;
+        FellingCutBlockEntity me = level.getBlockEntity(pos) instanceof FellingCutBlockEntity b ? b : null;
+        for (BlockPos c : t.cuts) if (level.getBlockEntity(c) instanceof FellingCutBlockEntity be) {
+            if (!c.equals(pos)) { if (me != null) be.same(me); else be.deepest(); }
+            if (be.depth() < depth) return false;
+        }
         return true;
     }
 
@@ -417,6 +500,14 @@ public final class Felling {
         if (!isTrunk(level, pos)) return null;
         TreeShape t = TreeShape.scan(level, pos);
         if (t == null) return null;
+        if (TreeShape.quad(level, pos) != null) {                            // велетень
+            if (!(level.getBlockEntity(pos) instanceof FellingCutBlockEntity)) startCut(level, pos, side, DEFAULT_AT);
+            if (!(level.getBlockEntity(pos) instanceof FellingCutBlockEntity be)) return null;
+            FellingCutBlockEntity[] q = giant(level, pos, be);
+            be.deepen(FELL_DEPTH);
+            if (q != null) spreadGiant(level, be, q);
+            return fell(level, pos, be);
+        }
         List<BlockPos> all = new ArrayList<>(t.cuts);
         all.addAll(t.holders);
         for (BlockPos c : all) {
@@ -440,7 +531,7 @@ public final class Felling {
         if (tree == null) { be.fell(); return null; }
         tree.takeHanging(level);
         // центр стовбура (у великої ялини — середина 4 стовбурів) на висоті розрубу
-        for (BlockPos c : tree.cuts) if (!c.equals(pos) && level.getBlockEntity(c) instanceof FellingCutBlockEntity cb) cb.deepest();
+        for (BlockPos c : tree.cuts) if (!c.equals(pos) && level.getBlockEntity(c) instanceof FellingCutBlockEntity cb) cb.same(be);
         if (tree.branch) return dropBranch(level, pos, be, tree, push);
         double cx = 0, cz = 0, minAt = 16, maxDepth = 0;
         for (BlockPos c : tree.cuts) {
@@ -460,7 +551,7 @@ public final class Felling {
         for (BlockPos p : tree.logs) body.parts.add(logPart(level, p, new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o)));
         for (BlockPos c : tree.cuts) {                                  // обрубок над зарубкою — частина дерева
             if (level.getBlockEntity(c) instanceof FellingCutBlockEntity cb)
-                body.parts.add(Part.piece(cb.part(true), new Vector3d(c.getX(), c.getY(), c.getZ()).sub(o)));
+                piece(body, cb.part(true), new Vector3d(c.getX(), c.getY(), c.getZ()).sub(o));
         }
         for (BlockPos p : tree.leaves)
             body.parts.add(Part.leaf(level.getBlockState(p), new Vector3d(p.getX(), p.getY(), p.getZ()).sub(o)));
@@ -515,7 +606,7 @@ public final class Felling {
         for (BlockPos p : tree.leaves)
             if (!tree.shared.contains(p)) level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         for (BlockPos p : tree.logs) level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
-        BlockState leaf = ("spruce".equals(tree.wood) ? Blocks.SPRUCE_LEAVES : Blocks.OAK_LEAVES).defaultBlockState();
+        BlockState leaf = TreeShape.leafOf(tree.wood).defaultBlockState();
         for (BlockPos p : tree.fill) {
             if (!level.getBlockState(p).isAir()) continue;
             level.setBlock(p, leaf, Block.UPDATE_ALL);
@@ -531,6 +622,7 @@ public final class Felling {
         if (be.axis() != Direction.Axis.Y) return;                       // гілка нікуди не ділась
         WoodPiece butt = be.deepest().part(true);
         be.fell();
+        if (butt.carve != null && butt.carve.quad >= 0 && butt.carve.filled() < NOTHING) return;
         WoodBodyEntity.spawnPiece(level, butt, new Vector3d(cut.getX(), cut.getY() + 0.02, cut.getZ()), new Vector3d(), new Vector3d());
     }
 
@@ -602,7 +694,11 @@ public final class Felling {
             Vec3 flat = push.multiply(1, 0, 1);
             if (tree.holders.isEmpty()) return fell(level, base, be.deepest(), flat.lengthSqr() < 1e-6 ? null : flat.normalize());
             tearStump(level, base);
-        } else tearStump(level, base.below());
+        } else {
+            BlockPos[] low = TreeShape.quad(level, base.below());            // велетень порвався там, де підрубаний, — усіма 4 колодами
+            if (low == null) tearStump(level, base.below());
+            else for (BlockPos c : low) if (c != null) tearStump(level, c);
+        }
         tree.takeHanging(level);
         Vector3d o = new Vector3d(base.getX() + 0.5, base.getY() + 1, base.getZ() + 0.5);
         Direction side = Direction.getNearest(push.x, 0, push.z);
@@ -631,7 +727,7 @@ public final class Felling {
         double x = 0, z = 0;
         int n = 0;
         Vec3 hits = Vec3.ZERO;                       // звідки бив: сокира в правій чи лівій руці робить зруб глибшим збоку, але падає дерево туди, звідки рубали (Fij, 27.12)
-        for (BlockPos c : tree.cuts) if (level.getBlockEntity(c) instanceof FellingCutBlockEntity cb) hits = hits.add(cb.from2d());
+        for (BlockPos c : tree.cuts) if (level.getBlockEntity(c) instanceof FellingCutBlockEntity cb) hits = hits.add(cb.from2d().scale(1.0 / tree.cuts.size()));
         for (BlockPos c : tree.cuts) if (level.getBlockEntity(c) instanceof FellingCutBlockEntity cb)
             for (int i = 0; i < 256; i++) if (!cb.notch().isCut(i % 16, i / 16)) {
                 x += c.getX() + (i % 16 + 0.5) / 16 - cx;
@@ -641,7 +737,7 @@ public final class Felling {
         if (n == 0) return Vec3.ZERO;
         double k = -1 / (n * 0.375 * (tree.cuts.size() > 1 ? 2 : 1));    // 6 з 16 пікс. — тримає лише дальній край
         Vec3 v = new Vec3(x * k, 0, z * k);
-        if (tree.cuts.size() == 1 && hits.length() > HITS_CLEAR && v.dot(hits) > 0) v = hits.normalize().scale(v.length());
+        if (hits.length() > HITS_CLEAR && v.dot(hits) > 0) v = hits.normalize().scale(v.length());
         return v.lengthSqr() > 1 ? v.normalize() : v;
     }
 

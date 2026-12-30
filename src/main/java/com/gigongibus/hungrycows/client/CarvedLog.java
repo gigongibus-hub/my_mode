@@ -37,7 +37,10 @@ public final class CarvedLog {
     public record Quad(Direction d, float[][] v, int kind, float dim) {}
 
     /** Зарубка: верх нижньої частини (null — її немає), низ верхньої (null — немає), висота. Обидві — стовбур не розділений */
-    public record Sec(float[] lo, float[] hi, int at) {
+    public record Sec(float[] lo, float[] hi, int at, int quad) {
+        /** quad — котра з 4 колод велетня (0…3), −1 — звичайний стовбур */
+        public Sec(float[] lo, float[] hi, int at) { this(lo, hi, at, -1); }
+
         boolean whole(int x, int z) { return Notch.whole(lo != null ? lo : hi, x, z); }
     }
 
@@ -74,10 +77,12 @@ public final class CarvedLog {
         final List<Quad> out = new ArrayList<>();
         final List<List<Span>> solid = new ArrayList<>(256);
         int look;                                     // від чого залежать текстури й кора по краю
+        int size = 16, ox, oz;                        // велетень: переріз 32×32, і де в ньому ця колода — кора лише зовні
 
         Builder(List<Sec> secs, int[] box) {
             this.secs = secs;
             b = box.clone();
+            for (Sec s : secs) if (s.quad >= 0) { size = 32; ox = (s.quad & 1) * 16; oz = (s.quad >> 1) * 16; break; }
             // порвані волокна виходять за рівний край шматка — не обрізати їх по ньому (Fij, 27.12: «плоска»)
             for (Sec s : secs) {
                 if (s.hi == null && Math.abs(box[4] - s.at) <= 1) b[4] = s.at + Notch.TEAR_BOX;
@@ -207,7 +212,7 @@ public final class CarvedLog {
             int bx = d == Direction.WEST ? x : x + 1, bz = d == Direction.NORTH ? z : z + 1;       // … b — більший
             int ka = k(ax - x, az - z), kb = k(bx - x, bz - z);
             boolean edge = nx < b[0] || nz < b[2] || nx >= b[3] || nz >= b[5];
-            boolean bark = nx < 0 || nz < 0 || nx > 15 || nz > 15;
+            boolean bark = ox + nx < 0 || oz + nz < 0 || ox + nx >= size || oz + nz >= size;
             List<Span> next = edge ? List.of() : solid.get(nz * 16 + nx);
             int na = edge ? 0 : k(ax - nx, az - nz), nb = edge ? 0 : k(bx - nx, bz - nz);
             float[][] m = new float[4 + next.size() * 2][];           // усі межі: {у куті a, у куті b}
@@ -259,16 +264,21 @@ public final class CarvedLog {
         // ---------- вигляд ----------
 
         private int fresh(int x, int z) {
+            x += ox;
+            z += oz;
             int wob = (int) (Notch.noise(z / 3, 5, look) * 3);        // клаптики не по лінійці
             return CUT + 3 * (int) Math.min(CUTS - 1, Notch.noise((x + wob) / PATCH, z / PATCH, 31 + look) * CUTS);
         }
 
-        private static float ring(int x, int z) { return RINGS[Math.min(Math.min(x, 15 - x), Math.min(z, 15 - z))]; }
+        private float ring(int x, int z) { return RINGS[rim(x, z) % RINGS.length]; }
+
+        /** Скільки пікселів до кори */
+        private int rim(int x, int z) { return Math.min(Math.min(ox + x, size - 1 - ox - x), Math.min(oz + z, size - 1 - oz - z)); }
 
         /** Чи по краю зарубки тут кора: де-не-де вона злетіла, а де-не-де лишилась товща */
         private boolean bark(int x, int z) {
-            int r = Math.min(Math.min(x, 15 - x), Math.min(z, 15 - z));
-            float n = Notch.noise(x, z, 57 + look);
+            int r = rim(x, z);
+            float n = Notch.noise(ox + x, oz + z, 57 + look);
             return r == 0 ? n >= BARK_OFF : r == 1 && n < BARK_IN;
         }
 

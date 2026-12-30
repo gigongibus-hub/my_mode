@@ -42,6 +42,7 @@ final class CrownPattern {
 
     static CrownPattern of(BlockGetter level, Collection<BlockPos> logs, String wood) {
         CrownPattern t = new CrownPattern();
+        if ("dark_oak".equals(wood)) return t;                          // крона темного дуба без сталого малюнка — ділимо за відстанню до колод
         for (BlockPos l : logs) {
             if (TreeShape.logAt(level, l.above(), wood)) continue;      // крона — від верхівок стовбура й гілок
             if ("spruce".equals(wood)) { t.spruce(level, l, wood); continue; }

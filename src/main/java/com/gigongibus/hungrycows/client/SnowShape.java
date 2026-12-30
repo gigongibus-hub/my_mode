@@ -82,13 +82,13 @@ public final class SnowShape {
         boolean one = true;
         for (var c = w.carve; c != null; c = c.other) { all.add(c); one &= Arrays.equals(c.box, w.carve.box) && Arrays.equals(c.m, w.carve.m); }
         if (one) {
-            if (w.carve.mesh == null) w.carve.mesh = CarvedLog.build(all.stream().map(c -> new CarvedLog.Sec(c.lo, c.hi, c.at)).toList(), w.carve.box);
+            if (w.carve.mesh == null) w.carve.mesh = CarvedLog.build(all.stream().map(c -> new CarvedLog.Sec(c.lo, c.hi, c.at, c.quad)).toList(), w.carve.box);
             return List.of(new Cut(w.carve, w.carve.mesh));
         }
         List<Cut> out = new ArrayList<>();
         for (var c : all) {
             int[] box = c.shareAll(w.carve);
-            if (c.mesh == null) c.mesh = box[1] >= box[4] ? List.of() : CarvedLog.build(List.of(new CarvedLog.Sec(c.lo, c.hi, c.at)), box);
+            if (c.mesh == null) c.mesh = box[1] >= box[4] ? List.of() : CarvedLog.build(List.of(new CarvedLog.Sec(c.lo, c.hi, c.at, c.quad)), box);
             out.add(new Cut(c, c.mesh));
         }
         return out;

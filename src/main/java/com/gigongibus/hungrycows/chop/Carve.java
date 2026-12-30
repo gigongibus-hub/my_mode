@@ -17,6 +17,7 @@ public final class Carve {
 
     public final float[] lo, hi;       // верх нижньої частини, низ верхньої (null — немає; обидва — стовбур ще не розділений)
     public final int at;               // висота зарубки (пікс.)
+    public final int quad;             // котра з 4 колод велетня (0…3); звичайне дерево — −1
     public final int[] box;            // x0, y0, z0, x1, y1, z1 у колоді (волокна — y)
     public final int[] m;              // поворот: напрям j колоди → i шматка = m[3i + j] (0, 1, −1)
 
@@ -24,22 +25,25 @@ public final class Carve {
     public final Carve other;
     public java.util.List<com.gigongibus.hungrycows.client.CarvedLog.Quad> mesh;      // грані для малювання (зруб незмінний — рахується раз)
 
-    private Carve(float[] lo, float[] hi, int at, int[] box, int[] m) {
-        this(lo, hi, at, box, m, null);
+    private Carve(float[] lo, float[] hi, int at, int quad, int[] box, int[] m) {
+        this(lo, hi, at, quad, box, m, null);
     }
 
-    private Carve(float[] lo, float[] hi, int at, int[] box, int[] m, Carve other) {
+    private Carve(float[] lo, float[] hi, int at, int quad, int[] box, int[] m, Carve other) {
         this.other = other;
         this.lo = lo;
         this.hi = hi;
         this.at = at;
+        this.quad = quad;
         this.box = box;
         this.m = m;
     }
 
     /** Шматок w, що стоїть, як стояв у стовбурі */
-    public static Carve of(float[] lo, float[] hi, int at, WoodPiece w) {
-        return new Carve(lo == null ? null : lo.clone(), hi == null ? null : hi.clone(), at,
+    public static Carve of(float[] lo, float[] hi, int at, WoodPiece w) { return of(lo, hi, at, w, -1); }
+
+    public static Carve of(float[] lo, float[] hi, int at, WoodPiece w, int quad) {
+        return new Carve(lo == null ? null : lo.clone(), hi == null ? null : hi.clone(), at, quad,
                 new int[]{ w.x, w.y, w.z, w.x + w.sx, w.y + w.sy, w.z + w.sz }, new int[]{ 1, 0, 0, 0, 1, 0, 0, 0, 1 }).orNull();
     }
 
@@ -47,7 +51,7 @@ public final class Carve {
     Carve turned(int... r) {
         int[] n = new int[9];
         for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) for (int k = 0; k < 3; k++) n[i * 3 + j] += r[i * 3 + k] * m[k * 3 + j];
-        return new Carve(lo, hi, at, box, n, other == null ? null : other.turned(r));
+        return new Carve(lo, hi, at, quad, box, n, other == null ? null : other.turned(r));
     }
 
     /** Від шматка завдовжки n уздовж осі axis лишилась частина від off завдовжки len; null — зрубу на ній немає */
@@ -59,8 +63,8 @@ public final class Carve {
             int[] b = box.clone();
             b[j] += s > 0 ? off : n - off - len;
             b[j + 3] = b[j] + len;
-            Carve one = new Carve(lo, hi, at, b, m).fit(), two = other == null ? null : other.part(axis, n, off, len);
-            return one == null ? two : two == null ? one : new Carve(one.lo, one.hi, one.at, one.box, one.m, two);
+            Carve one = new Carve(lo, hi, at, quad, b, m).fit(), two = other == null ? null : other.part(axis, n, off, len);
+            return one == null ? two : two == null ? one : new Carve(one.lo, one.hi, one.at, one.quad, one.box, one.m, two);
         }
         return null;
     }
@@ -74,11 +78,11 @@ public final class Carve {
             b[j] -= same ? before : after;
             b[j + 3] += same ? after : before;
         }
-        return new Carve(lo, hi, at, b, m);
+        return new Carve(lo, hi, at, quad, b, m);
     }
 
     public Carve with(Carve second) {
-        return new Carve(lo, hi, at, box, m, other == null ? second : other.with(second));
+        return new Carve(lo, hi, at, quad, box, m, other == null ? second : other.with(second));
     }
 
     /** Після подовження шматок може вийти за клітинку колоди — посунути зруб разом із ним назад у 0…16 */
@@ -88,7 +92,7 @@ public final class Carve {
         int[] b = box.clone();
         b[1] += d;
         b[4] += d;
-        return new Carve(shift(lo, d), shift(hi, d), at + d, b, m).orNull();
+        return new Carve(shift(lo, d), shift(hi, d), at + d, quad, b, m).orNull();
     }
 
     private static float[] shift(float[] p, int d) {
@@ -117,9 +121,11 @@ public final class Carve {
             for (int i = 0; i < s.length; i++) {
                 Carve c = all.get(i);
                 java.util.List<com.gigongibus.hungrycows.client.CarvedLog.Sec> secs = new java.util.ArrayList<>();
-                for (Carve k = c; k != null; k = one ? k.other : null) secs.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(k.lo, k.hi, k.at));
+                for (Carve k = c; k != null; k = one ? k.other : null) secs.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(k.lo, k.hi, k.at, k.quad));
                 int[] b = one ? box : c.shareAll(this);
                 s[i] = b[1] >= b[4] ? java.util.List.of() : com.gigongibus.hungrycows.client.CarvedLog.boxes(secs, b);
+                if (s[i].isEmpty() && quad >= 0 && b[1] < b[4])          // лишилась сама скалка — твердий лише піксель при цілому кінці
+                    s[i] = java.util.List.of(c.lo != null ? new float[]{ b[0], b[1], b[2], b[3], b[1] + 1, b[5] } : new float[]{ b[0], b[4] - 1, b[2], b[3], b[4], b[5] });
             }
             solid = s;
         }
@@ -199,12 +205,12 @@ public final class Carve {
     private Carve orNull() {
         for (int j = 0; j < 3; j++) if (box[j] < 0 || box[j + 3] > 16 || box[j] >= box[j + 3]) return null;
         float f = filled();
-        return f < KEEP_FROM || f > KEEP_TO ? null : this;
+        return f < KEEP_FROM && quad < 0 || f > KEEP_TO ? null : this;     // чверть велетня може бути й майже вся вирубана — цілою її не малювати
     }
 
     @Override
     public boolean equals(Object o) {
-        return o instanceof Carve c && at == c.at && Arrays.equals(box, c.box) && Arrays.equals(m, c.m) && Arrays.equals(lo, c.lo) && Arrays.equals(hi, c.hi)
+        return o instanceof Carve c && at == c.at && quad == c.quad && Arrays.equals(box, c.box) && Arrays.equals(m, c.m) && Arrays.equals(lo, c.lo) && Arrays.equals(hi, c.hi)
                 && java.util.Objects.equals(other, c.other);
     }
 
@@ -218,6 +224,7 @@ public final class Carve {
     public CompoundTag save() {
         CompoundTag t = new CompoundTag();
         t.putByte("At", (byte) at);
+        if (quad >= 0) t.putByte("Quad", (byte) quad);
         if (lo != null) t.putByteArray("Lo", pack(lo));
         if (hi != null) t.putByteArray("Hi", pack(hi));
         t.putIntArray("Box", box.clone());
@@ -235,13 +242,13 @@ public final class Carve {
         if (lo == null && hi == null || box.length != 6 || b.length != 9) return null;
         for (int i = 0; i < 9; i++) m[i] = b[i];
         for (int i = 0; i < 3; i++) if (Math.abs(m[i * 3]) + Math.abs(m[i * 3 + 1]) + Math.abs(m[i * 3 + 2]) != 1) return null;
-        Carve c = new Carve(lo, hi, t.getByte("At"), box, m).orNull(), two = t.contains("Other") ? load(t.getCompound("Other")) : null;
+        Carve c = new Carve(lo, hi, t.getByte("At"), t.contains("Quad") ? t.getByte("Quad") & 3 : -1, box, m).orNull(), two = t.contains("Other") ? load(t.getCompound("Other")) : null;
         return c == null ? two : two == null ? c : c.with(two);
     }
 
     private static byte[] pack(float[] f) {
         byte[] b = new byte[f.length];
-        for (int i = 0; i < b.length; i++) b[i] = (byte) Math.round(f[i] * 7);
+        for (int i = 0; i < b.length; i++) b[i] = (byte) Math.round(Math.max(-18, Math.min(18, f[i])) * 7);
         return b;
     }
 

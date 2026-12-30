@@ -60,7 +60,7 @@ public class HungryCowTrunkTests {
     }
 
     private static boolean wood(BlockState s) {
-        return s.is(Blocks.OAK_LOG) || s.is(Blocks.STRIPPED_OAK_LOG) || s.is(Blocks.SPRUCE_LOG) || s.is(Felling.FELLING_CUT.get());
+        return s.is(Blocks.OAK_LOG) || s.is(Blocks.STRIPPED_OAK_LOG) || s.is(Blocks.SPRUCE_LOG) || s.is(Blocks.DARK_OAK_LOG) || s.is(Felling.FELLING_CUT.get());
     }
 
     private static int column(ServerLevel lvl, BlockPos base) {
@@ -237,35 +237,6 @@ public class HungryCowTrunkTests {
             for (BlockPos n : BlockPos.betweenClosed(c.offset(-1, -1, -1), c.offset(1, 1, 1))) if (wood(lvl.getBlockState(n)) && !seen.contains(n)) { seen.add(n.immutable()); q.add(n.immutable()); }
         }
         return logs(lvl, b) - seen.size();
-    }
-
-    @GameTest(template = "arena", batch = "trunk_spruce", timeoutTicks = 200)
-    public static void bigSpruceAtDifferentHeights(GameTestHelper h) {
-        BlockPos b = start(h);
-        var lvl = h.getLevel();
-        var p = HungryCowFellTests.axePlayer(h);
-        HungryCowFellTests.clear(h);
-        for (int x = 0; x < 2; x++) for (int z = 0; z < 2; z++) lvl.setBlock(b.offset(x, -1, z), Blocks.GRASS_BLOCK.defaultBlockState(), 3);
-        for (int s = 0; s < 6 && !lvl.getBlockState(b).is(Blocks.SPRUCE_LOG); s++)
-            lvl.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).getHolderOrThrow(TreeFeatures.MEGA_SPRUCE).value()
-                    .place(lvl, lvl.getChunkSource().getGenerator(), RandomSource.create(s), b);
-        int before = logs(lvl, b);
-        int[] up = { 1, 2, 3, 1 };
-        int kept = 0;
-        for (int i = 0; i < 4; i++) {
-            BlockPos c = b.offset(i & 1, up[i], i >> 1);
-            chop(lvl, p, c, 8, i == 3 ? 200 : 60);
-            kept += up[i] + 1;
-            if (i < 3) h.assertTrue(bodies(lvl, b).isEmpty(), "впала, хоч ще тримають стовбури: " + i);
-        }
-        int left = logs(lvl, b);
-        double fell = wood(bodies(lvl, b));
-        LOG.info("[тест] bigSpruce: колод {}, лишилось {} (має {}), упало {}, листя в повітрі {}", before, left, kept, fell, HungryCowFellTests.floating(lvl, b, 8).size());
-        drop(lvl, b);
-        HungryCowFellTests.clear(h);
-        for (BlockPos q : BlockPos.betweenClosed(b.offset(-9, 0, -9), b.offset(9, 34, 9))) if (wood(lvl.getBlockState(q)) || lvl.getBlockState(q).is(Blocks.SPRUCE_LEAVES)) lvl.setBlock(q, Blocks.AIR.defaultBlockState(), 18);
-        h.assertTrue(before > 30 && left == kept && Math.abs(fell - (before - kept + 2)) < 0.01, "велика ялина: лишилось " + left + " з " + kept + ", упало " + fell);
-        h.succeed();
     }
 
     /** Ряд колод на землі: перерубати дві сусідні посередині — між розрубами ціла колода */
@@ -889,6 +860,7 @@ public class HungryCowTrunkTests {
             lvl.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE).getHolderOrThrow(tree).value()
                     .place(lvl, lvl.getChunkSource().getGenerator(), RandomSource.create(seed), b);
             for (int round = 0; round < 200; round++) {
+                p.getMainHandItem().setDamageValue(0);                       // ударів багато — сокира не мусить зламатись посеред тесту
                 List<BlockPos> logs = new ArrayList<>();
                 for (BlockPos q : BlockPos.betweenClosed(b.offset(-7, 0, -7), b.offset(7, 20, 7))) if (wood(lvl.getBlockState(q))) logs.add(q.immutable());
                 if (logs.isEmpty()) break;
@@ -919,6 +891,10 @@ public class HungryCowTrunkTests {
                     double was = n != null && lvl.getBlockEntity(n.pos()) instanceof FellingCutBlockEntity be ? be.cuts().stream().mapToDouble(FellingCutBlockEntity.Cut::depth).sum() : 0;
                     var stood = hanging(lvl, b);
                     var r = n == null ? Chopping.Result.NONE : Chopping.chop(lvl, p, n.pos(), 0, Felling.cutAxis(lvl, n.pos()), n.at(), 1F);
+                    // велетень великий: удар над головою часом нічого не вибирає — кілька ударів
+                    for (int k = 0; k < 8 && r == Chopping.Result.STUCK && lvl.getBlockEntity(n.pos()) instanceof FellingCutBlockEntity g && g.giant()
+                            && g.cuts().stream().mapToDouble(FellingCutBlockEntity.Cut::depth).sum() <= was; k++)
+                        r = Chopping.chop(lvl, p, n.pos(), 0, Felling.cutAxis(lvl, n.pos()), n.at(), 1F);
                     strikes++;
                     if (along < 0.13 || along > 0.87) seamHits++;
                     boolean done = r == Chopping.Result.CLEAN || r == Chopping.Result.STUCK && lvl.getBlockEntity(n.pos()) instanceof FellingCutBlockEntity be
@@ -941,7 +917,7 @@ public class HungryCowTrunkTests {
         LOG.info("[тест] everywhere {}: точок {}, ударів {}, біля стиків {}, впало {}, пропало {} {}", kind, spots, strikes, seamHits, falls, lost, why);
         wipe(lvl, b);
         HungryCowFellTests.clear(h);
-        h.assertTrue(strikes > 100 && (falls > 0 || kind.startsWith("велика ялина")) && lost == 0 && why.isEmpty(), kind + ": пропало ударів " + lost + " з " + strikes + " " + why);
+        h.assertTrue(strikes > 100 && (falls > 0 || kind.startsWith("велетень")) && lost == 0 && why.isEmpty(), kind + ": пропало ударів " + lost + " з " + strikes + " " + why);
         h.succeed();
     }
 
@@ -1028,7 +1004,10 @@ public class HungryCowTrunkTests {
     public static void everywhereSpruce(GameTestHelper h) { everywhere(h, "ялина", TreeFeatures.SPRUCE, 5); }
 
     @GameTest(template = "arena", batch = "trunk_all_mega", timeoutTicks = 200)
-    public static void everywhereBigSpruce(GameTestHelper h) { everywhere(h, "велика ялина", TreeFeatures.MEGA_SPRUCE, 2); }
+    public static void everywhereBigSpruce(GameTestHelper h) { everywhere(h, "велетень-ялина", TreeFeatures.MEGA_SPRUCE, 2); }
+
+    @GameTest(template = "arena", batch = "trunk_all_dark", timeoutTicks = 200)
+    public static void everywhereDarkOak(GameTestHelper h) { everywhere(h, "велетень — темний дуб", TreeFeatures.DARK_OAK, 5); }
 
     /** Повалений стовбур рубається, хоч як він лежить: над ямкою, на гілках, похило; а стик, у який уже били, не губиться, коли приціл з'їхав */
     @GameTest(template = "arena", batch = "trunk_all_lying", timeoutTicks = 100)

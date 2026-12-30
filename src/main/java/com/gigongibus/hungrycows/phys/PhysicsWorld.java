@@ -1172,7 +1172,8 @@ public final class PhysicsWorld {
         }
         double ahead = (cw.x - b.pivot.x) * b.fallDir.x + (cw.z - b.pivot.z) * b.fallDir.z;
         if (ahead > 0.05 || tilt > KICK_MAX) return;               // центр ваги вже над краєм — падає само
-        b.kickOmega = Math.max(Felling.START_OMEGA, b.kickOmega + Felling.KICK_ALPHA * dt);
+        double slow = b.mass > Felling.GIANT_MASS ? Felling.GIANT_KICK : 1;        // велетень спершу ледь хилиться й довго тріщить
+        b.kickOmega = Math.max(Felling.START_OMEGA * slow, b.kickOmega + Felling.KICK_ALPHA * slow * dt);
         double wa = b.w.dot(b.axis);
         if (wa < b.kickOmega) {
             b.w.set(b.axis).mul(b.kickOmega);
