@@ -42,7 +42,13 @@ public final class Blast {
         List<WoodBodyEntity> made = new ArrayList<>();
         FallenLogs fallen = FallenLogs.get(level);
         for (BlockPos p : new ArrayList<>(blocks)) {
-            if (done.contains(p) || !level.getBlockState(p).is(BlockTags.LOGS)) continue;
+            if (done.contains(p) || !trunk(level, p)) continue;
+            if (cut(level, p)) {                                             // влучив у саму зарубку — дерево падає по ній (раніше вона зникала, а верх висів)
+                Vec3 push = Vec3.atCenterOf(p).subtract(c);
+                WoodBodyEntity b = Felling.collapse(level, p, push.lengthSqr() < 1e-6 ? new Vec3(1, 0, 0) : push);
+                if (b != null) { made.add(b); done.add(p); }
+                continue;
+            }
             if (fallen.isFallen(level, p)) {                                 // повалена колода — знову фізична
                 WoodBodyEntity b = Physics.wake(level, p, Vec3.ZERO, Vec3.atCenterOf(p));
                 if (b != null) made.add(b);
@@ -50,7 +56,7 @@ public final class Blast {
                 continue;
             }
             BlockPos base = p;                                               // стоячий стовбур: вниз до низу
-            for (int i = 0; i < 40 && level.getBlockState(base.below()).is(BlockTags.LOGS); i++) base = base.below();
+            for (int i = 0; i < 40 && trunk(level, base.below()) && !cut(level, base.below()); i++) base = base.below();
             TreeShape t = TreeShape.scan(level, base.below());
             if (t == null) continue;                                         // не дерево (стовп будинку) — як звичайний вибух
             done.addAll(t.logs);
@@ -64,6 +70,15 @@ public final class Blast {
         for (WoodBodyEntity w : BodyCollision.near(level, new net.minecraft.world.phys.AABB(c, c).inflate(RANGE)))
             if (!made.contains(w)) made.add(w);
         for (WoodBodyEntity w : made) push(w.body, c);
+    }
+
+    /** Колода чи ціла колода, у яку зайшов край зарубки, чи сама зарубка (не пень) */
+    private static boolean trunk(ServerLevel level, BlockPos p) {
+        return level.getBlockState(p).is(BlockTags.LOGS) || level.getBlockEntity(p) instanceof com.gigongibus.hungrycows.fell.FellingCutBlockEntity f && !f.felled();
+    }
+
+    private static boolean cut(ServerLevel level, BlockPos p) {
+        return level.getBlockEntity(p) instanceof com.gigongibus.hungrycows.fell.FellingCutBlockEntity f && !f.felled() && f.real();
     }
 
     /** Поштовх тілу від вибуху в точку частини, найближчої до вибуху (тож і крутить) */

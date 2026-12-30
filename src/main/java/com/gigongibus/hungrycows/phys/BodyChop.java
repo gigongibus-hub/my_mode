@@ -267,6 +267,7 @@ public final class BodyChop {
             nb.v.set(old.v).add(new Vector3d(old.w).cross(new Vector3d(nc).sub(oldCom)));
             // Fij (25.12): рубав дерево, поки воно падає, — воно забувало, що хилиться, і застрягало на пні
             nb.landed = old.landed;
+            nb.keepStump(old);
             if (old.hinged) {
                 if (nb.mass > all.mass * 0.5 && holds(nb, old.anchor)) nb.keepHinge(old);
                 else if (nb.w.dot(old.axis) < com.gigongibus.hungrycows.fell.Felling.COLLAPSE_SPIN)   // відрубав від пня — далі падає в той самий бік

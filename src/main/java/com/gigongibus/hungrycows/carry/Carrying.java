@@ -292,7 +292,8 @@ public final class Carrying {
             BlockState st = level.getBlockState(pos);
             // пень чи обрубок, над яким уже нічого немає (Fij, 27.12: «обрублене дерево не можна взяти»)
             if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut && cut.real()) {
-                if (isWood(level.getBlockState(pos.above()))) { creak(level, pos); return false; }
+                // гілка з недорубаною зарубкою тримається за дерево збоку, а не згори
+                if (isWood(level.getBlockState(pos.above())) || !cut.felled() && cut.axis() != Direction.Axis.Y) { creak(level, pos); return false; }
                 s = stackOf(cut.rest());
                 if (tooHeavy(s) && !p.getAbilities().instabuild) { creak(level, pos); return false; }
                 level.removeBlock(pos, false);
@@ -663,7 +664,7 @@ public final class Carrying {
 
     @SubscribeEvent
     public static void onTrack(PlayerEvent.StartTracking e) {
-        if (e.getTarget() instanceof ServerPlayer t && e.getEntity() instanceof ServerPlayer to && busy(t))
+        if (e.getTarget() instanceof ServerPlayer t && e.getEntity() instanceof ServerPlayer to)       // і порожні руки: міг покласти, поки його не було видно
             ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> to), new CarryPacket.State(t.getId(), held(t)));
     }
 }

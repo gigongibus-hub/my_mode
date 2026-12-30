@@ -92,6 +92,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     public long glideNanos;                            // гравець: коли почало
 
     public java.util.UUID ropeHorse;                   // сервер: до якого коня прив'язана
+    int ropeMissing;                                 // стільки тіків коня немає у світі
     public int ropeHorseId = -1;
     public final Vector3d ropeLocal = new Vector3d();  // вузол на колоді (система тіла)
     // нитки до інших колод і парканів (`Tether`); пов'язана колода не стає блоками
@@ -234,6 +235,13 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         super.onRemovedFromWorld();
         // зникла назавжди (стала блоками, розсипалась) — її нитки падають на землю; вивантаження чанка — ні
         if (!level().isClientSide && !ties.isEmpty() && getRemovalReason() != null && getRemovalReason().shouldDestroy()) Tether.dropAll(this);
+        if (level() instanceof ServerLevel sl) {
+            pressing.clear(sl, this);
+            if (ropeHorse != null) {                                    // зникла — повідець падає; вивантажили — кінь поки вільний
+                if (getRemovalReason() != null && getRemovalReason().shouldDestroy()) Rope.untie(this, null);
+                else if (sl.getEntity(ropeHorse) instanceof net.minecraft.world.entity.animal.horse.AbstractHorse h) Rope.slow(h, 0);
+            }
+        }
         BodyCollision.remove(this);
         if (dragger != null) setDragger(null, null);
         if (level() instanceof ServerLevel sl) { PhysicsWorld.of(sl).remove(this); PhysicsWorld.of(sl).recheck(this); }
@@ -1158,7 +1166,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             if (s.length == body.parts.size()) for (int i = 0; i < s.length; i++) body.parts.get(i).snow = s[i];
         }
         if (DATA_GLIDE.equals(key)) glideNanos = System.nanoTime();
-        if (DATA_THUD.equals(key) && entityData.get(DATA_THUD) > 0) {
+        if (DATA_THUD.equals(key) && entityData.get(DATA_THUD) > 0 && tickCount > 0) {      // щойно з'явилось у грі (зайшов у світ) — впало давно
             Vector3d c = new Vector3d();
             int n = 0;
             for (Part p : body.parts) if (!p.gone) { c.add(body.toWorld(p.c.x, p.c.y, p.c.z, new Vector3d())); n++; }
@@ -1222,7 +1230,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         if (b.hinged) {
             putD(tag, "Hinge", new double[]{ b.pivot.x, b.pivot.y, b.pivot.z, b.anchor.x, b.anchor.y, b.anchor.z,
                     b.axis.x, b.axis.y, b.axis.z, b.fallDir.x, b.fallDir.y, b.fallDir.z, b.hingeRelease, b.kickOmega });
-        }
+        } else if (b.fallDir.lengthSquared() > 0) putD(tag, "Stump", new double[]{ b.pivot.x, b.pivot.y, b.pivot.z, b.fallDir.x, b.fallDir.y, b.fallDir.z });
         tag.putBoolean("Asleep", b.asleep);
         if (ropeHorse != null) {
             tag.putUUID("RopeHorse", ropeHorse);
@@ -1272,6 +1280,11 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             b.fallDir.set(h[9], h[10], h[11]);
             b.hingeRelease = h[12];
             b.kickOmega = h[13];
+        }
+        double[] st = getD(tag, "Stump");
+        if (st.length == 6) {
+            b.pivot.set(st[0], st[1], st[2]);
+            b.fallDir.set(st[3], st[4], st[5]);
         }
         b.asleep = tag.getBoolean("Asleep");
         if (tag.hasUUID("RopeHorse")) {

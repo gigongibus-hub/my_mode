@@ -57,9 +57,33 @@ public class WoodPileBlock extends BaseEntityBlock {
     @Override
     @SuppressWarnings("deprecation")
     public BlockState updateShape(BlockState state, Direction dir, BlockState other, LevelAccessor level, BlockPos pos, BlockPos otherPos) {
-        if (dir == Direction.DOWN && !level.getBlockState(otherPos).isFaceSturdy(level, otherPos, Direction.UP)
-                && !(level.getBlockEntity(pos) instanceof WoodPileBlockEntity be && be.stands()) && level instanceof Level l && !l.isClientSide) l.destroyBlock(pos, true);
+        if (dir == Direction.DOWN && !level.isClientSide() && !held(level, pos)) level.scheduleTick(pos, this, 1);
         return state;
+    }
+
+    private static boolean held(LevelAccessor level, BlockPos pos) {
+        return level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP) || level.getBlockEntity(pos) instanceof WoodPileBlockEntity be && be.stands();
+    }
+
+    /** Під купою стало порожньо: падає, як справжнє дерево, а не розсипається предметами (більше пів колоди в інвентар не влазить — Fij, 24.12) */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void tick(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, net.minecraft.util.RandomSource rnd) {
+        if (held(level, pos) || !(level.getBlockEntity(pos) instanceof WoodPileBlockEntity be)) return;
+        if (com.gigongibus.hungrycows.phys.FallenLogs.get(level).isFallen(level, pos)) {          // обрубок поваленого дерева — разом зі стовбуром
+            com.gigongibus.hungrycows.phys.Physics.wake(level, pos, net.minecraft.world.phys.Vec3.ZERO, net.minecraft.world.phys.Vec3.atCenterOf(pos));
+            return;
+        }
+        be.air();
+        List<WoodPiece> pieces = new ArrayList<>(be.pieces());
+        float all = 0;
+        for (WoodPiece p : pieces) all += p.fraction();
+        if (be.tied() && !com.gigongibus.hungrycows.carry.Carrying.heavy(all)) { level.destroyBlock(pos, true); return; }      // легка в'язанка — цілою
+        int strings = be.strings();
+        level.removeBlock(pos, false);
+        if (strings > 0) popResource(level, pos, new ItemStack(Items.STRING, strings));
+        for (WoodPiece p : pieces)
+            com.gigongibus.hungrycows.phys.WoodBodyEntity.spawnPiece(level, p, new org.joml.Vector3d(pos.getX(), pos.getY(), pos.getZ()), new org.joml.Vector3d(), new org.joml.Vector3d());
     }
 
     @Override

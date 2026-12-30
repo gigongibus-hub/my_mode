@@ -376,6 +376,7 @@ public class FellingCutBlockEntity extends BlockEntity {
         cuts.remove(now);
         cuts.add(0, now);
         changed();
+        com.gigongibus.hungrycows.chop.WoodPileBlockEntity.shrunk(level, worldPosition, getBlockState());
     }
 
     private net.minecraft.world.phys.shapes.VoxelShape solid;
@@ -430,6 +431,7 @@ public class FellingCutBlockEntity extends BlockEntity {
         cuts.add(Cut.load(tag));
         if (tag.contains("Second")) cuts.add(Cut.load(tag.getCompound("Second")));      // 1.0.26
         for (var one : tag.getList("More", net.minecraft.nbt.Tag.TAG_COMPOUND)) cuts.add(Cut.load((CompoundTag) one));
+        solid = null;                                  // у грі гравця форма мусить іти за новими зарубками (гравець упирався в уже вирубане)
         mesh = null;
         snowMesh = null;
         snowShape = null;

@@ -72,10 +72,13 @@ public final class Physics {
         Vec3 from = e.getPlayer() != null ? e.getPlayer().position() : Vec3.atCenterOf(pos);
         // наступного тіку: подія ламання — ДО того, як блок зникає (`execute` на потоці сервера виконується одразу)
         level.getServer().tell(new net.minecraft.server.TickTask(level.getServer().getTickCount() + 1, () -> {
-            if (trunk && level.getBlockState(pos).isAir() && com.gigongibus.hungrycows.fell.TreeShape.woodAt(level, up) != null)
+            if (!level.hasChunkAt(pos)) return;
+            if (level.getBlockState(pos).isAir()) WetLogs.take(level, pos);           // нове дерево на цьому місці — знову свіже
+            // спершу повалений стовбур: під ним могла стояти й поставлена колода (раніше він тоді лишався висіти)
+            if (FallenLogs.get(level).isFallen(level, up)) {
+                if (!level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP)) wake(level, up, new Vec3(0, 0, 0), Vec3.atCenterOf(up));
+            } else if (trunk && level.getBlockState(pos).isAir() && com.gigongibus.hungrycows.fell.TreeShape.woodAt(level, up) != null)
                 com.gigongibus.hungrycows.fell.Felling.collapse(level, pos, Vec3.atCenterOf(pos).subtract(from));
-            else if (FallenLogs.get(level).isFallen(level, up) && !level.getBlockState(up.below()).isFaceSturdy(level, up.below(), Direction.UP))
-                wake(level, up, new Vec3(0, 0, 0), Vec3.atCenterOf(up));
         }));
     }
 

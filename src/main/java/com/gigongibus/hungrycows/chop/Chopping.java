@@ -339,10 +339,18 @@ public final class Chopping {
             if (halves.get(heavy).volume() >= STAY_RATIO * halves.get(1 - heavy).volume()) stays = halves.get(heavy);
             if (stays != null) work.add(index, stays);
         }
-        if (wasLog) level.setBlock(pos, work.isEmpty() ? Blocks.AIR.defaultBlockState() : WOOD_PILE.get().defaultBlockState(), 3);
+        if (wasLog) {
+            com.gigongibus.hungrycows.weight.WetLogs.take(level, pos);
+            // купа спершу порожня: сусідів сповістити, коли шматки вже в ній, — інакше купа зверху думала, що під нею нічого немає
+            level.setBlock(pos, work.isEmpty() ? Blocks.AIR.defaultBlockState() : WOOD_PILE.get().defaultBlockState(), work.isEmpty() ? 3 : 2 | 16);
+        }
         if (level.getBlockEntity(pos) instanceof WoodPileBlockEntity pile) {
             if (work.isEmpty()) level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
             else pile.setPieces(work);
+            if (wasLog) {
+                level.getBlockState(pos).updateNeighbourShapes(level, pos, 3);
+                level.blockUpdated(pos, WOOD_PILE.get());
+            }
         }
         if (!halves.isEmpty()) flyApart(level, pos, halves, stays, axis, power, r == Result.HARD);
         // видно й чути

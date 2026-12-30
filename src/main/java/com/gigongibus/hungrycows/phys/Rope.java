@@ -45,6 +45,7 @@ public final class Rope {
     public static final double HORSE_PULL = 6;         // «сила» коня в колодах: сповільнення = маса / (маса + 6) …
     public static final double TELEPORT = 1.0;         // кінь зсунувся за тік більше 1 бл. — це телепорт, не біг
     public static final double MAX_SLOW = 0.85;        // … не більше 85% (ціле дерево — кінь ледь іде)
+    public static final int MISSING_TICKS = 100;       // коня не видно (вивантажений) стільки тіків — мотузка рветься
     public static final double REACH = 5;              // клацнути по колоді можна з 5 бл.
     public static final double LED_RANGE = 10;         // кінь, якого ведеш на повідці, — до 10 бл. від тебе
     public static final int PENDING_TICKS = 20 * 30;   // «тримаєш кінець мотузки» 30 с, потім забуто
@@ -140,6 +141,9 @@ public final class Rope {
         if (body.ropeHorse == null) return null;
         Entity h = level.getEntity(body.ropeHorse);
         Vector3d knot = body.body.toWorld(body.ropeLocal.x, body.ropeLocal.y, body.ropeLocal.z, new Vector3d());
+        // світ щойно завантажився, а кінь ще ні — почекати, а не рвати мотузку
+        if (h == null && ++body.ropeMissing <= MISSING_TICKS) return null;
+        body.ropeMissing = 0;
         if (!(h instanceof AbstractHorse horse) || !h.isAlive() || h.position().distanceTo(new Vec3(knot.x, knot.y, knot.z)) > BREAK_AT) {
             untie(body, null);
             return null;

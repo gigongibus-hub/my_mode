@@ -267,9 +267,9 @@ public final class VoxelCarve {
         }
         if (!r.parts.isEmpty()) {
             level.playSound(null, pos, SoundEvents.ITEM_PICKUP, SoundSource.BLOCKS, 0.6F, 0.8F);
-            if (m.count() == 0) be.clearLog();
-            else be.setGuide(PartMatcher.findGuide(m, keep));
+            if (m.count() > 0) be.setGuide(PartMatcher.findGuide(m, keep));
         }
+        if (m.count() == 0) be.clearLog();              // від колоди нічого не лишилось (і коли сточив усе на стружку)
         be.voxelsChanged();
         // видно й чути: стружка, тук киянки, тріск сколу
         var dust = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState());

@@ -46,6 +46,12 @@ public final class RigidBody {
     int[] owner = new int[0];                           // листок → його колода
     boolean dirty = true;
 
+    /** Власний пень (і з нього вже зірвалось): тримає лише знизу (`PhysicsWorld.ownStump`) — частини й перероблене тіло мусять це пам'ятати */
+    void keepStump(RigidBody o) {
+        pivot.set(o.pivot);
+        fallDir.set(o.fallDir);
+    }
+
     /** Далі хилиться на тому самому пні (тіло складено наново після удару сокирою; система координат та сама) */
     void keepHinge(RigidBody o) {
         hinged = true;
@@ -302,6 +308,7 @@ public final class RigidBody {
         b.pos.set(pos);
         b.q.set(q);
         b.w.set(w);
+        b.keepStump(this);
         b.recompute();
         Vector3d nc = b.comWorld(new Vector3d());
         b.v.set(v).add(new Vector3d(w).cross(new Vector3d(nc).sub(oldCom)));

@@ -91,6 +91,14 @@ public class WoodPileBlockEntity extends BlockEntity {
         shape = null;
         for (WoodPiece p : pieces) if (p.snow && !open(p)) p.snow = false;
         sync();
+        shrunk(level, worldPosition, getBlockState());
+    }
+
+    /** Купа чи пень змінили форму (забрали шматок, відрубали верх): те, що стояло зверху, перевіряє опору — інакше висіло б у повітрі */
+    public static void shrunk(net.minecraft.world.level.Level level, BlockPos pos, BlockState state) {
+        if (!(level instanceof net.minecraft.server.level.ServerLevel l) || !l.getBlockState(pos).is(state.getBlock())) return;
+        l.neighborShapeChanged(net.minecraft.core.Direction.DOWN, state, pos.above(), pos, 3, 512);
+        if (com.gigongibus.hungrycows.phys.PhysicsWorld.exists(l)) com.gigongibus.hungrycows.phys.PhysicsWorld.of(l).changedNear(pos);
     }
 
     /** Верх шматка хоч трохи не закритий іншими */

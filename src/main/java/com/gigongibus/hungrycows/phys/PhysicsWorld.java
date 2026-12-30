@@ -420,6 +420,7 @@ public final class PhysicsWorld {
     private List<Tether.Link> tethers = List.of();
 
     public void tick() {
+        if (!hitTimes.isEmpty() && level.getGameTime() % 1200 == 0) hitTimes.values().removeIf(t -> level.getGameTime() - t > HIT_COOLDOWN);
         shapes.clear();
         bodies.removeIf(Entity::isRemoved);
         if (bodies.isEmpty()) return;
@@ -1422,7 +1423,7 @@ public final class PhysicsWorld {
         if (b.v.lengthSquared() + b.w.lengthSquared() * b.radius * b.radius < 0.25) return;
         Vector3d p = new Vector3d();
         int n = 0;
-        for (Part part : b.parts) {
+        for (Part part : b.hard()) {
             if (part.gone || part.leaf || part.samples == null) continue;
             for (int k = 0; k < part.samples.length && n < LEAF_CHECKS; k += 3) {
                 b.toWorld(part.samples[k], part.samples[k + 1], part.samples[k + 2], p);

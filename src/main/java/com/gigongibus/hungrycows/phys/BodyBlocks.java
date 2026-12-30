@@ -79,7 +79,7 @@ public final class BodyBlocks {
             if (e.left()) continue;
             Vector3d o = e.body.toLocal(new Vector3d(eye.x, eye.y, eye.z), new Vector3d());
             Vector3d d = e.body.rot.transformTranspose(new Vector3d(look.x, look.y, look.z));
-            for (Part p : e.body.parts) {
+            for (Part p : e.body.hard()) {
                 if (!counts(p)) continue;
                 double near = -1e9, far = 1e9;
                 for (int a = 0; a < 3; a++) {

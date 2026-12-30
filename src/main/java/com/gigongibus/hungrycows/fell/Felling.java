@@ -186,6 +186,7 @@ public final class Felling {
                 : Math.min(TOUGH_MAX, 1 + TOUGH_PER_LOG * Math.max(0, t.logs.size() + 1 - TOUGH_FROM));
         WoodPiece log = Chopping.pieceOfLog(level.getBlockState(pos));
         Direction.Axis axis = cutAxis(level, pos);
+        if (level instanceof ServerLevel l) com.gigongibus.hungrycows.weight.WetLogs.take(l, pos);
         level.setBlock(pos, FELLING_CUT.get().defaultBlockState(), 3);
         if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity be)
             be.start(side, Math.max(MIN_AT, Math.min(MAX_AT, at)), wood, tough, axis, log != null && !log.anyBark());
