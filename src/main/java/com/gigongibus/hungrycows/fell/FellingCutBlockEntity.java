@@ -24,6 +24,7 @@ public class FellingCutBlockEntity extends BlockEntity {
         private int seed;                            // сліди сокири — свої в кожної зарубки
         private boolean tall;                        // вертикальний зруб — бив згори вниз, над головою (Fij, 27.12)
         private float tiltX, tiltZ;                  // нахил зрубу: вищий з боку руки, що тримає сокиру (середнє з ударів)
+        private float lift;                          // висота зрубу точна там, де влучали, а не посередині стовбура (Fij, 30.12)
         private float fromX, fromZ;                  // з якого боку рубали — середнє з ударів (туди й падає, хоч зруб і глибший з боку руки)
         private float[][] profile;                   // форма зарубки для малювання; null — порахувати знову
 
@@ -35,7 +36,7 @@ public class FellingCutBlockEntity extends BlockEntity {
 
         /** Форма зарубки (див. `Notch.profile`); рахується раз на зміну */
         public float[][] profile() {
-            if (profile == null) profile = notch.profile(at, up < 0 ? Notch.upTo(at, false, tall, notch.big()) : up, down < 0 ? Notch.downTo(at, false, tall, notch.big()) : down, seed, tall, tiltX, tiltZ);
+            if (profile == null) profile = notch.profile(at, up < 0 ? Notch.upTo(at, false, tall, notch.big()) : up, down < 0 ? Notch.downTo(at, false, tall, notch.big()) : down, seed, tall, tiltX, tiltZ, lift);
             return profile;
         }
 
@@ -55,6 +56,7 @@ public class FellingCutBlockEntity extends BlockEntity {
             tag.putFloat("FromZ", fromZ);
             tag.putFloat("TiltX", tiltX);
             tag.putFloat("TiltZ", tiltZ);
+            tag.putFloat("Lift", lift);
         }
 
         private static Cut load(CompoundTag tag) {
@@ -74,6 +76,7 @@ public class FellingCutBlockEntity extends BlockEntity {
             c.fromZ = tag.getFloat("FromZ");
             c.tiltX = tag.getFloat("TiltX");
             c.tiltZ = tag.getFloat("TiltZ");
+            c.lift = tag.getFloat("Lift");
             return c;
         }
     }
@@ -126,6 +129,7 @@ public class FellingCutBlockEntity extends BlockEntity {
             c.tall = n.tall;
             c.tiltX = n.tiltX;
             c.tiltZ = n.tiltZ;
+            c.lift = n.lift;
             spills.add(c);
         }
         changed();
@@ -246,7 +250,7 @@ public class FellingCutBlockEntity extends BlockEntity {
             Cut c = quad[k].now;
             c.notch.copy(now.notch, k);
             c.side = now.side; c.at = now.at; c.tough = now.tough; c.hits = now.hits; c.standFor = now.standFor; c.pushed = now.pushed;
-            c.seed = now.seed; c.tall = now.tall; c.tiltX = now.tiltX; c.tiltZ = now.tiltZ; c.fromX = now.fromX; c.fromZ = now.fromZ;
+            c.seed = now.seed; c.tall = now.tall; c.tiltX = now.tiltX; c.tiltZ = now.tiltZ; c.lift = now.lift; c.fromX = now.fromX; c.fromZ = now.fromZ;
             quad[k].snow = false;
         }
     }
@@ -394,6 +398,7 @@ public class FellingCutBlockEntity extends BlockEntity {
             float k = got / (float) now.notch.removed(), g = Notch.HAND_TILT * hand * (giant() ? 0.5F : 1);
             now.tiltX += ((float) (-dz / l) * g - now.tiltX) * k;
             now.tiltZ += ((float) (dx / l) * g - now.tiltZ) * k;
+            now.lift += (-now.notch.over((float) (-dz / l) * g, (float) (dx / l) * g) - now.lift) * k;
         }
         now.hits++;
         now.standFor = 0;                            // вирубано більше — відлік наново

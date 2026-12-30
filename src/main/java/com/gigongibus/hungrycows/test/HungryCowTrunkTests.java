@@ -1176,4 +1176,51 @@ public class HungryCowTrunkTests {
 
     @GameTest(template = "arena", batch = "trunk_dir_push", timeoutTicks = 6000)
     public static void fallsWherePushed(GameTestHelper h) { directions(h, true, 30); }
+
+    // Fij (30.12): удар — рівно під прицілом, хоч як навскіс стоїш; рубати можна лише приблизно за блок від стовбура
+    @GameTest(template = "arena", batch = "trunk_aim", timeoutTicks = 60)
+    public static void hitsWhereAimed(GameTestHelper h) {
+        double worst = 0, drift = 0;
+        String where = "";
+        for (boolean big : new boolean[]{ false, true }) for (int hand = -1; hand <= 1; hand++) for (int deg = -60; deg <= 60; deg += 10) for (int k = 2; k <= 6; k++) {
+            int s = big ? 32 : 16;
+            double t = Math.toRadians(deg), dx = Math.cos(t), dz = Math.sin(t), z = s * k / 8.0, sum = 0;
+            var notch = new com.gigongibus.hungrycows.fell.Notch();
+            if (big) notch.load(new long[16], 0);
+            var rnd = net.minecraft.util.RandomSource.create(deg * 31L + k);
+            for (int i = 0; i < 6; i++) {
+                var c = notch.strike(-dx * 30, z - dz * 30, dx, dz, big ? 3 : 8, hand, false, rnd);
+                double off = c == null ? 0 : c.x * dz - (c.y - z) * dx;
+                sum += off / 6;
+                if (i == 0 && Math.abs(off) > worst) { worst = Math.abs(off); where = (big ? "велетень " : "") + deg + "°, місце " + z; }
+            }
+            if (k > 2 && k < 6) drift = Math.max(drift, Math.abs(sum));
+        }
+        // відстань: впритул, сусідній блок, за блок, далі
+        var lvl = h.getLevel();
+        BlockPos b = h.absolutePos(new BlockPos(7, 2, 7));
+        HungryCowFellTests.clear(h);
+        for (int i = 0; i < 4; i++) lvl.setBlock(b.offset(i & 1, 0, i >> 1), net.minecraft.world.level.block.Blocks.SPRUCE_LOG.defaultBlockState(), 2);
+        var p = net.minecraftforge.common.util.FakePlayerFactory.get(lvl, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "gap"));
+        double[] gaps = new double[4];
+        double[] xs = { 2.3, 2.5, 3.3, 4.5 };
+        for (int i = 0; i < 4; i++) { p.moveTo(b.getX() + xs[i], b.getY(), b.getZ() + 0.5); gaps[i] = Felling.gap(p, lvl, b.east()); }
+        // висота зрубу — точна там, де влучив, а не посередині стовбура
+        double high = 0;
+        for (int hand = -1; hand <= 1; hand += 2) for (int z = 2; z <= 14; z += 3) {
+            lvl.setBlock(b, Felling.FELLING_CUT.get().defaultBlockState(), 2);
+            var be = (com.gigongibus.hungrycows.fell.FellingCutBlockEntity) lvl.getBlockEntity(b);
+            be.strike(-30, z, 1, 0, 8, hand, false, lvl.random);
+            var c = be.cuts().get(0);
+            float[][] f = c.profile();
+            high = Math.max(high, Math.abs((f[0][z * 17] + f[1][z * 17]) / 2 - c.at()));
+            lvl.setBlock(b, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+        }
+        h.assertTrue(high < 1.6, "зруб вище чи нижче прицілу на " + high);
+        HungryCowFellTests.clear(h);
+        LOG.info("[тест] hitsWhereAimed: перший удар щонайбільше {} пікс. від прицілу ({}), за 6 ударів у середньому до {}; відстані {}", worst, where, drift, java.util.Arrays.toString(gaps));
+        h.assertTrue(worst < 1.5 && drift < 4, "удар повз приціл: " + worst + " (" + where + "), " + drift);
+        h.assertTrue(gaps[1] < Felling.STAND_MIN && gaps[2] > Felling.STAND_MIN && gaps[2] < Felling.STAND_MAX && gaps[3] > Felling.STAND_MAX, "відстань " + java.util.Arrays.toString(gaps));
+        h.succeed();
+    }
 }

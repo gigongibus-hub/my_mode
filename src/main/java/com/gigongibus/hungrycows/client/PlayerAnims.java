@@ -86,6 +86,8 @@ public final class PlayerAnims {
     public static final float FP_ARM = 0.6F;          // розмір руки (щоб кулак до сокири був як збоку, від третьої особи)
     // картинка сокири 16×16 (від середини, пікс.): уздовж руків'я (+ до леза) і впоперек (+ до вістря)
     public static final float[] FP_HAND_R = { -2.8F, -0.35F }, FP_HAND_L = { -6.8F, -0.35F }, FP_EDGE = { 3.9F, 3.9F };
+    // стовбур: під прицілом — середина голови сокири, лезо вже в дереві. З лезом у прицілі вся голова лежала правіше й нижче, і здавалось, що б'є повз (Fij, 30.12)
+    public static final float[] FP_SUNK = { 3.6F, 0.4F };
     public static final Map<String, float[]> FP = new HashMap<>(Map.of(
             "sandright", new float[]{ 0.75F, -0.6F, 0.1F },     // шліфує сидячи: плечі — нарізно, щоб рукави не закривали держак
             "sandleft", new float[]{ -0.95F, -0.25F, 0.05F },
@@ -989,11 +991,11 @@ public final class PlayerAnims {
     /** Мить удару: вістря в прицілі, лезо точно в площині розрубу (вона прямовисна й іде вздовж лінії), руків'я — вздовж лінії */
     private static Fp hit(PlayerAnim style, float turn, float pitch) {
         // над головою: руків'я майже сторч, лезо вперед, уздовж стовбура
-        if (isHigh(style)) return Fp.of(FP_EDGE, fpv("contact"), worldDir(0, -HIGH_HANDLE_DEG, pitch), worldDir(0, 0, pitch));
+        if (isHigh(style)) return Fp.of(FP_SUNK, fpv("contact"), worldDir(0, -HIGH_HANDLE_DEG, pitch), worldDir(0, 0, pitch));
         if (isTree(style)) {
             float[] v = FP.get("tree");
             Vector3f d = worldDir(v[0], v[1], pitch), b = worldDir(v[0] + 90, 0, pitch).rotateAxis(v[2] * Mth.DEG_TO_RAD, d.x, d.y, d.z);
-            return Fp.of(FP_EDGE, fpv("contact"), d, b);
+            return Fp.of(FP_SUNK, fpv("contact"), d, b);
         }
         return Fp.of(FP_EDGE, fpv("contact"), worldDir(turn, FP.get("log")[0], pitch), worldDir(0, 90, pitch));
     }

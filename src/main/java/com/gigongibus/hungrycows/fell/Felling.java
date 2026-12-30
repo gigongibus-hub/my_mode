@@ -69,7 +69,7 @@ public final class Felling {
     public static final int TOUGH_FROM = 8;          // дерево понад 8 колод рубати довше …
     public static final float TOUGH_PER_LOG = 0.04F, TOUGH_MAX = 1.7F;    // … на 4% за кожну колоду, до ×1,7
     // Fij (30.12): велетень (велика ялина, темний дуб) — стовбур 2×2, одна зарубка на всі 4 колоди; рубати справжні 7–10 хвилин
-    public static final float TOUGH_GIANT = 2.9F;    // удар вибирає у стільки разів менше (залізною сокирою — близько 250–320 повних ударів)
+    public static final float TOUGH_GIANT = 3.2F;    // удар вибирає у стільки разів менше (залізною сокирою — близько 230–330 повних ударів)
     public static final float GIVE_GIANT = 0.12F;    // ударів багато — кожен валить завчасно вдесятеро рідше
     public static final float STAND_GIANT = 5;       // підрубане наполовину стоїть у 5 разів довше: ~20 хв, майже дорубане — ~75 с
     public static final float TIRED_GIANT = 0.08F;   // один удар стомлює вдвічі менше (усе дерево — близько 6 голоду)
@@ -265,7 +265,10 @@ public final class Felling {
     }
 
     /** Удар сокирою по стовбуру (з `Chopping.chop`): зарубка глибшає; досить глибока — дерево падає */
-    public static Chopping.Result cut(ServerLevel level, Player player, BlockPos pos, int at, float power) {
+    public static Chopping.Result cut(ServerLevel level, Player player, BlockPos pos, int at, float power) { return cut(level, player, pos, at, power, null); }
+
+    /** hit — точка, у яку гравець цілиться (з його гри); null — за його поглядом */
+    public static Chopping.Result cut(ServerLevel level, Player player, BlockPos pos, int at, float power, Vec3 hit) {
         boolean stump = isStump(level, pos);
         if (!stump && !isTrunk(level, pos)) return Chopping.Result.NONE;
         if (!(level.getBlockEntity(pos) instanceof FellingCutBlockEntity)) {
@@ -278,11 +281,16 @@ public final class Felling {
         BlockPos org = quad == null ? pos : pos.offset(-(be.quadrant() & 1), 0, -(be.quadrant() >> 1));      // звідки рахуються пікселі перерізу
         power = Math.max(0, Math.min(1, power));
         // куди влучив: звідки гравець дивиться і куди (лише горизонтально) — у пікселях перерізу
-        Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
+        Vec3 look = Vec3.directionFromRotation(0, player.getYRot()), aim = player.getLookAngle();
+        if (hit != null) {
+            Vec3 to = hit.subtract(player.getEyePosition()), flat = to.multiply(1, 0, 1);
+            if (to.lengthSqr() > 1e-4) aim = to.normalize();
+            if (flat.lengthSqr() > 1e-4) look = flat.normalize();
+        }
         float force = Notch.CHIP * (Notch.CHIP_WEAK + (1 - Notch.CHIP_WEAK) * power) * axeSpeed(Chopping.axe(player)) / be.tough();
         boolean branch = be.axis() != Direction.Axis.Y, tall = !branch && swing(player, pos.getY() + be.at() / 16.0) != Swing.SIDE;
         int hand = branch || tall ? 0 : Chopping.left(player) ? -1 : 1;
-        Vec3 from = branch ? be.toLog(player.getEyePosition().subtract(pos.getX(), pos.getY(), pos.getZ()).scale(16)) : null, along = branch ? be.dirToLog(player.getLookAngle()) : null;
+        Vec3 from = branch ? be.toLog(player.getEyePosition().subtract(pos.getX(), pos.getY(), pos.getZ()).scale(16)) : null, along = branch ? be.dirToLog(aim) : null;
         var chip = branch ? be.strike(from.x, from.z, along.x, along.z, force, 0, false, level.random)
                 : be.strike((player.getX() - org.getX()) * 16, (player.getZ() - org.getZ()) * 16, look.x, look.z, force, hand, tall, level.random);
         if (quad != null) spreadGiant(level, be, quad);
@@ -357,6 +365,31 @@ public final class Felling {
     public static Swing swing(Player p, double y) {
         double up = y - feet(p);
         return up <= HIGH_FROM ? Swing.SIDE : up <= HIGH_TO ? Swing.HIGH : Swing.NO;
+    }
+
+    // Fij (30.12): рубати стовбур можна, лише коли стоїш приблизно за блок від нього: ближче сокирою не розмахнешся, далі — не дістанеш.
+    // Від середини гравця до кори, рівно вбік (бл.): впритул — 0,3; у сусідньому блоці — 0,5; через блок — 1,5
+    public static final double STAND_MIN = 0.7, STAND_MAX = 1.6;
+    public static final double STAND_HOLD = 0.12;              // уже замахнувся — стільки ще можна зсунутись (щоб на межі не блимало)
+    public static final double STAND_LAG = 0.4;                // сервер вірить грі гравця з таким запасом
+
+    /** Чи стоїть гравець на такій відстані від стовбура, щоб рубати (гілки рубають згори — там не важливо) */
+    public static boolean stands(Player p, BlockGetter level, BlockPos pos, double slack) {
+        if (p instanceof net.minecraftforge.common.util.FakePlayer || cutAxis(level, pos) != Direction.Axis.Y) return true;
+        double d = gap(p, level, pos);
+        return d >= STAND_MIN - slack && d <= STAND_MAX + slack;
+    }
+
+    /** Від середини гравця до стовбура (велетень — до всіх 4 колод разом), лише вбік */
+    public static double gap(Player p, BlockGetter level, BlockPos pos) {
+        double x0 = pos.getX(), z0 = pos.getZ(), x1 = x0 + 1, z1 = z0 + 1;
+        BlockPos[] quad = TreeShape.quad(level, pos);
+        if (quad != null) for (BlockPos q : quad) if (q != null) {
+            x0 = Math.min(x0, q.getX()); z0 = Math.min(z0, q.getZ());
+            x1 = Math.max(x1, q.getX() + 1); z1 = Math.max(z1, q.getZ() + 1);
+        }
+        double dx = Math.max(0, Math.max(x0 - p.getX(), p.getX() - x1)), dz = Math.max(0, Math.max(z0 - p.getZ(), p.getZ() - z1));
+        return Math.sqrt(dx * dx + dz * dz);
     }
 
     /** На чому стоїть гравець: у стрибку — земля під ним, інакше, підстрибнувши, діставав би вище */

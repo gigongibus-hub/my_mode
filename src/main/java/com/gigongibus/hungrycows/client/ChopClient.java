@@ -80,9 +80,11 @@ public final class ChopClient {
                 || (pos != null && mc.player != null && (Chopping.canChop(mc.level, mc.player, pos) || treeAt(mc, pos)))) {
             e.setCanceled(true);
             e.setSwingHand(false);
-            // надто високо (четвертий блок) — сокира лише розтинає повітря
-            if (!charging && !holdOff && !PlayerAnims.stuck() && pos != null && mc.player != null && treeAt(mc, pos) && swingAt(mc, Felling.aimAt(mc.level, pos, mc.hitResult.getLocation())) == Felling.Swing.NO)
-                mc.player.swing(Chopping.axeHand(mc.player));
+            // надто високо (четвертий блок), надто близько чи далеко — сокира лише розтинає повітря
+            if (!charging && !holdOff && !PlayerAnims.stuck() && pos != null && mc.player != null && treeAt(mc, pos)) {
+                Felling.Near n = Felling.aimAt(mc.level, pos, mc.hitResult.getLocation());
+                if (swingAt(mc, n) == Felling.Swing.NO || !Felling.stands(mc.player, mc.level, n.pos(), 0)) mc.player.swing(Chopping.axeHand(mc.player));
+            }
         }
     }
 
@@ -180,11 +182,16 @@ public final class ChopClient {
             return;
         }
         if (bodyId >= 0) ModNetwork.CHANNEL.sendToServer(new ChopBodyPacket(bodyId, bodyPart, axis.ordinal(), at, power));
-        else ModNetwork.CHANNEL.sendToServer(new ChopPacket(target, index, axis.ordinal(), at, power));
+        else ModNetwork.CHANNEL.sendToServer(packet(mc));
         mc.player.swing(hand);
         charging = false;
         if (tree && !branch) PlayerAnims.cutAt(cutPoint(mc));
         PlayerAnims.playLocal(chargeAnim().hit());
+    }
+
+    private static ChopPacket packet(Minecraft mc) {
+        Vec3 h = mc.hitResult == null ? Vec3.atCenterOf(target) : mc.hitResult.getLocation();
+        return new ChopPacket(target, index, axis.ordinal(), at, power, (float) (h.x - target.getX()), (float) (h.y - target.getY()), (float) (h.z - target.getZ()));
     }
 
     /** Місце, куди влучить сокира: рівно під прицілом (Fij, 26.12: «рубить трохи вище мишки») */
@@ -232,7 +239,7 @@ public final class ChopClient {
         Felling.Near near = pos == null || !Chopping.holdsAxe(mc.player) || mc.player.isShiftKeyDown() ? null : Felling.aimAt(mc.level, pos, mc.hitResult.getLocation());
         if (near != null) {
             Felling.Swing s = swingAt(mc, near);
-            if (follow && !tree || s == Felling.Swing.NO) return false;
+            if (follow && !tree || s == Felling.Swing.NO || !Felling.stands(mc.player, mc.level, near.pos(), follow ? Felling.STAND_HOLD : 0)) return false;
             high = s == Felling.Swing.HIGH;
             bodyId = -1;
             target = near.pos();
