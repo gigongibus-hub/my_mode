@@ -80,7 +80,8 @@ public class HungryCowGlueTests {
         ItemStack out = recipe.map(r -> r.getResultItem(h.getLevel().registryAccess())).orElse(ItemStack.EMPTY);
         LOG.info("[тест] resinBristleBrush: смола з {} колод з {} (усього {}, найбільше {}); стрижки {} {} {} {}, через 5 діб {}; пензлик {} ({} разів)",
                 withResin, logs, resin, max, a, b, c, d, later, out, out.getMaxDamage());
-        h.assertTrue(withResin > logs / 5 && withResin < logs * 4 / 5 && max <= Glue.RESIN_MAX, "смола не ~50% або забагато");
+        h.assertTrue(Glue.RESIN_DROPS ? withResin > logs / 5 && withResin < logs * 4 / 5 && max <= Glue.RESIN_MAX : withResin == 0,
+                "смола: не ~50%, забагато або випала, хоча вимкнена");
         h.assertTrue(a && b && c && !d && later, "стрижка не 3 рази на 5 діб");
         h.assertTrue(out.is(Glue.BRISTLE_BRUSH.get()) && out.getMaxDamage() == Glue.BRUSH_USES, "немає рецепта пензлика");
         h.succeed();

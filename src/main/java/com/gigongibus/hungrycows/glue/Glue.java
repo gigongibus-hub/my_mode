@@ -33,6 +33,7 @@ public final class Glue {
     }
 
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
+    public static final boolean RESIN_DROPS = false;      // чи випадає смола з ялини (Fij, 30.12: «поки прибери» — має свої ідеї)
     public static final float RESIN_CHANCE = 0.5F;        // зрубав колоду ялини сокирою — 50% смола (Fij)
     public static final int RESIN_MIN = 1, RESIN_MAX = 6; // скільки смоли (Fij: від 1 до 6)
     public static final int BRISTLE_MIN = 1, BRISTLE_MAX = 3; // ножиці по свині — 1–3 щетини (Fij)
@@ -90,10 +91,10 @@ public final class Glue {
         e.getLevel().playSound(null, e.getPos(), SoundEvents.HONEY_BLOCK_PLACE, SoundSource.BLOCKS, 0.8F, 1.2F);
     }
 
-    /** Колода ялини сокирою (не в творчому) — з шансом смола поруч із колодою */
+    /** Колода ялини сокирою (не в творчому) — з шансом смола поруч із колодою; поки вимкнено (`RESIN_DROPS`) */
     @SubscribeEvent
     public static void onBreak(BlockEvent.BreakEvent e) {
-        if (!(e.getLevel() instanceof ServerLevel level)) return;
+        if (!RESIN_DROPS || !(e.getLevel() instanceof ServerLevel level)) return;
         Player p = e.getPlayer();
         if (p == null || p.getAbilities().instabuild || !e.getState().is(BlockTags.SPRUCE_LOGS)) return;
         if (!(p.getMainHandItem().getItem() instanceof AxeItem)) return;
