@@ -325,6 +325,8 @@ public final class HandAxe {
 
     @SubscribeEvent
     public static void onTooltip(ItemTooltipEvent e) {
+        int strong = com.gigongibus.hungrycows.fell.Felling.strength(e.getItemStack());
+        if (strong > 1) e.getToolTip().add(net.minecraft.network.chat.Component.literal("Сила: " + strong + " / 100").withStyle(net.minecraft.ChatFormatting.GRAY));
         if (rough(e.getItemStack()) > 0)
             e.getToolTip().add(Component.translatable("item.hungrycows.rough_handle").withStyle(net.minecraft.ChatFormatting.GRAY));
     }

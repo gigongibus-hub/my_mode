@@ -191,6 +191,10 @@ public class ModForgeEvents {
                                     c.getSource().sendSuccess(() -> net.minecraft.network.chat.Component.literal(ok ? "Дерево падає" : "Тут не дерево"), false);
                                     return ok ? 1 : 0;
                                 }))))
+                // сила сокири в руці (Fij, 31.12): /hungrycows axe <1–100>; без числа — показати
+                .then(Commands.literal("axe").executes(c -> axeStrength(c.getSource(), 0))
+                        .then(Commands.argument("сила", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, com.gigongibus.hungrycows.fell.Felling.STRENGTH_MAX))
+                                .executes(c -> axeStrength(c.getSource(), com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "сила")))))
                 // мотузка (Fij, кінь тягне колоду): /hungrycows rope — найближча фізична колода до найближчого коня (до 16 бл.)
                 // скалка в палець (Fij, 27.12): /hungrycows splinter — подивитись міні-гру, не чекаючи невдалого удару
                 .then(Commands.literal("splinter").executes(c -> {
@@ -782,5 +786,15 @@ public class ModForgeEvents {
                 cow.experience(Experience.EXPLOSION, HungryCow.EXPLOSION_EXPERIENCE_COOLDOWN);
             }
         }
+    }
+
+    private static int axeStrength(net.minecraft.commands.CommandSourceStack src, int v) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        var axe = com.gigongibus.hungrycows.chop.Chopping.axe(src.getPlayerOrException());
+        if (axe.isEmpty()) { src.sendFailure(net.minecraft.network.chat.Component.literal("Візьми сокиру в руку")); return 0; }
+        if (v > 0) com.gigongibus.hungrycows.fell.Felling.strength(axe, v);
+        int now = com.gigongibus.hungrycows.fell.Felling.strength(axe);
+        src.sendSuccess(() -> net.minecraft.network.chat.Component.literal("Сила сокири: " + now + " зі 100"
+                + (now == 1 ? " (як у виживанні)" : now == 100 ? " (будь-яке дерево з одного удару)" : "")), false);
+        return now;
     }
 }

@@ -1997,6 +1997,8 @@
   кора, а не зруб (`Notch.gone`, `look()` = четвертинка + біти відсутніх; те саме в NBT `Quad` і `Carve.quad`). 2) `phys/Crush`: тіло від 25 т (`MASS`) ламає все збудоване, і камінь та колоди-стовпи хат, поки вистачає енергії удару; сусідні
   блоки обвалюються (`SPLASH`), а що лишилось без опори — падає; сперся поволі — продавлює вагою (`PRESS`). Земля, природний камінь (і хати з гладкого каменю, пісковику, теракоти), метал, мідь — ні; звичайні дерева — як було (Fij, 24.12). Числа — ПРОПОЗИЦІЯ. Тести giant_hand_*,
   giant_house_*. У грі видно.
+- СИЛА СОКИРИ КОМАНДОЮ (Fij, 31.12; 1.0.60): `/hungrycows axe <1–100>` — сокирі в руці (NBT `HcPower`, видно в підказці): 1 — як у виживанні, N — удар вибирає у N разів більше, 100 — будь-яке дерево одним, навіть слабким ударом
+  (`Felling.strength`; лише дерева, що стоять, і пні; відстань — як завжди). Без числа — показати. Тест axeStrength (партія "giant_power").
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

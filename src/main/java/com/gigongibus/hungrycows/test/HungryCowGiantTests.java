@@ -300,4 +300,35 @@ public class HungryCowGiantTests {
 
     @GameTest(template = "arena", batch = "giant_house_oak", timeoutTicks = 400)
     public static void oakSparesStoneHouse(GameTestHelper h) { house(h, TreeFeatures.OAK, "звичайний дуб", false); }
+
+    /** Fij (31.12): команда «сила сокири» — 100 валить будь-що одним ударом, 1 — як у виживанні */
+    @GameTest(template = "arena", batch = "giant_power", timeoutTicks = 100)
+    public static void axeStrength(GameTestHelper h) throws Exception {
+        ServerLevel lvl = h.getLevel();
+        Player p = HungryCowFellTests.axePlayer(h);
+        StringBuilder out = new StringBuilder();
+        boolean ok = true;
+        var kinds = List.of(TreeFeatures.OAK, TreeFeatures.FANCY_OAK, TreeFeatures.SPRUCE, TreeFeatures.MEGA_SPRUCE, TreeFeatures.DARK_OAK);
+        for (int strong : new int[]{ 1, 10, 50, 100 }) for (int i = 0; i < kinds.size(); i++) {
+            if (strong == 1 && i >= 3) continue;                         // велетні по-виживанському — окремі тести
+            BlockPos b = grow(h, kinds.get(i), 3);
+            lvl.getServer().getCommands().getDispatcher().execute("hungrycows axe " + strong, p.createCommandSourceStack().withPermission(4).withSuppressedOutput());
+            Chopping.Result r = Chopping.Result.NONE;
+            int hits = 0;
+            while (hits < 300 && r != Chopping.Result.CLEAN) { hits++; around(p, b, 0); r = Chopping.chop(lvl, p, nearestLog(lvl, p, b), 0, Direction.Axis.Y, 8, strong == 100 ? 0.1F : 1F); }
+            var l = bodies(lvl, b);
+            out.append(String.format("сила %d, дерево %d: %d уд., тіл %d; ", strong, i, hits, l.size()));
+            ok &= l.size() == 1 && (strong == 100 ? hits == 1 : strong > 1 || hits > 12);
+            wipe(lvl, b);
+        }
+        HungryCowFellTests.clear(h);
+        LOG.info("[тест] axeStrength: {}", out);
+        h.assertTrue(ok, out.toString());
+        h.succeed();
+    }
+
+    private static BlockPos nearestLog(ServerLevel lvl, Player p, BlockPos b) {
+        BlockPos n = nearest(p, b);
+        return log(lvl.getBlockState(n)) ? n : b;
+    }
 }

@@ -291,8 +291,15 @@ public final class Felling {
         boolean branch = be.axis() != Direction.Axis.Y, tall = !branch && swing(player, pos.getY() + be.at() / 16.0) != Swing.SIDE;
         int hand = branch || tall ? 0 : Chopping.left(player) ? -1 : 1;
         Vec3 from = branch ? be.toLog(player.getEyePosition().subtract(pos.getX(), pos.getY(), pos.getZ()).scale(16)) : null, along = branch ? be.dirToLog(aim) : null;
-        var chip = branch ? be.strike(from.x, from.z, along.x, along.z, force, 0, false, level.random)
-                : be.strike((player.getX() - org.getX()) * 16, (player.getZ() - org.getZ()) * 16, look.x, look.z, force, hand, tall, level.random);
+        int strong = strength(Chopping.axe(player));
+        net.minecraft.world.phys.Vec2 chip = null;
+        for (int i = 0; i < (strong >= STRENGTH_MAX ? ONE_HIT_TRIES : 1) && (i == 0 || be.depth() < FELL_DEPTH); i++) {
+            // сильніша сокира вибирає більше, але не більше, ніж треба, щоб упало (інакше від зрубу нічого б не лишилось)
+            float need = (float) Math.ceil((FELL_DEPTH - be.depth()) * (quad == null ? 16 : 64)), now = strong <= 1 ? force : Math.max(Math.min(force, need), Math.min(strong >= STRENGTH_MAX ? need : force * strong, need));
+            var one = branch ? be.strike(from.x, from.z, along.x, along.z, now, 0, false, level.random)
+                    : be.strike((player.getX() - org.getX()) * 16, (player.getZ() - org.getZ()) * 16, look.x, look.z, now, hand, tall, level.random);
+            if (chip == null) chip = one;
+        }
         if (quad != null) spreadGiant(level, be, quad);
         if (chip != null && branch) {
             Vec3 c = be.fromLog(new Vec3(chip.x, be.at(), chip.y)).scale(1 / 16.0).add(pos.getX(), pos.getY(), pos.getZ());
@@ -414,6 +421,19 @@ public final class Felling {
             if (!s.isEmpty()) return Math.min(p.getY(), b.getY() - i + s.max(Direction.Axis.Y));
         }
         return p.getY();
+    }
+
+    // Fij (31.12): команда `/hungrycows axe <1–100>` — сила сокири в руці: 1 — як у виживанні, 100 — будь-яке дерево з одного удару
+    public static final int STRENGTH_MAX = 100;      // між ними — удар вибирає у стільки разів більше
+    private static final int ONE_HIT_TRIES = 60;     // сила 100: стільки разів поспіль вибирає за один удар, поки не дорубає
+    private static final String STRENGTH = "HcPower";
+
+    public static int strength(net.minecraft.world.item.ItemStack axe) {
+        return axe.hasTag() && axe.getTag().contains(STRENGTH) ? Math.max(1, Math.min(STRENGTH_MAX, axe.getTag().getInt(STRENGTH))) : 1;
+    }
+
+    public static void strength(net.minecraft.world.item.ItemStack axe, int v) {
+        if (v > 1) axe.getOrCreateTag().putInt(STRENGTH, v); else axe.removeTagKey(STRENGTH);
     }
 
     /** Наскільки швидше рубає ця сокира (залізна — 1) */
