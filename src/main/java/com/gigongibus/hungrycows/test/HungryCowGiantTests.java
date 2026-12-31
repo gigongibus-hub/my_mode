@@ -48,6 +48,20 @@ public class HungryCowGiantTests {
         return b;
     }
 
+    /** Смерека з рівно таким стовбуром: велика (2 × 2, у грі 13–29 колод) або звичайна (5–10) */
+    static BlockPos spruce(GameTestHelper h, boolean big, int high, int seed) {
+        BlockPos b = grow(h, big ? net.minecraft.data.worldgen.features.TreeFeatures.MEGA_SPRUCE : net.minecraft.data.worldgen.features.TreeFeatures.SPRUCE, seed);
+        ServerLevel lvl = h.getLevel();
+        wipe(lvl, b);
+        var was = (net.minecraft.world.level.levelgen.feature.configurations.TreeConfiguration) lvl.registryAccess().registryOrThrow(Registries.CONFIGURED_FEATURE)
+                .getHolderOrThrow(big ? net.minecraft.data.worldgen.features.TreeFeatures.MEGA_SPRUCE : net.minecraft.data.worldgen.features.TreeFeatures.SPRUCE).value().config();
+        var trunk = big ? new net.minecraft.world.level.levelgen.feature.trunkplacers.GiantTrunkPlacer(high, 0, 0) : new net.minecraft.world.level.levelgen.feature.trunkplacers.StraightTrunkPlacer(high, 0, 0);
+        var now = new net.minecraft.world.level.levelgen.feature.configurations.TreeConfiguration.TreeConfigurationBuilder(was.trunkProvider, trunk, was.foliageProvider, was.foliagePlacer, was.minimumSize).ignoreVines().build();
+        for (int s = seed; s < seed + 30 && !log(lvl.getBlockState(b)); s++)
+            new ConfiguredFeature<>(net.minecraft.world.level.levelgen.feature.Feature.TREE, now).place(lvl, lvl.getChunkSource().getGenerator(), RandomSource.create(s), b);
+        return b;
+    }
+
     static boolean log(BlockState s) { return s.is(Blocks.SPRUCE_LOG) || s.is(Blocks.DARK_OAK_LOG) || s.is(Blocks.OAK_LOG) || s.is(Felling.FELLING_CUT.get()); }
 
     static int logs(ServerLevel lvl, BlockPos b) {

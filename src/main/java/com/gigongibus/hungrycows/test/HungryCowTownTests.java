@@ -50,7 +50,13 @@ public class HungryCowTownTests {
         int age;
         float mass;
         long worst;
+        double hit;                                                    // з якою швидкістю (бл./с) стовбур підійшов до верху стіни
+        boolean met;
+
+        double arm() { return Math.hypot(corner.getX() - b.getX(), high); }
     }
+
+    private static String speed(Site s) { return String.format(java.util.Locale.ROOT, "%.1f", s.hit); }
 
     record Result(String line, double walls, double roof, double tilt, long worst) {}
 
@@ -60,7 +66,8 @@ public class HungryCowTownTests {
         boolean full = Files.exists(file);
         List<String> lines = new ArrayList<>(full ? Files.readAllLines(file) : List.of("spruce oak_planks 1 5", "spruce cobblestone 1 5", "spruce cobblestone 3 5",
                 "spruce deepslate_bricks 3 5", "dark oak_planks 1 5", "dark stone_bricks 2 5",
-                "spruce stone 1 3 5 стіна", "spruce stone 2 6 5 стіна", "spruce stone 3 3 5 стіна"));
+                "spruce21 cobblestone 1 3 10 стіна", "spruce21 cobblestone 2 6 10 стіна", "spruce21 cobblestone 3 3 10 стіна",
+                "spruce13 cobblestone 3 6 4 стіна", "spruce10s cobblestone 1 3 7 стіна"));
         lines.removeIf(String::isBlank);
         // рядок «усі ДЕРЕВО ТОВЩИНА ВИСОТА ВІДСТАНЬ [частина ЧАСТИН]» — по хаті з КОЖНОГО блока гри, з якого можна скласти стіну
         for (String l : List.copyOf(lines)) if (l.startsWith("усі ")) {
@@ -88,11 +95,15 @@ public class HungryCowTownTests {
                 Site s = now[0];
                 if (s.age++ > 3) s.worst = Math.max(s.worst, (t - tick[0]) / 1000000);
                 tick[0] = t;
+                if (s.lone && s.tree != null && !s.met) {
+                    s.met = gone(lvl, s.walls) > 0 || s.age > 20 && s.tree.body.w.length() < 0.6 * s.hit / s.arm();
+                    if (!s.met) s.hit = Math.max(s.hit, s.tree.body.w.length() * s.arm());
+                }
                 boolean calm = s.tree == null || s.tree.isRemoved() || s.tree.body.asleep;
                 if (s.age < 60 || s.age < WAIT && !(calm && s.age > 120)) return;
                 Result r = measure(lvl, s);
                 out.add(r);
-                if (s.lone) LOG.info("[тест] хата-стіна {} | z {} нахил {} зникло блоків {} з {} ряди вздовж стіни: {}", r.line, s.tree == null ? 0 : String.format("%.2f", s.tree.getBoundingBox().getCenter().z - s.corner.getZ()), Math.round(r.tilt), Math.round(r.walls * s.walls.size()), s.walls.size(), rows(lvl, s));
+                if (s.lone) LOG.info("[тест] хата-стіна {} | маса {} швидкість {} z {} нахил {} зникло блоків {} з {} ряди вздовж стіни: {}", r.line, Math.round(s.mass), speed(s), s.tree == null ? 0 : String.format("%.2f", s.tree.getBoundingBox().getCenter().z - s.corner.getZ()), Math.round(r.tilt), Math.round(r.walls * s.walls.size()), s.walls.size(), rows(lvl, s));
                 LOG.info("[тест] хата {} | маса {} стіни {}% дах {}% нахил {} тік {} мс", r.line, Math.round(s.mass), Math.round(r.walls * 100), Math.round(r.roof * 100), Math.round(r.tilt), r.worst);
                 clean(lvl, s.b);
                 now[0] = null;
@@ -106,9 +117,11 @@ public class HungryCowTownTests {
                 out.forEach(r -> by.put(r.line, r));
                 Result wood = by.get("spruce oak_planks 1 5"), thin = by.get("spruce cobblestone 1 5"), thick = by.get("spruce cobblestone 3 5"), hard = by.get("spruce deepslate_bricks 3 5");
                 h.assertTrue(wood.walls > 0.12 && wood.tilt > 80 && wood.walls < 0.8, "дошки: " + wood);
-                // окремі кам'яні стіни (таблиця Fij, 31.12): 1 × 3 — пролом до землі, 2 × 6 і 3 × 3 — низ лишається
-                double one = by.get("spruce stone 1 3 5 стіна").walls * 33, two = by.get("spruce stone 2 6 5 стіна").walls * 132, three = by.get("spruce stone 3 3 5 стіна").walls * 99;
+                // окремі стіни з кругляку (таблиця Fij, 31.12): 1 × 3 — пролом до землі, 2 × 6 і 3 × 3 — низ лишається
+                double one = by.get("spruce21 cobblestone 1 3 10 стіна").walls * 33, two = by.get("spruce21 cobblestone 2 6 10 стіна").walls * 132, three = by.get("spruce21 cobblestone 3 3 10 стіна").walls * 99;
                 h.assertTrue(one >= 5 && one <= 13 && two >= 8 && two <= 27 && three >= 1 && three <= 15, "стіни: " + one + " " + two + " " + three);
+                // найменша велика смерека впритул не бере товстої високої стіни, звичайна — жодної
+                h.assertTrue(by.get("spruce13 cobblestone 3 6 4 стіна").walls < 0.02 && by.get("spruce10s cobblestone 1 3 7 стіна").walls == 0, "мала смерека ламає");
                 h.assertTrue(thin.walls > 0.08 && thin.walls < 0.5 && thick.walls < thin.walls && hard.walls <= thick.walls + 0.02 && hard.walls < 0.12, "камінь: " + thin + thick + hard);
             }
             h.succeed();
@@ -118,19 +131,21 @@ public class HungryCowTownTests {
     private static Site build(GameTestHelper h, String line, List<BlockPos> floor) {
         ServerLevel lvl = h.getLevel();
         String[] a = line.trim().split("\\s+");
-        boolean spruce = a[0].equals("spruce");
+        boolean spruce = a[0].startsWith("spruce");
         Block m = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation(a[1]));
         int thick = Integer.parseInt(a[2]), high = Integer.parseInt(a[3]);
         Site s = new Site();
         s.line = line.trim();
-        s.b = HungryCowGiantTests.grow(h, spruce ? TreeFeatures.MEGA_SPRUCE : TreeFeatures.DARK_OAK, 5);
+        // spruce29 — велика смерека рівно з таким стовбуром, spruce8s — звичайна
+        String size = a[0].replaceAll("[^0-9]", "");
+        s.b = !size.isEmpty() ? HungryCowGiantTests.spruce(h, !a[0].endsWith("s"), Integer.parseInt(size), 5) : HungryCowGiantTests.grow(h, spruce ? TreeFeatures.MEGA_SPRUCE : TreeFeatures.DARK_OAK, 5);
         BlockPos b = s.b;
         for (int x = -10; x < 40; x++) for (int z = -16; z < 18; z++) {
             for (int y = 0; y < 4; y++) if (lvl.getBlockState(b.offset(x, y, z)).is(Blocks.GLASS)) lvl.setBlock(b.offset(x, y, z), Blocks.AIR.defaultBlockState(), 2);
             BlockPos q = b.offset(x, -1, z);
             if (lvl.getBlockState(q).isAir()) { floor.add(q); lvl.setBlock(q, Blocks.STONE.defaultBlockState(), 2); }
         }
-        int x0 = (spruce ? 8 : 4) + (a.length > 4 ? Integer.parseInt(a[4]) : 0), z0 = -4;
+        int x0 = (!size.isEmpty() ? 0 : spruce ? 8 : 4) + (a.length > 4 ? Integer.parseInt(a[4]) : 0), z0 = -4;
         s.lone = a[a.length - 1].equals("стіна");
         s.thick = thick;
         s.high = high;
