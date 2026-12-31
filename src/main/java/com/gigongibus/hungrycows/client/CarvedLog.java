@@ -77,12 +77,13 @@ public final class CarvedLog {
         final List<Quad> out = new ArrayList<>();
         final List<List<Span>> solid = new ArrayList<>(256);
         int look;                                     // від чого залежать текстури й кора по краю
+        int gone;                                     // яких з 4 колод велетня вже немає (біти)
         int size = 16, ox, oz;                        // велетень: переріз 32×32, і де в ньому ця колода — кора лише зовні
 
         Builder(List<Sec> secs, int[] box) {
             this.secs = secs;
             b = box.clone();
-            for (Sec s : secs) if (s.quad >= 0) { size = 32; ox = (s.quad & 1) * 16; oz = (s.quad >> 1) * 16; break; }
+            for (Sec s : secs) if (s.quad >= 0) { size = 32; ox = (s.quad & 1) * 16; oz = (s.quad >> 1 & 1) * 16; gone = s.quad >> 2; break; }
             // порвані волокна виходять за рівний край шматка — не обрізати їх по ньому (Fij, 27.12: «плоска»)
             for (Sec s : secs) {
                 if (s.hi == null && Math.abs(box[4] - s.at) <= 1) b[4] = s.at + Notch.TEAR_BOX;
@@ -212,7 +213,7 @@ public final class CarvedLog {
             int bx = d == Direction.WEST ? x : x + 1, bz = d == Direction.NORTH ? z : z + 1;       // … b — більший
             int ka = k(ax - x, az - z), kb = k(bx - x, bz - z);
             boolean edge = nx < b[0] || nz < b[2] || nx >= b[3] || nz >= b[5];
-            boolean bark = ox + nx < 0 || oz + nz < 0 || ox + nx >= size || oz + nz >= size;
+            boolean bark = ox + nx < 0 || oz + nz < 0 || ox + nx >= size || oz + nz >= size || gone != 0 && (gone >> (ox + nx) / 16 + (oz + nz) / 16 * 2 & 1) != 0;
             List<Span> next = edge ? List.of() : solid.get(nz * 16 + nx);
             int na = edge ? 0 : k(ax - nx, az - nz), nb = edge ? 0 : k(bx - nx, bz - nz);
             float[][] m = new float[4 + next.size() * 2][];           // усі межі: {у куті a, у куті b}

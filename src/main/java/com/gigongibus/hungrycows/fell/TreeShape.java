@@ -115,16 +115,34 @@ public final class TreeShape {
         return n;
     }
 
-    /** Скільки разів квадрат 2×2 зсувається, поки дійде донизу до землі; не дійшов — не стовбур велетня */
+    private static final int SHIFT = 1000;            // зсув стовбура вбік «кривіший» за будь-скільки вибраних колод
+
+    /** Вище цей квадрат 2×2 повний: тут просто вибрали кілька колод */
+    private static boolean fullAbove(BlockGetter level, BlockPos o, String wood) {
+        for (int i = 1; i < HEIGHT; i++) {
+            int n = here(level, o.above(i), wood);
+            if (n == 4) return true;
+            if (n == 0) return false;
+        }
+        return false;
+    }
+
+    /**
+     * Наскільки «кривий» квадрат 2×2 донизу до землі (зсуви стовбура й колоди, яких бракує); не дійшов — не стовбур велетня. Унизу може лишитись хоч
+     * одна колода з 4 (Fij, 31.12: «прибрав блоки знизу» — гра забувала, що це один стовбур: дірка крізь дерево, розпадалось на кілька).
+     */
     private static int toGround(BlockGetter level, BlockPos o, String wood) {
-        if (here(level, o, wood) < 3) return Integer.MAX_VALUE;
-        int shifts = 0;
+        int first = here(level, o, wood);
+        if (first == 0 || first < 3 && !fullAbove(level, o, wood)) return Integer.MAX_VALUE;
+        int shifts = 4 - first;
         for (int d = 0; d < HEIGHT; d++) {
             BlockPos b = o.below();
-            if (here(level, b, wood) >= 3) { o = b; continue; }
+            int n = here(level, b, wood);
+            if (n >= 3) { o = b; shifts += 4 - n; continue; }
             BlockPos side = null;
             for (Direction k : Direction.Plane.HORIZONTAL) if (here(level, b.relative(k), wood) == 4) { side = b.relative(k); break; }
-            if (side != null) { o = side; shifts++; continue; }
+            if (side != null) { o = side; shifts += SHIFT; continue; }
+            if (n > 0) { o = b; shifts += 4 - n; continue; }
             int ground = 0;
             for (int i = 0; i < 4; i++) {
                 BlockPos u = b.offset(i & 1, 0, i >> 1);

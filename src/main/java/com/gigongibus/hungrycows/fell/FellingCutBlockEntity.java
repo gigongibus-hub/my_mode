@@ -44,7 +44,7 @@ public class FellingCutBlockEntity extends BlockEntity {
             tag.putString("Side", side.getName());
             tag.putInt("At", at);
             tag.putLongArray("Notch", notch.data());
-            if (notch.big()) tag.putByte("Quad", (byte) notch.quadrant());
+            if (notch.big()) tag.putByte("Quad", (byte) notch.look());
             tag.putFloat("Tough", tough);
             tag.putInt("Hits", hits);
             tag.putFloat("StandFor", standFor);
@@ -64,7 +64,7 @@ public class FellingCutBlockEntity extends BlockEntity {
             Direction d = Direction.byName(tag.getString("Side"));
             c.side = d == null || d.getAxis().isVertical() ? Direction.NORTH : d;
             c.at = tag.contains("At") ? tag.getInt("At") : 8;
-            if (tag.contains("Notch")) c.notch.load(tag.getLongArray("Notch"), tag.contains("Quad") ? tag.getByte("Quad") & 3 : -1);
+            if (tag.contains("Notch")) c.notch.load(tag.getLongArray("Notch"), tag.contains("Quad") ? tag.getByte("Quad") & 63 : -1);
             else { c.notch.load(new long[4]); c.notch.slab(c.side, tag.getFloat("Depth")); }    // збережено до 1.0.8
             c.tough = tag.contains("Tough") ? tag.getFloat("Tough") : 1;
             c.hits = tag.getInt("Hits");
@@ -171,9 +171,9 @@ public class FellingCutBlockEntity extends BlockEntity {
         java.util.List<com.gigongibus.hungrycows.client.CarvedLog.Sec> l = new java.util.ArrayList<>();
         for (var c : cuts()) {
             boolean end = felled() && c == cuts().get(0);
-            l.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(end && hiStays() ? null : c.profile()[0], end && !hiStays() ? null : c.profile()[1], c.at(), c.notch.quadrant()));
+            l.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(end && hiStays() ? null : c.profile()[0], end && !hiStays() ? null : c.profile()[1], c.at(), c.notch.look()));
         }
-        for (var c : spills()) l.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(c.profile()[0], c.profile()[1], c.at(), c.notch.quadrant()));
+        for (var c : spills()) l.add(new com.gigongibus.hungrycows.client.CarvedLog.Sec(c.profile()[0], c.profile()[1], c.at(), c.notch.look()));
         return l;
     }
 
@@ -350,13 +350,13 @@ public class FellingCutBlockEntity extends BlockEntity {
         for (Cut c : cuts) {
             if (c.at < y0 || c.at > y1) continue;
             boolean lo = c.at > y0, hi = c.at < y1;
-            var one = com.gigongibus.hungrycows.chop.Carve.of(lo ? c.profile()[0] : null, hi ? c.profile()[1] : null, c.at, w, c.notch.quadrant());
+            var one = com.gigongibus.hungrycows.chop.Carve.of(lo ? c.profile()[0] : null, hi ? c.profile()[1] : null, c.at, w, c.notch.look());
             if (one != null) w.carve = w.carve == null ? one : w.carve.with(one);
         }
         for (Cut c : spills) {                       // край зарубки сусідньої колоди
             boolean hi = c.at > 8;
             if (hi ? y1 < 16 : y0 > 0) continue;
-            var one = com.gigongibus.hungrycows.chop.Carve.of(hi ? c.profile()[0] : null, hi ? null : c.profile()[1], c.at, w, c.notch.quadrant());
+            var one = com.gigongibus.hungrycows.chop.Carve.of(hi ? c.profile()[0] : null, hi ? null : c.profile()[1], c.at, w, c.notch.look());
             if (one != null) w.carve = w.carve == null ? one : w.carve.with(one);
         }
         if (axis == Direction.Axis.Y) return w;

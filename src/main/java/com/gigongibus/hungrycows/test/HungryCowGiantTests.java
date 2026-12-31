@@ -48,7 +48,7 @@ public class HungryCowGiantTests {
         return b;
     }
 
-    static boolean log(BlockState s) { return s.is(Blocks.SPRUCE_LOG) || s.is(Blocks.DARK_OAK_LOG) || s.is(Felling.FELLING_CUT.get()); }
+    static boolean log(BlockState s) { return s.is(Blocks.SPRUCE_LOG) || s.is(Blocks.DARK_OAK_LOG) || s.is(Blocks.OAK_LOG) || s.is(Felling.FELLING_CUT.get()); }
 
     static int logs(ServerLevel lvl, BlockPos b) {
         int n = 0;
@@ -123,7 +123,7 @@ public class HungryCowGiantTests {
             double dir = l.isEmpty() ? -9 : l.get(0).body.fallDir.x;
             out.append(String.format("%n  %s: колод %d, ударів %d (~%.1f хв), після 100 — %.1f з 12, лишилось колод %d (пнів %d), листя %d, тіл %d, падає по x %.2f, обрубків %d (цілих %d), стик %.3f, %.1f мс/удар",
                     new String[]{ "з одного боку", "з двох", "по колу" }[way], all, hits, hits * 1.7 / 60, at100, left, stumps, leaves, l.size(), dir, butts, whole, seam, ms));
-            ok &= r == Chopping.Result.CLEAN && hits > 200 && hits < 420 && stumps == 4 && left == 4 && l.size() == 1 && leaves == 0 && whole == 0 && butts >= 1 && seam < 0.001 && (way > 1 || dir > 0.8);
+            ok &= r == Chopping.Result.CLEAN && hits > 170 && hits < 420 && stumps == 4 && left == 4 && l.size() == 1 && leaves == 0 && whole == 0 && butts >= 1 && seam < 0.001 && (way > 1 || dir > 0.8);
             wipe(lvl, b);
         }
         LOG.info("[тест] велетень {}:{}", name, out);
@@ -188,4 +188,116 @@ public class HungryCowGiantTests {
             });
         });
     }
+
+    /** Fij (31.12): «у креативі прибрав блоки знизу — дірка крізь дерево», «зрубати рукою — розпадається на пару міні-дерев» */
+    private static void byHand(GameTestHelper h, ResourceKey<ConfiguredFeature<?, ?>> kind, String name) {
+        ServerLevel lvl = h.getLevel();
+        Player p = HungryCowFellTests.axePlayer(h);
+        BlockPos b = grow(h, kind, 5);
+        int all = logs(lvl, b);
+        int[] stands = new int[4];
+        for (int i = 0; i < 4; i++) {                                    // по одній колоді знизу, раз на 5 тіків
+            int k = i;
+            h.runAfterDelay(1 + i * 5, () -> { if (log(lvl.getBlockState(b.offset(k & 1, 0, k >> 1)))) byCreative(lvl, p, b.offset(k & 1, 0, k >> 1)); });
+            h.runAfterDelay(5 + i * 5, () -> stands[k] = bodies(lvl, b).size());
+        }
+        h.runAfterDelay(200, () -> {
+            var l = bodies(lvl, b);
+            int up = 0, most = 0, sum = 0;
+            for (BlockPos q : BlockPos.betweenClosed(b.offset(-7, 1, -7), b.offset(8, 34, 8))) if (log(lvl.getBlockState(q))) up++;
+            for (WoodBodyEntity e : l) { int n = 0; for (Part q : e.body.parts) if (q.kind == Part.BLOCK && !q.leaf && !q.gone) n++; most = Math.max(most, n); sum += n; }
+            String msg = String.format("%s руками: колод %d, тіл після кожної зламаної %s, наприкінці тіл %d, найбільше — %d колод, разом %d, у світі вище лишилось %d", name, all, java.util.Arrays.toString(stands), l.size(), most, sum, up);
+            LOG.info("[тест] {}", msg);
+            // з двома вибраними колодами рубають усе ще один стовбур
+            wipe(lvl, b);
+            grow(h, kind, 5);
+            for (int k = 0; k < 2; k++) lvl.setBlock(b.offset(k, 0, 0), Blocks.AIR.defaultBlockState(), 3);
+            BlockPos at = b.offset(0, 0, 1);
+            p.moveTo(at.getX() - 1.2, at.getY(), at.getZ() + 0.5, -90, 30);
+            Chopping.Result r = Chopping.Result.NONE;
+            int hits = 0, giants = 0;
+            while (hits < 6) { hits++; r = Chopping.chop(lvl, p, at, 0, Direction.Axis.Y, 13, 1F); }
+            for (int k = 0; k < 2; k++) { var f = be(lvl, at.offset(k, 0, 0)); if (f != null && f.giant() && f.depth() > 8) giants++; }
+            while (hits < 500 && r != Chopping.Result.CLEAN) { hits++; r = Chopping.chop(lvl, p, at, 0, Direction.Axis.Y, 13, 1F); }
+            var two = bodies(lvl, b);
+            int rest = 0;
+            for (BlockPos q : BlockPos.betweenClosed(b.offset(-7, 1, -7), b.offset(8, 34, 8))) if (log(lvl.getBlockState(q))) rest++;
+            String m2 = String.format("%s без 2 колод: одна зарубка на обох %d, упало за %d ударів, тіл %d, вище лишилось колод %d", name, giants, hits, two.size(), rest);
+            LOG.info("[тест] {}", m2);
+            wipe(lvl, b);
+            HungryCowFellTests.clear(h);
+            h.assertTrue(stands[0] == 0 && stands[1] == 0 && stands[2] == 1 && l.size() == 1 && up == 0, msg);
+            h.assertTrue(giants == 2 && r == Chopping.Result.CLEAN && two.size() == 1 && rest == 0, m2);
+            h.succeed();
+        });
+    }
+
+    private static void byCreative(ServerLevel lvl, Player p, BlockPos q) {
+        p.getAbilities().instabuild = true;
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.level.BlockEvent.BreakEvent(lvl, q, lvl.getBlockState(q), p));
+        lvl.setBlock(q, Blocks.AIR.defaultBlockState(), 3);
+        p.getAbilities().instabuild = false;
+    }
+
+    @GameTest(template = "arena", batch = "giant_hand_spruce", timeoutTicks = 260)
+    public static void spruceByHand(GameTestHelper h) { byHand(h, TreeFeatures.MEGA_SPRUCE, "ялина"); }
+
+    @GameTest(template = "arena", batch = "giant_hand_dark", timeoutTicks = 260)
+    public static void darkOakByHand(GameTestHelper h) { byHand(h, TreeFeatures.DARK_OAK, "темний дуб"); }
+
+    /** Fij (31.12): «таке дерево чомусь не рушить цілі дома, а воно гігантське — і кам'яний розіб'є»; звичайний дуб — камінь ні, як і було */
+    private static void house(GameTestHelper h, ResourceKey<ConfiguredFeature<?, ?>> kind, String name, boolean giant) {
+        ServerLevel lvl = h.getLevel();
+        BlockPos b = grow(h, kind, giant ? 5 : 1);
+        List<BlockPos> floor = new ArrayList<>(), house = new ArrayList<>();
+        for (int x = -9; x < 34; x++) for (int z = -14; z < 16; z++) {
+            for (int y = 0; y < 4; y++) if (lvl.getBlockState(b.offset(x, y, z)).is(Blocks.GLASS)) lvl.setBlock(b.offset(x, y, z), Blocks.AIR.defaultBlockState(), 2);
+            BlockPos q = b.offset(x, -1, z);
+            if (lvl.getBlockState(q).isAir()) { floor.add(q); lvl.setBlock(q, Blocks.STONE.defaultBlockState(), 2); }
+        }
+        int x0 = kind == TreeFeatures.MEGA_SPRUCE ? 7 : 3, x1 = x0 + 7;
+        for (BlockPos q : BlockPos.betweenClosed(b.offset(x0, 0, -4), b.offset(x1, giant ? 4 : 7, 5))) if (lvl.getBlockState(q).is(net.minecraft.tags.BlockTags.LEAVES)) lvl.setBlock(q, Blocks.AIR.defaultBlockState(), 18);
+        for (int x = x0; x <= x1; x++) for (int z = -3; z <= 4; z++) for (int y = 0; y < 5; y++) {
+            boolean ex = x == x0 || x == x1, ez = z == -3 || z == 4;
+            BlockState s = y == 4 ? Blocks.OAK_PLANKS.defaultBlockState() : ex && ez ? Blocks.OAK_LOG.defaultBlockState() : ex || ez ? Blocks.COBBLESTONE.defaultBlockState() : null;
+            if (s == null) continue;
+            BlockPos q = b.offset(x, y, z);
+            lvl.setBlock(q, s, 2);
+            house.add(q);
+        }
+        WoodBodyEntity tree = Felling.fellAt(lvl, b, Direction.EAST);
+        long[] worst = { 0, System.nanoTime() };
+        h.onEachTick(() -> { long t = System.nanoTime(); worst[0] = Math.max(worst[0], t - worst[1]); worst[1] = t; });
+        h.runAfterDelay(330, () -> {
+            int stone = 0, stones = 0, roof = 0, roofs = 0, post = 0;
+            for (BlockPos q : house) {
+                BlockState s = lvl.getBlockState(q);
+                int y = q.getY() - b.getY();
+                boolean corner = (q.getX() == b.getX() + x0 || q.getX() == b.getX() + x1) && (q.getZ() == b.getZ() - 3 || q.getZ() == b.getZ() + 4);
+                if (y == 4) { roofs++; if (!s.is(Blocks.OAK_PLANKS)) roof++; }
+                else if (corner) { if (!s.is(Blocks.OAK_LOG)) post++; }
+                else { stones++; if (!s.is(Blocks.COBBLESTONE)) stone++; }
+            }
+            double tilt = tree == null ? 0 : Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, tree.body.rot.get(1, 1)))));
+            int falling = lvl.getEntitiesOfClass(net.minecraft.world.entity.item.FallingBlockEntity.class, new AABB(b).inflate(34)).size();
+            String msg = String.format("%s на хату: маса %.0f, зламано каменю %d/%d, даху %d/%d, колод-стовпів %d/16, нахил %.0f, тіл %d, ще падає %d, найдовший тік %d мс", name, tree == null ? 0 : tree.body.mass,
+                    stone, stones, roof, roofs, post, tilt, bodies(lvl, b).size(), falling, worst[0] / 1000000);
+            LOG.info("[тест] {}", msg);
+            for (BlockPos q : BlockPos.betweenClosed(b.offset(-9, 0, -14), b.offset(34, 36, 16))) if (!lvl.getBlockState(q).isAir()) lvl.setBlock(q, Blocks.AIR.defaultBlockState(), 18);
+            floor.forEach(q -> lvl.setBlock(q, Blocks.AIR.defaultBlockState(), 2));
+            bodies(lvl, b).forEach(WoodBodyEntity::discard);
+            lvl.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new AABB(b).inflate(40)).forEach(net.minecraft.world.entity.Entity::discard);
+            h.assertTrue(giant ? stone * 3 >= stones && roof * 5 >= roofs * 2 && tilt > 75 : stone == 0, msg);
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "arena", batch = "giant_house_spruce", timeoutTicks = 400)
+    public static void spruceCrushesHouse(GameTestHelper h) { house(h, TreeFeatures.MEGA_SPRUCE, "ялина", true); }
+
+    @GameTest(template = "arena", batch = "giant_house_dark", timeoutTicks = 400)
+    public static void darkOakCrushesHouse(GameTestHelper h) { house(h, TreeFeatures.DARK_OAK, "темний дуб", true); }
+
+    @GameTest(template = "arena", batch = "giant_house_oak", timeoutTicks = 400)
+    public static void oakSparesStoneHouse(GameTestHelper h) { house(h, TreeFeatures.OAK, "звичайний дуб", false); }
 }

@@ -17,7 +17,7 @@ public final class Carve {
 
     public final float[] lo, hi;       // верх нижньої частини, низ верхньої (null — немає; обидва — стовбур ще не розділений)
     public final int at;               // висота зарубки (пікс.)
-    public final int quad;             // котра з 4 колод велетня (0…3); звичайне дерево — −1
+    public final int quad;             // котра з 4 колод велетня (0…3, далі біти тих, яких немає, — `Notch.look`); звичайне дерево — −1
     public final int[] box;            // x0, y0, z0, x1, y1, z1 у колоді (волокна — y)
     public final int[] m;              // поворот: напрям j колоди → i шматка = m[3i + j] (0, 1, −1)
 
@@ -242,7 +242,7 @@ public final class Carve {
         if (lo == null && hi == null || box.length != 6 || b.length != 9) return null;
         for (int i = 0; i < 9; i++) m[i] = b[i];
         for (int i = 0; i < 3; i++) if (Math.abs(m[i * 3]) + Math.abs(m[i * 3 + 1]) + Math.abs(m[i * 3 + 2]) != 1) return null;
-        Carve c = new Carve(lo, hi, t.getByte("At"), t.contains("Quad") ? t.getByte("Quad") & 3 : -1, box, m).orNull(), two = t.contains("Other") ? load(t.getCompound("Other")) : null;
+        Carve c = new Carve(lo, hi, t.getByte("At"), t.contains("Quad") ? t.getByte("Quad") & 63 : -1, box, m).orNull(), two = t.contains("Other") ? load(t.getCompound("Other")) : null;
         return c == null ? two : two == null ? c : c.with(two);
     }
 

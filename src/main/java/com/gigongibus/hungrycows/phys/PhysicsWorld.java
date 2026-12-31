@@ -361,16 +361,21 @@ public final class PhysicsWorld {
         // Fij (21.11: «дерево має ламати речі, на які падає, не лише траву»): ламає все, на що вистачить удару (ліхтарі, ланцюги, ґрати,
         // скрині — з умістом, ліжка, таблички, стінки…), крім самої землі й природного каменю (на них лягає) та своїх пня й купи дров
         if (hard < 0 || s.is(Felling.FELLING_CUT.get()) || s.is(com.gigongibus.hungrycows.chop.Chopping.WOOD_PILE.get())) return -1;
-        if (s.is(BlockTags.DIRT) || s.is(BlockTags.SAND) || s.is(Blocks.GRAVEL) || s.is(Blocks.CLAY) || s.is(Blocks.FARMLAND)
-                || s.is(Blocks.DIRT_PATH) || s.is(BlockTags.SNOW) || s.is(BlockTags.ICE)) return -1;
-        if (s.is(BlockTags.BASE_STONE_OVERWORLD) || s.is(BlockTags.BASE_STONE_NETHER) || s.is(net.minecraftforge.common.Tags.Blocks.ORES)
-                || s.is(Blocks.OBSIDIAN) || s.is(Blocks.CRYING_OBSIDIAN) || s.is(BlockTags.TERRACOTTA) || s.is(Blocks.SANDSTONE)
-                || s.is(Blocks.RED_SANDSTONE) || s.is(Blocks.CALCITE) || s.is(Blocks.DRIPSTONE_BLOCK)) return -1;
+        if (ground(s)) return -1;
         // Fij (24.12: «дивно, що ламаються мідні, цегляні й кам'яні блоки»): усе, що беруть кайлом (камінь, цегла, мідь, метал, бетон,
-        // теракота…), дерево не ламає; крихке й висяче (ліхтар, ланцюг, сталактит, кристал, зілля) — ламає
+        // теракота…), дерево не ламає (велетень — ламає, `Crush`); крихке й висяче (ліхтар, ланцюг, сталактит, кристал, зілля) — ламає
         if (s.is(BlockTags.MINEABLE_WITH_PICKAXE) && !fragile(s.getBlock())) return -1;
         if (s.is(BlockTags.LOGS)) return -1;                  // інше дерево не ламає — зачіпається за нього
         return BREAK_BASE + BREAK_PER_HARDNESS * hard;
+    }
+
+    /** Земля й природний камінь: на них лягає будь-яке дерево */
+    static boolean ground(BlockState s) {
+        if (s.is(BlockTags.DIRT) || s.is(BlockTags.SAND) || s.is(Blocks.GRAVEL) || s.is(Blocks.CLAY) || s.is(Blocks.FARMLAND)
+                || s.is(Blocks.DIRT_PATH) || s.is(BlockTags.SNOW) || s.is(BlockTags.ICE)) return true;
+        return s.is(BlockTags.BASE_STONE_OVERWORLD) || s.is(BlockTags.BASE_STONE_NETHER) || s.is(net.minecraftforge.common.Tags.Blocks.ORES)
+                || s.is(Blocks.OBSIDIAN) || s.is(Blocks.CRYING_OBSIDIAN) || s.is(BlockTags.TERRACOTTA) || s.is(Blocks.SANDSTONE)
+                || s.is(Blocks.RED_SANDSTONE) || s.is(Blocks.CALCITE) || s.is(Blocks.DRIPSTONE_BLOCK);
     }
 
     private static boolean fragile(net.minecraft.world.level.block.Block b) {
@@ -414,6 +419,7 @@ public final class PhysicsWorld {
 
     // ---------- крок світу ----------
 
+    private Crush crush;                             // коли велетень щось ламав
     private final Set<RigidBody> brokeThisTick = new HashSet<>();
     private final Map<RigidBody, Vector3d[]> ropes = new HashMap<>();
     private final Map<RigidBody, Vector3d[]> drags = new HashMap<>();     // тягне гравець: місце, швидкість, тертя
@@ -422,6 +428,7 @@ public final class PhysicsWorld {
     public void tick() {
         if (!hitTimes.isEmpty() && level.getGameTime() % 1200 == 0) hitTimes.values().removeIf(t -> level.getGameTime() - t > HIT_COOLDOWN);
         shapes.clear();
+        if (crush != null) crush.tick(this);
         bodies.removeIf(Entity::isRemoved);
         if (bodies.isEmpty()) return;
         SnowOnWood.tick(level, bodies);
@@ -696,6 +703,10 @@ public final class PhysicsWorld {
             for (RigidBody b : moving) { Vector3d[] rope = ropes.get(b); if (rope != null) Rope.pull(b, rope[0], rope[1], rope[2], dt); }
             for (RigidBody b : moving) { Vector3d[] d = drags.get(b); if (d != null) Trunk.pull(b, d[0], d[1], d[2], d[3], d[4], dt); }
             for (Tether.Link l : tethers) Tether.solve(l);                 // нитки між колодами — теж разом із дотиками
+        }
+        for (Contact c : cs) if (c.block != null && !c.dead && !c.leaf && c.jn > 0 && c.a.mass >= Crush.MASS) {
+            if (crush == null) crush = new Crush(level);
+            crush.press(c.block, c.jn);
         }
         if (DEBUG) for (Contact c : cs) if (c.jn > 0.3 && c.a.mass > 3)
             System.out.printf("[фізика]   удар jn %.2f vn0 %.2f глиб %.2f n (%.2f %.2f %.2f) лист %s блок %s част %d %s%n", c.jn, c.vn0, c.depth, c.n.x, c.n.y, c.n.z, c.leaf,
@@ -1014,6 +1025,23 @@ public final class PhysicsWorld {
             }
             // дерево вдарило стовбур іншого дерева — з шансом 50% повалить і його (раз на кожне дерево)
             if (c.block != null && !c.leaf && c.vn0 < -KNOCK_SPEED && c.a.mass >= KNOCK_MASS) tryKnock(c);
+            // велетень ламає все збудоване, на що вистачить енергії (Fij, 31.12)
+            if (c.block != null && !c.leaf && c.vn0 < -Crush.SPEED && c.a.mass >= Crush.MASS) {
+                if (crush == null) crush = new Crush(level);
+                double cost = crush.cost(this, c.block);
+                if (cost >= 0 && 0.5 * c.mn * c.vn0 * c.vn0 > cost) {
+                    BlockPos at = c.block.immutable();
+                    level.destroyBlock(at, true);
+                    List<BlockPos> all = crush.splash(this, at, -c.vn0);
+                    all.add(at);
+                    for (BlockPos p : all) { shapes.remove(p.asLong()); broken.add(p); wakeNear(p); }
+                    double vn1 = -Math.sqrt(Math.max(0, c.vn0 * c.vn0 - 2 * cost / c.mn));
+                    c.a.impulse(new Vector3d(c.n).mul((vn1 - c.vn0) * c.mn), c.p, ca);
+                    c.dead = true;
+                    if (c.vn0 < -THUD_SPEED && c.b == null) thud(c);
+                    continue;
+                }
+            }
             // дерев'яний блок (дошки, паркан, двері…) — важке дерево ламає, але не всі разом: до 2 за удар (Fij, 21.11)
             if (c.block != null && !c.leaf && c.vn0 < -0.5 && wooden(c.block)) {
                 boolean hard = c.vn0 < -WOOD_BREAK_SPEED && c.a.mass >= WOOD_BREAK_MASS;

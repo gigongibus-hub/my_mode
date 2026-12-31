@@ -62,6 +62,11 @@ public final class Notch {
     /** Котра з 4 колод велетня: 0…3 (x + 2z); звичайне дерево — −1 */
     public int quadrant() { return big() ? ox / N + oz / N * 2 : -1; }
 
+    private int gone;                                // біт на кожну з 4 колод велетня, якої вже немає: з того боку — кора, а не зруб
+
+    /** Котра з 4 колод (біти 0–1) і яких уже немає (біти 2–5) — для малювання; звичайне дерево — −1 */
+    public int look() { return big() ? quadrant() | gone << 2 : -1; }
+
     /** Скільки вирубано, 0…16 */
     public float depth() { return removed * 16F / (s * s); }
 
@@ -79,11 +84,13 @@ public final class Notch {
 
     /** Однієї з 4 колод уже немає — її місце порожнє */
     void lose(int q) {
+        gone |= 1 << q;
         for (int i = 0; i < N * N; i++) setAt((q & 1) * N + i % N, (q >> 1) * N + i / N);
     }
 
     /** Додати вирубане в іншій колоді того самого велетня */
     void add(Notch o) {
+        gone |= o.gone;
         removed = 0;
         for (int i = 0; i < cut.length; i++) { cut[i] |= o.cut[i]; removed += Long.bitCount(cut[i]); }
     }
@@ -93,6 +100,7 @@ public final class Notch {
         cut = o.cut.clone();
         s = o.s;
         removed = o.removed;
+        gone = o.gone;
         ox = q < 0 ? 0 : (q & 1) * N;
         oz = q < 0 ? 0 : (q >> 1) * N;
     }
@@ -120,7 +128,7 @@ public final class Notch {
     public long[] data() { return cut.clone(); }
 
     public void load(long[] d, int q) {
-        if (q >= 0) grow(q);
+        if (q >= 0) { grow(q & 3); gone = q >> 2; }
         load(d);
     }
 
