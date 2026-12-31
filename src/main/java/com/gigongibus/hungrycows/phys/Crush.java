@@ -8,7 +8,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.block.LeavesBlock;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayDeque;
@@ -29,11 +28,7 @@ final class Crush {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     static final double MASS = 25;                    // від скількох тонн тіло — велетень (темний дуб ~50, велика ялина ~80, розлогий дуб ~20)
     static final double SPEED = 1.5;                  // удар повільніший (бл./с) нічого не ламає
-    // скільки енергії забирає один блок: основа + за кожну одиницю міцності гри
-    static final double STONE = 60, STONE_HARD = 60;     // пісковик ~110, бруківка й цегла 180, глибинний сланець 270
-    static final double WOOD = 20, WOOD_HARD = 15;       // дошки 50
-    static final double LOG = 2.5;                       // … колода міцніша за дошки в стільки разів
-    static final double SOFT = 10, SOFT_HARD = 20;       // скло, вовна, сіно ~15–30
+    static final double PER_MPA = 70;                 // один блок стіни забирає 70 × √(міцність матеріалу, МПа — таблиця `Strength`): дошки ~75, бруківка 120, цегла 200, бетон 370
     static final double THICK = 0.6, THICK_MOST = 4;     // кожен блок товщини стіни понад перший — на 60% міцніше (до 4 блоків)
     static final double ROOF = 0.4;                      // під блоком порожньо (дах, підлога) — вистачає 40%
     static final double SMALL = 0.2;                     // двері, півблок, паркан — за об'ємом, але не менше 20%
@@ -46,7 +41,7 @@ final class Crush {
 
     static final int LIVING_FOR = 100;                // стільки тіків пам'ятає, котрі колоди — хата, а котрі — живе дерево
 
-    static final double HOLD = 10;                    // лежить на блоці — той тримає (енергія / 10) тонн: дошка 5, кам'яна стіна 18, дах у 2,5 раза менше …
+    static final double HOLD = 10;                    // лежить на блоці — той тримає (енергія / 10) тонн: дошка 7, цегляна стіна 20, дах у 2,5 раза менше …
     static final int PRESS_TICKS = 10;                // … а перевантажений ламається за пів секунди (просто на землі — не продавлюється)
 
     private final ServerLevel level;
@@ -68,15 +63,9 @@ final class Crush {
             if (FallenLogs.get(level).isFallen(level, pos)) return false;
             return !lives(pos.immutable(), s);
         }
-        if (world.cost(pos) >= 0) return true;
-        if (PhysicsWorld.ground(s)) return masonry(s) && (width(pos, WALL_MOST + 1) <= WALL_MOST || slab(pos));
-        return s.is(BlockTags.MINEABLE_WITH_PICKAXE) && s.getSoundType() != SoundType.METAL && s.getSoundType() != SoundType.COPPER;
-    }
-
-    /** Природний камінь, з якого й хати будують (гладкий, пісковик, теракота…): не земля, не лід, не руда, не обсидіан */
-    private static boolean masonry(BlockState s) {
-        return s.is(BlockTags.MINEABLE_WITH_PICKAXE) && !s.is(net.minecraftforge.common.Tags.Blocks.ORES) && !s.is(BlockTags.ICE)
-                && !s.is(net.minecraft.world.level.block.Blocks.OBSIDIAN) && !s.is(net.minecraft.world.level.block.Blocks.CRYING_OBSIDIAN);
+        if (s.getCollisionShape(level, pos).isEmpty() || Strength.of(s, level, pos) < 0) return false;
+        // земля, пісок, природний камінь: стіна чи дах — ламається, пагорб і скеля — ні (на них лягає)
+        return !PhysicsWorld.ground(s) || !(s.getBlock() instanceof net.minecraft.world.level.block.SnowLayerBlock) && (width(pos, WALL_MOST + 1) <= WALL_MOST || slab(pos));
     }
 
     /** Дах із природного каменю: тонкий, під ним порожньо, над ним небо чи горище, і не ширший за хату */
@@ -99,16 +88,8 @@ final class Crush {
     double cost(PhysicsWorld world, BlockPos pos) {
         if (!breaks(world, pos)) return -1;
         BlockState s = level.getBlockState(pos);
-        double hard = s.getDestroySpeed(level, pos), e;
-        if (s.is(BlockTags.LOGS)) e = (WOOD + WOOD_HARD * hard) * LOG;
-        else if (s.is(BlockTags.MINEABLE_WITH_AXE) && s.getSoundType() != SoundType.WOOL && hard >= 1) e = WOOD + WOOD_HARD * hard;
-        else if (s.is(BlockTags.MINEABLE_WITH_PICKAXE)) e = STONE + STONE_HARD * hard;
-        else return SOFT + SOFT_HARD * hard;
-        if (!s.isCollisionShapeFullBlock(level, pos)) {
-            double v = 0;
-            for (var b : s.getCollisionShape(level, pos).toAabbs()) v += b.getXsize() * b.getYsize() * b.getZsize();
-            return e * Math.max(SMALL, Math.min(1, v));
-        }
+        double e = PER_MPA * Math.sqrt(Strength.of(s, level, pos));
+        if (!s.isCollisionShapeFullBlock(level, pos)) return e * Math.max(SMALL, Strength.volume(s, level, pos)) * (hollow(pos) ? ROOF : 1);
         return hollow(pos) ? e * ROOF * (1 + THICK * (run(pos, Direction.UP, (int) THICK_MOST) - 1)) : e * thick(pos);
     }
 

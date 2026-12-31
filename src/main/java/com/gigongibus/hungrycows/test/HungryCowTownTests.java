@@ -59,6 +59,21 @@ public class HungryCowTownTests {
         List<String> lines = new ArrayList<>(full ? Files.readAllLines(file) : List.of("spruce oak_planks 1 5", "spruce cobblestone 1 5", "spruce cobblestone 3 5",
                 "spruce deepslate_bricks 3 5", "dark oak_planks 1 5", "dark stone_bricks 2 5"));
         lines.removeIf(String::isBlank);
+        // рядок «усі ДЕРЕВО ТОВЩИНА ВИСОТА ВІДСТАНЬ [частина ЧАСТИН]» — по хаті з КОЖНОГО блока гри, з якого можна скласти стіну
+        for (String l : List.copyOf(lines)) if (l.startsWith("усі ")) {
+            String[] a = l.split(" ");
+            lines.remove(l);
+            int n = 0;
+            for (Block m : net.minecraftforge.registries.ForgeRegistries.BLOCKS) {
+                BlockState st = m.defaultBlockState();
+                var id = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getKey(m);
+                if (!id.getNamespace().equals("minecraft") || m.asItem() == net.minecraft.world.item.Items.AIR || st.getCollisionShape(h.getLevel(), BlockPos.ZERO).isEmpty() || st.getDestroySpeed(h.getLevel(), BlockPos.ZERO) < 0
+                        || st.is(BlockTags.LEAVES) || id.getPath().matches("(white|orange|magenta|light_blue|yellow|lime|pink|gray|light_gray|cyan|purple|blue|green|brown|black)_.*(wool|carpet|terracotta|concrete|powder|glass|pane|bed|candle|box)")
+                        || !st.isCollisionShapeFullBlock(h.getLevel(), BlockPos.ZERO) && !id.getPath().matches(".*(stairs|slab|_wall|_fence|bars|pane)") || id.getPath().startsWith("infested")) continue;
+                if (a.length > 6 && n++ % Integer.parseInt(a[6]) != Integer.parseInt(a[5])) continue;
+                lines.add(a[1] + " " + id.getPath() + " " + a[2] + " " + a[3] + " " + a[4]);
+            }
+        }
         ServerLevel lvl = h.getLevel();
         List<BlockPos> floor = new ArrayList<>();
         List<Result> out = new ArrayList<>();
