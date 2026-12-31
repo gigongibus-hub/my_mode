@@ -32,17 +32,19 @@ import java.util.Map;
 /**
  * ПОЛІГОН ХАТ (Fij, 31.12: «зробити десятки, а то й сотні домів з різних матеріалів, висоти і глибини стін»): велетень падає по черзі на
  * хати з різного матеріалу, товщини стін і висоти. Звичайно — коротка вибірка; повна — файл `run-gametest/town.txt`, у рядку:
- * дерево(spruce|dark) матеріал товщина висота [на скільки далі від дерева]. Результати — у журналі «[тест] хата …».
+ * дерево(spruce|dark) матеріал товщина висота [на скільки далі від дерева]; «стіна» в кінці — не хата, а окрема стіна завдовжки 11. Результати — у журналі «[тест] хата …».
  */
 @GameTestHolder(HungryCowsMod.MODID)
 @PrefixGameTestTemplate(false)
 public class HungryCowTownTests {
     private static final Logger LOG = LogUtils.getLogger();
-    private static final int W = 10, WAIT = 260;                       // хата W × W; стільки тіків чекати, поки все вляжеться
+    private static final int W = 10, WAIT = 260, LONE = 11;                       // хата W × W; стільки тіків чекати, поки все вляжеться
 
     private static final class Site {
         String line;
-        BlockPos b;
+        BlockPos b, corner;
+        int thick, high;
+        boolean lone;                                                  // окрема стіна, не хата
         final Map<BlockPos, BlockState> walls = new HashMap<>(), roof = new HashMap<>();
         WoodBodyEntity tree;
         int age;
@@ -57,7 +59,8 @@ public class HungryCowTownTests {
         Path file = Path.of("town.txt");
         boolean full = Files.exists(file);
         List<String> lines = new ArrayList<>(full ? Files.readAllLines(file) : List.of("spruce oak_planks 1 5", "spruce cobblestone 1 5", "spruce cobblestone 3 5",
-                "spruce deepslate_bricks 3 5", "dark oak_planks 1 5", "dark stone_bricks 2 5"));
+                "spruce deepslate_bricks 3 5", "dark oak_planks 1 5", "dark stone_bricks 2 5",
+                "spruce stone 1 3 5 стіна", "spruce stone 2 6 5 стіна", "spruce stone 3 3 5 стіна"));
         lines.removeIf(String::isBlank);
         // рядок «усі ДЕРЕВО ТОВЩИНА ВИСОТА ВІДСТАНЬ [частина ЧАСТИН]» — по хаті з КОЖНОГО блока гри, з якого можна скласти стіну
         for (String l : List.copyOf(lines)) if (l.startsWith("усі ")) {
@@ -89,6 +92,7 @@ public class HungryCowTownTests {
                 if (s.age < 60 || s.age < WAIT && !(calm && s.age > 120)) return;
                 Result r = measure(lvl, s);
                 out.add(r);
+                if (s.lone) LOG.info("[тест] хата-стіна {} | z {} нахил {} зникло блоків {} з {} ряди вздовж стіни: {}", r.line, s.tree == null ? 0 : String.format("%.2f", s.tree.getBoundingBox().getCenter().z - s.corner.getZ()), Math.round(r.tilt), Math.round(r.walls * s.walls.size()), s.walls.size(), rows(lvl, s));
                 LOG.info("[тест] хата {} | маса {} стіни {}% дах {}% нахил {} тік {} мс", r.line, Math.round(s.mass), Math.round(r.walls * 100), Math.round(r.roof * 100), Math.round(r.tilt), r.worst);
                 clean(lvl, s.b);
                 now[0] = null;
@@ -102,6 +106,9 @@ public class HungryCowTownTests {
                 out.forEach(r -> by.put(r.line, r));
                 Result wood = by.get("spruce oak_planks 1 5"), thin = by.get("spruce cobblestone 1 5"), thick = by.get("spruce cobblestone 3 5"), hard = by.get("spruce deepslate_bricks 3 5");
                 h.assertTrue(wood.walls > 0.12 && wood.tilt > 80 && wood.walls < 0.8, "дошки: " + wood);
+                // окремі кам'яні стіни (таблиця Fij, 31.12): 1 × 3 — пролом до землі, 2 × 6 і 3 × 3 — низ лишається
+                double one = by.get("spruce stone 1 3 5 стіна").walls * 33, two = by.get("spruce stone 2 6 5 стіна").walls * 132, three = by.get("spruce stone 3 3 5 стіна").walls * 99;
+                h.assertTrue(one >= 5 && one <= 13 && two >= 8 && two <= 27 && three >= 1 && three <= 15, "стіни: " + one + " " + two + " " + three);
                 h.assertTrue(thin.walls > 0.08 && thin.walls < 0.5 && thick.walls < thin.walls && hard.walls <= thick.walls + 0.02 && hard.walls < 0.12, "камінь: " + thin + thick + hard);
             }
             h.succeed();
@@ -124,8 +131,16 @@ public class HungryCowTownTests {
             if (lvl.getBlockState(q).isAir()) { floor.add(q); lvl.setBlock(q, Blocks.STONE.defaultBlockState(), 2); }
         }
         int x0 = (spruce ? 8 : 4) + (a.length > 4 ? Integer.parseInt(a[4]) : 0), z0 = -4;
+        s.lone = a[a.length - 1].equals("стіна");
+        s.thick = thick;
+        s.high = high;
+        s.corner = b.offset(x0, 0, z0);
         for (BlockPos q : BlockPos.betweenClosed(b.offset(x0, 0, z0), b.offset(x0 + W - 1, high, z0 + W - 1))) if (lvl.getBlockState(q).is(BlockTags.LEAVES)) lvl.setBlock(q, Blocks.AIR.defaultBlockState(), 18);
-        for (int x = 0; x < W; x++) for (int z = 0; z < W; z++) for (int y = 0; y <= high; y++) {
+        if (s.lone) for (int x = 0; x < thick; x++) for (int z = 0; z < LONE; z++) for (int y = 0; y < high; y++) {
+            lvl.setBlock(s.corner.offset(x, y, z), m.defaultBlockState(), 2);
+            s.walls.put(s.corner.offset(x, y, z), m.defaultBlockState());
+        }
+        else for (int x = 0; x < W; x++) for (int z = 0; z < W; z++) for (int y = 0; y <= high; y++) {
             int edge = Math.min(Math.min(x, W - 1 - x), Math.min(z, W - 1 - z));
             boolean roof = y == high, wall = edge < thick;
             if (!roof && !wall && !(y % 4 == 3 && y < high - 1)) continue;                    // кожні 4 блоки — дерев'яний поверх
@@ -138,6 +153,17 @@ public class HungryCowTownTests {
         s.tree = Felling.fellAt(lvl, b, Direction.EAST);
         s.mass = s.tree == null ? 0 : (float) s.tree.body.mass;
         return s;
+    }
+
+    /** Скільки блоків лишилось у кожному стовпчику стіни (найнижчий ряд товщини) */
+    private static String rows(ServerLevel lvl, Site s) {
+        StringBuilder out = new StringBuilder();
+        for (int z = 0; z < LONE; z++) {
+            int left = 0;
+            for (int x = 0; x < s.thick; x++) for (int y = 0; y < s.high; y++) if (lvl.getBlockState(s.corner.offset(x, y, z)).is(s.walls.get(s.corner.offset(x, y, z)).getBlock())) left++;
+            out.append(' ').append(left).append('/').append(s.thick * s.high);
+        }
+        return out.toString();
     }
 
     private static double gone(ServerLevel lvl, Map<BlockPos, BlockState> what) {

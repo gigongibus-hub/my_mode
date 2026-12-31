@@ -1029,6 +1029,7 @@ public final class PhysicsWorld {
             if (c.block != null && !c.leaf && c.vn0 < -Crush.SPEED && c.a.mass >= Crush.MASS) {
                 if (crush == null) crush = new Crush(level);
                 double cost = crush.cost(this, c.block);
+                if (cost >= 0 && Crush.grazes(c.a, c.block, c.p)) { c.dead = true; continue; }
                 if (cost >= 0 && 0.5 * c.mn * c.vn0 * c.vn0 > cost) {
                     BlockPos at = c.block.immutable();
                     level.destroyBlock(at, true);

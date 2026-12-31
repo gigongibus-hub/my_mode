@@ -29,9 +29,13 @@ final class Crush {
     static final double MASS = 25;                    // від скількох тонн тіло — велетень (темний дуб ~50, велика ялина ~80, розлогий дуб ~20)
     static final double SPEED = 1.5;                  // удар повільніший (бл./с) нічого не ламає
     static final double PER_MPA = 70;                 // один блок стіни забирає 70 × √(міцність матеріалу, МПа — таблиця `Strength`): дошки ~75, бруківка 120, цегла 200, бетон 370
-    static final double THICK = 0.6, THICK_MOST = 4;     // кожен блок товщини стіни понад перший — на 60% міцніше (до 4 блоків)
+    static final double THICK = 1, THICK_MOST = 4;     // кожен блок товщини стіни понад перший — ще раз так само міцно (до 4 блоків)
+    static final double JAM = 0.1;       // товста стіна: уламкам нікуди подітись, вони тримають стовбур — кожен уже пробитий ряд над блоком додає 10% (× товщина понад перший блок)
+    static final double FOOT = 4;       // низ товстої стіни тримають земля й сусіди: стіна в 2 блоки — нижній ряд, у 3 — два нижні — у стільки разів міцніші
+    static final int JAM_FOR = 600;                      // … пам'ятає стільки тіків після останнього зламаного блока
     static final double ROOF = 0.4;                      // під блоком порожньо (дах, підлога) — вистачає 40%
     static final double SMALL = 0.2;                     // двері, півблок, паркан — за об'ємом, але не менше 20%
+    static final double GRAZE = 0.12;                    // зачепив блок збоку менше ніж на стільки — не ламає
     static final int WALL_MOST = 3;                      // природний камінь (гладкий, пісковик…) — це стіна, якщо не товстіший; інакше скеля
     static final float SPLASH = 0.35F;                   // сусідній блок обвалюється разом — з таким шансом (товща стіна — рідше) …
     static final double SPLASH_SPEED = 12;               // … від удару зі швидкістю 12 бл./с (повільніше — менший шанс)
@@ -48,6 +52,7 @@ final class Crush {
     private final Map<BlockPos, Double> load = new HashMap<>();      // поштовхи в блок за цей тік
     private final Map<BlockPos, Integer> strained = new HashMap<>();  // скільки тіків поспіль він тримає забагато
     private final Set<BlockPos> holes = new HashSet<>();
+    private final Map<Long, Integer> tops = new HashMap<>();          // стовпчик (x, z) → висота найвищого пробитого блока
     private long last;
     private final Map<BlockPos, Boolean> living = new HashMap<>();   // чи ця колода — з дерева, що росте (огляд недешевий)
 
@@ -90,8 +95,27 @@ final class Crush {
         BlockState s = level.getBlockState(pos);
         double e = PER_MPA * Math.sqrt(Strength.of(s, level, pos));
         if (!s.isCollisionShapeFullBlock(level, pos)) return e * Math.max(SMALL, Strength.volume(s, level, pos)) * (hollow(pos) ? ROOF : 1);
-        return hollow(pos) ? e * ROOF * (1 + THICK * (run(pos, Direction.UP, (int) THICK_MOST) - 1)) : e * thick(pos);
+        return hollow(pos) ? e * ROOF * (1 + THICK * (run(pos, Direction.UP, (int) THICK_MOST) - 1)) : e * thick(pos) * (1 + JAM * (width(pos, (int) THICK_MOST) - 1) * jammed(pos)) * (foot(pos) ? FOOT : 1);
     }
+
+    /** Нижні ряди товстої стіни: від землі не вище, ніж (товщина − 1) */
+    private boolean foot(BlockPos pos) {
+        int rows = Math.min(width(pos, (int) THICK_MOST), WALL_MOST) - 1;
+        for (int i = 1; i <= rows; i++) {
+            BlockState s = level.getBlockState(pos.below(i));
+            if (PhysicsWorld.ground(s) && width(pos.below(i), WALL_MOST + 1) > WALL_MOST) return true;
+            if (!s.isCollisionShapeFullBlock(level, pos.below(i))) return false;
+        }
+        return false;
+    }
+
+    /** Скільки рядів стіни просто над блоком уже пробито */
+    private int jammed(BlockPos pos) {
+        Integer top = tops.get(column(pos));
+        return top == null ? 0 : Math.max(0, top - pos.getY());
+    }
+
+    private static long column(BlockPos p) { return BlockPos.asLong(p.getX(), 0, p.getZ()); }
 
     /** У скільки разів товста стіна міцніша за стіну в один блок */
     private double thick(BlockPos pos) {
@@ -133,6 +157,15 @@ final class Crush {
         return false;
     }
 
+    /** Стовбур лише черкнув блок краєчком (збоку від себе) — той лишається: пролом завширшки зі стовбур, а не на блок ширший */
+    static boolean grazes(RigidBody a, BlockPos b, org.joml.Vector3d p) {
+        double lx = a.rot.get(1, 0), lz = a.rot.get(1, 2), len = Math.hypot(lx, lz);     // куди лежить стовбур
+        if (len < 0.3) return false;
+        double fx = p.x - b.getX(), fz = p.z - b.getZ();
+        if (Math.abs(lx) >= Math.abs(lz)) return Math.min(fz, 1 - fz) < GRAZE;
+        return Math.min(fx, 1 - fx) < GRAZE;
+    }
+
     /** Зламано pos ударом зі швидкістю speed: що ще обвалилось разом */
     List<BlockPos> splash(PhysicsWorld world, BlockPos pos, double speed) {
         List<BlockPos> out = new ArrayList<>();
@@ -143,7 +176,7 @@ final class Crush {
             List<BlockPos> next = new ArrayList<>();
             for (BlockPos p : now) for (Direction d : Direction.values()) {
                 BlockPos n = p.relative(d);
-                if (!tried.add(n) || !breaks(world, n) || level.random.nextFloat() >= chance / thick(n)) continue;
+                if (!tried.add(n) || !breaks(world, n) || foot(n) || level.random.nextFloat() >= chance / thick(n)) continue;
                 level.destroyBlock(n, true);
                 next.add(n);
             }
@@ -152,6 +185,8 @@ final class Crush {
         }
         holes.add(pos.immutable());
         holes.addAll(out);
+        tops.merge(column(pos), pos.getY(), Math::max);
+        for (BlockPos p : out) tops.merge(column(p), p.getY(), Math::max);
         last = level.getGameTime();
         return out;
     }
@@ -178,6 +213,7 @@ final class Crush {
     void tick(PhysicsWorld world) {
         if (level.getGameTime() % LIVING_FOR == 0) living.clear();
         squeeze(world);
+        if (!tops.isEmpty() && level.getGameTime() - last > JAM_FOR) tops.clear();
         if (holes.isEmpty() || level.getGameTime() - last < LOOSE_AFTER) return;
         Set<BlockPos> seen = new HashSet<>();
         for (BlockPos h : holes) for (Direction d : Direction.values()) {
