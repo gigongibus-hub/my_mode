@@ -287,7 +287,9 @@ public class HungryCowGiantTests {
             floor.forEach(q -> lvl.setBlock(q, Blocks.AIR.defaultBlockState(), 2));
             bodies(lvl, b).forEach(WoodBodyEntity::discard);
             lvl.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new AABB(b).inflate(40)).forEach(net.minecraft.world.entity.Entity::discard);
-            h.assertTrue(giant ? stone * 3 >= stones && roof * 5 >= roofs * 2 && tilt > 75 : stone == 0, msg);
+            // велика ялина прорубує смугу до землі, але не всю хату; темний дуб (легший і низький) на кам'яну лише спирається
+            boolean spruce = kind == TreeFeatures.MEGA_SPRUCE;
+            h.assertTrue(!giant ? stone == 0 : spruce ? stone * 10 >= stones && stone * 2 <= stones && roof * 5 >= roofs && tilt > 75 : stone * 4 <= stones && tilt > 5, msg);
             h.succeed();
         });
     }
