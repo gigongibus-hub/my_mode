@@ -80,12 +80,17 @@ public final class ChopClient {
                 || (pos != null && mc.player != null && (Chopping.canChop(mc.level, mc.player, pos) || treeAt(mc, pos)))) {
             e.setCanceled(true);
             e.setSwingHand(false);
-            // надто високо (четвертий блок), надто близько чи далеко — сокира лише розтинає повітря
-            if (!charging && !holdOff && !PlayerAnims.stuck() && pos != null && mc.player != null && treeAt(mc, pos)) {
-                Felling.Near n = Felling.aimAt(mc.level, pos, mc.hitResult.getLocation());
-                if (swingAt(mc, n) == Felling.Swing.NO || !Felling.stands(mc.player, mc.level, n.pos(), 0)) mc.player.swing(Chopping.axeHand(mc.player));
-            }
+            if (!charging && !holdOff && !PlayerAnims.stuck()) tellWhy(mc, pos);
         }
+    }
+
+    /** Чому не рубає (Fij, 31.12: «не бити в повітря, а знизу надпис»): над інвентарем — заблизько, задалеко чи зависоко */
+    private static void tellWhy(Minecraft mc, BlockPos pos) {
+        if (pos == null || mc.player == null || !treeAt(mc, pos)) return;
+        Felling.Near n = Felling.aimAt(mc.level, pos, mc.hitResult.getLocation());
+        String why = !Felling.stands(mc.player, mc.level, n.pos(), 0) ? Felling.gap(mc.player, mc.level, n.pos()) < Felling.STAND_MIN ? "close" : "far"
+                : swingAt(mc, n) == Felling.Swing.NO ? "high" : null;
+        if (why != null) mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable("gui.hungrycows.chop." + why), true);
     }
 
     /** Швидке клацання (коротше за тік) `onTick` може не помітити — смикнути сокиру одразу */

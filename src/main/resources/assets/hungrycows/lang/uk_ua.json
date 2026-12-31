@@ -144,6 +144,9 @@
   "gui.hungrycows.sand.long": "Задовга…",
   "gui.hungrycows.sand.short": "Закоротка…",
   "gui.hungrycows.sand.across": "Волокна впоперек — зламається…",
+  "gui.hungrycows.chop.close": "Заблизько…",
+  "gui.hungrycows.chop.far": "Задалеко…",
+  "gui.hungrycows.chop.high": "Зависоко…",
   "gui.hungrycows.turn_over": "Розвернути",
   "death.attack.hungrycows.splinter": "%1$s загинув від скалок",
   "death.attack.hungrycows.splinter.player": "%1$s загинув від скалок"
