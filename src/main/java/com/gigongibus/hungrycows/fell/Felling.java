@@ -373,11 +373,24 @@ public final class Felling {
     public static final double STAND_HOLD = 0.12;              // уже замахнувся — стільки ще можна зсунутись (щоб на межі не блимало)
     public static final double STAND_LAG = 0.4;                // сервер вірить грі гравця з таким запасом
 
+    // Fij (31.12): «біля дерева, яке прям добре порубане, можна стояти ближче, і чим більше — тим ближче»: сокира вже йде вглиб зрубу
+    public static final float STAND_DEEP_FROM = 2, STAND_DEEP_TO = 9;   // вирубано стільки (з 16; падає з 12): починає пускати ближче … можна й упритул
+    public static final double STAND_DEEP = 0.25;                       // упритул до кори — 0,3
+
+    /** Ближче за скільки блоків до кори тут ще не рубають: за найглибшою зарубкою на цій колоді й сусідніх (хоч куди на них цілиться) */
+    public static double standMin(BlockGetter level, BlockPos pos) {
+        float deep = 0;
+        for (int d = -1; d <= 1; d++) if (level.getBlockEntity(pos.above(d)) instanceof FellingCutBlockEntity be)
+            for (int i = be.felled() ? 1 : 0; i < be.cuts().size(); i++) deep = Math.max(deep, be.cuts().get(i).depth());   // у пня перша — та, по якій упало
+        double k = Math.max(0, Math.min(1, (deep - STAND_DEEP_FROM) / (STAND_DEEP_TO - STAND_DEEP_FROM)));
+        return STAND_MIN + (STAND_DEEP - STAND_MIN) * k;
+    }
+
     /** Чи стоїть гравець на такій відстані від стовбура, щоб рубати (гілки рубають згори — там не важливо) */
     public static boolean stands(Player p, BlockGetter level, BlockPos pos, double slack) {
         if (p instanceof net.minecraftforge.common.util.FakePlayer || cutAxis(level, pos) != Direction.Axis.Y) return true;
         double d = gap(p, level, pos);
-        return d >= STAND_MIN - slack && d <= STAND_MAX + slack;
+        return d >= standMin(level, pos) - slack && d <= STAND_MAX + slack;
     }
 
     /** Від середини гравця до стовбура (велетень — до всіх 4 колод разом), лише вбік */

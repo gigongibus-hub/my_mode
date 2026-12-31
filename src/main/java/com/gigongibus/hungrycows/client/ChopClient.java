@@ -88,7 +88,7 @@ public final class ChopClient {
     private static void tellWhy(Minecraft mc, BlockPos pos) {
         if (pos == null || mc.player == null || !treeAt(mc, pos)) return;
         Felling.Near n = Felling.aimAt(mc.level, pos, mc.hitResult.getLocation());
-        String why = !Felling.stands(mc.player, mc.level, n.pos(), 0) ? Felling.gap(mc.player, mc.level, n.pos()) < Felling.STAND_MIN ? "close" : "far"
+        String why = !Felling.stands(mc.player, mc.level, n.pos(), 0) ? Felling.gap(mc.player, mc.level, n.pos()) < Felling.standMin(mc.level, n.pos()) ? "close" : "far"
                 : swingAt(mc, n) == Felling.Swing.NO ? "high" : null;
         if (why != null) mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable("gui.hungrycows.chop." + why), true);
     }

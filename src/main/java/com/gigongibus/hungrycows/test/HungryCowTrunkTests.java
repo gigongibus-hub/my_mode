@@ -1216,6 +1216,21 @@ public class HungryCowTrunkTests {
             high = Math.max(high, Math.abs((f[0][z * 17] + f[1][z * 17]) / 2 - c.at()));
             lvl.setBlock(b, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
         }
+        // що глибше вирубано, то ближче можна стояти (Fij, 31.12)
+        lvl.setBlock(b, Felling.FELLING_CUT.get().defaultBlockState(), 2);
+        var deep = (com.gigongibus.hungrycows.fell.FellingCutBlockEntity) lvl.getBlockEntity(b);
+        double last = Felling.STAND_MIN;
+        StringBuilder mins = new StringBuilder();
+        for (int i = 0; i < 40 && (deep.cuts().isEmpty() || deep.cuts().get(0).depth() < 10); i++) {
+            deep.strike(-30, 8, 1, 0, 8, 0, false, lvl.random);
+            double m = Felling.standMin(lvl, b);
+            if (i % 5 == 0) mins.append(String.format(java.util.Locale.ROOT, "%.1f → %.2f; ", deep.cuts().get(0).depth(), m));
+            h.assertTrue(m <= last + 1e-9, "глибше, а стояти треба далі: " + m);
+            last = m;
+        }
+        LOG.info("[тест] стояти ближче (вирубано з 16 → бл. до кори): {}", mins);
+        h.assertTrue(last == Felling.STAND_DEEP && Felling.standMin(lvl, b.above(2)) == Felling.STAND_MIN, "глибокий зруб " + last);
+        lvl.setBlock(b, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
         h.assertTrue(high < 1.6, "зруб вище чи нижче прицілу на " + high);
         HungryCowFellTests.clear(h);
         LOG.info("[тест] hitsWhereAimed: перший удар щонайбільше {} пікс. від прицілу ({}), за 6 ударів у середньому до {}; відстані {}", worst, where, drift, java.util.Arrays.toString(gaps));
