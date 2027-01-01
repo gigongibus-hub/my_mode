@@ -50,7 +50,9 @@ public final class Carving {
     /** Старі світи пам'ятають заготовку на верстаку й киянку — їх більше немає, це не помилка */
     @net.minecraftforge.eventbus.api.SubscribeEvent
     public static void onMissing(net.minecraftforge.registries.MissingMappingsEvent e) {
-        for (var key : java.util.List.of(net.minecraft.core.registries.Registries.BLOCK, net.minecraft.core.registries.Registries.ITEM, net.minecraft.core.registries.Registries.BLOCK_ENTITY_TYPE)) ignore(e, key);
+        ignore(e, net.minecraft.core.registries.Registries.BLOCK);
+        ignore(e, net.minecraft.core.registries.Registries.ITEM);
+        ignore(e, net.minecraft.core.registries.Registries.BLOCK_ENTITY_TYPE);
     }
 
     private static <T> void ignore(net.minecraftforge.registries.MissingMappingsEvent e, net.minecraft.resources.ResourceKey<? extends net.minecraft.core.Registry<T>> key) {
