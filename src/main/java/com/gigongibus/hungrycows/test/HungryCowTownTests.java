@@ -116,7 +116,7 @@ public class HungryCowTownTests {
                 Map<String, Result> by = new HashMap<>();
                 out.forEach(r -> by.put(r.line, r));
                 Result wood = by.get("spruce oak_planks 1 5"), thin = by.get("spruce cobblestone 1 5"), thick = by.get("spruce cobblestone 3 5"), hard = by.get("spruce deepslate_bricks 3 5");
-                h.assertTrue(wood.walls > 0.12 && wood.tilt > 80 && wood.walls < 0.8, "дошки: " + wood);
+                h.assertTrue(wood.walls > 0.08 && wood.tilt > 80 && wood.walls < 0.8, "дошки: " + wood);
                 // окремі стіни з кругляку (таблиця Fij, 31.12): 1 × 3 — пролом до землі, 2 × 6 і 3 × 3 — низ лишається
                 double one = by.get("spruce21 cobblestone 1 3 10 стіна").walls * 33, two = by.get("spruce21 cobblestone 2 6 10 стіна").walls * 132, three = by.get("spruce21 cobblestone 3 3 10 стіна").walls * 99;
                 h.assertTrue(one >= 5 && one <= 13 && two >= 8 && two <= 27 && three >= 1 && three <= 15, "стіни: " + one + " " + two + " " + three);

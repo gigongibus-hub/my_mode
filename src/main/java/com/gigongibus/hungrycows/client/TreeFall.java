@@ -9,20 +9,21 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ConcretePowderBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -31,8 +32,8 @@ import java.util.List;
 
 /**
  * ЯК ВИГЛЯДАЄ ПАДІННЯ ДЕРЕВА (Fij, 1.01: «не подобається, як падають дерева», 8 відео). Лише вигляд, у грі гравця — фізика стовбура пряма
- * й тверда, як була. Стовбур гнеться: верхівка відстає від низу, а гупнувши, здригається. У зрубі рвуться волокна. Після удару — курява, що
- * висить, і ще кілька секунд сипле листям та корою. У воду — стіна бризок.
+ * й тверда, як була. Стовбур гнеться: верхівка відстає від низу, а гупнувши, здригається. Зі зрубу летять тріски. Після удару —
+ * курява (її скільки й якого кольору — за землею й біомом) і ще кілька секунд сипле листям та корою. У воду — стіна бризок.
  */
 public final class TreeFall {
     private TreeFall() {
@@ -47,20 +48,27 @@ public final class TreeFall {
     public static final float LAG_MAX = 0.17F;           // найбільший згин верхівки назад (рад, ~10°)
     public static final float FORWARD_MAX = 0.03F;       // уперед (у землю) — майже ні …
     public static final float REBOUND = 0.12F;           // … лежачи лише здригається: частка швидкості назад
-    public static final float LEAF_MORE = 1.5F;          // гілля гнеться дужче за стовбур
     public static final float FLUTTER = 0.05F;           // і тріпоче на льоту (бл. на рад/с)
     public static final float SEEN_FROM = 0.12F;         // повертається швидше (рад/с) — падає
-    // волокна в зрубі
-    public static final int FIBRES = 14, FIBRES_BIG = 34;                // скільки (звичайне дерево / велетень)
-    public static final float FIBRE_MIN = 0.04F, FIBRE_LONG = 0.34F;     // розтягуються на стільки блоків і рвуться (у велетня — удвічі)
-    public static final float FIBRE_W = 0.035F;                          // товщина (бл.)
+    // тріски зі зрубу, поки він рветься (самих волокон не видно — Fij, 1.01: «не подобається, як тягнуться»)
+    public static final int FIBRES = 14, FIBRES_BIG = 34;                // скільки разів лусне (звичайне дерево / велетень)
+    public static final float FIBRE_MIN = 0.04F, FIBRE_LONG = 0.34F;     // коли щілина стільки блоків (у велетня — удвічі)
     public static final int FIBRE_DUST = 5;                              // скільки трісок летить з одного
     // гупнуло
     public static final int HAZE_PER_LOG = 9, HAZE_LOGS = 34;            // курява: клубків на колоду, не більше колод
     public static final float HAZE_BIG = 24;                             // дерево зі стількох колод — клубки вдвічі більші й летять далі
+    public static final int SOIL_AROUND = 2;                             // землю міряє під колодою й на стільки блоків довкола
+    public static final float SOIL_SAND = 3.6F, SOIL_GRAVEL = 1.3F, SOIL_CLAY = 1.5F, SOIL_DIRT = 0.5F, SOIL_GRASS = 0.15F, SOIL_WET = 0.04F,
+            SOIL_SNOW = 0.9F, SOIL_STONE = 0.2F, SOIL_OTHER = 0.15F;     // скільки пилу з неї (1 — як було в 1.0.65)
+    public static final float DRY_BIOME = 1.3F, WET_BIOME = 0.6F, RAINING = 0.3F;   // пустеля й сухі краї / болото, джунглі / мокро від дощу
+    public static final float DUST_LONG = 2.8F;                          // найбільша курява висить у стільки разів довше
+    public static final float DUST_WIDE = 1.6F;                         // і клубки більші
+    public static final float LEAVES_GREEN = 3.5F;                       // де пилу майже немає — листя летить у стільки разів більше
+    public static final float BURST = 1.1F;                              // у мить удару: листочків на кожен листок крони
+    public static final int BURST_MAX = 420;
     public static final int RAIN_TICKS = 90;                             // ще 4,5 с сипле тим, що обламалось
     public static final float RAIN_LEAF = 0.05F, RAIN_BARK = 0.012F;      // на кожен листок крони за тік — стільки листочків і крихт гілля
-    public static final float RAIN_MAX = 14;
+    public static final float RAIN_MAX = 14;                             // (листя — ще × LEAVES_GREEN)
     public static final double RAIN_HIGH = 5;                            // з якої висоти над поваленим (бл.)
     // у воду
     public static final double SPRAY_SPEED = 2.5;                        // частина ввійшла у воду швидше (бл./с) — бризки
@@ -73,31 +81,58 @@ public final class TreeFall {
         float height, prevTilt, prevBend, flutter;
         final Vector3f old = new Vector3f();
         boolean active;
-        int rain, lastLeaf;
+        int rain;
+        float leafy = 1;
         boolean[] wet;
         double[] lastY;
     }
 
-    /** Згин у мить кадру: для кожної частини — куди зсунути й довернути */
-    public static final class Shape {
-        private final Vector3f b;
+    /**
+     * Згин у мить кадру. Згинається кожна ВЕРШИНА за місцем у дереві, а не кожен блок окремо (Fij, 1.01: «коли прогинається, видно тріщини
+     * блоків, так само з листям») — сусідні блоки мають спільні кути, тож щілин немає зовсім.
+     */
+    public static final class Shape implements MultiBufferSource {
+        private final MultiBufferSource buf;
+        private final Matrix4f to, from;
+        private final Vector3f b;                                     // згин у системі дерева
         private final float h, flutter, time;
 
-        private Shape(Vector3f b, float h, float flutter, float time) { this.b = b; this.h = h; this.flutter = flutter; this.time = time; }
-
-        /** Повертає поворот частини, а wc (середина частини від початку тіла) зсуває на згин */
-        Quaternionf turn(Part p, Quaternionf q, Vector3f wc) {
-            float y = Mth.clamp((float) p.c.y, 0, h), k = y / h * (p.leaf ? LEAF_MORE : 1);
-            Vector3f up = q.transform(new Vector3f(0, 1, 0)), side = q.transform(new Vector3f((float) p.c.x, 0, (float) p.c.z));
-            Vector3f turn = new Vector3f(b).mul(k);
-            wc.add(new Vector3f(b).cross(up).mul(y * y / (2 * h))).add(new Vector3f(turn).cross(side));
-            if (p.leaf && flutter > 0.02F) {
-                float f = flutter * FLUTTER, s = (float) (p.c.x * 3.1 + p.c.y * 1.7 + p.c.z * 2.3);
-                wc.add(f * Mth.sin(time * 1.3F + s), f * Mth.sin(time * 1.7F + s * 1.9F), f * Mth.cos(time * 1.1F + s));
-            }
-            float a = turn.length();
-            return a < 1e-5F ? q : new Quaternionf().rotateAxis(a, turn.x / a, turn.y / a, turn.z / a).mul(q);
+        private Shape(MultiBufferSource buf, Matrix4f to, Vector3f b, float h, float flutter, float time) {
+            this.buf = buf; this.to = to; this.from = new Matrix4f(to).invert(); this.b = b; this.h = h; this.flutter = flutter; this.time = time;
         }
+
+        private void bend(Vector3f v) {
+            from.transformPosition(v);
+            float y = Mth.clamp(v.y, 0, h), k = y / h, x = v.x, z = v.z, arc = y * k / 2;
+            // зсув уздовж дуги + поворот перерізу: b × (0, arc, 0) + k·b × (x, 0, z)
+            v.add(-b.z * arc + k * b.y * z, k * (b.z * x - b.x * z), b.x * arc - k * b.y * x);
+            float out = Mth.sqrt(x * x + z * z) - 1.5F;               // стовбур не тріпоче, що далі від нього гілля — то дужче
+            if (out > 0 && flutter > 0.02F) {
+                float f = flutter * FLUTTER * Math.min(1, out / 2), s = x * 1.1F + y * 0.7F + z * 0.9F;
+                v.add(f * Mth.sin(time * 1.3F + s), f * Mth.sin(time * 1.7F + s * 1.3F), f * Mth.cos(time * 1.1F + s));
+            }
+            to.transformPosition(v);
+        }
+
+        @Override
+        public VertexConsumer getBuffer(RenderType type) { return new Bent(buf.getBuffer(type), this); }
+    }
+
+    private record Bent(VertexConsumer vc, Shape shape) implements VertexConsumer {
+        @Override public VertexConsumer vertex(double x, double y, double z) {
+            Vector3f v = new Vector3f((float) x, (float) y, (float) z);
+            shape.bend(v);
+            vc.vertex(v.x, v.y, v.z);
+            return this;
+        }
+        @Override public VertexConsumer color(int r, int g, int b, int a) { vc.color(r, g, b, a); return this; }
+        @Override public VertexConsumer uv(float u, float v) { vc.uv(u, v); return this; }
+        @Override public VertexConsumer overlayCoords(int u, int v) { vc.overlayCoords(u, v); return this; }
+        @Override public VertexConsumer uv2(int u, int v) { vc.uv2(u, v); return this; }
+        @Override public VertexConsumer normal(float x, float y, float z) { vc.normal(x, y, z); return this; }
+        @Override public void endVertex() { vc.endVertex(); }
+        @Override public void defaultColor(int r, int g, int b, int a) { vc.defaultColor(r, g, b, a); }
+        @Override public void unsetDefaultColor() { vc.unsetDefaultColor(); }
     }
 
     private static State state(WoodBodyEntity e) { return e.clientFall instanceof State s ? s : null; }
@@ -107,11 +142,13 @@ public final class TreeFall {
         return s != null && s.active;
     }
 
-    static Shape shape(WoodBodyEntity e) {
+    /** Дерево гнеться — малювати крізь це; інакше сам buf. at — де зараз малюється тіло, q — його поворот */
+    static MultiBufferSource shape(WoodBodyEntity e, Quaternionf q, PoseStack at, MultiBufferSource buf) {
         State s = state(e);
-        if (s == null || !s.active) return null;
+        if (s == null || !s.active) return buf;
         float partial = Minecraft.getInstance().getFrameTime();
-        return new Shape(new Vector3f(s.old).lerp(s.bend, partial), s.height, s.flutter, e.tickCount + partial);
+        Vector3f b = new Quaternionf(q).conjugate().transform(new Vector3f(s.old).lerp(s.bend, partial));
+        return new Shape(buf, new Matrix4f(at.last().pose()).rotate(q), b, s.height, s.flutter, e.tickCount + partial);
     }
 
     private static int amount(int n) {
@@ -179,13 +216,12 @@ public final class TreeFall {
 
     // ---------- волокна в зрубі ----------
 
-    private record Fibre(float back, float side, float snap, float w, float slant) { }
+    private record Fibre(float back, float side, float snap) { }
 
     private static Fibre fibre(WoodBodyEntity e, int i, boolean big, float half) {
         RandomSource r = RandomSource.create(e.getUUID().getLeastSignificantBits() * 31 + i * 7919L);
         r.nextInt();
-        return new Fibre(half * (0.45F + 1.25F * r.nextFloat()), half * (r.nextFloat() * 1.7F - 0.85F), (FIBRE_MIN + FIBRE_LONG * r.nextFloat() * r.nextFloat()) * (big ? 2 : 1),
-                FIBRE_W * (0.6F + 0.9F * r.nextFloat()), (r.nextFloat() - 0.5F) * 0.12F);
+        return new Fibre(half * (0.45F + 1.25F * r.nextFloat()), half * (r.nextFloat() * 1.7F - 0.85F), (FIBRE_MIN + FIBRE_LONG * r.nextFloat() * r.nextFloat()) * (big ? 2 : 1));
     }
 
     private static float gap(Fibre f, float tilt) { return 2 * f.back * Mth.sin(tilt / 2); }
@@ -210,51 +246,6 @@ public final class TreeFall {
         }
     }
 
-    /** Поки стовбур тримається за пень — натягнуті світлі волокна між ними; тріснуле лишається двома скалками */
-    static void fibres(WoodBodyEntity e, Quaternionf q, Vec3 origin, PoseStack pose, MultiBufferSource buf) {
-        CompoundTag h = e.hingeClient();
-        if (h.isEmpty()) return;
-        float tilt = (float) Math.acos(Mth.clamp(q.transform(new Vector3f(0, 1, 0)).y, -1, 1));
-        if (tilt < 0.01F) return;
-        float half = h.getFloat("H"), dx = h.getFloat("DX"), dz = h.getFloat("DZ");
-        boolean big = half > 0.75F;
-        TextureAtlasSprite t = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(FellingCutRenderer.fresh(wood(e)));
-        VertexConsumer vc = buf.getBuffer(RenderType.solid());
-        int light = LevelRenderer.getLightColor(e.level(), BlockPos.containing(h.getDouble("X") - dx * half * 2, h.getDouble("Y") + 0.6, h.getDouble("Z") - dz * half * 2));
-        Vector3f base = new Vector3f((float) (h.getDouble("X") - origin.x), (float) (h.getDouble("Y") - origin.y), (float) (h.getDouble("Z") - origin.z));
-        float in = 0.1F;
-        for (int i = 0; i < (big ? FIBRES_BIG : FIBRES); i++) {
-            Fibre f = fibre(e, i, big, half);
-            Vector3f foot = new Vector3f(-dx * f.back - dz * f.side, 0, -dz * f.back + dx * f.side);
-            Vector3f low = new Vector3f(foot).add(0, -in, 0).add(base), high = q.transform(new Vector3f(foot).add(f.slant * dz, in, -f.slant * dx)).add(base);
-            float gap = gap(f, tilt);
-            if (gap < f.snap) { strip(vc, pose, low, high, f.w * (1 - 0.5F * gap / f.snap), t, light); continue; }
-            // луснуло: нижня скалка стоїть на пні, верхня стирчить зі стовбура
-            float stick = in + f.snap * 0.55F;
-            strip(vc, pose, low, new Vector3f(low).add(-dx * 0.04F, stick, -dz * 0.04F), f.w * 0.7F, t, light);
-            strip(vc, pose, high, new Vector3f(high).add(q.transform(new Vector3f(0, -in - f.snap * 0.45F, 0))), f.w * 0.7F, t, light);
-        }
-    }
-
-    /** Тонкий брусочок від a до b */
-    private static void strip(VertexConsumer vc, PoseStack pose, Vector3f a, Vector3f b, float w, TextureAtlasSprite t, int light) {
-        Vector3f d = new Vector3f(b).sub(a);
-        if (d.length() < 1e-3F) return;
-        d.normalize();
-        Vector3f s = new Vector3f(d).cross(Math.abs(d.y) > 0.9F ? new Vector3f(1, 0, 0) : new Vector3f(0, 1, 0)).normalize(w / 2), u = new Vector3f(d).cross(s).normalize(w / 2);
-        Vector3f[] c = { new Vector3f(s).add(u), new Vector3f(s).negate().add(u), new Vector3f(s).negate().sub(u), new Vector3f(s).sub(u) };
-        var m = pose.last();
-        float u0 = t.getU(6), u1 = t.getU(7), v0 = t.getV(0), v1 = t.getV(Math.min(16, a.distance(b) * 16));
-        for (int i = 0; i < 4; i++) {
-            Vector3f p = c[i], n = c[(i + 1) % 4];
-            float k = i % 2 == 0 ? 1F : 0.8F;
-            vc.vertex(m.pose(), a.x + p.x, a.y + p.y, a.z + p.z).color(k, k, k, 1).uv(u0, v0).uv2(light).normal(0, 1, 0).endVertex();
-            vc.vertex(m.pose(), a.x + n.x, a.y + n.y, a.z + n.z).color(k, k, k, 1).uv(u1, v0).uv2(light).normal(0, 1, 0).endVertex();
-            vc.vertex(m.pose(), b.x + n.x, b.y + n.y, b.z + n.z).color(k, k, k, 1).uv(u1, v1).uv2(light).normal(0, 1, 0).endVertex();
-            vc.vertex(m.pose(), b.x + p.x, b.y + p.y, b.z + p.z).color(k, k, k, 1).uv(u0, v1).uv2(light).normal(0, 1, 0).endVertex();
-        }
-    }
-
     // ---------- гупнуло ----------
 
     private static Vector3f at(WoodBodyEntity e, Part p) {
@@ -272,7 +263,8 @@ public final class TreeFall {
         if (logs.isEmpty()) return;
         RandomSource r = level.random;
         float big = Math.min(1, logs.size() / HAZE_BIG);
-        int step = Math.max(1, logs.size() / HAZE_LOGS);
+        int step = Math.max(1, logs.size() / HAZE_LOGS), n = 0;
+        float all = 0;
         for (int i = 0; i < logs.size(); i += step) {
             Vector3f c = at(e, logs.get(i));
             BlockPos g = BlockPos.containing(c.x, c.y, c.z);
@@ -280,13 +272,67 @@ public final class TreeFall {
             for (; air < 8 && level.getBlockState(g).isAir(); air++) g = g.below();
             BlockState ground = level.getBlockState(g);
             if (ground.isAir() || !level.getFluidState(g).isEmpty()) continue;
-            int col = ground.getMapColor(level, g).col;
-            for (int k = amount(Math.round(HAZE_PER_LOG * (0.5F + 0.5F * strength))); k > 0; k--) {
-                double a = r.nextDouble() * Math.PI * 2, far = 0.6 + r.nextDouble() * (0.6 + 1.6 * big) + Math.min(3, air), v = 0.04 + r.nextDouble() * (0.12 + 0.2 * big) * (0.5 + strength);
-                HazeParticle.add(level, c.x + Math.cos(a) * far, g.getY() + 1.15 + r.nextDouble() * 0.4, c.z + Math.sin(a) * far, Math.cos(a) * v, 0.01 + r.nextDouble() * (0.05 + 0.08 * big), Math.sin(a) * v,
-                        col, (0.9F + 1.3F * r.nextFloat()) * (0.7F + 0.5F * strength) * (1 + big));
+            Soil soil = soil(level, g);
+            all += soil.dust;
+            n++;
+            float much = Math.min(1, soil.dust / SOIL_SAND), want = HAZE_PER_LOG * soil.dust * (0.5F + 0.5F * strength);
+            for (int k = amount((int) (want + r.nextFloat())); k > 0; k--) {
+                double a = r.nextDouble() * Math.PI * 2, far = 0.6 + r.nextDouble() * (0.6 + 1.6 * big) * (1 + 0.6 * much) + Math.min(3, air), v = 0.04 + r.nextDouble() * (0.12 + 0.2 * big) * (0.5 + strength);
+                HazeParticle.add(level, c.x + Math.cos(a) * far, g.getY() + 1.15 + r.nextDouble() * (0.4 + 0.8 * much), c.z + Math.sin(a) * far, Math.cos(a) * v, 0.01 + r.nextDouble() * (0.05 + 0.08 * big), Math.sin(a) * v,
+                        soil.color, (0.9F + 1.3F * r.nextFloat()) * (0.7F + 0.5F * strength) * (1 + big) * Mth.lerp(much, 0.8F, DUST_WIDE), Mth.lerp(much, 0.7F, DUST_LONG));
             }
         }
+        s.leafy = Mth.lerp(Mth.clamp(n == 0 ? 0 : all / n, 0, 1), LEAVES_GREEN, 1);
+        List<Part> crown = new ArrayList<>();
+        for (Part p : e.body.parts) if (p.leaf && p.state != null) crown.add(p);
+        if (!crown.isEmpty()) for (int k = amount((int) Math.min(BURST_MAX, crown.size() * BURST * s.leafy * (0.4F + 0.6F * strength))); k > 0; k--) {
+            Part p = crown.get(r.nextInt(crown.size()));
+            Vector3f c = at(e, p);
+            level.addParticle(Felling.leafFx(p.state, ParticleTypes.FALLING_DUST), c.x + r.nextGaussian() * 1.4, c.y + 0.3 + r.nextDouble() * 2.5, c.z + r.nextGaussian() * 1.4, 0, 0, 0);
+        }
+    }
+
+    /** Земля під деревом: скільки з неї пилу й якого він кольору */
+    public record Soil(float dust, int color) { }
+
+    /** Скільки пилу дає сам блок (1 — середньо) */
+    public static float dust(BlockState st) {
+        if (st.is(BlockTags.SAND) || st.getBlock() instanceof ConcretePowderBlock) return SOIL_SAND;
+        if (st.is(BlockTags.SNOW)) return SOIL_SNOW;
+        if (st.is(Blocks.MUD) || st.is(Blocks.MUDDY_MANGROVE_ROOTS) || st.is(Blocks.CLAY) || st.is(Blocks.MOSS_BLOCK) || st.is(BlockTags.ICE)) return SOIL_WET;
+        if (st.is(Blocks.GRAVEL) || st.is(Blocks.SOUL_SAND) || st.is(Blocks.SOUL_SOIL)) return SOIL_GRAVEL;
+        if (st.is(BlockTags.TERRACOTTA)) return SOIL_CLAY;
+        if (st.is(Blocks.GRASS_BLOCK) || st.is(Blocks.PODZOL) || st.is(Blocks.MYCELIUM)) return SOIL_GRASS;
+        if (st.is(BlockTags.DIRT) || st.is(Blocks.FARMLAND) || st.is(Blocks.DIRT_PATH)) return SOIL_DIRT;
+        return st.is(BlockTags.MINEABLE_WITH_PICKAXE) ? SOIL_STONE : SOIL_OTHER;
+    }
+
+    /** Земля довкола g разом із біомом і погодою; колір — того, з чого пилу найбільше (трава здіймає землю, а не зелень) */
+    public static Soil soil(Level level, BlockPos g) {
+        float sum = 0, red = 0, green = 0, blue = 0;
+        int n = 0;
+        for (int dx = -SOIL_AROUND; dx <= SOIL_AROUND; dx += SOIL_AROUND) for (int dz = -SOIL_AROUND; dz <= SOIL_AROUND; dz += SOIL_AROUND) {
+            BlockPos p = null;
+            for (int dy = 1; dy >= -1 && p == null; dy--) {           // верх землі: ±1 блок; трава, квіти — не земля; шар снігу — так
+                BlockPos q = g.offset(dx, dy, dz);
+                BlockState st = level.getBlockState(q);
+                if (!st.getFluidState().isEmpty()) break;
+                if (st.is(Blocks.SNOW) || !st.getCollisionShape(level, q).isEmpty() && !st.is(BlockTags.LEAVES) && !st.is(BlockTags.LOGS)) p = q;
+            }
+            n++;
+            if (p == null) continue;
+            BlockState st = level.getBlockState(p);
+            float d = dust(st);
+            int c = (st.is(Blocks.GRASS_BLOCK) ? Blocks.DIRT.defaultBlockState() : st).getMapColor(level, p).col;
+            sum += d;
+            red += d * (c >> 16 & 255); green += d * (c >> 8 & 255); blue += d * (c & 255);
+        }
+        if (sum <= 0) return new Soil(0, 0x976D4D);
+        int color = (int) (red / sum) << 16 | (int) (green / sum) << 8 | (int) (blue / sum);
+        var biome = level.getBiome(g);
+        float k = !biome.value().hasPrecipitation() ? DRY_BIOME : biome.value().getModifiedClimateSettings().downfall() > 0.85F ? WET_BIOME : 1;
+        if (level.isRainingAt(g.above())) k *= RAINING;
+        return new Soil(sum / n * k, color);
     }
 
     /** Ще кілька секунд з повітря сипле тим, що обламалось: листя, глиця, крихти гілля */
@@ -297,7 +343,7 @@ public final class TreeFall {
         for (Part p : parts) if (p.leaf) leaves++;
         if (leaves == 0) return;
         RandomSource r = e.level().random;
-        float n = Math.min(RAIN_MAX, leaves * RAIN_LEAF) * left * left, bark = Math.min(RAIN_MAX, leaves * RAIN_BARK) * left * left;
+        float n = Math.min(RAIN_MAX, leaves * RAIN_LEAF) * s.leafy * left * left, bark = Math.min(RAIN_MAX, leaves * RAIN_BARK) * left * left;
         for (int k = amount((int) (n + r.nextFloat())); k > 0; k--) {
             Part p = parts.get(r.nextInt(parts.size()));
             if (!p.leaf || p.state == null) continue;
@@ -333,7 +379,7 @@ public final class TreeFall {
                     SprayParticle.add(level, c.x + Math.cos(a) * 0.6, top, c.z + Math.sin(a) * 0.6, Math.cos(a) * out, (0.25 + 0.75 * r.nextDouble()) * (0.25 + power * 0.75), Math.sin(a) * out);
                 }
                 if (!p.leaf) for (int k = amount(Math.round(MIST_PER_LOG * (float) (0.4 + power))); k > 0; k--)
-                    HazeParticle.add(level, c.x + r.nextGaussian() * 0.7, top + 0.3, c.z + r.nextGaussian() * 0.7, r.nextGaussian() * 0.07, (0.1 + 0.45 * r.nextDouble()) * power, r.nextGaussian() * 0.07, -1, 1.4F + r.nextFloat());
+                    HazeParticle.add(level, c.x + r.nextGaussian() * 0.7, top + 0.3, c.z + r.nextGaussian() * 0.7, r.nextGaussian() * 0.07, (0.1 + 0.45 * r.nextDouble()) * power, r.nextGaussian() * 0.07, -1, 1.4F + r.nextFloat(), 1);
             }
             s.wet[i] = in;
         }

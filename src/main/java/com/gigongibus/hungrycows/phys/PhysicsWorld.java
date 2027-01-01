@@ -80,7 +80,9 @@ public final class PhysicsWorld {
     public static final double LEAF_HOLD = 1.5;       // листок тримає не більше такої сили (сам важить ~0,7; крона не тримає стовбур) …
     public static final double LEAF_CRUSH = 0.35;     // … втиснутий глибше — розчавлено
     public static final double LEAF_BRAKE = 0.985;    // кожен листок чужої крони, крізь який пройшла, гальмує колоду на 1,5%
-    public static final int LEAF_CHECKS = 24;         // нових листків за тік на тіло
+    public static final double LEAF_SPEED = 2;        // повільніше (бл./с) крону дерева, що стоїть, не ламає (Fij, 1.01)
+    public static final float LEAF_BY_LEAF = 0.35F;   // чуже листя від гілля, що летить: з таким шансом
+    public static final int LEAF_CHECKS = 60;         // нових листків за тік на тіло
     public static final float LEAF_DROP = 0.5F;       // з нього падає (саджанець, палиця, яблуко) — через раз
     public static final double LEAF_SNAP = 6.0;       // удар листком швидше 6 бл./с — ламається
     public static final double BREAK_BASE = 1.5;     // Fij «сильніше б'є» (було 2);        // зламати блок коштує енергії удару: 2 + 6 × міцність (паркан 14, скло 4) …
@@ -1479,14 +1481,12 @@ public final class PhysicsWorld {
                 BlockState s = level.getBlockState(pos);
                 if (s.isAir() || !s.getFluidState().isEmpty() || s.is(BlockTags.SNOW)) continue;      // сніг не зникає: по ньому тягнуть (Fij, 27.12)
                 if (s.is(BlockTags.LEAVES)) {
-                    // Fij (24.12): крона дерева, що стоїть, лишається цілою — колода продирається крізь неї, листя лише шелестить і
-                    // гальмує (кожен листок раз); решту листя (повалених дерев, поставлене) ламає, як було
-                    if (!owner.brushed.add(pos.asLong())) continue;
-                    if (com.gigongibus.hungrycows.fell.TreeShape.standingLeaf(level, pos, q -> FallenLogs.get(level).isFallen(level, q))) {
-                        level.sendParticles(com.gigongibus.hungrycows.fell.Felling.leafFx(s, net.minecraft.core.particles.ParticleTypes.BLOCK),
-                                p.x, p.y, p.z, 3, 0.3, 0.3, 0.3, 0.02);
-                        if (n % 6 == 0) level.playSound(null, pos, net.minecraft.sounds.SoundEvents.GRASS_BREAK, net.minecraft.sounds.SoundSource.BLOCKS, 0.7F, 0.7F);
-                    } else level.destroyBlock(pos, level.random.nextFloat() < LEAF_DROP);
+                    // Fij (1.01): листя інших дерев ламається там, де його зачепило; поволі (дерево лише хилиться, його тягнуть) — крона
+                    // того, що стоїть, ціла. Забирати чуже листя з собою (24.12) — ні, як було
+                    if (owner.brushed.contains(pos.asLong())) continue;
+                    if (speedAt(b, p) < LEAF_SPEED && com.gigongibus.hungrycows.fell.TreeShape.standingLeaf(level, pos, q -> FallenLogs.get(level).isFallen(level, q))) continue;
+                    owner.brushed.add(pos.asLong());
+                    level.destroyBlock(pos, level.random.nextFloat() < LEAF_DROP);
                     b.v.mul(LEAF_BRAKE);
                     b.w.mul(LEAF_BRAKE);
                     n++;
@@ -1496,6 +1496,21 @@ public final class PhysicsWorld {
                 }
             }
         }
+        // крона об крону: гілля, що летить, обламує частину чужого листя
+        for (Part part : b.parts) {
+            if (part.gone || !part.leaf || n >= LEAF_CHECKS) continue;
+            b.toWorld(part.c.x, part.c.y, part.c.z, p);
+            BlockPos pos = BlockPos.containing(p.x, p.y, p.z);
+            if (!level.getBlockState(pos).is(BlockTags.LEAVES) || speedAt(b, p) < LEAF_SPEED || !owner.brushed.add(pos.asLong())) continue;
+            if (level.random.nextFloat() >= LEAF_BY_LEAF) continue;
+            level.destroyBlock(pos, level.random.nextFloat() < LEAF_DROP);
+            n++;
+        }
+    }
+
+    /** Швидкість точки тіла p (бл./с) */
+    private static double speedAt(RigidBody b, Vector3d p) {
+        return b.velAt(p, b.comWorld(new Vector3d()), new Vector3d()).length();
     }
 
     /** Чи стоїть тут сплячий бік (для тестів) */

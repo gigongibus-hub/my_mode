@@ -850,7 +850,10 @@ public class HungryCowFellTests {
             clear(h);
             h.assertTrue(ga && gb && body != null && lA >= (fancy ? 250 : 45), "дерево не впало чи без листя: " + lA);
             h.assertTrue(logs == logsB.size(), "друге дерево втратило колоди: " + logs + " з " + logsB.size());
-            h.assertTrue(later >= leavesB.size() * (fancy ? 0.98 : 1) && later >= now && extra <= (fancy ? 40 : 8), "друге втратило листя: " + now + " → " + later + " з " + leavesB.size());
+            // одразу крона друга ціла (чужого листя не забирає); падаючи, ламає лише те, що зачепило (Fij, 1.01): убік — мало, крізь неї — видно
+            h.assertTrue(now >= leavesB.size() * (fancy ? 0.98 : 1) && extra <= (fancy ? 40 : 8), "перше забрало чуже листя: лишилось " + now + " з " + leavesB.size());
+            if (side == Direction.EAST) h.assertTrue(later <= leavesB.size() - 5, "пройшло крізь крону й нічого не зламало: " + later + " з " + leavesB.size());
+            else h.assertTrue(later >= leavesB.size() * 0.75, "падало в інший бік, а обламало забагато: " + later + " з " + leavesB.size());
             h.succeed();
         });
     }
