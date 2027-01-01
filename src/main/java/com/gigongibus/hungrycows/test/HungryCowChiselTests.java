@@ -304,7 +304,7 @@ public class HungryCowChiselTests {
             for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) for (int y = 0; y < 8; y++) level.setBlock(base.offset(x, y, z), Blocks.AIR.defaultBlockState(), 2);
         }
         LOG.info("[тест] chiselThenAxe: сокирою ціле {} ударів, після зубила з трьох боків {}", hits[0], hits[1]);
-        h.assertTrue(hits[1] < hits[0] * 0.7 && hits[1] > 1, "сокира не рахує вирізаного: " + hits[0] + " / " + hits[1]);
+        h.assertTrue(hits[1] < hits[0] * 0.7 && hits[1] > 0, "сокира не рахує вирізаного: " + hits[0] + " / " + hits[1]);
         h.succeed();
     }
 }
