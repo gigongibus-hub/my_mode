@@ -100,8 +100,8 @@ public final class ChiselClient {
 
     /** Що зніме удар; порожньо — глибше не дістає (дерево, що стоїть) */
     private static List<int[]> cells(Minecraft mc, Aim a) {
+        if (a.pos == null || Chiseling.living(mc.level, a.pos) == null) return Chiseling.cells(mc.player.getMainHandItem(), a.piece, a.cut);
         List<int[]> l = Chiseling.cells(a.piece, a.cut);
-        if (a.pos == null || Chiseling.living(mc.level, a.pos) == null) return l;
         return Chiseling.reachable(mc.level, a.pos, a.piece, l).stream().map(c -> new int[]{ c[4], c[5], c[6] }).toList();
     }
 

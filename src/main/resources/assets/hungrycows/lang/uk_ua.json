@@ -80,6 +80,7 @@
   "item.hungrycows.chisel_small": "Мале зубило",
   "item.hungrycows.chisel_large": "Велике зубило",
   "item.hungrycows.chisel_wide": "Широке зубило",
+  "item.hungrycows.chisel.hollow": "Зубило: вирізає середину (стінка %s)",
   "item.hungrycows.chisel": "Середнє зубило",
   "item.hungrycows.blueprint_mug_body": "Креслення: заготовка для кружки",
   "item.hungrycows.blueprint_mug_ears": "Креслення: вушка для ручки",

@@ -2077,6 +2077,8 @@
   кожен свій блок, у кожному своя); дірочка в піксель землі не випускає. Земля — DIRT, SAND, піски душ, нілій; що на чому росте — питає гру (`canSustainPlant`). ПКМ рослиною — рівно куди клацнув, між рослинами 5 пікс.; великі (саджанці, високі, кактус) — де землі
   8 × 8 і 8 углиб (Fij), інакше «Замало землі…»; не ростуть далі. Порожньою рукою по рослині — забрати, лопатою — земля й рослини назад. Із землею шматок НЕ приводиться до єдиного повороту (`canonical`) і не складається; важчий (1,3 / 1,6 кг за літр). Поламали,
   розрубали, упустили, згоріло, стало тілом — випадає предметами один раз (`Garden.drop`: `onRemove`, `setPieces`, `Carrying.release`, `WoodPlacing`; фізичне тіло й предмет з ламання — без землі, `bare()`). Малює `client/GardenRenderer`. Тести `HungryCowGardenTests`. У грі видно.
+- ЗУБИЛО, ЩО ВИРІЗАЄ СЕРЕДИНУ (Fij, 1.01; 1.0.79): `/hungrycows hollow [стінка 1–7]` дає середнє зубило з NBT `HcHollow`: одним ударом — уся середина з боку, на який дивишся; стінки й дно — 1 піксель або скільки написано. Колоди, купи, фізичне; дерево, що
+  стоїть, і шматок із землею — як звичайне зубило. `Chiseling.cells(зубило, шматок, удар)`. Тест hollowCommand (партія "chisel_hollow").
 - `ІДЕЇ_НА_ПОТІМ.md` (корінь репозиторію): ідеї, відкладені Fij (жаркий біом: удень спати, вночі пастися).
 - `ai/`: 18 цілей (+ `MateGoal`, `BullCourtGoal`, `HerdUpGoal`, `RuminateGoal`, `InvestigateGoal`, `MotherCalfGoal`): `LaborGoal`, `DefendCalfGoal`, `FearGoal`, `NurseGoal`, `DrinkMilkGoal`, `SeekGrassGoal`,
   `RestGoal`, `FindFosterGoal`, `AvoidBluetGoal`, `ApproachPlayerGoal`, `GrieveGoal`, `FollowMotherGoal`.

@@ -80,6 +80,7 @@
   "item.hungrycows.chisel_small": "Small Chisel",
   "item.hungrycows.chisel_large": "Large Chisel",
   "item.hungrycows.chisel_wide": "Wide Chisel",
+  "item.hungrycows.chisel.hollow": "Hollowing Chisel (wall %s)",
   "item.hungrycows.chisel": "Medium Chisel",
   "item.hungrycows.blueprint_mug_body": "Blueprint: Mug Blank",
   "item.hungrycows.blueprint_mug_ears": "Blueprint: Handle Lugs",

@@ -192,6 +192,9 @@ public class ModForgeEvents {
                                     return ok ? 1 : 0;
                                 }))))
                 // сила сокири в руці (Fij, 31.12): /hungrycows axe <1–100>; без числа — показати
+                .then(Commands.literal("hollow").executes(c -> giveHollow(c.getSource(), com.gigongibus.hungrycows.carve.ChiselItem.WALL))
+                        .then(Commands.argument("стінка", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, com.gigongibus.hungrycows.carve.ChiselItem.WALL_MAX))
+                                .executes(c -> giveHollow(c.getSource(), com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "стінка")))))
                 .then(Commands.literal("axe").executes(c -> axeStrength(c.getSource(), 0))
                         .then(Commands.argument("сила", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, com.gigongibus.hungrycows.fell.Felling.STRENGTH_MAX))
                                 .executes(c -> axeStrength(c.getSource(), com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "сила")))))
@@ -786,6 +789,14 @@ public class ModForgeEvents {
                 cow.experience(Experience.EXPLOSION, HungryCow.EXPLOSION_EXPERIENCE_COOLDOWN);
             }
         }
+    }
+
+    /** /hungrycows hollow [стінка] — дати зубило, що одним ударом вирізає середину */
+    private static int giveHollow(CommandSourceStack source, int wall) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        var p = source.getPlayerOrException();
+        var s = ((com.gigongibus.hungrycows.carve.ChiselItem) com.gigongibus.hungrycows.carve.Carving.CHISEL.get()).hollowing(wall);
+        if (!p.getInventory().add(s)) p.drop(s, false);
+        return 1;
     }
 
     private static int axeStrength(net.minecraft.commands.CommandSourceStack src, int v) throws com.mojang.brigadier.exceptions.CommandSyntaxException {

@@ -177,6 +177,18 @@ public final class Chiseling {
         return l;
     }
 
+    /** Те саме, але зубило з `/hungrycows hollow` вибирає всю середину: з боку, на який дивишся, до дна; стінки й дно лишаються. Дерево, що стоїть, — як звичайне */
+    public static List<int[]> cells(ItemStack tool, WoodPiece w, Cut c) {
+        int wall = ChiselItem.hollow(tool);
+        if (wall <= 0 || w.garden != null) return cells(w, c);
+        int[] from = { wall, wall, wall }, to = { w.sx - wall, w.sy - wall, w.sz - wall };
+        int n = c.face.getAxis().ordinal();
+        if (c.face.getAxisDirection() == Direction.AxisDirection.POSITIVE) to[n] += wall; else from[n] = 0;
+        List<int[]> l = new ArrayList<>();
+        for (int y = from[1]; y < to[1]; y++) for (int z = from[2]; z < to[2]; z++) for (int x = from[0]; x < to[0]; x++) if (w.wood(x, y, z)) l.add(new int[]{ x, y, z });
+        return l;
+    }
+
     private static boolean sane(Cut c, ChiselItem item) {
         return c.nu > 0 && c.nv > 0 && c.nu * c.nv <= item.width * item.thick && Math.max(c.nu, c.nv) <= Math.max(item.width, item.thick)
                 && (c.side == null || slants(item) && c.side.getAxis() != c.face.getAxis());
@@ -191,7 +203,7 @@ public final class Chiseling {
         List<WoodPiece> pieces = targets(level, pos);
         if (pieces == null || c.index < 0 || c.index >= pieces.size()) return false;
         WoodPiece w = pieces.get(c.index).copy();
-        List<int[]> cells = cells(w, c);
+        List<int[]> cells = cells(player.getMainHandItem(), w, c);
         if (cells.isEmpty()) return false;
         boolean log = !(level.getBlockEntity(pos) instanceof WoodPileBlockEntity);
         w.moist = log ? WetLogs.get(level, pos) : Moist.now(w.moist, Moist.at(level, pos));
@@ -227,7 +239,7 @@ public final class Chiseling {
         Vec3 in = middle(w, c);
         Vector3d at = e.body.toWorld(cell.x + in.x, cell.y + in.y, cell.z + in.z, new Vector3d());
         if (player.getEyePosition().distanceToSqr(at.x, at.y, at.z) > Chopping.REACH * Chopping.REACH) return false;
-        List<int[]> cells = cells(w, c);
+        List<int[]> cells = cells(player.getMainHandItem(), w, c);
         if (cells.isEmpty()) return false;
         Vector3d out = e.body.rot.transform(new Vector3d(c.face.getStepX(), c.face.getStepY(), c.face.getStepZ()));
         BodyChop.carved(level, e, c.index, w.carved(cells, slant(w, c, cells.get(0))), c.face.getAxis());

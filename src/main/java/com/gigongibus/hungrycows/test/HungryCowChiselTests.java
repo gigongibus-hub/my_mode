@@ -132,6 +132,37 @@ public class HungryCowChiselTests {
         h.succeed();
     }
 
+    // Команда /hungrycows hollow: одним ударом вся середина з того боку, куди б'є; стінки й дно цілі; удруге, замалий шматок — нічого; дерево — як звичайне зубило
+    @GameTest(template = "arena", batch = "chisel_hollow", timeoutTicks = 40)
+    public static void hollowCommand(GameTestHelper h) {
+        TestWorld.calm(h);
+        var p = player(h, ItemStack.EMPTY);
+        var source = p.createCommandSourceStack().withPermission(4).withSuppressedOutput();
+        for (int wall : new int[]{ 1, 3 }) for (Direction f : new Direction[]{ Direction.UP, Direction.NORTH }) {
+            p.getInventory().clearContent();
+            h.getLevel().getServer().getCommands().performPrefixedCommand(source, "hungrycows hollow" + (wall == 1 ? "" : " " + wall));
+            ItemStack tool = p.getMainHandItem();
+            h.assertTrue(ChiselItem.hollow(tool) == wall, "команда не дала зубила: " + tool);
+            BlockPos at = new BlockPos(f == Direction.UP ? 4 : 9, 2, wall * 3 + 2), pos = h.absolutePos(at);
+            h.setBlock(at, Blocks.OAK_LOG);
+            p.setPos(Vec3.atBottomCenterOf(pos).add(0, 0, -2));
+            WoodPiece w = Chiseling.targets(h.getLevel(), pos).get(0);
+            int[] hit = f == Direction.UP ? w.hit(new double[]{ 8.3, 40, 8.3 }, new double[]{ 0, -1, 0 }, 99) : w.hit(new double[]{ 8.3, 8.3, -20 }, new double[]{ 0, 0, 1 }, 99);
+            var cut = Chiseling.cut(w, 0, hit, 8.3, f == Direction.UP ? 16 : 8.3, f == Direction.UP ? 8.3 : 0, (ChiselItem) tool.getItem(), false);
+            h.assertTrue(Chiseling.strike(h.getLevel(), p, pos, cut) && h.getLevel().getBlockEntity(pos) instanceof WoodPileBlockEntity, "удар " + f);
+            var pieces = ((WoodPileBlockEntity) h.getLevel().getBlockEntity(pos)).pieces();
+            WoodPiece r = pieces.get(0);
+            int left = 0, in = 16 - 2 * wall;
+            for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) if (r.wood(x, y, z)) left++;
+            boolean bottom = f == Direction.UP ? r.wood(8, wall - 1, 8) && !r.wood(8, wall, 8) && !r.wood(8, 15, 8) : r.wood(8, 8, 16 - wall) && !r.wood(8, 8, 15 - wall) && !r.wood(8, 8, 0);
+            h.assertTrue(pieces.size() == 1 && left == 4096 - in * in * (16 - wall) && bottom, f + ", стінка " + wall + ": лишилось " + left);
+            h.assertTrue(tool.getDamageValue() == Chiseling.WEAR && !Chiseling.strike(h.getLevel(), p, pos, cut), "удруге різати нічого");
+            WoodPiece small = new WoodPiece(0, 0, 0, 2, 5, 9, Direction.Axis.Y);
+            h.assertTrue(Chiseling.cells(tool, small, down(small, 0, 1, 4, (ChiselItem) tool.getItem(), false)).isEmpty(), "замалий шматок");
+        }
+        h.succeed();
+    }
+
     // 3. У світі: колода блоком → видовбане корито; зубило зношується; узяв і поклав — вирізане згори; сокирою рубається далі
     @GameTest(template = "arena", batch = "chisel", timeoutTicks = 60)
     public static void troughInWorld(GameTestHelper h) {
