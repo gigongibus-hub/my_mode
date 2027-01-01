@@ -171,14 +171,13 @@ public final class WoodPlacing {
         if (o.dug != null) return carvedUp(o, l);
         WoodPiece w = l.get(r.nextInt(l.size()));
         w.x = o.x; w.y = o.y; w.z = o.z;
-        // і малюнок різний: місце на текстурі (лише де кори немає — інакше кільце кори на зрізі опинилось би не там) та віддзеркалення
-        for (Direction.Axis a : AX) {
-            int i = a.ordinal(), room = WoodPiece.FULL - w.size(a);
-            boolean bark = w.faces[2 * AXIS_FACE[i]] == WoodPiece.BARK || w.faces[2 * AXIS_FACE[i] + 1] == WoodPiece.BARK;
-            if (bark || room < 2) continue;
-            w.from[i] = a == w.grain ? r.nextInt(room + 1) : 1 + r.nextInt(room - 1);
-        }
-        w.flip = (byte) r.nextInt(4);
+        for (int i = 0; i < 3; i++) if (o.from[0] < 0 && o.from[1] < 0 && o.from[2] < 0) w.from[i] = -1;   // з руки — за корою, інакше посередині (поворот непарного зсував на піксель)
+        // і малюнок БОКІВ різний: місце вздовж волокон, зсув упоперек і віддзеркалення. Торець не чіпати: кільця мають лишитись там, де були
+        // в руці (Fij, 1.01, фото: «рубив рівно, в руці видно, а поставив — стало кривим»)
+        int g = w.grain.ordinal(), room = WoodPiece.FULL - w.size(w.grain);
+        boolean bark = w.faces[2 * AXIS_FACE[g]] == WoodPiece.BARK || w.faces[2 * AXIS_FACE[g] + 1] == WoodPiece.BARK;
+        if (!bark && room >= 2) w.from[g] = r.nextInt(room + 1);
+        w.flip = (byte) r.nextInt(4 * WoodPiece.SHIFTS);
         return w;
     }
 

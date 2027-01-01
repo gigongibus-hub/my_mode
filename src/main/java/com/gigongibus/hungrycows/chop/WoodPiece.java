@@ -184,6 +184,16 @@ public final class WoodPiece {
         return (FULL - n) / 2;
     }
 
+    /** На скільки пікселів зсунуто малюнок БОКІВ упоперек волокон (уздовж осі a): лише де кори немає й лише в межах картинки */
+    public int shift(Direction.Axis a) {
+        int o = origin(a);
+        if (flip < 4 || a == grain || faces[Direction.fromAxisAndDirection(a, Direction.AxisDirection.NEGATIVE).get3DDataValue()] == BARK
+                || faces[Direction.fromAxisAndDirection(a, Direction.AxisDirection.POSITIVE).get3DDataValue()] == BARK) return 0;
+        return Math.max(-o, Math.min(FULL - size(a) - o, (flip >> 2) - SHIFTS / 2));
+    }
+
+    public static final int SHIFTS = 16;                  // скільки різних зсувів малюнка боків (у `flip` над двома бітами віддзеркалення)
+
     /** Чи є кора хоч на одному боці */
     public boolean anyBark() {
         for (byte f : faces) if (f == BARK) return true;

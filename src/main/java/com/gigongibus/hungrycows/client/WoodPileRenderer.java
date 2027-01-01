@@ -379,8 +379,9 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         // (Fij, 23.12, фото: боки купи були майже чорні)
         float nx = shaded ? 0 : d.getStepX(), ny = shaded ? 1 : d.getStepY(), nz = shaded ? 0 : d.getStepZ();
         int[] at = { w.x - w.origin(Direction.Axis.X), w.y - w.origin(Direction.Axis.Y), w.z - w.origin(Direction.Axis.Z) };
+        int off = ga != na ? w.shift(Direction.Axis.values()[ua]) : 0;   // лише боки: на торці кільця лишаються на місці
         for (float[] v : q) {
-            float uu = v[ua] - at[ua], vv = 16 - (v[va] - at[va]);
+            float uu = v[ua] - at[ua] + off, vv = 16 - (v[va] - at[va]);
             if (ga != na) {                                          // торець не віддзеркалюється: на ньому кільце кори — з боку кори
                 if ((w.flip & 1) != 0) uu = 16 - uu;
                 if ((w.flip & 2) != 0) vv = 16 - vv;

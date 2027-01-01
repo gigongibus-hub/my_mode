@@ -146,7 +146,20 @@ public class HungryCowPlaceTests {
         }
         java.util.Set<String> looks = new java.util.TreeSet<>();
         var r = h.getLevel().random;
-        for (int i = 0; i < 20; i++) { WoodPiece w = WoodPlacing.anySide(plain, r); looks.add(java.util.Arrays.toString(w.from) + w.flip); }
+        for (int i = 0; i < 20; i++) { WoodPiece w = WoodPlacing.anySide(plain, r); looks.add(java.util.Arrays.toString(w.from) + (w.flip & 3) + w.shift(net.minecraft.core.Direction.Axis.X) + w.shift(net.minecraft.core.Direction.Axis.Y)); }
+        // Fij, 1.01: торець у покладеного — як у руці: кільця там само (для будь-якої товщини)
+        int moved = 0;
+        for (int i = 0; i < 400; i++) {
+            WoodPiece o = new WoodPiece(0, 0, 0, 2 + r.nextInt(15), 2 + r.nextInt(15), 4 + r.nextInt(13), net.minecraft.core.Direction.Axis.Z);
+            for (int f = 0; f < 6; f++) o.faces[f] = WoodPiece.SPLIT;
+            WoodPiece w = WoodPlacing.anySide(o, r);
+            for (var a : net.minecraft.core.Direction.Axis.values()) {
+                if (a != w.grain && w.origin(a) != o.origin(a)) moved++;
+                int to = w.origin(a) + w.shift(a);
+                if (to < 0 || to + w.size(a) > WoodPiece.FULL) moved++;
+            }
+        }
+        h.assertTrue(moved == 0, "торець з'їхав: " + moved);
         LOG.info("[тест] goesWhereAimed: {} не так {}; різних малюнків без кори {}", log, bad, looks.size());
         clear(h);
         h.assertTrue(bad == 0, "лягли не туди: " + log);
