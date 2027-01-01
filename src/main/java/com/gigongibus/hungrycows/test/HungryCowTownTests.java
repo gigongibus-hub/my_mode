@@ -85,6 +85,7 @@ public class HungryCowTownTests {
             }
         }
         ServerLevel lvl = h.getLevel();
+        com.gigongibus.hungrycows.Wind.set(lvl, 0, true);      // штиль: з випадковим вітром та сама хата губить 7–16% стін
         List<BlockPos> floor = new ArrayList<>();
         List<Result> out = new ArrayList<>();
         Site[] now = { null };
