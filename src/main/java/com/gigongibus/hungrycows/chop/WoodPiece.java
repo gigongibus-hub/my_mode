@@ -57,7 +57,6 @@ public final class WoodPiece {
 
     /** Горить (Fij, 1.01; `phys/Burning`) і наскільки вже обгорів: 0 — ні, 1 — згорів; обвуглене лишається чорним і згаслим */
     public boolean lit;
-    public float burn;
 
     /** Зруб сокирою (Fij, 25.12): низ стовбура, верх пня; null — рівний. Лише вигляд */
     public Carve carve;
@@ -168,7 +167,6 @@ public final class WoodPiece {
         p.notch = notch; p.notchAxis = notchAxis; p.notchAt = notchAt;
         p.wood = wood;
         p.moist = moist;
-        p.burn = burn;
         p.lit = lit;
         p.flip = flip;
         p.sanded = sanded;
@@ -229,7 +227,6 @@ public final class WoodPiece {
         WoodPiece p = new WoodPiece(0, 0, 0, s[perm[0]], s[perm[1]], s[perm[2]], ax[indexOf(perm, grain.ordinal())]);
         p.wood = wood;
         p.moist = moist;
-        p.burn = burn;
         p.lit = lit;
         p.flip = flip;
         if (carve != null) {
@@ -312,7 +309,6 @@ public final class WoodPiece {
     /** Складаються в один стос (обидва — у єдиному повороті): дерево й розмір; нерозколоті вздовж — ще й обтесана чи з корою */
     public boolean stacksWith(WoodPiece o) {
         return sx == o.sx && sy == o.sy && sz == o.sz && wood.equals(o.wood) && java.util.Objects.equals(carve, o.carve) && sandedSides() == o.sandedSides()
-                && Math.round(burn * 4) == Math.round(o.burn * 4)
                 && (sx < FULL || sz < FULL || barkSides(look()) > 0 == barkSides(o.look()) > 0);
     }
 
@@ -339,7 +335,6 @@ public final class WoodPiece {
         p.grain = g;
         p.wood = wood;
         p.moist = moist;
-        p.burn = burn;
         p.lit = lit;
         p.flip = flip;
         if (carve != null) {
@@ -409,7 +404,6 @@ public final class WoodPiece {
         if (carve != null) t.put("Carve", carve.save());
         if (notch > 0) { t.putFloat("Notch", notch); t.putInt("NotchAxis", notchAxis); t.putInt("NotchAt", notchAt); }
         if (moist != null) t.put("Moist", moist.save());
-        if (burn > 0) t.putFloat("Burn", burn);
         if (lit) t.putBoolean("Lit", true);
         if (!DARK_OAK.equals(wood)) t.putString("Wood", wood);     // старі шматки — темний дуб
         return t;
@@ -433,7 +427,6 @@ public final class WoodPiece {
         p.notchAxis = t.contains("NotchAxis") ? t.getInt("NotchAxis") : -1;
         p.notchAt = t.contains("NotchAt") ? t.getInt("NotchAt") : -1;
         if (t.contains("Moist")) p.moist = com.gigongibus.hungrycows.weight.Moist.load(t.getCompound("Moist"));
-        p.burn = t.getFloat("Burn");
         p.lit = t.getBoolean("Lit");
         if (t.contains("Wood")) p.wood = t.getString("Wood");
         return p;

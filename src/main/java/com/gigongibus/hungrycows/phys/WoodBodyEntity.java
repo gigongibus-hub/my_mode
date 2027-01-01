@@ -244,7 +244,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         entityData.set(DATA_SNOW, t);
     }
 
-    /** Що горить і наскільки обгоріло — показати гравцям */
+    /** Що горить — показати гравцям */
     void syncFire() {
         byte[] s = new byte[body.parts.size()];
         for (int i = 0; i < s.length; i++) s[i] = body.parts.get(i).fire();
@@ -254,13 +254,13 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         entityData.set(DATA_FIRE, t);
     }
 
-    /** Вогонь: де поруч горить щось чуже, чи вже оглянули місце, чи є обгорілі колоди (блоками гри їх не показати) — веде `Burning` */
+    /** Вогонь: де поруч горить щось чуже, чи вже оглянули місце — веде `Burning` */
     final it.unimi.dsi.fastutil.longs.LongOpenHashSet heat = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
     boolean fireSeen;
 
-    /** Хоч одна ціла колода обгоріла чи горить */
-    private boolean burnt() {
-        for (Part p : body.parts) if (!p.gone && !p.leaf && p.kind == Part.BLOCK && (p.burn() > 0 || p.lit())) return true;
+    /** Хоч одна частина горить — блоками не стає */
+    private boolean burning() {
+        for (Part p : body.parts) if (!p.gone && p.lit()) return true;
         return false;
     }
 
@@ -639,7 +639,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     /** Дерево з кроною або стовбур, який уже зсували руками, — блоками по сітці не стає ніколи, лежить, як упало (Fij, 27.12) */
     private boolean restsForever() {
         // колода трохи довша за блок (до 20 пікс.) — теж одне ціле: блоками розпалась би на колоду й окремий кінець (Fij, 28.12)
-        return kind == TREE && (body.leafMass > 0 || moved || burnt() || com.gigongibus.hungrycows.carry.Armful.joined(body)) || kind == PIECE && body.alive() > 1;
+        return kind == TREE && (body.leafMass > 0 || moved || burning() || com.gigongibus.hungrycows.carry.Armful.joined(body)) || kind == PIECE && body.alive() > 1;
     }
 
     private boolean canSettle() {

@@ -5,7 +5,6 @@ import com.gigongibus.hungrycows.chop.WoodPileBlockEntity;
 import com.gigongibus.hungrycows.fell.Felling;
 import com.gigongibus.hungrycows.fell.FellingCutBlockEntity;
 import com.gigongibus.hungrycows.fell.TreeShape;
-import com.gigongibus.hungrycows.weight.Moist;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -50,20 +49,16 @@ import java.util.List;
  * ДЕРЕВО ГОРИТЬ (Fij, 1.01: «щоб такі дерева могли горіти, бо вони не можуть»). Вогонь гри живе лише в рівних клітинках блоків, а повалене
  * дерево лежить, як упало. Тут горить сама деревина: фізичне дерево, купа шматків, пень і колода із зарубкою. Горить стільки ж, як
  * звичайні блоки в грі: вогонь може пройти далі, а може й згаснути на півдорозі. Перегоріла колода зникає, і стовбур розвалюється.
- * Дощ і вода гасять — обвуглене лишається чорним. Полум'я малює `client/Flames`.
+ * Дощ і вода гасять. Полум'я малює `client/Flames`.
  */
 @Mod.EventBusSubscriber(modid = com.gigongibus.hungrycows.HungryCowsMod.MODID)
 public final class Burning {
     // ================= ТАБЛИЦЯ ЧИСЕЛ (ПРОПОЗИЦІЯ) =================
     public static final int STEP = 10;                   // раз на стільки тіків
-    public static final int LEVELS = 24;                 // стільки ступенів обгоряння бачить гравець
     // ГОРИТЬ ТАК САМО, ЯК БЛОКИ В ГРІ (Fij, 1.01: «не більше не менше»). Підібрано під заміри справжніх колод і листя, що горять у грі:
     // від вологи й товщини не залежить, згоріти може й за кілька секунд, і за хвилини — як пощастить (тест burnsLikeVanilla)
     public static final double LOG_TICKS = 900;          // колода горить у середньому ~45 с
     public static final double LEAF_TICKS = 120;         // листок — ~6 с
-    public static final double CHARRED = 0.95, CHAR_FASTER = 1.5;   // поки горить, чорніє до стількох, настільки швидше, ніж згоряє
-    public static final float DRIES = 0.02F;             // поки горить, сохне (частка за крок)
-    public static final double LIGHTER = 0.7;            // згоріла майже вся важить на стільки менше
     // з якого на що перескакує за крок (пів секунди)
     public static final double LEAF_LEAF = 0.002, LOG_LEAF = 0.002, LEAF_LOG = 0.01, LOG_LOG = 0.01;
     public static final double LEAP_LEAF = 20, LEAP_LOG = 28;        // щойно згоріла — вогонь стає на її місце: тоді перескочить у стільки разів певніше
@@ -71,6 +66,7 @@ public final class Burning {
     public static final double NEAR = 0.15;              // частини ближче стількох блоків — торкаються
     public static final double HEAT_LOG = 0.1, HEAT_LEAF = 0.5, HEAT_LAVA = 4;   // від вогню поруч займається за крок; від лави — у стільки разів охочіше
     public static final double FIRE_TICKS = 35;          // вогонь гри пробує йти далі в середньому раз на стільки тіків
+    public static final int FIRE_AGE = 4;                // «вік» вогню у формулі гри: молодий іде далі охочіше
     public static final double TO_BLOCK = 0.05;          // горить — за крок пробує підпалити пень чи купу поруч
     public static final double TO_BODY = 0.02;           // … і сусіднє повалене дерево
     public static final double RAIN_SPREAD = 0;                     // під дощем вогонь далі не йде (як у грі)
@@ -79,7 +75,6 @@ public final class Burning {
     public static final float TOUCH_DAMAGE = 1, GRAB_DAMAGE = 1;
     public static final int LIGHT = 14, LIGHTS = 14;     // світить, як вогонь; не більше стількох місць на дерево
     public static final int LIGHT_TICKS = 30;            // світло гасне, якщо стільки тіків ніхто не підтвердив
-    public static final double DOUSE = 2.5;              // відро води гасить на стільки блоків довкола
     public static final double REACH = 5;
 
     private Burning() {}
@@ -154,11 +149,10 @@ public final class Burning {
             }
             if (p.snow != 0) p.snow = 0;
             if (!rules) continue;
-            p.burn(more(p.burn(), p.leaf ? LEAF_TICKS : LOG_TICKS, r));
-            if (!p.leaf && p.moist() != null && p.moist().wet() > 0) p.moist(Moist.of(Math.max(0, p.moist().wet() - DRIES)));
-            inside(open(level, at) * (p.burn() < 1 ? 1 : p.leaf ? LEAP_LEAF : LEAP_LOG), b, p, up, r);
-            if (r.nextDouble() < STEP / FIRE_TICKS) toWorld(level, at, p.burn(), r);
-            if (p.burn() >= 1) {
+            boolean done = r.nextDouble() < STEP / (p.leaf ? LEAF_TICKS : LOG_TICKS);
+            inside(open(level, at) * (!done ? 1 : p.leaf ? LEAP_LEAF : LEAP_LOG), b, p, up, r);
+            if (r.nextDouble() < STEP / FIRE_TICKS) toWorld(level, at, r);
+            if (done) {
                 p.lit(false);
                 p.gone = true;
                 ash(level, c, p.leaf);
@@ -179,12 +173,6 @@ public final class Burning {
         if (leaves) { e.partsChanged(); e.check = true; }
         e.syncFire();
         e.syncSnow();
-        if (level.getGameTime() / STEP % 10 == 0) b.weigh();
-    }
-
-    /** Ще крок горіння: чорніє поволі, а згоріти може будь-якої миті — як блок у грі (1 — згоріла) */
-    private static float more(float burn, double ticks, RandomSource r) {
-        return burn > 0.99F || r.nextDouble() < STEP / ticks ? 1 : (float) Math.max(burn, burn + (CHARRED - burn) * STEP / ticks * CHAR_FASTER);
     }
 
     private static boolean wet(ServerLevel level, Part p, Vector3d c, BlockPos at) {
@@ -240,7 +228,7 @@ public final class Burning {
     }
 
     /** На світ довкола — за формулою вогню гри: кожна порожня клітинка біля того, що горить (від 1 нижче до 4 вище) */
-    private static void toWorld(ServerLevel level, BlockPos at, float burn, RandomSource r) {
+    private static void toWorld(ServerLevel level, BlockPos at, RandomSource r) {
         boolean damp = level.getBiome(at).is(BiomeTags.INCREASED_FIRE_BURNOUT);
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(), n = new BlockPos.MutableBlockPos();
         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = -1; dy <= 4; dy++) {
@@ -254,7 +242,7 @@ public final class Burning {
                 if (level.isLoaded(n)) odds = Math.max(odds, level.getBlockState(n).getFireSpreadSpeed(level, n, d.getOpposite()));
             }
             if (odds <= 0) continue;
-            int k = (odds + 40 + level.getDifficulty().getId() * 7) / ((int) (Math.min(1, burn) * 15) + 30);
+            int k = (odds + 40 + level.getDifficulty().getId() * 7) / (FIRE_AGE + 30);
             if (damp) k /= 2;
             if (k > 0 && r.nextInt(100 + Math.max(0, dy - 1) * 100) <= k && !(level.isRaining() && level.isRainingAt(p)))
                 level.setBlock(p.immutable(), BaseFireBlock.getState(level, p), 3);
@@ -264,7 +252,7 @@ public final class Burning {
     /** На пень чи купу поруч */
     private static void toBlock(ServerLevel level, BlockPos p, RandomSource r) {
         if (!level.isLoaded(p)) return;
-        if (level.getBlockEntity(p) instanceof FellingCutBlockEntity f && !f.lit()) f.fire(true, f.burn());
+        if (level.getBlockEntity(p) instanceof FellingCutBlockEntity f && !f.lit()) f.fire(true);
         else if (level.getBlockEntity(p) instanceof WoodPileBlockEntity w && !w.lit() && !w.pieces().isEmpty()) light(w, r.nextInt(w.pieces().size()));
     }
 
@@ -314,13 +302,12 @@ public final class Burning {
         RandomSource r = level.random;
         if (!be.lit()) {
             double k = heat(level, pos);
-            if (k > 0 && r.nextDouble() < k * HEAT_LOG) { be.fire(true, be.burn()); takeOver(level, pos); }
+            if (k > 0 && r.nextDouble() < k * HEAT_LOG) { be.fire(true); takeOver(level, pos); }
             return;
         }
-        if (out(level, pos, r)) { be.fire(false, be.burn()); return; }
+        if (out(level, pos, r)) { be.fire(false); return; }
         if (!around(level, pos, r)) return;
-        float burn = more(be.burn(), LOG_TICKS, r);
-        if (burn < 1) { be.fire(true, burn); return; }
+        if (r.nextDouble() >= STEP / LOG_TICKS) return;
         BlockState log = WoodPiece.block(be.wood(), be.stripped()).defaultBlockState();
         boolean stood = !be.felled();
         level.removeBlock(pos, false);
@@ -344,13 +331,10 @@ public final class Burning {
         boolean show = false;
         for (WoodPiece w : List.copyOf(all)) {
             if (!w.lit) continue;
-            int was = Math.round(w.burn * LEVELS);
-            w.burn = more(w.burn, LOG_TICKS, r);
-            if (w.moist != null && w.moist.wet() > 0) w.moist = Moist.of(Math.max(0, w.moist.wet() - DRIES));
-            show |= was != Math.round(w.burn * LEVELS);
-            if (w.burn >= 1) gone.add(w);
+            boolean done = r.nextDouble() < STEP / LOG_TICKS;
+            if (done) gone.add(w);
             for (WoodPiece o : all) if (!o.lit && o.x <= w.x + w.sx + 1 && w.x <= o.x + o.sx + 1 && o.y <= w.y + w.sy + 1 && w.y <= o.y + o.sy + 1
-                    && o.z <= w.z + w.sz + 1 && w.z <= o.z + o.sz + 1 && r.nextDouble() < LOG_LOG * (w.burn >= 1 ? LEAP_LOG : 1) * open(level, pos) * (o.y > w.y ? UP_FASTER : 1)) { o.lit = true; o.snow = false; show = true; }
+                    && o.z <= w.z + w.sz + 1 && w.z <= o.z + o.sz + 1 && r.nextDouble() < LOG_LOG * (done ? LEAP_LOG : 1) * open(level, pos) * (o.y > w.y ? UP_FASTER : 1)) { o.lit = true; o.snow = false; show = true; }
         }
         be.setChanged();
         if (!gone.isEmpty()) {
@@ -400,7 +384,7 @@ public final class Burning {
         for (Entity t : level.getEntities((Entity) null, new AABB(pos).inflate(0.08, 0.1, 0.08), x -> x instanceof LivingEntity || x instanceof ItemEntity))
             if (!t.fireImmune() && !(t instanceof Player pl && (pl.isSpectator() || pl.getAbilities().instabuild))) scorch(level, t);
         if (!level.getGameRules().getBoolean(GameRules.RULE_DOFIRETICK)) return false;
-        if (r.nextDouble() < STEP / FIRE_TICKS) toWorld(level, pos, 0.5F, r);
+        if (r.nextDouble() < STEP / FIRE_TICKS) toWorld(level, pos, r);
         if (r.nextDouble() < TO_BLOCK) toBlock(level, pos.relative(Direction.getRandom(r)), r);
         toBodies(level, null, new Vector3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5), r);
         return true;
@@ -452,40 +436,23 @@ public final class Burning {
         return s.is(Items.FLINT_AND_STEEL) || s.is(Items.FIRE_CHARGE);
     }
 
-    /** У котрій руці те, чим запалюють або гасять (null — ні в якій) */
+    /** У котрій руці те, чим запалюють (null — ні в якій) */
     public static InteractionHand hand(Player p) {
-        for (InteractionHand h : InteractionHand.values()) if (lights(p.getItemInHand(h)) || p.getItemInHand(h).is(Items.WATER_BUCKET)) return h;
+        for (InteractionHand h : InteractionHand.values()) if (lights(p.getItemInHand(h))) return h;
         return null;
     }
 
-    /** ПКМ кресалом, вогняним зарядом чи відром води по фізичному дереву (сервер); index — частина, на яку дивиться */
+    /** ПКМ кресалом чи вогняним зарядом по фізичному дереву (сервер); index — частина, на яку дивиться */
     public static boolean use(ServerPlayer p, WoodBodyEntity e, int index) {
         InteractionHand h = hand(p);
         if (h == null || p.isSpectator() || e.isRemoved() || e.left() || e.level() != p.level() || index < 0 || index >= e.body.parts.size()) return false;
         Part part = e.body.parts.get(index);
         Vector3d c = e.body.toWorld(part.c.x, part.c.y, part.c.z, new Vector3d());
         if (part.gone || p.getEyePosition().distanceTo(new Vec3(c.x, c.y, c.z)) > REACH + 1.5 || !p.serverLevel().mayInteract(p, BlockPos.containing(c.x, c.y, c.z))) return false;
-        ServerLevel level = p.serverLevel();
-        if (p.getItemInHand(h).is(Items.WATER_BUCKET)) {
-            boolean any = false;
-            for (Part o : e.body.parts) if (!o.gone && o.lit() && o.c.distance(part.c) < DOUSE) { o.lit(false); any = true; }
-            if (!any) return false;
-            e.syncFire();
-            emptyBucket(p, h, c);
-            return true;
-        }
         if (!light(e, part)) return false;
         e.syncFire();
         struck(p, h, BlockPos.containing(c.x, c.y, c.z));
         return true;
-    }
-
-    private static void emptyBucket(ServerPlayer p, InteractionHand h, Vector3d c) {
-        ServerLevel level = p.serverLevel();
-        if (!p.getAbilities().instabuild) p.setItemInHand(h, new ItemStack(Items.BUCKET));
-        level.sendParticles(ParticleTypes.SPLASH, c.x, c.y + 0.6, c.z, 50, 0.8, 0.2, 0.8, 0.1);
-        level.playSound(null, BlockPos.containing(c.x, c.y, c.z), SoundEvents.BUCKET_EMPTY, SoundSource.BLOCKS, 1, 1);
-        hiss(level, c.x, c.y + 0.5, c.z);
     }
 
     private static void struck(ServerPlayer p, InteractionHand h, BlockPos at) {
@@ -496,29 +463,21 @@ public final class Burning {
         if (flint) s.hurtAndBreak(1, p, x -> x.broadcastBreakEvent(h)); else s.shrink(1);
     }
 
-    /** Кресалом по пеньку, колоді із зарубкою чи купі — горять вони самі, а не блок вогню поруч; водою по них — гаснуть */
+    /** Кресалом по пеньку, колоді із зарубкою чи купі — горять вони самі, а не блок вогню поруч */
     @SubscribeEvent
     public static void onUse(PlayerInteractEvent.RightClickBlock e) {
         ItemStack s = e.getItemStack();
-        boolean water = s.is(Items.WATER_BUCKET);
-        if (!lights(s) && !water) return;
+        if (!lights(s)) return;
         var be = e.getLevel().getBlockEntity(e.getPos());
         FellingCutBlockEntity cut = be instanceof FellingCutBlockEntity f ? f : null;
         WoodPileBlockEntity pile = be instanceof WoodPileBlockEntity w && !w.pieces().isEmpty() ? w : null;
-        if (cut == null && pile == null || water != (cut != null ? cut.lit() : pile.lit()) && water) return;
+        if (cut == null && pile == null) return;
         e.setCanceled(true);
         e.setCancellationResult(InteractionResult.sidedSuccess(e.getLevel().isClientSide));
         if (!(e.getEntity() instanceof ServerPlayer p)) return;
-        Vector3d c = new Vector3d(e.getPos().getX() + 0.5, e.getPos().getY() + 0.4, e.getPos().getZ() + 0.5);
-        if (water) {
-            if (cut != null) cut.fire(false, cut.burn());
-            else { for (WoodPiece w : pile.pieces()) w.lit = false; pile.sync(); }
-            emptyBucket(p, e.getHand(), c);
-            return;
-        }
         if (cut != null) {
             if (cut.lit()) return;
-            cut.fire(true, cut.burn());
+            cut.fire(true);
         } else {
             int i = com.gigongibus.hungrycows.chop.Chopping.pieceAt(pile.pieces(), e.getPos(), e.getHitVec().getLocation(), e.getHitVec().getDirection());
             if (i < 0) i = 0;

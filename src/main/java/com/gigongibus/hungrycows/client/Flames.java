@@ -1,6 +1,5 @@
 package com.gigongibus.hungrycows.client;
 
-import com.gigongibus.hungrycows.HungryCowsMod;
 import com.gigongibus.hungrycows.chop.WoodPiece;
 import com.gigongibus.hungrycows.chop.WoodPileBlockEntity;
 import com.gigongibus.hungrycows.fell.FellingCutBlockEntity;
@@ -33,7 +32,7 @@ import java.util.List;
 
 /**
  * Полум'я на дереві (Fij, 1.01: «якщо дерево лежить, полум'я повинно йти вверх, а не боком»). Низ кожного язика лежить рівно на самій колоді —
- * під тим самим кутом, що й вона, — а верх завжди тягнеться прямо вгору, хоч як дерево лежить. Картинка — вогонь гри; на обвугленому тліють жаринки.
+ * під тим самим кутом, що й вона, — а верх завжди тягнеться прямо вгору, хоч як дерево лежить. Картинка — вогонь гри.
  */
 public final class Flames {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
@@ -42,35 +41,18 @@ public final class Flames {
     private static final float HIGH = 1.15F, LOW = 0.35F;       // заввишки (бл.): на цілій колоді / на тонкій паличці
     private static final float SIDE_MORE = 0.3F;        // по боку — на стільки вище за сам бік
     private static final float STEEP = 0.8F;            // ребро, крутіше за це, свого язика не має
-    private static final float BUSH_LOW = 0.6F, BUSH_TALL = 1.7F, BUSH_ASIDE = 0.5F;   // язики на листі: від такої до такої висоти; наскільки збоку
     private static final float EDGE_UP = 0.6F;        // обидва ребра боку крутіші за це — колода лежить ребром угору
     private static final float LEAN = 0.1F;             // язики з країв трохи сходяться догори
     private static final float INSET = 0.06F;           // … і стоять на стільки від краю
-    private static final float FULL_AT = 0.12F, FADE_AT = 0.85F;  // розгорілось, коли обгоріло стільки; під кінець стихає
-    private static final float GROW = 0.06F;            // за тік
-    private static final float EMBER_FROM = 0.1F;       // жаринки видно, коли обгоріло стільки
-    private static final float BLACK = 0.16F, BLACK_AT = 0.55F;  // наскільки темне обвуглене і коли вже таке
     private static final int FULL_BRIGHT = 0xF000F0;
 
     private Flames() {}
-
-    /** Наскільки темніша деревина, що обгоріла */
-    static float dark(float burn) {
-        return burn <= 0 ? 1 : Mth.lerp(Mth.sqrt(Math.min(1, burn / BLACK_AT)), 1, BLACK);
-    }
-
-    private static float strength(boolean lit, float burn) {
-        if (!lit) return 0;
-        return (0.35F + 0.65F * Math.min(1, burn / FULL_AT)) * (burn > FADE_AT ? 1 - 0.6F * (burn - FADE_AT) / (1 - FADE_AT) : 1);
-    }
 
     // ---------- щотіку (лише в грі гравця) ----------
 
     public static void tick(WoodBodyEntity e) {
         List<Part> lit = null;
         for (Part p : e.body.parts) {
-            float to = p.gone ? 0 : strength(p.lit(), p.burn());
-            p.flame += Mth.clamp(to - p.flame, -GROW, GROW);
             if (p.gone || !p.lit()) continue;
             if (lit == null) lit = new ArrayList<>();
             lit.add(p);
@@ -145,18 +127,16 @@ public final class Flames {
 
     static void draw(WoodBodyEntity e, Quaternionf q, PoseStack pose, MultiBufferSource buf) {
         boolean any = false;
-        for (Part p : e.body.parts) if (!p.gone && p.flame > 0.02F) { any = true; break; }
+        for (Part p : e.body.parts) if (!p.gone && p.lit()) { any = true; break; }
         if (!any) return;
         byte[] open = open(e);
         Pen pen = new Pen(pose.last(), buf.getBuffer(RenderType.cutout()), q);
         for (int i = 0; i < open.length; i++) {
             Part p = e.body.parts.get(i);
-            if (p.gone || p.flame <= 0.02F) continue;
+            if (p.gone || !p.lit()) continue;
             pen.seed = (e.getId() * 31 + i * 7919) & 0xFFFF;
             Vector3f c = new Vector3f((float) p.c.x, (float) p.c.y, (float) p.c.z), h = new Vector3f((float) p.hx, (float) p.hy, (float) p.hz);
-            if (p.leaf) { pen.bush(c, open[i], p.flame); continue; }
-            pen.wood(c, h, open[i], p.flame);
-            if (p.piece == null || p.piece.carve == null) pen.embers(c, h, open[i], p.burn());
+            pen.wood(c, h, open[i]);
         }
     }
 
@@ -172,7 +152,7 @@ public final class Flames {
         Pen pen = new Pen(pose.last(), buf.getBuffer(RenderType.cutout()), new Quaternionf());
         pen.seed = (int) be.getBlockPos().asLong() & 0xFFFF;
         pen.wood(new Vector3f((float) (a.minX + a.maxX) / 2, (float) (a.minY + a.maxY) / 2, (float) (a.minZ + a.maxZ) / 2),
-                new Vector3f((float) a.getXsize() / 2, (float) a.getYsize() / 2, (float) a.getZsize() / 2), open, strength(true, be.burn()));
+                new Vector3f((float) a.getXsize() / 2, (float) a.getYsize() / 2, (float) a.getZsize() / 2), open);
     }
 
     static void draw(WoodPileBlockEntity be, PoseStack pose, MultiBufferSource buf) {
@@ -192,8 +172,7 @@ public final class Flames {
             }
             pen.seed = (int) (be.getBlockPos().asLong() + i * 7919L) & 0xFFFF;
             Vector3f c = new Vector3f(cx / 16, cy / 16, cz / 16), h = new Vector3f(w.sx / 32F, w.sy / 32F, w.sz / 32F);
-            pen.wood(c, h, open, strength(true, w.burn));
-            if (w.carve == null) pen.embers(c, h, open, w.burn);
+            pen.wood(c, h, open);
         }
     }
 
@@ -203,7 +182,6 @@ public final class Flames {
         private final VertexConsumer vc;
         private final Quaternionf q;
         private final TextureAtlasSprite[] fire = new TextureAtlasSprite[2];
-        private final TextureAtlasSprite ember;
         private final float time = (System.nanoTime() / 1_000_000L % 1_000_000L) / 1000F;
         int seed;
 
@@ -213,13 +191,12 @@ public final class Flames {
             this.q = q;
             var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
             for (int i = 0; i < 2; i++) fire[i] = atlas.apply(new ResourceLocation("minecraft", "block/fire_" + i));
-            ember = atlas.apply(new ResourceLocation(HungryCowsMod.MODID, "block/ember"));
         }
 
         private static Vector3f axis(int a) { return new Vector3f(a == 0 ? 1 : 0, a == 1 ? 1 : 0, a == 2 ? 1 : 0); }
 
         /** Брусок c ± h; open — біт на кожен відкритий бік */
-        void wood(Vector3f c, Vector3f h, byte open, float power) {
+        void wood(Vector3f c, Vector3f h, byte open) {
             Vector3f mid = q.transform(new Vector3f(c));
             for (Direction d : Direction.values()) {
                 if ((open >> d.ordinal() & 1) == 0) continue;
@@ -227,8 +204,8 @@ public final class Flames {
                 Vector3f nw = q.transform(new Vector3f(d.getStepX(), d.getStepY(), d.getStepZ())), face = new Vector3f(mid).fma(h.get(n), nw);
                 Vector3f aw = q.transform(axis(a)), bw = q.transform(axis(b));
                 if (nw.y > TOP_FROM) {
-                    top(face, aw, h.get(a), bw, h.get(b), nw.y * power, d.ordinal());
-                    top(face, bw, h.get(b), aw, h.get(a), nw.y * power, d.ordinal() + 8);
+                    top(face, aw, h.get(a), bw, h.get(b), nw.y, d.ordinal());
+                    top(face, bw, h.get(b), aw, h.get(a), nw.y, d.ordinal() + 8);
                 } else if (nw.y > SIDE_FROM) {
                     // лиже бік: низ — уздовж нижнього краю
                     boolean flat = Math.abs(aw.y) <= Math.abs(bw.y);
@@ -241,7 +218,7 @@ public final class Flames {
                         up = half * 0.6F;
                     }
                     if (rise.y < 0) rise.negate();
-                    float high = (2 * up * rise.y + SIDE_MORE * Math.min(1, half * 2 + 0.3F)) * power * flicker(d.ordinal());
+                    float high = (2 * up * rise.y + SIDE_MORE * Math.min(1, half * 2 + 0.3F)) * flicker(d.ordinal());
                     Vector3f low = new Vector3f(face).fma(-up, rise).fma(0.02F, nw);
                     sheet(low, along, half, new Vector3f(nw).mul(0.05F + Math.max(0, -nw.y) * high * 1.05F), high, d.ordinal());
                 }
@@ -259,27 +236,6 @@ public final class Flames {
                 float hi = high * flicker(salt + s * 3) * (s == 0 ? 1.12F : 0.95F);
                 sheet(low, along, half, new Vector3f(across).mul(-s * LEAN * hi).setComponent(1, 0), hi, salt + s + 20);
             }
-        }
-
-        /** Листок: два язики навхрест — усередині, а зовні крони — ще й над ним і по боках */
-        void bush(Vector3f c, byte open, float power) {
-            Vector3f mid = q.transform(new Vector3f(c));
-            for (Direction d : Direction.values()) {
-                if ((open >> d.ordinal() & 1) == 0) continue;
-                int k = seed * 31 + d.ordinal() * 57 & 0xFF;         // язики по кроні — нерівно: де вищий, де нижчий, де немає
-                if (d != Direction.UP && k % 5 == 0) continue;
-                float tall = BUSH_LOW + (BUSH_TALL - BUSH_LOW) * (k >> 2 & 15) / 15F, aside = ((k >> 1 & 7) / 7F - 0.5F) * BUSH_ASIDE;
-                Vector3f nw = q.transform(new Vector3f(d.getStepX(), d.getStepY(), d.getStepZ()));
-                if (nw.y > 0.6F) {
-                    Vector3f low = new Vector3f(mid).fma(0.42F, nw);
-                    for (int s = -1; s <= 1; s += 2) sheet(low, new Vector3f(0.7071F, 0, 0.7071F * s), 0.6F, new Vector3f(), HIGH * tall * power * flicker(s + 6), s + 9);
-                } else if (Math.abs(nw.y) < 0.5F) {
-                    Vector3f along = new Vector3f(-nw.z, 0, nw.x).normalize();
-                    sheet(new Vector3f(mid).fma(0.52F, nw).fma(aside, along).add(0, -0.45F + aside * 0.8F, 0), along, 0.5F, new Vector3f(nw).mul(0.06F), 1.05F * tall * power * flicker(d.ordinal()), d.ordinal() + 11);
-                }
-            }
-            mid.y -= 0.45F;
-            for (int s = -1; s <= 1; s += 2) sheet(mid, new Vector3f(0.7071F, 0, 0.7071F * s), 0.68F, new Vector3f(), HIGH * 1.1F * power * flicker(s + 2), s + 3);
         }
 
         private float flicker(int salt) {
@@ -304,29 +260,6 @@ public final class Flames {
 
         private void put(Vector3f p, float u, float v) {
             vc.vertex(at.pose(), p.x, p.y, p.z).color(1F, 1F, 1F, 1F).uv(u, v).uv2(FULL_BRIGHT).normal(at.normal(), 0, 1, 0).endVertex();
-        }
-
-        /** Жаринки в тріщинах обвугленої колоди */
-        void embers(Vector3f c, Vector3f h, byte open, float burn) {
-            float k = Mth.clamp((burn - EMBER_FROM) * 4, 0, 1);
-            if (k <= 0) return;
-            for (Direction d : Direction.values()) {
-                if ((open >> d.ordinal() & 1) == 0) continue;
-                int n = d.getAxis().ordinal(), a = (n + 1) % 3, b = (n + 2) % 3;
-                float du = Math.min(16, h.get(a) * 32), dv = Math.min(16, h.get(b) * 32), ou = (16 - du) * ((seed >> 2 & 3) / 3F), ov = (16 - dv) * ((seed >> 4 & 3) / 3F);
-                boolean flip = d.getAxisDirection() == Direction.AxisDirection.POSITIVE;
-                for (int i = 0; i < 4; i++) {
-                    int w = flip ? i : 3 - i;
-                    boolean ua = w == 1 || w == 2, vb = w >= 2;
-                    Vector3f v = new Vector3f(c);
-                    v.setComponent(n, c.get(n) + (flip ? 1 : -1) * (h.get(n) + 0.004F));
-                    v.setComponent(a, c.get(a) + (ua ? 1 : -1) * h.get(a));
-                    v.setComponent(b, c.get(b) + (vb ? 1 : -1) * h.get(b));
-                    q.transform(v);
-                    vc.vertex(at.pose(), v.x, v.y, v.z).color(k, k, k, 1F).uv(ember.getU(ou + (ua ? du - 0.02F : 0.02F)), ember.getV(ov + (vb ? dv - 0.02F : 0.02F)))
-                            .uv2(FULL_BRIGHT).normal(at.normal(), 0, 1, 0).endVertex();
-                }
-            }
         }
     }
 }

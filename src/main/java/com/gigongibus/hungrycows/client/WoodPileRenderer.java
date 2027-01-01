@@ -235,7 +235,6 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
     private static void carved(WoodPiece w, com.gigongibus.hungrycows.chop.Carve carve, java.util.List<CarvedLog.Quad> mesh, TextureAtlasSprite[] tex, VertexConsumer vc,
                                PoseStack.Pose p, FaceLight lit, net.minecraft.world.level.Level level, org.joml.Quaternionf turn, int light, boolean shaded) {
         boolean back = carve.mirrored();
-        float black = Flames.dark(w.burn);
         TextureAtlasSprite[] fresh = FellingCutRenderer.freshAll(w.wood);
         CarvedLog.draw(mesh, (d0, q, kind, dim) -> {
             TextureAtlasSprite t = CarvedLog.isCut(kind) ? fresh[CarvedLog.texture(kind)] : tex[kind];
@@ -243,7 +242,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
             if (lit != null) { if (CarvedLog.isCut(kind)) lit.carved(level, d, turn); else lit.face(level, d, turn); }
             for (int i = 0; i < 4; i++) {
                 float[] o = q[back ? 3 - i : i], v = carve.point(w, o);
-                float c = dim * black;
+                float c = dim;
                 int l = light;
                 if (lit != null) {
                     lit.at(v[0] / 16F, v[1] / 16F, v[2] / 16F);
@@ -343,8 +342,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
     private static void face(VertexConsumer vc, PoseStack.Pose p, Direction d, WoodPiece w, TextureAtlasSprite tex, float c, int light, boolean shaded,
                              FaceLight lit, float alpha) {
         // Fij: розруб має бути видно — грані розрубу трохи «всередину», між шматками тонка щілина
-        float g = GAP, black = Flames.dark(w.burn);
-        c *= black;
+        float g = GAP;
         float x0 = w.x + gap(w, Direction.WEST, g), y0 = w.y + gap(w, Direction.DOWN, g), z0 = w.z + gap(w, Direction.NORTH, g);
         float x1 = w.x + w.sx - gap(w, Direction.EAST, g), y1 = w.y + w.sy - gap(w, Direction.UP, g), z1 = w.z + w.sz - gap(w, Direction.SOUTH, g);
         float[][] q = switch (d) {
@@ -372,7 +370,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
             }
             if (lit != null) {
                 lit.at(v[0] / 16F, v[1] / 16F, v[2] / 16F);
-                c = lit.bright * black;
+                c = lit.bright;
                 light = lit.light;
             }
             vc.vertex(p.pose(), v[0] / 16F, v[1] / 16F, v[2] / 16F).color(c, c, c, alpha)

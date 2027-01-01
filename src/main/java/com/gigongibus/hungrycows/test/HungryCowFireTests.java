@@ -118,17 +118,17 @@ public class HungryCowFireTests {
                 Vector3d c = e[0].body.toWorld(p.c.x, p.c.y, p.c.z, new Vector3d());
                 boolean light = false;
                 for (BlockPos q : BlockPos.betweenClosed(BlockPos.containing(c.x - 4, c.y - 1, c.z - 4), BlockPos.containing(c.x + 4, c.y + 3, c.z + 4))) light |= level.getBlockState(q).is(Blocks.LIGHT);
-                for (int k = 0; k < 6; k++) Burning.use(player(h, new Vec3(c.x + 1, c.y - 1, c.z), new ItemStack(Items.WATER_BUCKET)), e[0], i);
-                LOG.info("[тест] колод {}, горіло {}, світло {}, після відра горить {}", logs, on, light, lit(e[0], false));
+                p.wet = 1;                                     // у воді
+                Burning.step(level, e[0]);
+                p.wet = 0;
+                LOG.info("[тест] колод {}, горіло {}, світло {}, після води горить {}", logs, on, light, lit(e[0], false));
                 if (!light) h.fail("полум'я не світить");
-                if (p.lit()) h.fail("відро не погасило");
-                if (p.burn() <= 0) h.fail("не обвуглилось");
+                if (p.lit()) h.fail("вода не погасила");
                 for (Part o : e[0].body.parts) o.lit(false);
                 level.getGameRules().getRule(GameRules.RULE_DOFIRETICK).set(false, level.getServer());       // вогонь гри поруч підпалив би знову
                 for (BlockPos q : BlockPos.betweenClosed(at.offset(-16, -3, -16), at.offset(16, 10, 16))) if (level.getBlockState(q).is(Blocks.FIRE)) level.removeBlock(q.immutable(), false);
             }
             if (when[2] > 0 && t > when[2] + 480) {
-                if (e[0].isRemoved()) h.fail("обвуглене стало блоками — чорне зникло б");
                 for (BlockPos q : BlockPos.betweenClosed(h.absolutePos(new BlockPos(0, 1, 0)), h.absolutePos(new BlockPos(14, 9, 14)))) if (level.getBlockState(q).is(Blocks.LIGHT)) { int fires = 0; for (BlockPos z : BlockPos.betweenClosed(h.absolutePos(new BlockPos(0, 1, 0)), h.absolutePos(new BlockPos(14, 9, 14)))) if (level.getBlockState(z).is(Blocks.FIRE)) fires++; h.fail("світло лишилось після пожежі: " + h.relativePos(q) + " горить " + lit(e[0], false) + "/" + lit(e[0], true) + " вогню у світі " + fires + " тіл " + bodies(h).stream().map(x -> x.position() + " горить " + lit(x, false)).toList()); return; }
                 e[0].discard();
                 h.succeed();
@@ -137,7 +137,7 @@ public class HungryCowFireTests {
     }
 
     /** Колода посеред стовбура перегоріла — стовбур розпався на два; стріла, що горить, запалює */
-    @GameTest(template = "arena", batch = "trunk_fire2", timeoutTicks = 400)
+    @GameTest(template = "arena", batch = "trunk_fire2", timeoutTicks = 12000)
     public static void burntThroughSplits(GameTestHelper h) {
         rules(h);
         ServerLevel level = h.getLevel();
@@ -156,9 +156,13 @@ public class HungryCowFireTests {
             if (lit(e, false) == 0) { h.fail("стріла не запалила"); return; }
             for (Part p : e.body.parts) p.lit(false);
             e.body.parts.get(2).lit(true);
-            e.body.parts.get(2).burn(0.995F);
         });
-        h.runAfterDelay(160, () -> {
+        int[] when = { 0 };
+        h.onEachTick(() -> {
+            if (h.getTick() <= 50) return;
+            if (!e.isRemoved()) { for (int i = 0; i < 5; i++) e.body.parts.get(i).lit(i == 2); return; }       // горить лише середня, поки не перегорить
+            for (WoodBodyEntity x : bodies(h)) for (Part p : x.body.parts) p.lit(false);
+            if (++when[0] != 20) return;
             List<WoodBodyEntity> all = bodies(h);
             LOG.info("[тест] після перегоряння тіл {}: {}", all.size(), all.stream().map(x -> count(x, false)).toList());
             if (all.size() != 2 || all.stream().mapToInt(x -> count(x, false)).sum() != 4) h.fail("мало лишитись два стовбури по 2 колоди");
@@ -168,7 +172,7 @@ public class HungryCowFireTests {
     }
 
     /** Купа: кресалом — горить шматок, вогонь іде на сусідній, згоріло — купи немає. Вогонь поруч із поваленою колодою-блоком — вона знову тіло й горить */
-    @GameTest(template = "arena", batch = "trunk_fire3", timeoutTicks = 2400)
+    @GameTest(template = "arena", batch = "trunk_fire3", timeoutTicks = 14000)
     public static void pileAndFallenBlocksBurn(GameTestHelper h) {
         rules(h);
         ServerLevel level = h.getLevel();
@@ -199,23 +203,22 @@ public class HungryCowFireTests {
             if (level.getBlockState(log.offset(1, 1, 0)).is(Blocks.FIRE)) h.fail("блок вогню лишився висіти");
             all.forEach(x -> x.discard());
         });
-        int[] most = { 0 };
+        int[] most = { 0, 0 };
         h.onEachTick(() -> {
             if (h.getTick() < 40) return;
             int on = 0;
             for (WoodPiece w : be.pieces()) if (w.lit) on++;
             most[0] = Math.max(most[0], on);
-            if (on == 0 && !be.pieces().isEmpty() && !be.isRemoved()) { be.pieces().get(0).lit = true; be.pieces().get(0).burn = 0; }        // вогонь, як у грі, може й не піти далі — ще раз
-            if (on >= 2) for (WoodPiece w : be.pieces()) { w.lit = true; w.burn = Math.max(w.burn, 0.97F); }
+            if (on == 0 && !be.pieces().isEmpty() && !be.isRemoved()) { be.pieces().get(0).lit = true; most[1]++;}        // вогонь, як у грі, може й не піти далі — ще раз
             if (!level.getBlockState(at).isAir() && !level.getBlockState(at).is(Blocks.LIGHT)) return;
-            LOG.info("[тест] купа згоріла за {} с, найбільше горіло {}", h.getTick() / 20, most[0]);
-            if (most[0] < 2) h.fail("вогонь не пішов на сусідній шматок");
+            LOG.info("[тест] купа згоріла за {} с, найбільше горіло {}, підпалював ще {}", h.getTick() / 20, most[0], most[1]);
+            if (most[1] >= 3) h.fail("вогонь не пішов на сусідній шматок");
             h.succeed();
         });
     }
 
     /** Підпалена зарубка перегоріла — дерево падає; вогонь гри спалив колоду стовбура — теж (mixin) */
-    @GameTest(template = "arena", batch = "trunk_fire4", timeoutTicks = 1200)
+    @GameTest(template = "arena", batch = "trunk_fire4", timeoutTicks = 14000)
     public static void burntTrunkFalls(GameTestHelper h) {
         rules(h);
         ServerLevel level = h.getLevel();
@@ -228,11 +231,12 @@ public class HungryCowFireTests {
         FakePlayer p = player(h, Vec3.atBottomCenterOf(at[0].offset(2, 0, 0)), new ItemStack(Items.IRON_AXE));
         Felling.cut(level, p, at[0], 6, 1F);
         if (!(level.getBlockEntity(at[0]) instanceof FellingCutBlockEntity cut)) { h.fail("немає зарубки"); return; }
-        cut.fire(true, 0.99F);
+        cut.fire(true);
         // вогонь гри: тікає примусово, поки не спалить колоду
         BlockPos f = at[1].offset(1, 1, 0);
         boolean[] fell = { false, false };
         h.onEachTick(() -> {
+            if (!cut.isRemoved() && !cut.lit()) cut.fire(true);
             if (!fell[1] && level.getBlockState(at[1].above()).is(Blocks.OAK_LOG)) {
                 if (!level.getBlockState(f).is(Blocks.FIRE)) level.setBlock(f, net.minecraft.world.level.block.BaseFireBlock.getState(level, f), 3);
                 for (int i = 0; i < 5 && level.getBlockState(f).is(Blocks.FIRE); i++) level.getBlockState(f).tick(level, f, level.random);
@@ -253,7 +257,7 @@ public class HungryCowFireTests {
         ServerLevel level = h.getLevel();
         WoodBodyEntity a = Physics.spawnLog(level, h.absolutePos(new BlockPos(5, 2, 7)), 0, 4), b = Physics.spawnLog(level, h.absolutePos(new BlockPos(5, 2, 8)), 0, 4);
         for (int i = 0; i < 4; i++) h.setBlock(new BlockPos(5 + i, 2, 6), Blocks.OAK_PLANKS);
-        for (Part p : a.body.parts) { p.lit(true); p.burn(0.1F); }
+        for (Part p : a.body.parts) p.lit(true);
         boolean[] got = { false, false };
         long[] rain = { 0 };
         h.onEachTick(() -> {

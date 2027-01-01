@@ -131,7 +131,7 @@ public final class Carrying {
 
     /** Предмет зі шматка; цілий і недоторканий — сама колода */
     public static ItemStack stackOf(WoodPiece w) {
-        if (w.volume() == WoodPiece.FULL * WoodPiece.FULL * WoodPiece.FULL && w.notch <= 0 && w.carve == null && w.burn <= 0)
+        if (w.volume() == WoodPiece.FULL * WoodPiece.FULL * WoodPiece.FULL && w.notch <= 0 && w.carve == null)
             for (String id : new String[] { "%s_log", "stripped_%s_log", "%s_wood", "stripped_%s_wood" }) {
                 Block b = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation("minecraft", id.formatted(w.wood)));
                 WoodPiece whole = b == null ? null : Chopping.pieceOfLog(b.defaultBlockState());
@@ -247,7 +247,7 @@ public final class Carrying {
         e.air();
         // відрубане трохи довше за блок — колода й короткий кінець: береться разом, до 20 пікселів (Fij, 28.12); довше — уже стовбур
         if (solid > 1 && !Armful.fits(e.body)) return haul(p, e);
-        ItemStack s = only.kind != Part.PIECE && only.burn() > 0 ? WoodPieceItem.of(com.gigongibus.hungrycows.phys.BodyChop.pieceOf(only)) : only.kind == Part.PIECE ? stackOf(only.piece) : WoodWeight.wet(new ItemStack(only.state.getBlock()), only.moist());
+        ItemStack s = only.kind == Part.PIECE ? stackOf(only.piece) : WoodWeight.wet(new ItemStack(only.state.getBlock()), only.moist());
         if (fraction(s) <= 0) return false;
         if (solid > 1) s = Armful.write(s, e.body);
         if (tooHeavy(s) && !p.getAbilities().instabuild) return haul(p, e);

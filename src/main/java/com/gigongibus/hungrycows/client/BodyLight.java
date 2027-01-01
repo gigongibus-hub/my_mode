@@ -191,7 +191,7 @@ public final class BodyLight {
         Vector3f v = new Vector3f();
         brightestSky = brightestBlock = 0;
         int hash = goneCount;
-        for (Part part : body.parts) hash = hash * 7 + part.snow + Math.round(part.burn() * com.gigongibus.hungrycows.phys.Burning.LEVELS) * 389;
+        for (Part part : body.parts) hash = hash * 7 + part.snow;
         for (int i : need) {
             v.set((float) (refX + mx + i % nx), (float) (refY + my + i / (nx * nz)), (float) (refZ + mz + i / nx % nz));
             e.curQ.transform(v);

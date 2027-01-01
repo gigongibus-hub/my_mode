@@ -169,7 +169,7 @@ public final class BodyChop {
         if (p == null || p.gone || p.leaf) return null;
         if (p.kind == Part.PIECE) return p.piece;
         WoodPiece w = p.state == null ? null : Chopping.pieceOfLog(p.state);
-        if (w != null) { w.moist = p.moist; w.burn = p.burn(); w.lit = p.lit(); }
+        if (w != null) { w.moist = p.moist; w.lit = p.lit(); }
         return w;
     }
 
