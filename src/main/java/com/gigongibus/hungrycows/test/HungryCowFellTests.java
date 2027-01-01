@@ -286,9 +286,6 @@ public class HungryCowFellTests {
     @GameTest(template = "arena", batch = "fell_big", timeoutTicks = 700)
     public static void fancyOakFalls(GameTestHelper h) {
         TestWorld.calm(h);
-        // листя, що лишилось від дерев попередніх тестів довкола, — не наше
-        for (BlockPos q : BlockPos.betweenClosed(h.absolutePos(new BlockPos(-14, 2, -14)), h.absolutePos(new BlockPos(28, 24, 28))))
-            if (h.getLevel().getBlockState(q).is(net.minecraft.tags.BlockTags.LEAVES)) h.getLevel().removeBlock(q.immutable(), false);
         // тварини, що лишились від попередніх тестів на цьому місці, раз на ~2 с штовхали колоду — вона не засинала (перевірка 20.12)
         h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(40),
                 e -> !(e instanceof net.minecraft.world.entity.player.Player)).forEach(net.minecraft.world.entity.Entity::discard);
@@ -337,11 +334,11 @@ public class HungryCowFellTests {
             LOG.info("[тест] fancyOakFalls, тіла:{}", tr1);
             // Fij (25.12): листя не висить у повітрі — ні коли дерево стало блоками, ні коли повалену колоду знову розбудили
             BlockPos mid = h.absolutePos(new BlockPos(7, 2, 7)), log = null;
-            int hangs = floating(h.getLevel(), mid, 20).size();
+            int hangs = oakFloating(h.getLevel(), mid);
             for (BlockPos p : BlockPos.betweenClosed(mid.offset(-20, 0, -20), mid.offset(20, 20, 20)))
                 if (log == null && com.gigongibus.hungrycows.phys.FallenLogs.get(h.getLevel()).isFallen(h.getLevel(), p)) log = p.immutable();
             boolean woke = log != null && com.gigongibus.hungrycows.phys.Physics.wake(h.getLevel(), log, Vec3.ZERO, Vec3.atCenterOf(log)) != null;
-            int hangsWoke = floating(h.getLevel(), mid, 20).size();
+            int hangsWoke = oakFloating(h.getLevel(), mid);
             LOG.info("[тест] fancyOakFalls: листя в повітрі після падіння {}, колоду розбуджено {} — після того {}", hangs, woke, hangsWoke);
             clear(h);
             h.assertTrue(woke && hangs + hangsWoke == 0, "листя висить у повітрі (лягло / розбудили): " + hangs + " → " + hangsWoke);
@@ -922,6 +919,11 @@ public class HungryCowFellTests {
             now = next;
         }
         return leaves;
+    }
+
+    /** Лише дубове: ялинове поруч — від попередніх тестів */
+    private static int oakFloating(net.minecraft.server.level.ServerLevel lvl, BlockPos c) {
+        return (int) floating(lvl, c, 20).stream().filter(p -> lvl.getBlockState(p).is(Blocks.OAK_LEAVES)).count();
     }
 
     private static int left(net.minecraft.server.level.ServerLevel lvl, java.util.Set<BlockPos> set, net.minecraft.world.level.block.Block block) {
