@@ -197,4 +197,122 @@ public class HungryCowFallTests {
         }
         for (int s = seed; s < seed + 30 && !HungryCowGiantTests.log(lvl.getBlockState(b)); s++) put.place(lvl, lvl.getChunkSource().getGenerator(), net.minecraft.util.RandomSource.create(s), b);
     }
+
+    // Fij (1.01, фото): «блок чомусь здвинувся вперед» — товстий стовбур 2×2 рубають по колоді: лінія спільна, кінець рівний, нічого не стирчить
+    @GameTest(template = "arena", batch = "trunk_thick", timeoutTicks = 200)
+    public static void thickTrunkCutsEven(GameTestHelper h) {
+        TestWorld.calm(h);
+        var lvl = h.getLevel();
+        var p = net.minecraftforge.common.util.FakePlayerFactory.get(lvl, new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("thick".getBytes()), "thick"));
+        p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_AXE));
+        BlockPos a = h.absolutePos(new BlockPos(4, 2, 6));
+        var X = Direction.Axis.X;
+        var st = Blocks.SPRUCE_LOG.defaultBlockState().setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS, X);
+        List<String> bad = new ArrayList<>();
+        StringBuilder log = new StringBuilder();
+        for (int mode = 0; mode < 3; mode++) {                    // 0 — фізичне, 1 — блоками, 2 — фізичне, одна колода зсунута (старий світ), розруб по стику
+            var box = new net.minecraft.world.phys.AABB(a).inflate(10);
+            lvl.getEntitiesOfClass(WoodBodyEntity.class, box).forEach(WoodBodyEntity::discard);
+            WoodBodyEntity e;
+            if (mode == 1) {
+                for (int i = 0; i < 6; i++) for (int k = 0; k < 4; k++) { BlockPos q = a.offset(i, k / 2, k % 2); lvl.setBlock(q, st, 3); com.gigongibus.hungrycows.phys.FallenLogs.get(lvl).mark(q); }
+                p.moveTo(a.getX() + 2.5, a.getY(), a.getZ() + 3.5);
+                var r = com.gigongibus.hungrycows.chop.Chopping.chop(lvl, p, a.offset(2, 0, 1), 0, X, 7, 1F);
+                var l = lvl.getEntitiesOfClass(WoodBodyEntity.class, box);
+                l.removeIf(WoodBodyEntity::isRemoved);
+                log.append(" блоками: перший удар ").append(r).append(", тіл ").append(l.size());
+                if (l.size() != 1) { bad.add("блоками: після першого удару тіл " + l.size()); continue; }
+                e = l.get(0);
+            } else {
+                var b = new com.gigongibus.hungrycows.phys.RigidBody();
+                for (int i = 0; i < 6; i++) for (int k = 0; k < 4; k++)
+                    b.parts.add(com.gigongibus.hungrycows.phys.Part.log(st, new Vector3d(i + (mode == 2 && k == 0 ? 0.25 : 0), k / 2, k % 2), null));
+                b.pos.set(a.getX(), a.getY(), a.getZ());
+                b.recompute();
+                e = new WoodBodyEntity(lvl, b, WoodBodyEntity.TREE);
+                lvl.addFreshEntity(e);
+            }
+            int[] aim = { 3, 11, 6, 14 };                         // куди цілиться на кожній колоді (пікс. третьої колоди ряду)
+            for (int k = 0; k < (mode == 2 ? 1 : 4); k++) {
+                var b = e.body;
+                int part = -1;
+                for (int i = 0; i < b.parts.size(); i++) {
+                    var q = b.parts.get(i);
+                    var at = b.toWorld(q.c.x, q.c.y, q.c.z, new Vector3d()).sub(a.getX(), a.getY(), a.getZ());
+                    if (Math.abs(at.y - k / 2 - 0.5) < 0.2 && Math.abs(at.z - k % 2 - 0.5) < 0.2 && Math.abs(at.x - (mode == 2 ? 2.75 : 2 + aim[k] / 16.0)) <= q.h(0) + 1e-3) part = i;
+                }
+                if (part < 0) { bad.add("режим " + mode + ": не знайшлась колода " + k); break; }
+                int[] same = com.gigongibus.hungrycows.phys.BodyChop.sameCut(b, part, X, aim[k]);
+                if (mode == 1 && k == 1) { log.append(" (перша вже)"); if (same == null) continue; }
+                int i = same == null ? part : same[0], at = mode == 2 ? 16 : same == null ? aim[k] : same[1];
+                p.moveTo(a.getX() + 2.5, a.getY(), a.getZ() + 3.5);
+                var r = com.gigongibus.hungrycows.phys.BodyChop.chop(lvl, p, e, i, X, at, 1F);
+                log.append(String.format(" %d:%s@%d", k, r, at));
+                var l = lvl.getEntitiesOfClass(WoodBodyEntity.class, box);
+                l.removeIf(WoodBodyEntity::isRemoved);
+                if (l.size() != 1) break;
+                e = l.get(0);
+            }
+            var l = lvl.getEntitiesOfClass(WoodBodyEntity.class, box);
+            l.removeIf(WoodBodyEntity::isRemoved);
+            log.append("; тіл ").append(l.size());
+            if (l.size() != 2) bad.add("режим " + mode + ": тіл " + l.size());
+            double vol = 0;
+            for (var b : l) {
+                double[] lo = new double[4], hi = new double[4];
+                java.util.Arrays.fill(lo, 99); java.util.Arrays.fill(hi, -99);
+                double z0 = b.body.parts.stream().mapToDouble(q -> q.c.z).min().orElse(0), y0 = b.body.parts.stream().mapToDouble(q -> q.c.y).min().orElse(0);
+                for (var q : b.body.parts) { int k = (int) (Math.round(q.c.y - y0) * 2 + Math.round(q.c.z - z0)); lo[k] = Math.min(lo[k], q.c.x - q.h(0)); hi[k] = Math.max(hi[k], q.c.x + q.h(0)); vol += q.vol; }
+                log.append(String.format(" [%.2f…%.2f %.2f…%.2f %.2f…%.2f %.2f…%.2f]", lo[0], hi[0], lo[1], hi[1], lo[2], hi[2], lo[3], hi[3]));
+                double dl = java.util.Arrays.stream(lo).max().getAsDouble() - java.util.Arrays.stream(lo).min().getAsDouble(), dh = java.util.Arrays.stream(hi).max().getAsDouble() - java.util.Arrays.stream(hi).min().getAsDouble();
+                if (Math.min(dl, dh) > 0.01 || mode != 2 && Math.max(dl, dh) > 0.01) bad.add("режим " + mode + ": кінець нерівний " + dl + " " + dh);
+            }
+            if (Math.abs(vol - 24) > 0.01) bad.add("режим " + mode + ": дерева " + vol + " з 24");
+        }
+        LOG.info("[тест] thickTrunkCutsEven:{}", log);
+        lvl.getEntitiesOfClass(WoodBodyEntity.class, new net.minecraft.world.phys.AABB(a).inflate(10)).forEach(WoodBodyEntity::discard);
+        HungryCowFellTests.clear(h);
+        if (bad.isEmpty()) h.succeed(); else h.fail(String.join("; ", bad));
+    }
+
+    // Fij (1.01): «і з малими» — відрубане не котиться схилом і довго не борсається
+    @GameTest(template = "arena", batch = "fell_roll_small", timeoutTicks = 260)
+    public static void smallPiecesDontRoll(GameTestHelper h) {
+        TestWorld.calm(h);
+        var lvl = h.getLevel();
+        for (int x = 1; x < 14; x++) for (int z = 1; z < 14; z++) for (int y = 2; y < 2 + (13 - z) / 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.DIRT);
+        int[][] size = { { 16, 16, 16 }, { 16, 8, 16 }, { 16, 8, 8 }, { 8, 16, 16 }, { 16, 4, 4 } };
+        record One(WoodBodyEntity e, double[] s, Vector3d from) {}
+        List<One> all = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            BlockPos w = h.absolutePos(new BlockPos(2 + i * 5 / 2, 7, 2));
+            var w0 = com.gigongibus.hungrycows.chop.WoodPiece.whole(Direction.Axis.X, true, false, "spruce");
+            w0.sx = size[i][0]; w0.sy = size[i][1]; w0.sz = size[i][2];
+            var e = WoodBodyEntity.spawnPiece(lvl, w0, new Vector3d(w.getX(), w.getY(), w.getZ()), new Vector3d(0, 0, 1.5), new Vector3d(5, 0, 0));
+            all.add(new One(e, new double[4], new Vector3d(w.getX(), w.getY(), w.getZ())));
+        }
+        h.onEachTick(() -> {
+            for (One o : all) {
+                var b = o.e.body;
+                if (o.e.isRemoved() || b.asleep) { if (o.s[1] == 0) o.s[1] = o.s[3]; continue; }
+                o.s[3]++;
+                if (b.landed) o.s[0] += Math.abs(b.w.dot(b.rot.getColumn(0, new Vector3d()))) / 20;
+                o.s[2] = b.comWorld(new Vector3d()).z - o.from.z;
+            }
+        });
+        h.runAfterDelay(200, () -> {
+            StringBuilder log = new StringBuilder();
+            List<String> bad = new ArrayList<>();
+            for (int i = 0; i < 5; i++) {
+                double[] s = all.get(i).s;
+                log.append(String.format("%n   %d×%d×%d: перекотилось %.0f°, проїхало %.1f бл., лягло за %.1f с", size[i][0], size[i][1], size[i][2], Math.toDegrees(s[0]), s[2], s[1] / 20));
+                if (Math.toDegrees(s[0]) > 200) bad.add("котиться " + i);
+                if (s[1] == 0 || s[1] > 120) bad.add("не заспокоюється " + i);
+                all.get(i).e.discard();
+            }
+            LOG.info("[тест] smallPiecesDontRoll:{}", log);
+            HungryCowFellTests.clear(h);
+            if (bad.isEmpty()) h.succeed(); else h.fail(String.join("; ", bad));
+        });
+    }
 }

@@ -231,12 +231,14 @@ public final class ChopClient {
             Vec3 hit = eye.add(look.scale(bt[3] / 1000.0));
             org.joml.Vector3d local = be.body.toLocal(new org.joml.Vector3d(hit.x, hit.y, hit.z), new org.joml.Vector3d()).sub(BodyChop.cellOf(part));
             bodyId = bt[0];
-            bodyPart = bt[1];
+            double along = a.choose(local.x, local.y, local.z) * 16;
+            int[] same = BodyChop.sameCut(be.body, bt[1], a, along);      // сусідню колоду товстого стовбура вже рубали тут
+            bodyPart = same == null ? bt[1] : same[0];
             target = null;
             index = 0;
             face = f;
             axis = a;
-            at = BodyChop.lineAt(be.body, bt[1], a, a.choose(local.x, local.y, local.z) * 16);
+            at = same == null ? BodyChop.lineAt(be.body, bt[1], a, along) : same[1];
             tree = branch = false;
             return true;
         }

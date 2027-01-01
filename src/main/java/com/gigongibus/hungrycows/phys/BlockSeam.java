@@ -144,7 +144,22 @@ public final class BlockSeam {
         BlockPos before = pos.relative(axis, -1), after = pos.relative(axis, 1);
         Set<BlockPos> sa = joinedA ? new HashSet<>(side(level, before, Vec3.atCenterOf(pos), axis)) : new HashSet<>();
         Set<BlockPos> sb = joinedB ? new HashSet<>(side(level, after, Vec3.atCenterOf(pos), axis)) : new HashSet<>();
-        if (sa.contains(after)) sb.clear();                                  // тримаються ще десь — відходить лише половинка
+        if (sa.contains(after)) {                                            // товстий стовбур: решта колод ще тримає — лежить цілим тілом, доки не перерубають усі (Fij, 1.01)
+            WoodPiece w = WoodPiece.whole(axis, a.anyBark(), false, a.wood);
+            w.moist = a.moist;
+            put(level, pos, w);
+            sa.add(pos);
+            WoodBodyEntity all = lift(level, sa, pos);
+            all.moved = true;
+            Vector3d c = all.body.toLocal(new Vector3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5), new Vector3d());
+            for (int i = 0; i < all.body.parts.size(); i++) {
+                Part q = all.body.parts.get(i);
+                if (q.leaf || q.c.distance(c) > 0.1) continue;
+                BodyChop.rebuild(level, all, i, List.of(a, b), BodyChop.cellOf(q), axis, 0, false);
+                break;
+            }
+            return;
+        }
         boolean aMoves = sa.size() * 16 + a.size(axis) <= sb.size() * 16 + b.size(axis);
         Set<BlockPos> move = aMoves ? sa : sb, keep = aMoves ? sb : sa;
         put(level, pos, aMoves ? a : b);

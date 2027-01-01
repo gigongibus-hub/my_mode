@@ -28,7 +28,40 @@ public final class BodyChop {
     public static final double SEAM_SNAP = 0.5;
     public static final double SEAM_WIDE = 1.6;        // розруб по стику роз'єднує все, що переходить через цю площину ближче 1,6 бл. (і гілку навскіс)
 
+    // Fij (1.01, фото): «блок чомусь здвинувся вперед» — товстий стовбур рубається по колоді, і кожну перерубували трохи в іншому місці
+    public static final double SAME_CUT = 1;           // сусідню колоду вже почали чи перерубали ближче блока — лінія стає рівно туди ж
+
     private BodyChop() {}
+
+    /** Сусідню колоду того самого товстого стовбура вже рубали поруч (coord — піксель у клітинці частини i): {частина, де на ній лінія} або null */
+    public static int[] sameCut(RigidBody b, int i, Direction.Axis axis, double coord) {
+        WoodPiece w = pieceOf(b.parts.get(i));
+        if (w == null || axis != w.grain || !WholeLogs.full(w, axis)) return null;
+        int a = axis.ordinal(), u = (a + 1) % 3, v = (a + 2) % 3;
+        Part p = b.parts.get(i);
+        double here = p.c(a) - p.h(a) + (coord - w.pos(axis)) / 16, best = SAME_CUT, plane = Double.NaN;
+        for (Part o : b.parts) {
+            WoodPiece n = o == p || o.leaf || o.piece == null ? null : pieceOf(o);
+            if (n == null || !WholeLogs.full(n, axis)) continue;
+            double du = Math.abs(o.c(u) - p.c(u)), dv = Math.abs(o.c(v) - p.c(v));
+            if (Math.max(du, dv) < 0.98 || Math.max(du, dv) > 1.02 || Math.min(du, dv) > 0.02 && Math.min(du, dv) < 0.98) continue;
+            double[] at = { Double.NaN, Double.NaN };
+            if (n.notch > 0 && n.notchAxis == a) at[0] = o.c(a) - o.h(a) + n.notchAt / 16.0;
+            if (WholeLogs.cut(n, axis, 1)) for (Part q : b.parts)        // перерубана, а далі та сама колода ще лежить — не кінець стовбура
+                if (q != o && !q.gone && !q.leaf && Math.abs(q.c(u) - o.c(u)) < 0.02 && Math.abs(q.c(v) - o.c(v)) < 0.02 && Math.abs(q.c(a) - q.h(a) - o.c(a) - o.h(a)) < 0.02) at[1] = o.c(a) + o.h(a);
+            for (double x : at) if (Math.abs(x - here) < best) { best = Math.abs(x - here); plane = x; }
+        }
+        if (Double.isNaN(plane)) return null;
+        for (int k = 0; k < b.parts.size(); k++) {                       // на якій колоді цього ряду це місце
+            Part q = b.parts.get(k);
+            WoodPiece n = pieceOf(q);
+            if (n == null || !WholeLogs.full(n, axis) || Math.abs(q.c(u) - p.c(u)) > 0.02 || Math.abs(q.c(v) - p.c(v)) > 0.02) continue;
+            int at = (int) Math.round((plane - q.c(a) + q.h(a)) * 16), len = n.size(axis);
+            if (at > 0 && at < len) return new int[]{ k, at };
+            if (k == i && at == 0 && seam(b, k, a, -1) || k == i && at == len && seam(b, k, a, 1)) return new int[]{ k, at };
+        }
+        return null;
+    }
 
     /** Чи торкається частини i інша колода з боку sign уздовж axis (0 — X, 1 — Y, 2 — Z) */
     private static boolean seam(RigidBody b, int i, int axis, int sign) {
@@ -37,7 +70,7 @@ public final class BodyChop {
             if (o == p || o.gone || o.leaf || Math.abs((o.c(axis) - p.c(axis)) * sign - o.h(axis) - p.h(axis)) > 0.02) continue;
             boolean over = true;
             for (int a = 0; a < 3; a++) if (a != axis && Math.abs(o.c(a) - p.c(a)) > o.h(a) + p.h(a) - 0.02) over = false;
-            if (over) return true;
+            if (over && !RigidBody.severed(p, o)) return true;              // уже перерубаний стик — не стик
         }
         return false;
     }
@@ -110,8 +143,25 @@ public final class BodyChop {
         }
         Vector3d mid = new Vector3d(p.c);
         mid.setComponent(a, plane);
+        through(e.body, mid, axis);
         rebuild(level, e, -1, List.of(), mid, axis, power, false);
         return Chopping.Result.CLEAN;
+    }
+
+    /** Розруб по стику йде крізь увесь товстий стовбур: сусідня колода, зсунута відносно цієї, ділиться на тій самій площині, а не стирчить */
+    private static void through(RigidBody b, Vector3d plane, Direction.Axis axis) {
+        int a = axis.ordinal(), u = (a + 1) % 3, v = (a + 2) % 3;
+        for (Part q : List.copyOf(b.parts)) {
+            WoodPiece n = pieceOf(q);
+            if (n == null || n.carve != null || !WholeLogs.full(n, axis) || Math.abs(q.c(u) - plane.get(u)) > SEAM_WIDE || Math.abs(q.c(v) - plane.get(v)) > SEAM_WIDE) continue;
+            int at = (int) Math.round((plane.get(a) - q.c(a) + q.h(a)) * 16);
+            if (at <= 0 || at >= n.size(axis)) continue;
+            Vector3d cell = cellOf(q);
+            n = n.copy();
+            n.moist = q.moist();
+            b.parts.remove(q);
+            for (WoodPiece half : n.split(axis, at, 0)) b.parts.add(Part.piece(half, cell));
+        }
     }
 
     /** Частину тіла можна рубати: колода (не листя) чи шматок */

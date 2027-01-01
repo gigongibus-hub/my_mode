@@ -98,6 +98,7 @@ public final class RigidBody {
 
     public void recompute() {
         hard = null;
+        grain = -1;
         dirty = false;
         weigh();
         if (mass <= 1e-9) return;
@@ -163,6 +164,32 @@ public final class RigidBody {
     }
 
     /** Хто з ким з'єднаний: гранню — міцно, ребром чи кутом (гілка навскіс) — слабко; листок належить найближчій колоді */
+    private int grain = -1;
+
+    /** Уздовж якої осі тіла йде стовбур (0 — X, 1 — Y, 2 — Z): волокна, яких найбільше */
+    int grain() {
+        if (grain >= 0) return grain;
+        double[] sum = new double[3];
+        for (Part p : parts) {
+            if (p.gone || p.leaf) continue;
+            if (p.piece != null) sum[p.piece.grain.ordinal()] += p.vol;
+            else if (p.state != null && p.state.hasProperty(net.minecraft.world.level.block.RotatedPillarBlock.AXIS)) sum[p.state.getValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS).ordinal()] += p.vol;
+        }
+        return grain = sum[1] >= sum[0] && sum[1] >= sum[2] ? 1 : sum[0] >= sum[2] ? 0 : 2;
+    }
+
+    /** Дві частини торкаються саме розрубом: вони одна одну вже не тримають (товстий стовбур 2×2 перерубують по колоді — Fij, 1.01) */
+    static boolean severed(Part a, Part b) {
+        if (a.piece == null || b.piece == null) return false;
+        for (net.minecraft.core.Direction.Axis ax : net.minecraft.core.Direction.Axis.values()) {
+            double d = b.c(ax.ordinal()) - a.c(ax.ordinal());
+            if (Math.abs(Math.abs(d) - a.h(ax.ordinal()) - b.h(ax.ordinal())) > 0.02) continue;
+            int s = d > 0 ? 1 : -1;
+            if (WholeLogs.cut(a.piece, ax, s) && WholeLogs.cut(b.piece, ax, -s)) return true;
+        }
+        return false;
+    }
+
     private void buildGraph() {
         List<int[]> edges = new ArrayList<>();
         List<Boolean> wk = new ArrayList<>();
@@ -180,7 +207,7 @@ public final class RigidBody {
                     if (gap > 0.02) { apart = true; break; }
                     if (gap < -0.02) overlap++; else touch++;
                 }
-                if (apart) continue;
+                if (apart || severed(a, b)) continue;
                 edges.add(new int[]{ i, j });
                 wk.add(overlap < 2);
             }

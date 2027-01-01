@@ -118,6 +118,7 @@ public final class PhysicsWorld {
     public static final int HINGE_MAX_TICKS = 300;   // за 15 с — однаково
     public static final double SLEEP_V = 0.08, SLEEP_W = 0.1;   // повільніше — «майже стоїть»
     public static final int SLEEP_TICKS = 15;         // стільки тіків майже стоїть — засинає
+    public static final double ROLL_SMALL_DRAG = 5;   // відрубане грані має рівні, не кругле: котиться ще важче (Fij, 1.01: «і з малими»)
     public static final int CALM_TICKS = 20;          // дрижить на місці (гілки під вагою), а насправді за 1 с не зсунулось …
     public static final double CALM_MOVE = 0.1, CALM_TURN = 0.02;      // … ні на 0,1 бл., ні на ~1° — теж лягло
     public static final double WAKE_V = 0.25, WAKE_W = 0.3;  // будить сплячу, лише якщо рухається швидше (бл./с, рад/с)
@@ -1206,14 +1207,15 @@ public final class PhysicsWorld {
 
     /** Кочення, поки лежить: крона не дає, голий стовбур гальмує сам */
     private void rolling(RigidBody b, List<Contact> cs, double dt, List<Roll> out) {
-        if (b.mass < KNOCK_MASS || b.inWater || drags.containsKey(b)) return;
+        if (b.inWater || drags.containsKey(b)) return;
         boolean touch = false;
         for (Contact c : cs) if ((c.a == b || c.b == b) && !c.dead) { touch = true; break; }
         if (!touch) return;
-        Vector3d trunk = b.rot.getColumn(1, new Vector3d());
+        Vector3d trunk = b.rot.getColumn(b.grain(), new Vector3d());
         if (Math.abs(trunk.y) > 0.8) return;                            // ще стоїть
         double crown = Math.min(1, b.leafMass / b.mass / ROLL_CROWN_FULL);
-        out.add(new Roll(b, trunk, ((ROLL_LOG_DRAG + ROLL_CROWN_DRAG * crown) * Math.abs(b.w.dot(trunk)) + ROLL_CROWN * crown) * dt));
+        double light = Math.max(0, 1 - b.mass / KNOCK_MASS);
+        out.add(new Roll(b, trunk, ((ROLL_LOG_DRAG + ROLL_SMALL_DRAG * light + ROLL_CROWN_DRAG * crown) * Math.abs(b.w.dot(trunk)) + ROLL_CROWN * crown) * dt));
     }
 
     // ---------- шарнір на пні ----------

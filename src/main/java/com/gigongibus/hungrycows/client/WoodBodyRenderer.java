@@ -54,7 +54,11 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
         if (cells.length == 0 && shade.restTicks >= WoodMesh.AFTER_TICKS && WoodMesh.allowed() && !TreeFall.bending(e)) {
             WoodMesh.draw(e, shade.stamp, q, pose, (own, b) -> parts(e, q, origin, cells, axes, whole, gl, own, b, shade, new ArrayList<>()));
             seams(e, q, origin, pose, buf, cuts);
-        } else parts(e, q, origin, cells, axes, whole, gl, pose, cells.length == 0 ? TreeFall.shape(e, q, pose, buf) : buf, shade, cuts);   // у падінні стовбур гнеться
+        } else {
+            TreeFall.drawing(cells.length == 0 ? e : null);
+            parts(e, q, origin, cells, axes, whole, gl, pose, cells.length == 0 ? TreeFall.shape(e, q, pose, buf) : buf, shade, cuts);   // у падінні стовбур гнеться
+            TreeFall.drawing(null);
+        }
         pose.popPose();
         for (Runnable r : cuts) r.run();
         TreeFall.drawFibres(e, q, origin, partial, pose, buf);

@@ -35,6 +35,7 @@ public final class BodyLight {
     private double refX, refY, refZ;                 // центр клітинки (0,0,0) у системі тіла
     private int mx, my, mz, nx, ny, nz;              // найменша клітинка й розмір сітки (з запасом 1)
     private boolean[] full, opaque;                  // зайнято тілом: цілим блоком / непрозорим (колода)
+    private final java.util.Map<Part, Integer> covered = new java.util.IdentityHashMap<>();   // які боки частини закриті сусідньою колодою (біти)
     private int[] need;                              // клітинки, що торкаються тіла
     private final float[][] skyUp = new float[6][];  // світло неба в кроні, якщо «вгору» — цей бік тіла
     private float[] sky, block, open, worldFull;     // що є зараз: світло 0–15, пускає світло 0–1, зайнято світом 0–1
@@ -95,6 +96,17 @@ public final class BodyLight {
                 int k = at(x + dx, y + dy, z + dz);
                 if (!near[k]) { near[k] = true; count++; }
             }
+        }
+        Part[] log = new Part[n];
+        for (Part p : body.parts) if (!p.gone && isFull(p) && p.state.canOcclude()) log[at(cellX(p), cellY(p), cellZ(p))] = p;
+        for (Part p : body.parts) {
+            if (p.gone || p.state == null) continue;
+            int i = at(cellX(p), cellY(p), cellZ(p)), bits = 0;
+            for (Direction d : DIRS) {                // саме впритул: зсунута хоч на піксель закриває не весь бік (Fij, 1.01, фото: крізь колоду було видно)
+                Part o = log[i + d.getStepX() + d.getStepZ() * nx + d.getStepY() * nx * nz];
+                if (o != null && Math.abs(o.c.x - p.c.x - d.getStepX()) < 0.01 && Math.abs(o.c.y - p.c.y - d.getStepY()) < 0.01 && Math.abs(o.c.z - p.c.z - d.getStepZ()) < 0.01) bits |= 1 << d.ordinal();
+            }
+            covered.put(p, bits);
         }
         need = new int[count];
         for (int i = 0, k = 0; i < n; i++) if (near[i]) need[k++] = i;
@@ -208,7 +220,7 @@ public final class BodyLight {
 
     /** Світло однієї частини: `set` — чия, `face` — котра грань, `at` — точка на ній */
     final class Lit extends FaceLight {
-        private int cell;
+        private int cell, covers;
         private boolean world;
         private float turned;
         private final float[] ao = new float[4], ls = new float[4], lb = new float[4];
@@ -216,13 +228,14 @@ public final class BodyLight {
 
         Lit set(Part p) {
             cell = BodyLight.this.at(cellX(p), cellY(p), cellZ(p));
+            covers = covered.getOrDefault(p, 0);
             world = p.piece == null;                  // шматок у купі гра малює без тіней від землі — так само й тут
             return this;
         }
 
         /** Грань d закрита сусідньою колодою тіла — її не видно */
         boolean hidden(Direction d) {
-            return opaque[cell + step(d)];
+            return (covers >> d.ordinal() & 1) != 0;
         }
 
         private int step(Direction d) {

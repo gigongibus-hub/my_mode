@@ -49,6 +49,8 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
         // те саме світло, що й у сусідніх колод: стовбур — одне ціле, межі блоків не видно (Fij, 26.12)
         BlockLight lit = new BlockLight(be.getLevel(), be.getBlockPos());
         boolean lies = be.axis() != Direction.Axis.Y;                                // гілка: та сама зарубка, повернута вздовж неї
+        org.joml.Vector3f lean = lies || !be.felled() ? null : TreeFall.stumpLean(be.getBlockPos(), partial);       // дерево хилиться й тягне скалки за собою
+        float cutAt = be.at();
         CarvedLog.Out out = (d0, q, kind, dim) -> {
             Vec3 to = lies ? be.dirFromLog(Vec3.atLowerCornerOf(d0.getNormal())) : null;
             Direction d = lies ? Direction.getNearest(to.x, to.y, to.z) : d0;
@@ -58,13 +60,14 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
                 Vec3 at = lies ? be.fromLog(new Vec3(v[0], v[1], v[2])) : null;
                 lit.at(lies ? (float) at.x / 16F : v[0] / 16F, lies ? (float) at.y / 16F : v[1] / 16F, lies ? (float) at.z / 16F : v[2] / 16F);
                 float c = dim * lit.bright;
-                vc.vertex(p.pose(), lies ? (float) at.x / 16F : v[0] / 16F, lies ? (float) at.y / 16F : v[1] / 16F, lies ? (float) at.z / 16F : v[2] / 16F).color(c, c, c, 1F)
+                float bend = lean == null ? 0 : HingeFibres.lean(v[1] - cutAt, 1), lx = bend == 0 ? 0 : lean.x * bend / 16, lz = bend == 0 ? 0 : lean.z * bend / 16;
+                vc.vertex(p.pose(), lies ? (float) at.x / 16F : v[0] / 16F + lx, lies ? (float) at.y / 16F : v[1] / 16F, lies ? (float) at.z / 16F : v[2] / 16F + lz).color(c, c, c, 1F)
                         .uv(t.getU(CarvedLog.u(d0, v)), t.getV(CarvedLog.v(d0, v))).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(lit.light)
                         .normal(p.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
             }
         };
         if (be.mesh == null) be.mesh = CarvedLog.build(be.sections(), CarvedLog.ALL);
-        CarvedLog.draw(be.mesh, out);
+        CarvedLog.draw(lean == null ? be.mesh : TreeFall.sliced(be.getBlockPos(), be.mesh), out);
         if (!be.snow()) return;
         SnowMesh.draw(be.snowMesh(), p, vc, lit, be.getLevel(), null);
     }

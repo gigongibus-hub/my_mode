@@ -47,6 +47,7 @@ public final class CarvedLog {
 
     public static final int[] ALL = { 0, 0, 0, 16, 16, 16 };
     private static final float FAR = 99;
+    private static final float LAP_END = 4;           // а на кінці колоди — у стільки разів далі: під сусідню, інакше коли дерево падає, крізь стик світився торець (Fij, 1.01)
     public static float LAP = 0.015F;                 // бічні грані на волосинку довші — щоб на стиках граней не блимали точки (тест ставить 0)
 
     /** Пусте чи ціле місце в клітинці: висоти низу й верху в кутах 00, 01 (z + 1), 11, 10 */
@@ -54,6 +55,25 @@ public final class CarvedLog {
 
     static void draw(List<Quad> all, Out out) {
         for (Quad q : all) out.quad(q.d, q.v, q.kind, q.dim);
+    }
+
+    /** Ті самі грані, порізані на рівнях, де гнуться скалки зламу на висоті at (`HingeFibres.lean`), — інакше зігнуті сусідні грані розходяться */
+    public static List<Quad> slice(List<Quad> mesh, int at) {
+        List<Quad> now = mesh;
+        for (int sg = -1; sg <= 1; sg += 2) for (float r = HingeFibres.LEAN_FROM; r < 16; r += HingeFibres.LEAN_STEP) {
+            float y = at + sg * r;
+            List<Quad> next = new ArrayList<>(now.size());
+            for (Quad q : now) {
+                float lo = Math.min(Math.min(q.v[0][1], q.v[1][1]), Math.min(q.v[2][1], q.v[3][1])), hi = Math.max(Math.max(q.v[0][1], q.v[1][1]), Math.max(q.v[2][1], q.v[3][1]));
+                if (hi <= y + 1e-4F || lo >= y - 1e-4F) { next.add(q); continue; }
+                for (int s = -1; s <= 1; s += 2) {
+                    List<float[]> p = Builder.clip(List.of(q.v), 1, s, -s * y);
+                    for (int i = 1; i + 1 < p.size(); i += 2) next.add(new Quad(q.d, new float[][]{ p.get(0), p.get(i), p.get(i + 1), p.get(Math.min(i + 2, p.size() - 1)) }, q.kind, q.dim));
+                }
+            }
+            now = next;
+        }
+        return now;
     }
 
     static boolean isCut(int kind) { return kind >= CUT && kind != END; }
@@ -178,8 +198,8 @@ public final class CarvedLog {
                 if (du >= 0) o.add(u);
                 if (du > 0 && dv < 0 || du < 0 && dv > 0) {
                     float t = du / (du - dv);
-                    float[] m = new float[4];
-                    for (int j = 0; j < 4; j++) m[j] = u[j] + (v[j] - u[j]) * t;
+                    float[] m = new float[u.length];
+                    for (int j = 0; j < m.length; j++) m[j] = u[j] + (v[j] - u[j]) * t;
                     o.add(m);
                 }
             }
@@ -261,7 +281,11 @@ public final class CarvedLog {
                 if (lo != y0) { a0 -= LAP; b0 -= LAP; }
                 if (hi != y1) { a1 += LAP; b1 += LAP; }
             }
+            if (lo == y0) { a0 -= LAP * LAP_END; b0 -= LAP * LAP_END; }
+            if (hi == y1) { a1 += LAP * LAP_END; b1 += LAP * LAP_END; }
             float xa = ax + (bx - ax) * s0, za = az + (bz - az) * s0, xb = ax + (bx - ax) * s1, zb = az + (bz - az) * s1;
+            float over = s0 == 0 && s1 == 1 ? LAP : 0;                // і вшир — теж на волосинку
+            xa -= over * (bx - ax); za -= over * (bz - az); xb += over * (bx - ax); zb += over * (bz - az);
             float[] la = { xa, a0, za }, ua = { xa, a1, za }, lb = { xb, b0, zb }, ub = { xb, b1, zb };
             out.add(new Quad(d, d == Direction.NORTH || d == Direction.EAST ? new float[][]{ la, ua, ub, lb } : new float[][]{ la, lb, ub, ua }, kind, dim));
         }
@@ -425,5 +449,7 @@ public final class CarvedLog {
 
     static float v(Direction d, float[] v) { return in(d.getAxis() == Direction.Axis.Y ? v[2] : 16 - v[1]); }
 
-    private static float in(float v) { return Math.max(0, Math.min(16, v)); }
+    private static final float EDGE = 0.06F;          // рівно на межі картинки гра бере колір сусідньої — блимали світлі точки
+
+    private static float in(float v) { return Math.max(EDGE, Math.min(16 - EDGE, v)); }
 }
