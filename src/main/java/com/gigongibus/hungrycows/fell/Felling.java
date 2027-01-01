@@ -99,6 +99,10 @@ public final class Felling {
     public static final double HINGE_RELEASE_DEG = 70;   // волокна рвуться, коли стовбур чи гілка торкнулись землі, або з 70° … (було 33° — далі дерево крутило крону вбік, підстрибувало на пні й падало назад; Fij, 26.12)
     public static final double HINGE_PER_PX = 3;         // … +3° за кожен недорубаний піксель (товща зарубка тримає довше)
     public static final double KICK_ALPHA = 0.6;         // поки центр ваги не перейшов через край пня — хилиться з таким прискоренням (рад/с²; Fij 25.12 «довго не падає»: було 0,25)
+    // Як на відео Fij (1.01): волокна рвуться, зруб поволі відкривається ривками — і лише тоді дерево пішло. Було: будь-яке дерево на землі за 2 с
+    public static final double OPEN_BASE = 1.4, OPEN_PER_DOUBLE = 0.6, OPEN_MASS = 6;   // 6 т відкривається 1,4 с, удвічі важче — на 0,6 с довше (велетень 73 т — 3,6 с) …
+    public static final double OPEN_MIN = 1.0, OPEN_MAX = 4.0;                           // … межі (с)
+    public static final double OPEN_TO_DEG = 9;          // до такого нахилу; далі падає вагою
     public static final double START_OMEGA = 0.07;       // з чого починає (рад/с) — тріщить і хилиться (було 0,03)
 
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, HungryCowsMod.MODID);
@@ -117,6 +121,12 @@ public final class Felling {
                     return BlockParticleOption.codec(this);
                 }
             });
+
+    /** Курява й бризки, коли дерево гупнуло (Fij, 1.01, відео) — `client/TreeFall` */
+    public static final RegistryObject<net.minecraft.core.particles.SimpleParticleType> HAZE =
+            com.gigongibus.hungrycows.glue.Glue.PARTICLES.register("haze", () -> new net.minecraft.core.particles.SimpleParticleType(false));
+    public static final RegistryObject<net.minecraft.core.particles.SimpleParticleType> SPRAY =
+            com.gigongibus.hungrycows.glue.Glue.PARTICLES.register("spray", () -> new net.minecraft.core.particles.SimpleParticleType(false));
 
     /** Листок дуба, що падає (Fij, 26.12, 9 текстур) — `client/OakLeafParticle` */
     public static final RegistryObject<net.minecraft.core.particles.SimpleParticleType> OAK_LEAF =
@@ -632,11 +642,16 @@ public final class Felling {
         body.falling = true;
         body.hingeRelease = Math.toRadians(HINGE_RELEASE_DEG + HINGE_PER_PX * Math.max(0, 16 - Math.max(FELL_DEPTH, maxDepth)));
         body.recompute();
+        body.openTo = Math.toRadians(OPEN_TO_DEG);
+        body.openFor = Math.max(OPEN_MIN, Math.min(OPEN_MAX, OPEN_BASE + OPEN_PER_DOUBLE * Math.log(body.mass / OPEN_MASS) / Math.log(2)));
+        body.hingeHalf = half;
         WoodBodyEntity e = new WoodBodyEntity(level, body, WoodBodyEntity.TREE);
         if (tree.leaves.isEmpty() && tree.logs.size() <= SLIDE_LOGS) e.slideOff(cx, cz, dir, half);
         level.addFreshEntity(e);
         level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CRACK.get(), SoundSource.BLOCKS, 1.5F, 0.7F + level.random.nextFloat() * 0.15F);
-        level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CREAK.get(), SoundSource.BLOCKS, 1.5F, 0.6F);
+        boolean giant = body.mass > GIANT_MASS;
+        level.playSound(null, pos, (giant ? com.gigongibus.hungrycows.ModSounds.FALL_BIG : com.gigongibus.hungrycows.ModSounds.FALL).get(), SoundSource.BLOCKS,
+                giant ? 4F : 2.5F, 0.95F + level.random.nextFloat() * 0.1F);
         return e;
     }
 

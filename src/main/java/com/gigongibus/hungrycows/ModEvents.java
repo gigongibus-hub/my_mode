@@ -126,6 +126,8 @@ public class ModEvents {
         public static void registerParticles(net.minecraftforge.client.event.RegisterParticleProvidersEvent event) {
             event.registerSpriteSet(com.gigongibus.hungrycows.glue.Glue.RESIN_BUBBLE.get(), com.gigongibus.hungrycows.client.ResinBubbleParticle.Provider::new);
             event.registerSpecial(com.gigongibus.hungrycows.fell.Felling.SAWDUST.get(), new com.gigongibus.hungrycows.client.SawdustParticle.Provider());   // тирса з-під сокири
+            event.registerSpriteSet(com.gigongibus.hungrycows.fell.Felling.HAZE.get(), com.gigongibus.hungrycows.client.HazeParticle.Provider::new);   // курява від упалого дерева
+            event.registerSpriteSet(com.gigongibus.hungrycows.fell.Felling.SPRAY.get(), com.gigongibus.hungrycows.client.SprayParticle.Provider::new);  // стіна води
             event.registerSpriteSet(com.gigongibus.hungrycows.fell.Felling.OAK_LEAF.get(), com.gigongibus.hungrycows.client.OakLeafParticle.Provider::new);   // листя дуба (текстури Fij)
             event.registerSpriteSet(com.gigongibus.hungrycows.fell.Felling.SPRUCE_NEEDLE.get(), s -> new com.gigongibus.hungrycows.client.OakLeafParticle.Provider(s, com.gigongibus.hungrycows.client.OakLeafParticle.SPRUCE));   // глиця ялини (текстури Fij)
             event.registerSpriteSet(com.gigongibus.hungrycows.wounds.Wounds.BLOOD_DRIP.get(), com.gigongibus.hungrycows.client.BloodDripParticle.Provider::new);   // кров з рани

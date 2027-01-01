@@ -15,7 +15,7 @@ public final class TreeShakeClient {
 
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final float MAX_DEG = 2.2F;       // найсильніше тремтіння, градусів
-    public static final int TICKS = 14;             // згасає за 0,7 с
+    public static final int TICKS = 12, TICKS_HEAVY = 16;   // згасає за 0,6 с, від найважчого — за 1,4 с
     public static final double RANGE = 28;          // далі не відчувається
 
     private static long start = -1000;
@@ -37,8 +37,9 @@ public final class TreeShakeClient {
         var mc = Minecraft.getInstance();
         if (mc.level == null) return;
         double t = mc.level.getGameTime() - start + e.getPartialTick();
-        if (t < 0 || t > TICKS) return;
-        float fade = (float) (1 - t / TICKS), amp = MAX_DEG * strength * fade * fade;
+        double last = TICKS + TICKS_HEAVY * strength;
+        if (t < 0 || t > last) return;
+        float fade = (float) (1 - t / last), amp = MAX_DEG * strength * fade * fade;
         e.setPitch(e.getPitch() + amp * (float) Math.sin(t * 2.9));
         e.setRoll(e.getRoll() + amp * 0.6F * (float) Math.sin(t * 2.3 + 1));
     }

@@ -99,6 +99,11 @@ public final class PhysicsWorld {
     public static final double CROWN_FROM = 0.35;     // нахилене більше ніж на ~70° і торкнулось землі — крона гасить …
     public static final double CROWN_ROLL = 12;       // … перекид через себе (частка за с) …
     public static final double CROWN_YAW = 12;        // … і розворот на землі
+    public static final double HINGE_FREE_GIANT = 2.4; // … у велетня пень 2×2: інші його колоди теж (пень сам виштовхував дерево на 7° за чверть секунди)
+    // зруб відкривається (скільки це триває — `Felling.OPEN_*`)
+    public static final double OPEN_POW = 2.2;         // спершу ледь-ледь, під кінець швидше
+    public static final double OPEN_STILL = 0.45, OPEN_JERK = 0.9, OPEN_FADE = 0.12;   // між тріском майже стоїть; тріснуло волокно — ривок, гасне за 0,12 с
+    public static final double CRACKS_FROM = 2, CRACKS_TO = 12;        // скільки волокон рветься за секунду: спершу 2, під кінець 12
     public static final double HINGE_HIT_FROM = Math.toRadians(20);   // нахилене далі 20° і вдарилось стовбуром — волокна рвуться
     public static final int HINGE_STUCK_TICKS = 60;  // дерево сперлося на щось і не хилиться (3 с) — волокна рвуться під вагою
     public static final int HINGE_MAX_TICKS = 300;   // за 15 с — однаково
@@ -756,7 +761,8 @@ public final class PhysicsWorld {
             double[] s = part.samples;
             if (s == null) continue;
             // на пні низ стовбура тримає шарнір (волокна), а не земля — інакше шарнір і земля тягнуть у різні боки
-            if (b.hinged && part.c.lengthSquared() < HINGE_FREE * HINGE_FREE) continue;
+            double free = b.mass > Felling.GIANT_MASS ? HINGE_FREE_GIANT : HINGE_FREE;
+            if (b.hinged && part.c.lengthSquared() < free * free) continue;
             for (int k = 0; k < s.length; k += 3) {
                 b.toWorld(s[k], s[k + 1], s[k + 2], p);
                 double[] r = worldContact(p);
@@ -1197,6 +1203,18 @@ public final class PhysicsWorld {
             b.hinged = false;
             level.playSound(null, BlockPos.containing(b.pivot.x, b.pivot.y, b.pivot.z), com.gigongibus.hungrycows.ModSounds.CRACK.get(),
                     SoundSource.BLOCKS, 1.3F, 0.8F);
+            return;
+        }
+        if (b.openFor > 0 && tilt < b.openTo) {                    // зруб відкривається ривками: волокна рвуться одне за одним
+            b.openTime += dt;
+            b.hingeTicks = 0;
+            double x = Math.min(1.5, b.openTime / b.openFor);
+            b.jerk *= Math.exp(-dt / OPEN_FADE);
+            if (level.random.nextDouble() < (CRACKS_FROM + (CRACKS_TO - CRACKS_FROM) * Math.min(1, x)) * dt) b.jerk = 1;
+            double turn = OPEN_POW * b.openTo / b.openFor * Math.pow(x, OPEN_POW - 1) * (OPEN_STILL + OPEN_JERK * b.jerk);
+            b.w.set(b.axis).mul(turn);
+            b.v.set(new Vector3d(b.w).cross(new Vector3d(cw).sub(b.pivot)));
+            b.kickOmega = OPEN_POW * b.openTo / b.openFor;
             return;
         }
         double ahead = (cw.x - b.pivot.x) * b.fallDir.x + (cw.z - b.pivot.z) * b.fallDir.z;

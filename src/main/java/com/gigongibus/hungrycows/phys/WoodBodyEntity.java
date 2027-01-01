@@ -75,6 +75,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     public static final int MAX_AGE = 20 * 120;        // 2 хв і досі рухається — однаково стає блоками
     public static final double BESIDE = 1.5;           // відрубана колода ближче стількох блоків до стовбура — ще «біля нього»
     public static final byte TREE = 0, PIECE = 1;
+    public static final double RUSH_FROM = 0.5, RUSH_TILT = 0.85;      // повернулось швидше 0,5 рад/с і нахилилось далі ~32° — крона зашуміла
+    public static final double BIG_SPLASH_MASS = 4, BIG_SPLASH_SPEED = 3;   // від 4 т і 3 бл./с — стіна води
     public static final double SPLASH_SPEED = 1.5;     // упало у воду швидше — сплеск і бризки
 
     private static final EntityDataAccessor<Quaternionf> DATA_Q = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.QUATERNION);
@@ -122,6 +124,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     private float rockA, rockV;                        // кут і швидкість у мить останнього удару — наступний додається, а не починає з нуля
     private long rockNanos;
     private boolean rocking;
+    private static final EntityDataAccessor<CompoundTag> DATA_HINGE = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);   // тримається за пень: де й куди падає (гравцю — волокна в зрубі)
+    public Object clientFall;                          // гравцю: як гнеться стовбур (`client/TreeFall`)
     private static final EntityDataAccessor<CompoundTag> DATA_DRAG = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);
 
     public RigidBody body = new RigidBody();
@@ -133,7 +137,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     private long lastThud = -100;
     private boolean wasInWater;
     private int thudSeq;
-    private boolean thudded, shook;
+    private boolean thudded, shook, rushed;
     // гравцю: попередній і теперішній поворот (плавно між тіками)
     public final Quaternionf prevQ = new Quaternionf(), curQ = new Quaternionf();
     private boolean gotQ;
@@ -167,10 +171,30 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         entityData.define(DATA_GLIDE, new CompoundTag());
         entityData.define(DATA_HOLDER, -1);
         entityData.define(DATA_DRAG, new CompoundTag());
+        entityData.define(DATA_HINGE, new CompoundTag());
     }
 
     private void syncQ() {
         entityData.set(DATA_Q, new Quaternionf((float) body.q.x, (float) body.q.y, (float) body.q.z, (float) body.q.w));
+    }
+
+    private void syncHinge() {
+        if (body.hinged != entityData.get(DATA_HINGE).isEmpty()) return;
+        CompoundTag t = new CompoundTag();
+        if (body.hinged) {
+            t.putDouble("X", body.pivot.x);
+            t.putDouble("Y", body.pivot.y);
+            t.putDouble("Z", body.pivot.z);
+            t.putFloat("DX", (float) body.fallDir.x);
+            t.putFloat("DZ", (float) body.fallDir.z);
+            t.putFloat("H", (float) body.hingeHalf);
+        }
+        entityData.set(DATA_HINGE, t);
+    }
+
+    /** Гравцю: зруб, за який ще тримається (порожньо — уже відірвалось) */
+    public CompoundTag hingeClient() {
+        return entityData.get(DATA_HINGE);
     }
 
     void syncRope() {
@@ -260,6 +284,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             body.pos.set(getX(), getY(), getZ());
             body.updateWorld();
             shedLeaves();
+            if (kind == TREE) net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT, () -> () ->
+                    com.gigongibus.hungrycows.client.TreeFall.tick(this));
             return;
         }
         if (leaving > 0) { if (--leaving == 0) discard(); return; }
@@ -480,8 +506,15 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         if (b.pos.y < level.getMinBuildHeight() - 32) { discard(); return; }
         setPos(b.pos.x, b.pos.y, b.pos.z);
         syncQ();
-        if (b.hinged && tickCount % CREAK_EVERY == 0)                 // тріщить волокно в зарубці
-            level.playSound(null, BlockPos.containing(b.pivot.x, b.pivot.y, b.pivot.z), com.gigongibus.hungrycows.ModSounds.CREAK.get(), SoundSource.BLOCKS, 1F, 0.6F + level.random.nextFloat() * 0.2F);
+        syncHinge();
+        if (b.hinged && level.random.nextInt(CREAK_EVERY) == 0)       // тріщать волокна в зарубці — не рівно, як годинник, а як попало
+            level.playSound(null, BlockPos.containing(b.pivot.x, b.pivot.y, b.pivot.z), com.gigongibus.hungrycows.ModSounds.CREAK.get(), SoundSource.BLOCKS, 0.8F, 0.6F + level.random.nextFloat() * 0.3F);
+        if (kind == TREE && !rushed && b.leafMass > 0 && b.w.length() > RUSH_FROM && b.rot.get(1, 1) < RUSH_TILT) {     // крона розтинає повітря
+            rushed = true;
+            Vector3d c = b.comWorld(new Vector3d());
+            level.playSound(null, BlockPos.containing(c.x, c.y, c.z), com.gigongibus.hungrycows.ModSounds.RUSH.get(), SoundSource.BLOCKS, b.mass > com.gigongibus.hungrycows.fell.Felling.GIANT_MASS ? 3F : 1.8F,
+                    b.mass > com.gigongibus.hungrycows.fell.Felling.GIANT_MASS ? 0.75F : 1F);
+        }
         if (kind == TREE && tickCount % 8 == 0 && b.w.length() > 0.25 && b.leafMass > 0) {   // крона шумить у польоті
             Vector3d c = b.comWorld(new Vector3d());
             level.playSound(null, BlockPos.containing(c.x, c.y, c.z), SoundEvents.GRASS_BREAK, SoundSource.BLOCKS,
@@ -848,11 +881,18 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         }
         if (ground != null && energy > Dents.ENERGY && denting == 0) denting = Dents.TICKS;
         float vol = (float) Math.min(3, 0.3 + energy / 25);           // Fij «гупає» (було / 40)
-        if (body.mass >= 3) {
+        boolean first = body.mass >= SHAKES && energy > 20 && !shook;
+        if (first) {                                                  // гупнуло: справжній гуркіт упалого дерева (Fij, 1.01, з відео)
+            boolean giant = body.mass > com.gigongibus.hungrycows.fell.Felling.GIANT_MASS;
+            level.playSound(null, pos, (giant ? com.gigongibus.hungrycows.ModSounds.CRASH_BIG : com.gigongibus.hungrycows.ModSounds.CRASH).get(), SoundSource.BLOCKS,
+                    giant ? 5F : body.mass > 4 ? 3F : 1.6F, 0.92F + level.random.nextFloat() * 0.14F);
+            level.playSound(null, pos, SoundEvents.GENERIC_BIG_FALL, SoundSource.BLOCKS, vol, 0.5F);
+        } else if (body.mass >= 3) {
             level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.CRACK.get(), SoundSource.BLOCKS, vol, 0.6F);
             level.playSound(null, pos, SoundEvents.GENERIC_BIG_FALL, SoundSource.BLOCKS, vol, 0.5F);
         }
-        if (body.mass >= 3) level.playSound(null, pos, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, Math.min(1.5F, vol + 0.3F), 0.5F);
+        if (first) { }
+        else if (body.mass >= 3) level.playSound(null, pos, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, Math.min(1.5F, vol + 0.3F), 0.5F);
         else if (body.mass >= DULL) level.playSound(null, pos, SoundEvents.GENERIC_BIG_FALL, SoundSource.BLOCKS, vol, 0.6F);   // і одна колода — тонна: глухо
         if (body.mass < 3) level.playSound(null, pos, com.gigongibus.hungrycows.ModSounds.KNOCK.get(), SoundSource.BLOCKS, Math.min(1.5F, vol + 0.3F), 0.9F + level.random.nextFloat() * 0.25F);
         if (!thudded && energy > 15) {
@@ -867,6 +907,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     /** Упало у воду: сплеск (гучніше від важчого) і бризки вздовж частин, що у воді */
     private void splash(ServerLevel level) {
         float vol = (float) Math.min(2, 0.4 + body.mass / 10);
+        if (body.mass >= BIG_SPLASH_MASS && body.v.length() > BIG_SPLASH_SPEED)
+            level.playSound(null, blockPosition(), com.gigongibus.hungrycows.ModSounds.SPLASH.get(), SoundSource.BLOCKS, 3F, body.mass > com.gigongibus.hungrycows.fell.Felling.GIANT_MASS ? 0.85F : 1.05F);
         level.playSound(null, blockPosition(), SoundEvents.GENERIC_SPLASH, SoundSource.BLOCKS, vol, body.mass > 3 ? 0.6F : 1.1F);
         Vector3d c = new Vector3d();
         int n = 0;
@@ -1173,7 +1215,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             if (n > 0) c.div(n);
             float s = entityData.get(DATA_THUD) % 1000 / 100F;
             net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT, () -> () ->
-                    com.gigongibus.hungrycows.client.TreeShakeClient.thud(c.x, c.y, c.z, s));
+                    { com.gigongibus.hungrycows.client.TreeShakeClient.thud(c.x, c.y, c.z, s); com.gigongibus.hungrycows.client.TreeFall.impact(this, s); });
         }
     }
 

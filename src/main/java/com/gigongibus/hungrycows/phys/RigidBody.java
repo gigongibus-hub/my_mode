@@ -39,6 +39,9 @@ public final class RigidBody {
     public boolean falling;                             // дерево падає вперше: крона гасить перекид через себе (`PhysicsWorld.settleCrown`)
     double kickOmega;
     int hingeTicks;
+    // зруб поволі відкривається (Fij, 1.01, відео): скільки це триває, до якого нахилу, скільки вже минуло, ривок від тріснутого волокна
+    public double openFor, openTo, hingeHalf = 0.5;
+    double openTime, jerk;
 
     // зв'язки між частинами (де можна зламатися)
     int[] ea = new int[0], eb = new int[0];
@@ -63,6 +66,10 @@ public final class RigidBody {
         hingeRelease = o.hingeRelease;
         kickOmega = o.kickOmega;
         hingeTicks = o.hingeTicks;
+        openFor = o.openFor;
+        openTo = o.openTo;
+        openTime = o.openTime;
+        hingeHalf = o.hingeHalf;
     }
 
     public RigidBody() {

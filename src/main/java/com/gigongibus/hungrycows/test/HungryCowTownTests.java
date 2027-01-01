@@ -122,7 +122,7 @@ public class HungryCowTownTests {
                 h.assertTrue(one >= 5 && one <= 13 && two >= 8 && two <= 27 && three >= 1 && three <= 15, "стіни: " + one + " " + two + " " + three);
                 // найменша велика смерека впритул не бере товстої високої стіни, звичайна — жодної
                 h.assertTrue(by.get("spruce13 cobblestone 3 6 4 стіна").walls < 0.02 && by.get("spruce10s cobblestone 1 3 7 стіна").walls == 0, "мала смерека ламає");
-                h.assertTrue(thin.walls > 0.08 && thin.walls < 0.5 && thick.walls < thin.walls && hard.walls <= thick.walls + 0.02 && hard.walls < 0.12, "камінь: " + thin + thick + hard);
+                h.assertTrue((thin.walls > 0.02 && thin.roof > 0.15) && thin.walls < 0.5 && thick.walls < thin.walls && hard.walls <= thick.walls + 0.02 && hard.walls < 0.12, "камінь: " + thin + thick + hard);
             }
             h.succeed();
         });

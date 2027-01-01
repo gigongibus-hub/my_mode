@@ -30,6 +30,13 @@ public final class ModSounds {
     public static final RegistryObject<SoundEvent> CRACK = sound("wood.crack");           // сильний тріск: стовбур ламається
     public static final RegistryObject<SoundEvent> CREAK = sound("wood.creak");           // потріскують волокна
     public static final RegistryObject<SoundEvent> KNOCK = sound("wood.knock");           // шматок стукнув об шматок
+    // дерево падає (Fij, 1.01 — вирізано з його відео, `tools/make_fall_sounds.py`)
+    public static final RegistryObject<SoundEvent> FALL = sound("wood.fall");             // волокна рвуться, зруб відкривається
+    public static final RegistryObject<SoundEvent> FALL_BIG = sound("wood.fall_big");     // те саме у велетня: довше й нижче
+    public static final RegistryObject<SoundEvent> RUSH = sound("tree.rush");             // крона летить крізь повітря
+    public static final RegistryObject<SoundEvent> CRASH = sound("wood.crash");           // гупнуло
+    public static final RegistryObject<SoundEvent> CRASH_BIG = sound("wood.crash_big");   // гупнув велетень
+    public static final RegistryObject<SoundEvent> SPLASH = sound("tree.splash");         // упало у воду
     // природа (лише в грі гравця — `client/NatureSounds`)
     public static final RegistryObject<SoundEvent> BIRD = sound("nature.bird");
     public static final RegistryObject<SoundEvent> CRICKET = sound("nature.cricket");

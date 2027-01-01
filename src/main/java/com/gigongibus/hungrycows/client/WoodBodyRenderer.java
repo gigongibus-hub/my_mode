@@ -51,10 +51,11 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
             pose.rotateAround(rock, mid.x, mid.y, mid.z);
         }
         // лежить нерухомо — готовий малюнок із пам'яті відеокарти (`WoodMesh`), інакше — кожну грань щокадру
-        if (cells.length == 0 && shade.restTicks >= WoodMesh.AFTER_TICKS && WoodMesh.allowed()) {
+        if (cells.length == 0 && shade.restTicks >= WoodMesh.AFTER_TICKS && WoodMesh.allowed() && !TreeFall.bending(e)) {
             WoodMesh.draw(e, shade.stamp, q, pose, (own, b) -> parts(e, q, origin, cells, axes, whole, gl, own, b, shade, new ArrayList<>()));
             seams(e, q, origin, pose, buf, cuts);
         } else parts(e, q, origin, cells, axes, whole, gl, pose, buf, shade, cuts);
+        TreeFall.fibres(e, q, origin, pose, buf);
         pose.popPose();
         for (Runnable r : cuts) r.run();
         rope(e, partial, pose, buf, q, origin);
@@ -94,6 +95,7 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
     private static void parts(WoodBodyEntity e, Quaternionf q, net.minecraft.world.phys.Vec3 origin, long[] cells, byte[] axes, Quaternionf whole, float gl,
                               PoseStack pose, MultiBufferSource buf, BodyLight shade, List<Runnable> cuts) {
         BodyLight.Lit lit = shade.new Lit();
+        TreeFall.Shape bend = cells.length == 0 ? TreeFall.shape(e) : null;   // стовбур у падінні гнеться, верхівка відстає
         // за видом малювання (колоди, листя…): гра закінчує один вид, щойно почато інший
         java.util.Map<RenderType, List<Runnable>> blocks = new java.util.LinkedHashMap<>();
         for (int i = 0; i < e.body.parts.size(); i++) {
@@ -102,7 +104,12 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
             Vector3f wc = q.transform(new Vector3f((float) p.c.x, (float) p.c.y, (float) p.c.z));
             Quaternionf turn = q;
             pose.pushPose();
-            pose.mulPose(q);
+            if (bend != null) {
+                turn = bend.turn(p, q, wc);                           // і зсуває wc — середину частини
+                Vector3f own = turn.transform(new Vector3f((float) p.c.x, (float) p.c.y, (float) p.c.z));
+                pose.translate(wc.x - own.x, wc.y - own.y, wc.z - own.z);
+            }
+            pose.mulPose(turn);
             if (p.kind == Part.PIECE) {
                 if (whole != null && gl > 0 && i < cells.length && axes[i] != 3) {         // обрубок стає блоком разом зі стовбуром
                     Quaternionf end = whole;

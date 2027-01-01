@@ -433,5 +433,86 @@
         "name": "minecraft:mob/parrot/fly8"
       }
     ]
+  },
+  "wood.fall": {
+    "subtitle": "subtitles.hungrycows.fall",
+    "sounds": [
+      {
+        "name": "hungrycows:fall/groan1"
+      },
+      {
+        "name": "hungrycows:fall/groan2"
+      },
+      {
+        "name": "hungrycows:fall/groan3"
+      }
+    ]
+  },
+  "wood.fall_big": {
+    "subtitle": "subtitles.hungrycows.fall",
+    "sounds": [
+      {
+        "name": "hungrycows:fall/big1"
+      },
+      {
+        "name": "hungrycows:fall/big1"
+      },
+      {
+        "name": "hungrycows:fall/big2"
+      }
+    ]
+  },
+  "tree.rush": {
+    "subtitle": "subtitles.hungrycows.rush",
+    "sounds": [
+      {
+        "name": "hungrycows:fall/rush1"
+      },
+      {
+        "name": "hungrycows:fall/rush1",
+        "pitch": 0.9
+      }
+    ]
+  },
+  "wood.crash": {
+    "subtitle": "subtitles.hungrycows.crash",
+    "sounds": [
+      {
+        "name": "hungrycows:fall/crash1"
+      },
+      {
+        "name": "hungrycows:fall/crash1",
+        "pitch": 0.92
+      },
+      {
+        "name": "hungrycows:fall/crash2"
+      },
+      {
+        "name": "hungrycows:fall/crash2",
+        "pitch": 0.92
+      }
+    ]
+  },
+  "wood.crash_big": {
+    "subtitle": "subtitles.hungrycows.crash",
+    "sounds": [
+      {
+        "name": "hungrycows:fall/crash_big1"
+      },
+      {
+        "name": "hungrycows:fall/crash_big2"
+      },
+      {
+        "name": "hungrycows:fall/crash_big3"
+      }
+    ]
+  },
+  "tree.splash": {
+    "subtitle": "subtitles.hungrycows.splash",
+    "sounds": [
+      {
+        "name": "hungrycows:fall/splash1"
+      }
+    ]
   }
 }
