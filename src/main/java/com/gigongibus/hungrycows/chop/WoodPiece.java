@@ -42,6 +42,14 @@ public final class WoodPiece {
         return (sanded >> d.get3DDataValue() & 1) != 0;
     }
 
+    /**
+     * Бік d — середина більшого дерева: там до шматка прилягає (чи прилягала) решта того самого стовбура, тож видно свіже дерево, а не кору (Fij, 1.01).
+     * Той самий біт, що й у прошліфованого: шліфують лише палички в піксель завтовшки
+     */
+    public boolean inside(Direction d) {
+        return isSanded(d) && (sx > 1 ? 1 : 0) + (sy > 1 ? 1 : 0) + (sz > 1 ? 1 : 0) > 1;
+    }
+
     public int sandedSides() {
         return Integer.bitCount(sanded & 63);
     }
@@ -347,7 +355,10 @@ public final class WoodPiece {
         a.notch = b.notch = 0;
         a.fromMove = b.fromMove = null;
         a.notchAxis = b.notchAxis = a.notchAt = b.notchAt = -1;
-        return new WoodPiece[]{ a.tight(), b.tight() };
+        a = a.tight();
+        b = b.tight();
+        for (WoodPiece p : new WoodPiece[]{ a, b }) if (size(Direction.Axis.X) * size(Direction.Axis.Y) * size(Direction.Axis.Z) > FULL && p.volume() <= FULL) p.sanded = 0;   // з середини стовбура — ще не шліфоване
+        return new WoodPiece[]{ a, b };
     }
 
     // ---------- вирізане зубилом ----------
@@ -396,7 +407,10 @@ public final class WoodPiece {
     public java.util.List<WoodPiece> carved(java.util.List<int[]> cells) { return carved(cells, 0); }
 
     /** …slant ≠ 0 — не вибрати, а зрізати навскіс з цих боків */
-    public java.util.List<WoodPiece> carved(java.util.List<int[]> cells, int slant) {
+    public java.util.List<WoodPiece> carved(java.util.List<int[]> cells, int slant) { return carved(cells, slant, false); }
+
+    /** …whole — шматок є частиною більшого дерева: лишається на своєму місці, навіть коли з нього вибрано цілий бік */
+    public java.util.List<WoodPiece> carved(java.util.List<int[]> cells, int slant, boolean whole) {
         WoodPiece all = copy();
         all.dug = Dig.with(dug, sx, sy, sz, cells, slant);
         all.snow = false;
@@ -430,8 +444,9 @@ public final class WoodPiece {
             for (int c = 0; c < n; c++) if (part[c] != 0 && part[c] != i + 1) g.set(c);      // зрубане сокирою вирізаним не рахуємо — інакше край став би східцями
             WoodPiece p = all.copy();
             if (!g.isEmpty()) p.dug = all.dug == null ? Dig.of(sx, sy, sz, g, java.util.stream.IntStream.empty()) : all.dug.without(g);
-            out.add(p.tight());
+            out.add(p);
         }
+        if (!whole || out.size() != 1) out.replaceAll(WoodPiece::tight);
         if (out.size() != 1 || out.get(0).volume() != n) for (WoodPiece p : out) p.garden = null;      // розпалось чи стало меншим — земля висиплеться
         return out;
     }

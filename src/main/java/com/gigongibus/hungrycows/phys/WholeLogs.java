@@ -36,7 +36,7 @@ final class WholeLogs {
 
     private static Seg seg(Part p, Direction.Axis axis) {
         WoodPiece w = p.gone || p.leaf ? null : BodyChop.pieceOf(p);
-        if (w == null || w.grain != axis || w.notch > 0 || w.sanded != 0 || w.dug != null) return null;
+        if (w == null || w.grain != axis || w.notch > 0 || w.dug != null) return null;
         int bark = 0;
         for (Direction d : Direction.values()) {
             byte f = w.faces[d.get3DDataValue()];

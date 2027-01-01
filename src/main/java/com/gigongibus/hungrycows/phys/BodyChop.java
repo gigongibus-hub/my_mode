@@ -267,18 +267,47 @@ public final class BodyChop {
             rebuild(level, e, index, left, cell, axis, 0, false);
             return;
         }
-        replace(e, index, left.get(0), cell, was.snow);
-        com.gigongibus.hungrycows.ModNetwork.CHANNEL.send(net.minecraftforge.network.PacketDistributor.TRACKING_ENTITY.with(() -> e),
-                new com.gigongibus.hungrycows.chop.Chiseling.BodyPiece(e.getId(), index, left.get(0).save()));
+        carved(e, java.util.Map.of(index, left.get(0)));
     }
 
-    /** Замінити частину шматком w на тому самому місці (сервер і гра гравця) */
-    public static void replace(WoodBodyEntity e, int index, WoodPiece w, Vector3d cell, byte snow) {
-        Part p = Part.piece(w, cell);
-        p.snow = snow;
-        e.body.parts.set(index, p);
+    /** Кілька частин дерева вирізано одним ударом; межі кожної ті самі */
+    public static void carved(WoodBodyEntity e, java.util.Map<Integer, WoodPiece> now) {
+        replace(e, now);
+        java.util.Map<Integer, net.minecraft.nbt.CompoundTag> tags = new java.util.HashMap<>();
+        now.forEach((i, w) -> tags.put(i, w.save()));
+        com.gigongibus.hungrycows.ModNetwork.CHANNEL.send(net.minecraftforge.network.PacketDistributor.TRACKING_ENTITY.with(() -> e),
+                new com.gigongibus.hungrycows.chop.Chiseling.BodyPiece(e.getId(), tags));
+    }
+
+    /** Замінити частини шматками на тих самих місцях (сервер і гра гравця) */
+    public static void replace(WoodBodyEntity e, java.util.Map<Integer, WoodPiece> now) {
+        now.forEach((i, w) -> {
+            if (i < 0 || i >= e.body.parts.size()) return;
+            Part was = e.body.parts.get(i), p = Part.piece(w, cellOf(was));
+            p.snow = was.snow;
+            p.gone = was.gone;
+            e.body.parts.set(i, p);
+        });
         e.body.recompute();
         e.clientMesh = e.clientLight = null;
+    }
+
+    /** Частини, що міцно тримаються за частину i (гранню, не розруб), крім skip */
+    public static List<Integer> attached(RigidBody b, int i, boolean[] skip) {
+        List<Integer> l = new ArrayList<>();
+        Part p = b.parts.get(i);
+        for (int k = 0; k < b.parts.size(); k++) {
+            Part o = b.parts.get(k);
+            if (k == i || skip[k] || o.gone || o.leaf) continue;
+            int over = 0;
+            boolean apart = false;
+            for (int a = 0; a < 3; a++) {
+                double gap = Math.abs(p.c(a) - o.c(a)) - p.h(a) - o.h(a);
+                if (gap > 0.02) apart = true; else if (gap < -0.02) over++;
+            }
+            if (!apart && over > 1 && !RigidBody.severed(p, o)) l.add(k);
+        }
+        return l;
     }
 
     /**

@@ -58,5 +58,8 @@ public final class ModNetwork {
         // скалка в пальці (Fij, 27.12)
         CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.axe.Splinter.Packet.class, com.gigongibus.hungrycows.axe.Splinter.Packet::encode,
                 com.gigongibus.hungrycows.axe.Splinter.Packet::decode, com.gigongibus.hungrycows.axe.Splinter.Packet::handle);
+        // котрі блоки — одне дерево, для рамки зубила (Fij, 1.01)
+        CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.chop.Hollow.Shown.class, com.gigongibus.hungrycows.chop.Hollow.Shown::encode,
+                com.gigongibus.hungrycows.chop.Hollow.Shown::decode, com.gigongibus.hungrycows.chop.Hollow.Shown::handle);
     }
 }

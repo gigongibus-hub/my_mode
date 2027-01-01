@@ -16,14 +16,24 @@ public final class DugMesh {
 
     public static float LAP = 0.015F;            // прямокутники на волосинку більші — щоб на стиках не блимали точки
 
+    public static final float HIDE = 0.05F;      // на стільки (пікс.) коротший бік, схований між двома частинами дерева
+
     /** v — кути від нижнього кута шматка; inner — стінка чи дно вирізаного, а не зовнішній бік */
     public record Quad(Direction d, float[][] v, boolean inner, Direction other) {       // other — навскісна грань: другий бік, куди вона дивиться
         /** Затінення: навскісна — посередині між двома боками */
         float shade(boolean own) { return other == null ? DugMesh.shade(d, own) : (DugMesh.shade(d, own) + DugMesh.shade(other, own)) / 2; }
 
-        float[][] on(WoodPiece w) {
+        /** hide — бік між двома частинами одного дерева: край ледь коротший за шматок, інакше крізь кору світилась би тонка риска */
+        float[][] on(WoodPiece w, boolean hide) {
             float[][] o = new float[4][];
-            for (int i = 0; i < 4; i++) o[i] = new float[]{ v[i][0] + w.x, v[i][1] + w.y, v[i][2] + w.z };
+            int[] s = { w.sx, w.sy, w.sz }, at = { w.x, w.y, w.z };
+            for (int i = 0; i < 4; i++) {
+                o[i] = v[i].clone();
+                for (int a = 0; a < 3; a++) {
+                    if (hide && a != d.getAxis().ordinal()) o[i][a] = Math.max(HIDE, Math.min(s[a] - HIDE, o[i][a]));
+                    o[i][a] += at[a];
+                }
+            }
             return o;
         }
     }

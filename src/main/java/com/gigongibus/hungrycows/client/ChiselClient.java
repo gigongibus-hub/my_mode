@@ -5,6 +5,7 @@ import com.gigongibus.hungrycows.ModNetwork;
 import com.gigongibus.hungrycows.carve.ChiselItem;
 import com.gigongibus.hungrycows.chop.Chiseling;
 import com.gigongibus.hungrycows.chop.Chopping;
+import com.gigongibus.hungrycows.chop.Hollow;
 import com.gigongibus.hungrycows.chop.WoodPiece;
 import com.gigongibus.hungrycows.phys.BodyChop;
 import com.gigongibus.hungrycows.phys.BodyCollision;
@@ -100,9 +101,31 @@ public final class ChiselClient {
 
     /** Що зніме удар; порожньо — глибше не дістає (дерево, що стоїть) */
     private static List<int[]> cells(Minecraft mc, Aim a) {
-        if (a.pos == null || Chiseling.living(mc.level, a.pos) == null) return Chiseling.cells(mc.player.getMainHandItem(), a.piece, a.cut);
+        if (a.pos == null || Chiseling.living(mc.level, a.pos) == null) {
+            int wall = Hollow.wall(mc.player.getMainHandItem(), a.piece);
+            return wall > 0 ? middle(mc, a, wall) : Chiseling.cells(a.piece, a.cut);
+        }
         List<int[]> l = Chiseling.cells(a.piece, a.cut);
         return Chiseling.reachable(mc.level, a.pos, a.piece, l).stream().map(c -> new int[]{ c[4], c[5], c[6] }).toList();
+    }
+
+    private static List<Object> middleOf = List.of();    // для чого пораховано `middle`: рамка малюється щокадру, а ціле дерево рахувати довго
+    private static List<int[]> middle = List.of();
+
+    /** Середина всього дерева (`/hungrycows hollow`) — два протилежні кути того, що зніметься, від кута шматка під прицілом */
+    private static List<int[]> middle(Minecraft mc, Aim a, int wall) {
+        List<Hollow.Member> all = a.body != null ? Hollow.of(a.body.body, a.cut.index()) : Hollow.seen(mc.level, a.pos, a.cut.index(), a.piece);
+        Direction open = Hollow.open(all, a.cut);
+        List<Object> key = new java.util.ArrayList<>(List.of(wall, open == null ? 0 : open));
+        for (Hollow.Member m : all) key.addAll(List.of(m.x(), m.y(), m.z(), m.w().sx, m.w().sy, m.w().sz, m.w().garden == null, m.w().dug == null ? 0 : m.w().dug));
+        if (key.equals(middleOf)) return middle;
+        int[] mn = { Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE }, mx = { Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE };
+        for (Hollow.Member m : all) for (int[] c : Hollow.cells(all, m, wall, open)) {
+            int[] at = { m.x() + c[0], m.y() + c[1], m.z() + c[2] };
+            for (int i = 0; i < 3; i++) { mn[i] = Math.min(mn[i], at[i]); mx[i] = Math.max(mx[i], at[i]); }
+        }
+        middleOf = key;
+        return middle = mn[0] > mx[0] ? List.of() : List.of(mn, mx);
     }
 
     private static Vec3 local(WoodBodyEntity e, Vec3 v) {
@@ -181,7 +204,7 @@ public final class ChiselClient {
         Aim a = aim(mc);
         if (a == null) return;
         // рамка — навколо того, що справді зніметься
-        double[] mn = { 99, 99, 99 }, mx = { -99, -99, -99 };
+        double[] mn = { 1e9, 1e9, 1e9 }, mx = { -1e9, -1e9, -1e9 };
         int[] base = { a.piece.x, a.piece.y, a.piece.z };
         for (int[] c : cells(mc, a)) for (int i = 0; i < 3; i++) {
             mn[i] = Math.min(mn[i], base[i] + c[i]);
@@ -202,8 +225,9 @@ public final class ChiselClient {
             pose.translate(c.x, c.y, c.z);
         } else pose.translate(a.pos.getX() - cam.x, a.pos.getY() - cam.y, a.pos.getZ() - cam.z);
         var buf = mc.renderBuffers().bufferSource();
-        int[] one = Chiseling.cells(a.piece, a.cut).get(0);
-        int have = a.piece.slant(one[0], one[1], one[2]), will = Chiseling.slant(a.piece, a.cut, one);
+        List<int[]> blade = Chiseling.cells(a.piece, a.cut);
+        int[] one = blade.isEmpty() ? new int[3] : blade.get(0);
+        int have = blade.isEmpty() ? 0 : a.piece.slant(one[0], one[1], one[2]), will = blade.isEmpty() ? 0 : Chiseling.slant(a.piece, a.cut, one);
         if (a.cut.nu() * a.cut.nv() == 1 && (have != 0 || will != 0))          // половинка: та, що зніметься
             wedge(pose, buf.getBuffer(RenderType.lines()), new double[]{ base[0] + one[0], base[1] + one[1], base[2] + one[2] }, have != 0 ? have : (will & 21) << 1 | will >> 1 & 21, have != 0 ? null : a.cut);
         else LevelRenderer.renderLineBox(pose, buf.getBuffer(RenderType.lines()), new AABB(mn[0] / 16, mn[1] / 16, mn[2] / 16, mx[0] / 16, mx[1] / 16, mx[2] / 16),
@@ -254,8 +278,9 @@ public final class ChiselClient {
     /** Частину тіла вирізали (сервер сказав) */
     public static void onPiece(Chiseling.BodyPiece m) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || !(mc.level.getEntity(m.entity()) instanceof WoodBodyEntity e) || m.index() < 0 || m.index() >= e.body.parts.size()) return;
-        var p = e.body.parts.get(m.index());
-        BodyChop.replace(e, m.index(), WoodPiece.load(m.piece()), BodyChop.cellOf(p), p.snow);
+        if (mc.level == null || !(mc.level.getEntity(m.entity()) instanceof WoodBodyEntity e)) return;
+        java.util.Map<Integer, WoodPiece> now = new java.util.HashMap<>();
+        m.pieces().forEach((i, t) -> now.put(i, WoodPiece.load(t)));
+        BodyChop.replace(e, now);
     }
 }

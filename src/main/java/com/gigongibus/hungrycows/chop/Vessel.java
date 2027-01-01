@@ -186,6 +186,25 @@ public final class Vessel {
     // ================= у світі =================
 
     /** Купи й колоди поваленого дерева, що ЗРОСЛИСЬ разом, — одна форма; окремо покладені шматки — щілина, крізь неї тече */
+    /** Сусідній блок b — те саме повалене дерево, що й шматок w у блоці a, і між ними не рубали: його шматок; null — ні */
+    static WoodPiece joined(ServerLevel l, BlockPos a, WoodPiece w, BlockPos b, Direction d) {
+        if (d == null || !l.isLoaded(b) || !whole(w, d)) return null;
+        FallenLogs logs = FallenLogs.get(l);
+        if (!logs.isFallen(l, a) || !logs.isFallen(l, b)) return null;
+        if (l.getBlockEntity(b) instanceof WoodPileBlockEntity pile) {
+            for (WoodPiece o : pile.pieces()) if (o.grain == w.grain && o.wood.equals(w.wood) && whole(o, d.getOpposite())) return o;
+            return null;
+        }
+        WoodPiece o = Chopping.pieceOfLog(l.getBlockState(b));
+        return o != null && o.grain == w.grain && o.wood.equals(w.wood) ? o : null;
+    }
+
+    /** Шматок доходить до краю клітинки з боку d, і там його не рубали */
+    private static boolean whole(WoodPiece w, Direction d) {
+        int lo = w.pos(d.getAxis()), hi = lo + w.size(d.getAxis());
+        return (w.cut >> d.get3DDataValue() & 1) == 0 && (d.getAxisDirection() == Direction.AxisDirection.POSITIVE ? hi == WoodPiece.FULL : lo == 0);
+    }
+
     private static final class World implements Basin.Shape {
         private record Member(WoodPileBlockEntity pile, WoodPiece w) {}
         final Level level;
@@ -234,21 +253,8 @@ public final class Vessel {
 
         /** Сусідня клітинка b — те саме дерево: обидві з поваленого стовбура, волокна ті самі й між ними не рубали */
         private Member joined(BlockPos a, WoodPiece w, BlockPos b, Direction d) {
-            if (d == null || !(level instanceof ServerLevel l) || !l.isLoaded(b) || !whole(w, d)) return null;
-            FallenLogs logs = FallenLogs.get(l);
-            if (!logs.isFallen(l, a) || !logs.isFallen(l, b)) return null;
-            if (l.getBlockEntity(b) instanceof WoodPileBlockEntity pile) {
-                for (WoodPiece o : pile.pieces()) if (o.grain == w.grain && o.wood.equals(w.wood) && whole(o, d.getOpposite())) return new Member(pile, o);
-                return null;
-            }
-            WoodPiece o = Chopping.pieceOfLog(l.getBlockState(b));
-            return o != null && o.grain == w.grain && o.wood.equals(w.wood) ? new Member(null, o) : null;
-        }
-
-        /** Шматок доходить до краю клітинки з боку d, і там його не рубали */
-        private static boolean whole(WoodPiece w, Direction d) {
-            int lo = w.pos(d.getAxis()), hi = lo + w.size(d.getAxis());
-            return (w.cut >> d.get3DDataValue() & 1) == 0 && (d.getAxisDirection() == Direction.AxisDirection.POSITIVE ? hi == WoodPiece.FULL : lo == 0);
+            WoodPiece o = level instanceof ServerLevel l ? Vessel.joined(l, a, w, b, d) : null;
+            return o == null ? null : new Member(level.getBlockEntity(b) instanceof WoodPileBlockEntity pile ? pile : null, o);
         }
 
         @Override

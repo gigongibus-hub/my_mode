@@ -70,7 +70,7 @@ public final class SnowShape {
     public static List<Face> snow(com.gigongibus.hungrycows.chop.WoodPiece w, Direction up, List<Direction> over) {
         if (w.plain()) return flat(new float[]{ w.x, w.y, w.z }, new float[]{ w.x + w.sx, w.y + w.sy, w.z + w.sz }, up, over);
         List<float[][]> q = new ArrayList<>();
-        if (w.carve == null) for (DugMesh.Quad f : DugMesh.of(w)) q.add(f.on(w));
+        if (w.carve == null) for (DugMesh.Quad f : DugMesh.of(w)) q.add(f.on(w, false));
         else for (Cut c : cuts(w)) for (CarvedLog.Quad f : c.mesh) q.add(new float[][]{ c.of.point(w, f.v()[0]), c.of.point(w, f.v()[1]), c.of.point(w, f.v()[2]), c.of.point(w, f.v()[3]) });
         return rough(q, new int[]{ w.x, w.y, w.z }, new int[]{ w.x + w.sx, w.y + w.sy, w.z + w.sz }, up, over, up.getAxis() == w.grain);
     }

@@ -158,7 +158,8 @@ public class HungryCowChiselTests {
             h.assertTrue(pieces.size() == 1 && left == 4096 - in * in * (16 - wall) && bottom, f + ", стінка " + wall + ": лишилось " + left);
             h.assertTrue(tool.getDamageValue() == Chiseling.WEAR && !Chiseling.strike(h.getLevel(), p, pos, cut), "удруге різати нічого");
             WoodPiece small = new WoodPiece(0, 0, 0, 2, 5, 9, Direction.Axis.Y);
-            h.assertTrue(Chiseling.cells(tool, small, down(small, 0, 1, 4, (ChiselItem) tool.getItem(), false)).isEmpty(), "замалий шматок");
+var alone = new com.gigongibus.hungrycows.chop.Hollow.Member(0, null, small, 0, 0, 0);
+            h.assertTrue(com.gigongibus.hungrycows.chop.Hollow.cells(List.of(alone), alone, wall, Direction.UP).isEmpty(), "замалий шматок");
         }
         h.succeed();
     }
@@ -450,6 +451,92 @@ public class HungryCowChiselTests {
         int east = 1 << Direction.SOUTH.get3DDataValue() | 1 << Direction.EAST.get3DDataValue();
         LOG.info("[тест] slantedCut: дерево й гілка {} (треба {})", got, east);
         h.assertTrue(got.toString().equals(east + " " + east + " "), "дерево: " + got);
+        h.succeed();
+    }
+
+    private static int wood(WoodPiece r) {
+        int n = 0;
+        for (int y = 0; y < r.sy; y++) for (int z = 0; z < r.sz; z++) for (int x = 0; x < r.sx; x++) if (r.wood(x, y, z)) n++;
+        return n;
+    }
+
+    // Товстий стовбур 2 × 2 завдовжки 20 пікс. — 8 частин (16 + 4), але дерево одне: середину вибирає всю, стінки лише зовні, всередині не кора (Fij, 1.01)
+    @GameTest(template = "arena", batch = "chisel_whole", timeoutTicks = 100)
+    public static void hollowWholeTrunk(GameTestHelper h) {
+        TestWorld.calm(h);
+        var p = player(h, ((ChiselItem) Carving.CHISEL.get()).hollowing(1));
+        ChiselItem item = (ChiselItem) p.getMainHandItem().getItem();
+        for (int k = 0; k < 3; k++) {                        // з довшого кінця, з коротшого, збоку
+            var b = new com.gigongibus.hungrycows.phys.RigidBody();
+            for (int x = 0; x < 2; x++) for (int z = 0; z < 2; z++) {
+                b.parts.add(com.gigongibus.hungrycows.phys.Part.log(Blocks.SPRUCE_LOG.defaultBlockState(), new org.joml.Vector3d(x, 0, z), null));
+                WoodPiece end = WoodPiece.whole(Direction.Axis.Y, true, false, "spruce");
+                end.sy = 4;
+                b.parts.add(com.gigongibus.hungrycows.phys.Part.piece(end, new org.joml.Vector3d(x, 1, z)));
+            }
+            Vec3 o = Vec3.atLowerCornerOf(h.absolutePos(new BlockPos(3 + k * 4, 2, 6)));
+            b.pos.set(o.x, o.y, o.z);
+            b.recompute();
+            double mass = b.mass;
+            var e = new WoodBodyEntity(h.getLevel(), b, WoodBodyEntity.PIECE);
+            h.getLevel().addFreshEntity(e);
+            p.setPos(o.add(1, 0, -1));
+            Direction f = k == 0 ? Direction.DOWN : k == 1 ? Direction.UP : Direction.NORTH;
+            int part = k == 1 ? 1 : 0;                       // знизу і збоку — ціла колода, згори — короткий шматок
+            WoodPiece w = com.gigongibus.hungrycows.phys.BodyChop.pieceOf(b.parts.get(part));
+            int[] hit = k == 0 ? new int[]{ 8, 0, 8, f.get3DDataValue() } : k == 1 ? new int[]{ 8, 3, 8, f.get3DDataValue() } : new int[]{ 8, 8, 0, f.get3DDataValue() };
+            h.assertTrue(Chiseling.strike(h.getLevel(), p, e, Chiseling.cut(w, part, hit, 8.3, k == 1 ? 4 : 8.3, 8.3, item, false)), "удар " + f);
+            int left = 0, bark = 0;
+            for (var q : b.parts) {
+                h.assertTrue(q.piece != null, "частина лишилась цілою колодою");
+                left += wood(q.piece);
+                for (Direction d : Direction.values()) if (d.getAxis() != Direction.Axis.Y && q.piece.faces[d.get3DDataValue()] == WoodPiece.BARK && !q.piece.inside(d)) bark++;
+            }
+            int want = 32 * 32 * 20 - (k < 2 ? 30 * 30 * 19 : 30 * 18 * 31);
+            h.assertTrue(left == want && !e.isRemoved(), f + ": лишилось " + left + ", мало " + want);
+            h.assertTrue(bark == 16, "кора має бути лише зовні: " + bark);
+            h.assertTrue(Math.abs(b.mass / mass - want / (32.0 * 32 * 20)) < 0.01, "вага " + b.mass / mass);
+            // зсередини, по дальній стінці — нічого: протилежна не зникає
+            WoodPiece wall = b.parts.get(2).piece;
+            h.assertTrue(!Chiseling.strike(h.getLevel(), p, e, Chiseling.cut(wall, 2, new int[]{ 8, 8, 15, Direction.NORTH.get3DDataValue() }, 8.3, 8.3, 15, item, false)), "зсередини вирізалась стінка навпроти, " + f);
+            h.assertTrue(p.getMainHandItem().getDamageValue() == k + 1, "один удар — один знос");
+            e.discard();
+        }
+        h.succeed();
+    }
+
+    // Те саме блоками: повалений стовбур 2 × 2 × 2 — велика діжка, вода в ній одна; звичайне зубило на стику показує дерево, а не кору; поставлені руками — кожна окремо
+    @GameTest(template = "arena", batch = "chisel_whole", timeoutTicks = 100)
+    public static void hollowWholeBlocks(GameTestHelper h) {
+        TestWorld.calm(h);
+        var level = h.getLevel();
+        for (int k = 0; k < 2; k++) {
+            List<BlockPos> all = new ArrayList<>();
+            for (int i = 0; i < 8; i++) {
+                BlockPos at = new BlockPos(3 + k * 6 + (i & 1), 2 + (i >> 2), 11 + (i >> 1 & 1));
+                h.setBlock(at, Blocks.SPRUCE_LOG);
+                all.add(h.absolutePos(at));
+                if (k == 0) com.gigongibus.hungrycows.phys.FallenLogs.get(level).mark(h.absolutePos(at));
+            }
+            var p = player(h, ((ChiselItem) Carving.CHISEL.get()).hollowing(2));
+            BlockPos top = all.get(4);
+            p.setPos(Vec3.atBottomCenterOf(top).add(0, 0, -2));
+            WoodPiece w = Chiseling.targets(level, top).get(0);
+            h.assertTrue(Chiseling.strike(level, p, top, down(w, 0, 8, 8, (ChiselItem) p.getMainHandItem().getItem(), false)), "удар");
+            int left = 0;
+            for (BlockPos b : all) left += wood(com.gigongibus.hungrycows.chop.Hollow.pieces(level, b).get(0));
+            int want = k == 0 ? 32 * 32 * 32 - 28 * 28 * 30 : 7 * 4096 + 4096 - 12 * 12 * 14;
+            h.assertTrue(left == want, "стінки: " + left + ", мало " + want);
+            if (k == 1) break;
+            double in = 0;
+            for (int i = 0; i < 30; i++) {
+                p.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(net.minecraft.world.item.Items.WATER_BUCKET));
+                com.gigongibus.hungrycows.chop.Vessel.bucket(level, all.get(0), p, net.minecraft.world.InteractionHand.MAIN_HAND,
+                        new net.minecraft.world.phys.BlockHitResult(Vec3.atLowerCornerOf(all.get(0)).add(0.8, 0.125, 0.8), Direction.UP, all.get(0), false));
+            }
+            for (BlockPos b : all) for (var q : ((WoodPileBlockEntity) level.getBlockEntity(b)).pools) in += q.litres;
+            h.assertTrue(Math.abs(in - 300) < 1, "у діжці мало бути 300 л: " + in);
+        }
         h.succeed();
     }
 }

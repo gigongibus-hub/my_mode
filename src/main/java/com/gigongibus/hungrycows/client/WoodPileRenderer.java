@@ -208,6 +208,11 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         ResourceLocation[] rl = tex(w.wood);
         TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[w.anyBark() ? 2 : 3]) };
         for (Direction d : Direction.values()) {
+            if (w.inside(d)) {                                       // середина більшого дерева: як стінка вирізаного
+                lit.carved(level, d, turn);
+                face(vc, p, d, w, atlas.apply(FellingCutRenderer.fresh(w.wood)), DugMesh.shade(d, true), 0, false, lit);
+                continue;
+            }
             if (lit instanceof BlockLight b && !onEdge(w, d)) b.inner(d); else lit.face(level, d, turn);
             face(vc, p, d, w, w.isSanded(d) ? atlas.apply(FellingCutRenderer.fresh(w.wood)) : tex[Math.max(0, Math.min(2, w.faces[d.get3DDataValue()]))], 1F, 0, false, lit);
         }
@@ -234,13 +239,14 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[w.anyBark() ? 2 : 3]) };
         for (DugMesh.Quad q : DugMesh.of(w)) {
             Direction d = q.d();
+            boolean inner = q.inner() || w.inside(d);
             if (lit != null) {
-                if (q.inner()) lit.carved(level, d, turn);
+                if (inner) lit.carved(level, d, turn);
                 else if (lit instanceof BlockLight b && !onEdge(w, d)) b.inner(d);
                 else lit.face(level, d, turn);
             }
-            TextureAtlasSprite t = q.inner() || w.isSanded(d) ? fresh : tex[Math.max(0, Math.min(2, w.faces[d.get3DDataValue()]))];
-            quad(vc, p, d, w, t, q.on(w), shaded ? shade(d) : 1F, q.inner() ? q.shade(lit != null || !shaded) : 1F, light, shaded, lit, 1F);
+            TextureAtlasSprite t = inner || w.isSanded(d) ? fresh : tex[Math.max(0, Math.min(2, w.faces[d.get3DDataValue()]))];
+            quad(vc, p, d, w, t, q.on(w, !q.inner() && inner), shaded ? shade(d) : 1F, inner ? q.shade(lit != null || !shaded) : 1F, light, shaded, lit, 1F);
         }
     }
 
@@ -249,8 +255,8 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         boolean back = carve.mirrored();
         TextureAtlasSprite[] fresh = FellingCutRenderer.freshAll(w.wood);
         CarvedLog.draw(mesh, (d0, q, kind, dim) -> {
-            TextureAtlasSprite t = CarvedLog.isCut(kind) ? fresh[CarvedLog.texture(kind)] : tex[kind];
             Direction d = carve.dir(d0);
+            TextureAtlasSprite t = CarvedLog.isCut(kind) ? fresh[CarvedLog.texture(kind)] : w.inside(d) ? fresh[0] : tex[kind];
             if (lit != null) { if (CarvedLog.isCut(kind)) lit.carved(level, d, turn); else lit.face(level, d, turn); }
             for (int i = 0; i < 4; i++) {
                 float[] o = q[back ? 3 - i : i], v = carve.point(w, o);
@@ -365,7 +371,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
             case WEST -> new float[][]{ { x0, y0, z0 }, { x0, y0, z1 }, { x0, y1, z1 }, { x0, y1, z0 } };
             default -> new float[][]{ { x1, y0, z0 }, { x1, y1, z0 }, { x1, y1, z1 }, { x1, y0, z1 } };
         };
-        quad(vc, p, d, w, tex, q, c, 1F, light, shaded, lit, alpha);
+        quad(vc, p, d, w, tex, q, c, lit == null ? 1F : c, light, shaded, lit, alpha);
     }
 
     /** Чотирикутник q (пікс.) на грані чи в глибині шматка; dim — додаткове затінення */

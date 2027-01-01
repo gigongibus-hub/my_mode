@@ -177,39 +177,29 @@ public final class Chiseling {
         return l;
     }
 
-    /** Те саме, але зубило з `/hungrycows hollow` вибирає всю середину: з боку, на який дивишся, до дна; стінки й дно лишаються. Дерево, що стоїть, — як звичайне */
-    public static List<int[]> cells(ItemStack tool, WoodPiece w, Cut c) {
-        int wall = ChiselItem.hollow(tool);
-        if (wall <= 0 || w.garden != null) return cells(w, c);
-        int[] from = { wall, wall, wall }, to = { w.sx - wall, w.sy - wall, w.sz - wall };
-        int n = c.face.getAxis().ordinal();
-        if (c.face.getAxisDirection() == Direction.AxisDirection.POSITIVE) to[n] += wall; else from[n] = 0;
-        List<int[]> l = new ArrayList<>();
-        for (int y = from[1]; y < to[1]; y++) for (int z = from[2]; z < to[2]; z++) for (int x = from[0]; x < to[0]; x++) if (w.wood(x, y, z)) l.add(new int[]{ x, y, z });
-        return l;
-    }
-
     private static boolean sane(Cut c, ChiselItem item) {
         return c.nu > 0 && c.nv > 0 && c.nu * c.nv <= item.width * item.thick && Math.max(c.nu, c.nv) <= Math.max(item.width, item.thick)
                 && (c.side == null || slants(item) && c.side.getAxis() != c.face.getAxis());
     }
 
-    /** Удар по колоді чи купі (сервер). true — щось зрізав */
-    public static boolean strike(ServerLevel level, Player player, BlockPos pos, Cut c) {
-        ChiselItem item = chisel(player);
-        if (item == null || !sane(c, item) || player.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) > Chopping.REACH * Chopping.REACH) return false;
-        WoodPiece tree = living(level, pos);
-        if (tree != null) return strikeLiving(level, player, pos, tree, c);
-        List<WoodPiece> pieces = targets(level, pos);
-        if (pieces == null || c.index < 0 || c.index >= pieces.size()) return false;
-        WoodPiece w = pieces.get(c.index).copy();
-        List<int[]> cells = cells(player.getMainHandItem(), w, c);
-        if (cells.isEmpty()) return false;
+    /** Частина дерева m, з якої вибрано cells; боки до решти дерева — свіже дерево, а не кора */
+    private static WoodPiece hollowed(List<Hollow.Member> all, Hollow.Member m, List<int[]> cells) {
+        WoodPiece w = m.w().copy();
+        w.sanded |= (byte) Hollow.inside(all, m);
+        if (!cells.isEmpty()) {
+            w.dug = Dig.with(w.dug, w.sx, w.sy, w.sz, cells, 0);
+            w.snow = false;
+        }
+        return w;
+    }
+
+    /** Замість шматка index у блоці pos — ці (колода стає купою, порожня купа зникає) */
+    private static void put(ServerLevel level, BlockPos pos, int index, List<WoodPiece> now) {
         boolean log = !(level.getBlockEntity(pos) instanceof WoodPileBlockEntity);
-        w.moist = log ? WetLogs.get(level, pos) : Moist.now(w.moist, Moist.at(level, pos));
-        List<WoodPiece> work = new ArrayList<>(pieces);
-        work.remove(c.index);
-        work.addAll(c.index, w.carved(cells, slant(w, c, cells.get(0))));
+        List<WoodPiece> work = new ArrayList<>(Hollow.pieces(level, pos));
+        WoodPiece was = work.remove(index);
+        for (WoodPiece w : now) w.moist = log ? WetLogs.get(level, pos) : Moist.now(was.moist, Moist.at(level, pos));
+        work.addAll(index, now);
         if (log) {
             WetLogs.take(level, pos);
             // купа спершу порожня: сусідів сповістити, коли шматки вже в ній (як у `Chopping.chop`)
@@ -222,6 +212,39 @@ public final class Chiseling {
                 level.getBlockState(pos).updateNeighbourShapes(level, pos, 3);
                 level.blockUpdated(pos, Chopping.WOOD_PILE.get());
             }
+        }
+    }
+
+    /** Удар по колоді чи купі (сервер). true — щось зрізав */
+    public static boolean strike(ServerLevel level, Player player, BlockPos pos, Cut c) {
+        ChiselItem item = chisel(player);
+        if (item == null || !sane(c, item) || player.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) > Chopping.REACH * Chopping.REACH) return false;
+        WoodPiece tree = living(level, pos);
+        if (tree != null) return strikeLiving(level, player, pos, tree, c);
+        List<WoodPiece> pieces = targets(level, pos);
+        if (pieces == null || c.index < 0 || c.index >= pieces.size()) return false;
+        WoodPiece w = pieces.get(c.index).copy();
+        int wall = Hollow.wall(player.getMainHandItem(), w);
+        List<Hollow.Member> all = Hollow.of(level, pos, c.index, pieces.get(c.index));
+        Direction open = Hollow.open(all, c);
+        List<int[]> cells = wall > 0 ? Hollow.cells(all, all.get(0), wall, open) : cells(w, c);
+        if (wall > 0) {                                  // середину вибирає з усього дерева
+            List<WoodPiece> now = new ArrayList<>();
+            boolean any = false;
+            for (Hollow.Member m : all) {
+                List<int[]> l = Hollow.cells(all, m, wall, open);
+                any |= !l.isEmpty();
+                now.add(hollowed(all, m, l));
+            }
+            if (!any) return false;
+            for (int i = 0; i < all.size(); i++) put(level, all.get(i).pos(), all.get(i).id(), List.of(now.get(i)));
+        } else {
+            if (cells.isEmpty()) return false;
+            if (all.size() > 1 && Hollow.exposes(all, cells)) {      // за цим краєм — те саме дерево: боки між ними — не кора
+                w.sanded |= (byte) Hollow.inside(all, all.get(0));
+                for (Hollow.Member m : all.subList(1, all.size())) if (Hollow.inside(List.of(all.get(0), m), m) != 0) put(level, m.pos(), m.id(), List.of(hollowed(all, m, List.of())));
+            }
+            put(level, pos, c.index, w.carved(cells, slant(w, c, cells.get(0)), all.size() > 1));
         }
         Vec3 at = middle(w, c);
         effects(level, player, w.wood, new Vec3(pos.getX() + at.x, pos.getY() + at.y, pos.getZ() + at.z), new Vec3(c.face.getStepX(), c.face.getStepY(), c.face.getStepZ()));
@@ -239,10 +262,31 @@ public final class Chiseling {
         Vec3 in = middle(w, c);
         Vector3d at = e.body.toWorld(cell.x + in.x, cell.y + in.y, cell.z + in.z, new Vector3d());
         if (player.getEyePosition().distanceToSqr(at.x, at.y, at.z) > Chopping.REACH * Chopping.REACH) return false;
-        List<int[]> cells = cells(player.getMainHandItem(), w, c);
-        if (cells.isEmpty()) return false;
+        int wall = Hollow.wall(player.getMainHandItem(), w);
+        List<Hollow.Member> all = Hollow.of(e.body, c.index);
+        java.util.Map<Integer, WoodPiece> now = new java.util.HashMap<>();
+        Direction open = Hollow.open(all, c);
+        List<int[]> cells = List.of();
+        if (wall > 0) {                                  // середину вибирає з усього дерева
+            boolean any = false;
+            for (Hollow.Member m : all) {
+                List<int[]> l = Hollow.cells(all, m, wall, open);
+                any |= !l.isEmpty();
+                now.put(m.id(), hollowed(all, m, l));
+            }
+            if (!any) return false;
+        } else {
+            cells = cells(w, c);
+            if (cells.isEmpty()) return false;
+            if (all.size() > 1 && Hollow.exposes(all, cells)) {      // за цим краєм — те саме дерево: боки між ними — не кора
+                w = w.copy();
+                w.sanded |= (byte) Hollow.inside(all, all.get(0));
+                for (Hollow.Member m : all.subList(1, all.size())) if (Hollow.inside(List.of(all.get(0), m), m) != 0) now.put(m.id(), hollowed(all, m, List.of()));
+            }
+        }
         Vector3d out = e.body.rot.transform(new Vector3d(c.face.getStepX(), c.face.getStepY(), c.face.getStepZ()));
-        BodyChop.carved(level, e, c.index, w.carved(cells, slant(w, c, cells.get(0))), c.face.getAxis());
+        if (!now.isEmpty()) BodyChop.carved(e, now);
+        if (wall <= 0) BodyChop.carved(level, e, c.index, w.carved(cells, slant(w, c, cells.get(0)), all.size() > 1), c.face.getAxis());
         effects(level, player, w.wood, new Vec3(at.x, at.y, at.z), new Vec3(out.x, out.y, out.z));
         return true;
     }
@@ -295,15 +339,14 @@ public final class Chiseling {
         }
     }
 
-    /** Сервер → гравці: частина фізичного тіла тепер така (саме тіло не міняється) */
-    public record BodyPiece(int entity, int index, CompoundTag piece) {
+    /** Сервер → гравці: частини фізичного тіла тепер такі (саме тіло не міняється) */
+    public record BodyPiece(int entity, java.util.Map<Integer, CompoundTag> pieces) {
         public static void encode(BodyPiece m, FriendlyByteBuf b) {
             b.writeVarInt(m.entity);
-            b.writeVarInt(m.index);
-            b.writeNbt(m.piece);
+            b.writeMap(m.pieces, FriendlyByteBuf::writeVarInt, FriendlyByteBuf::writeNbt);
         }
 
-        public static BodyPiece decode(FriendlyByteBuf b) { return new BodyPiece(b.readVarInt(), b.readVarInt(), b.readNbt()); }
+        public static BodyPiece decode(FriendlyByteBuf b) { return new BodyPiece(b.readVarInt(), b.readMap(FriendlyByteBuf::readVarInt, FriendlyByteBuf::readNbt)); }
 
         public static void handle(BodyPiece m, Supplier<NetworkEvent.Context> ctx) {
             ctx.get().enqueueWork(() -> net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
