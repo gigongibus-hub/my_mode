@@ -124,6 +124,18 @@ public final class Physics {
         return e;
     }
 
+    /** Тіло з готових частин, рівно по клітинках від pos (тести) */
+    public static WoodBodyEntity spawnParts(ServerLevel level, BlockPos pos, List<Part> parts) {
+        RigidBody b = new RigidBody();
+        b.parts.addAll(parts);
+        b.recompute();
+        b.updateWorld();
+        b.pos.set(pos.getX(), pos.getY() + 0.01, pos.getZ()).add(b.com);
+        WoodBodyEntity e = new WoodBodyEntity(level, b, WoodBodyEntity.TREE);
+        level.addFreshEntity(e);
+        return e;
+    }
+
     /** Колоди поваленого дерева, з'єднані з pos, і листя біля них — знову одне фізичне тіло */
     public static WoodBodyEntity wake(ServerLevel level, BlockPos start, Vec3 impulse, Vec3 at) {
         FallenLogs fallen = FallenLogs.get(level);

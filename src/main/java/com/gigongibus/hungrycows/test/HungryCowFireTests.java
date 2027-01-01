@@ -25,6 +25,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -100,11 +101,13 @@ public class HungryCowFireTests {
                 if (pl.getMainHandItem().getDamageValue() != 1) h.fail("кресало не зносилось");
                 when[0] = (int) t;
             }
-            if (when[0] > 0 && when[1] == 0 && count(e[0], true) == 0) {
+            if (when[0] > 0 && when[1] == 0 && t > when[0] + 100 && lit(e[0], true) == 0) {
                 when[1] = (int) t;
-                LOG.info("[тест] крона {} листків згоріла за {} с, колод горить {}", leaves[0], (when[1] - when[0]) / 20, lit(e[0], false));
+                LOG.info("[тест] вогонь у кроні згас: було {} листків, згоріло {}, за {} с, колод горить {}", leaves[0], leaves[0] - count(e[0], true), (when[1] - when[0]) / 20, lit(e[0], false));
                 if (lit(e[0], false) == 0) { e[0].body.parts.get(first(e[0], false)).lit(true); }
             }
+            if (when[1] > 0 && e[0].isRemoved()) e[0] = bodies(h).stream().max(java.util.Comparator.comparingInt(x -> count(x, false))).orElse(e[0]);      // колода перегоріла — тіло вже інше
+            if (when[1] > 0 && when[2] == 0 && !e[0].isRemoved() && lit(e[0], false) == 0 && count(e[0], false) > 0) e[0].body.parts.get(first(e[0], false)).lit(true);
             if (when[1] > 0 && when[2] == 0 && t > when[1] + 200) {
                 when[2] = (int) t;
                 if (e[0].isRemoved()) { h.fail("тіло зникло"); return; }
@@ -191,7 +194,8 @@ public class HungryCowFireTests {
         level.setBlock(log.offset(1, 1, 0), net.minecraft.world.level.block.BaseFireBlock.getState(level, log.offset(1, 1, 0)), 3);
         h.runAfterDelay(30, () -> {
             List<WoodBodyEntity> all = bodies(h);
-            if (all.size() != 1 || lit(all.get(0), false) == 0) h.fail("повалена колода від вогню не загорілась тілом: " + all.size());
+            // одна з трьох могла вже й перегоріти — тоді тіл два
+            if (all.isEmpty() || all.stream().mapToInt(x -> lit(x, false)).sum() == 0 && all.stream().mapToInt(x -> count(x, false)).sum() == 3) h.fail("повалена колода від вогню не загорілась тілом: " + all.size());
             if (level.getBlockState(log.offset(1, 1, 0)).is(Blocks.FIRE)) h.fail("блок вогню лишився висіти");
             all.forEach(x -> x.discard());
         });
@@ -201,6 +205,7 @@ public class HungryCowFireTests {
             int on = 0;
             for (WoodPiece w : be.pieces()) if (w.lit) on++;
             most[0] = Math.max(most[0], on);
+            if (on == 0 && !be.pieces().isEmpty() && !be.isRemoved()) { be.pieces().get(0).lit = true; be.pieces().get(0).burn = 0; }        // вогонь, як у грі, може й не піти далі — ще раз
             if (on >= 2) for (WoodPiece w : be.pieces()) { w.lit = true; w.burn = Math.max(w.burn, 0.97F); }
             if (!level.getBlockState(at).isAir() && !level.getBlockState(at).is(Blocks.LIGHT)) return;
             LOG.info("[тест] купа згоріла за {} с, найбільше горіло {}", h.getTick() / 20, most[0]);
@@ -252,7 +257,8 @@ public class HungryCowFireTests {
         boolean[] got = { false, false };
         long[] rain = { 0 };
         h.onEachTick(() -> {
-            for (Part p : a.body.parts) if (rain[0] == 0) p.burn(Math.min(p.burn(), 0.5F));
+            if (rain[0] == 0 && lit(a, false) == 0 && !a.isRemoved()) for (Part p : a.body.parts) p.lit(true);
+            int on = bodies(h).stream().mapToInt(x -> lit(x, false)).sum();
             got[0] |= lit(b, false) > 0;
             for (int x = 3; x < 11; x++) for (int y = 2; y < 6; y++) got[1] |= level.getBlockState(h.absolutePos(new BlockPos(x, y, 5))).is(Blocks.FIRE) || level.getBlockState(h.absolutePos(new BlockPos(x, y, 6))).is(Blocks.FIRE);
             if (h.getTick() % 300 == 0) LOG.info("[тест] сусідня {} дошки {}", got[0], got[1]);
@@ -262,13 +268,78 @@ public class HungryCowFireTests {
                 level.setWeatherParameters(0, 100000, true, false);
                 level.setRainLevel(1F);
             }
-            if (rain[0] > 0 && h.getTick() > rain[0] + 20 && lit(a, false) + lit(b, false) == 0) {
+            if (rain[0] > 0 && h.getTick() > rain[0] + 20 && on == 0) {
                 LOG.info("[тест] дощ погасив за {} с", (h.getTick() - rain[0]) / 20);
                 TestWorld.calm(h);
-                a.discard();
-                b.discard();
+                bodies(h).forEach(x -> x.discard());
                 h.succeed();
             }
         });
+    }
+
+    // ---------- «так само, як у майні» (Fij, 1.01) ----------
+    private static final int SITES = 48, WIDE = 8;
+    private static final int[] AT = { 15, 30, 60, 90, 120, 180, 240, 300 };       // секунди, коли рахуємо, що лишилось
+
+    /** Той самий рядок колод і той самий кущ листя: блоками гри (вогонь гри) і нашим тілом — мають згоряти за той самий час */
+    @GameTest(template = "arena", batch = "trunk_fire_vanilla", timeoutTicks = 7000)
+    public static void burnsLikeVanilla(GameTestHelper h) {
+        rules(h);
+        ServerLevel level = h.getLevel();
+        level.getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+        BlockPos zero = h.absolutePos(new BlockPos(-14, 16, -14));
+        BlockState log = Blocks.OAK_LOG.defaultBlockState().setValue(net.minecraft.world.level.block.RotatedPillarBlock.AXIS, Direction.Axis.X);
+        BlockState leaf = Blocks.OAK_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true);
+        // взірець — береза: горить у грі так само, як дуб, а наш мод її ще не чіпає (дуб з перегорілою колодою став би тілом)
+        BlockState birch = Blocks.BIRCH_LOG.withPropertiesOf(log), birchLeaf = Blocks.BIRCH_LEAVES.withPropertiesOf(leaf);
+        BlockPos[] site = new BlockPos[SITES];
+        for (int i = 0; i < SITES; i++) {
+            site[i] = zero.offset(i % WIDE * 11, 0, i / WIDE * 11);
+            for (int x = -2; x < 7; x++) for (int z = -4; z < 4; z++) level.setBlock(site[i].offset(x, -1, z), Blocks.STONE.defaultBlockState(), 2);
+            boolean bush = i % 4 > 1, ours = i % 2 == 1;
+            List<Part> parts = new java.util.ArrayList<>();
+            for (int x = 0; x < (bush ? 3 : 5); x++) for (int y = 0; y < (bush ? 3 : 1); y++) for (int z = 0; z < (bush ? 3 : 1); z++) {
+                boolean green = bush && !(y == 0 && z == 1);         // кущ: рядок із трьох колод, а довкола й над ним листя
+                if (!ours) level.setBlock(site[i].offset(x, y, z), green ? birchLeaf : birch, 2);
+                else parts.add(green ? Part.leaf(leaf, new Vector3d(x, y, z)) : Part.log(log, new Vector3d(x, y, z), null));
+            }
+            BlockPos top = bush ? site[i].offset(1, 3, 1) : site[i].above();
+            if (ours) {
+                WoodBodyEntity e = Physics.spawnParts(level, site[i], parts);
+                for (Part p : e.body.parts) if (!bush && p.c.x < 1 || bush && p.c.y > 2 && Math.abs(p.c.x - 1.5) < 0.1 && Math.abs(p.c.z - 1.5) < 0.1) p.lit(true);
+            } else level.setBlock(top, net.minecraft.world.level.block.BaseFireBlock.getState(level, top), 3);
+        }
+        double[][] left = new double[4][AT.length];
+        for (int k = 0; k < AT.length; k++) {
+            int n = k;
+            h.runAfterDelay(AT[k] * 20L, () -> {
+                for (int i = 0; i < SITES; i++) {
+                    int c = 0;
+                    boolean bush = i % 4 > 1;
+                    if (i % 2 == 0) { for (BlockPos q : BlockPos.betweenClosed(site[i].offset(-1, 0, -1), site[i].offset(5, 4, 4))) if (level.getBlockState(q).is(bush ? Blocks.BIRCH_LEAVES : Blocks.BIRCH_LOG)) c++; }
+                    else for (WoodBodyEntity e : level.getEntitiesOfClass(WoodBodyEntity.class, new AABB(site[i]).inflate(0, 3, 3.4).expandTowards(6, 0, 0))) c += count(e, bush);
+                    if (i % 2 == 1) for (BlockPos q : BlockPos.betweenClosed(site[i].offset(-1, 0, -2), site[i].offset(5, 4, 4))) if (level.getBlockState(q).is(bush ? Blocks.OAK_LEAVES : Blocks.OAK_LOG)) c++;      // незаймане вже лягло блоками
+                    left[i % 4][n] += c * 100.0 / (bush ? 24 : 5) / (SITES / 4);
+                }
+                if (n < AT.length - 1) return;
+                String[] name = { "колоди гри", "колоди наші", "листя гри", "листя наше" };
+                StringBuilder out = new StringBuilder();
+                for (int j = 0; j < 4; j++) {
+                    out.append(name[j]).append(':');
+                    for (int m = 0; m < AT.length; m++) out.append(' ').append(AT[m]).append("с ").append(Math.round(left[j][m])).append('%');
+                    LOG.info("[тест] {}", out);
+                    out.setLength(0);
+                }
+                for (WoodBodyEntity e : level.getEntitiesOfClass(WoodBodyEntity.class, new AABB(zero).inflate(90))) e.discard();
+                for (BlockPos b : site) for (BlockPos q : BlockPos.betweenClosed(b.offset(-2, -1, -4), b.offset(6, 6, 3))) if (!level.getBlockState(q).isAir()) level.removeBlock(q, false);
+                for (int j = 0; j < 4; j += 2) {
+                    double off = 0;
+                    for (int m = 0; m < AT.length; m++) off += (left[j + 1][m] - left[j][m]) / AT.length;
+                    LOG.info("[тест] {}: різниця з грою в середньому {}%", j == 0 ? "колоди" : "листя", Math.round(off));
+                    if (Math.abs(off) > 35) h.fail("горить не так, як у грі: " + name[j] + " — різниця " + Math.round(off) + "%");
+                }
+                h.succeed();
+            });
+        }
     }
 }

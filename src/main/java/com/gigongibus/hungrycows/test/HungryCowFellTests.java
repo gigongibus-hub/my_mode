@@ -286,6 +286,9 @@ public class HungryCowFellTests {
     @GameTest(template = "arena", batch = "fell_big", timeoutTicks = 700)
     public static void fancyOakFalls(GameTestHelper h) {
         TestWorld.calm(h);
+        // листя, що лишилось від дерев попередніх тестів довкола, — не наше
+        for (BlockPos q : BlockPos.betweenClosed(h.absolutePos(new BlockPos(-14, 2, -14)), h.absolutePos(new BlockPos(28, 24, 28))))
+            if (h.getLevel().getBlockState(q).is(net.minecraft.tags.BlockTags.LEAVES)) h.getLevel().removeBlock(q.immutable(), false);
         // тварини, що лишились від попередніх тестів на цьому місці, раз на ~2 с штовхали колоду — вона не засинала (перевірка 20.12)
         h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(40),
                 e -> !(e instanceof net.minecraft.world.entity.player.Player)).forEach(net.minecraft.world.entity.Entity::discard);
