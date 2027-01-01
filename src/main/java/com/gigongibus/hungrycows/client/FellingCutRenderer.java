@@ -70,7 +70,7 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
                         .normal(p.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
             }
         };
-        if (be.mesh == null) be.mesh = CarvedLog.build(be.sections(), CarvedLog.ALL, be.hollow());
+        if (be.mesh == null) be.mesh = CarvedLog.build(be.sections(), CarvedLog.ALL, be.hollow(), be.slants());
         CarvedLog.draw(be.mesh, out);
         Flames.draw(be, pose, buf);
         if (!be.snow()) return;

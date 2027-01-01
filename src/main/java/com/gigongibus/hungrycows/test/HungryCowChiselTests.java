@@ -307,4 +307,118 @@ public class HungryCowChiselTests {
         h.assertTrue(hits[1] < hits[0] * 0.7 && hits[1] > 0, "сокира не рахує вирізаного: " + hits[0] + " / " + hits[1]);
         h.succeed();
     }
+
+    /** Промені з усіх боків: найближча намальована грань — там, де справді дерево (w.hit), і дивиться на гравця; скільки промахів */
+    private static int holes(WoodPiece w, List<float[][]> quads, int rays) {
+        var rnd = net.minecraft.util.RandomSource.create(3);
+        int bad = 0;
+        for (int n = 0; n < rays; n++) {
+            Vec3 from = new Vec3(rnd.nextGaussian(), rnd.nextGaussian(), rnd.nextGaussian()).normalize().scale(30).add(8, 8, 8);
+            Vec3 d = new Vec3(rnd.nextDouble() * 16, rnd.nextDouble() * 16, rnd.nextDouble() * 16).subtract(from).normalize();
+            int[] hit = w.hit(new double[]{ from.x, from.y, from.z }, new double[]{ d.x, d.y, d.z }, 99);
+            double best = 99, front = 99;
+            for (float[][] q : quads) for (int t = 0; t < 2; t++) {
+                Vec3 a = new Vec3(q[0][0], q[0][1], q[0][2]), e1 = new Vec3(q[1 + t][0], q[1 + t][1], q[1 + t][2]).subtract(a), e2 = new Vec3(q[2 + t][0], q[2 + t][1], q[2 + t][2]).subtract(a);
+                Vec3 p = d.cross(e2), o = from.subtract(a), c = o.cross(e1);
+                double det = e1.dot(p);
+                if (Math.abs(det) < 1e-9) continue;
+                double u = o.dot(p) / det, v = d.dot(c) / det, k = e2.dot(c) / det;
+                if (u < 0 || v < 0 || u + v > 1 || k < 0) continue;
+                best = Math.min(best, k);
+                if (det > 0) front = Math.min(front, k);          // грань обернена до ока
+            }
+            double want = hit == null ? 99 : hit[4] / 1000.0;
+            if (Math.abs(front - want) > 0.05 || best < front - 0.05) bad++;
+        }
+        return bad;
+    }
+
+    // 8. Навскіс (Fij, 1.01): лише мале, пів пікселя, чотири боки; ще удар — решта; не губиться від повороту, предмета, розрубу; без щілин; дерево й тіло
+    @GameTest(template = "arena", batch = "chisel_slant", timeoutTicks = 100)
+    public static void slantedCut(GameTestHelper h) {
+        TestWorld.calm(h);
+        var level = h.getLevel();
+        ChiselItem small = (ChiselItem) Carving.CHISEL_SMALL.get();
+        WoodPiece log = WoodPiece.whole(Direction.Axis.X, true, false, WoodPiece.OAK);
+        // верхнє ребро: зрізати з півдня; промінь згори тепер упирається в скіс, нижче ніж верх
+        int[] hit = log.hit(new double[]{ 8.3, 40, 15.7 }, new double[]{ 0, -1, 0 }, 99);
+        var cut = Chiseling.cut(log, 0, hit, 8.3, 16, 15.7, small, false, Direction.SOUTH);
+        int[] cell = Chiseling.cells(log, cut).get(0);
+        int mask = Chiseling.slant(log, cut, cell);
+        WoodPiece w = log.carved(List.of(cell), mask).get(0);
+        int[] on = w.hit(new double[]{ 8.3, 40, 15.7 }, new double[]{ 0, -1, 0 }, 99);
+        boolean half = w.wood(8, 15, 15) && w.slant(8, 15, 15) == mask && Math.abs(w.dug.left() - (1 - 0.5 / 4096)) < 1e-6 && on != null && Math.abs(on[4] / 1000.0 - 24.7) < 0.02;
+        var again = Chiseling.cut(w, 0, on, 8.3, 15.3, 15.7, small, false, Direction.SOUTH);
+        boolean rest = Chiseling.slant(w, again, cell) == 0 && !w.carved(Chiseling.cells(w, again)).get(0).wood(8, 15, 15);
+        // купа випадкових скосів: поворот, предмет, збереження, розруб; поверхня замкнена
+        var rnd = net.minecraft.util.RandomSource.create(7);
+        WoodPiece m = letter(log);
+        for (int i = 0; i < 300; i++) {
+            double[] o = { rnd.nextDouble() * 16, rnd.nextDouble() * 16, rnd.nextDouble() * 16 }, d = new double[3];
+            Direction f = Direction.from3DDataValue(rnd.nextInt(6)), s;
+            do s = Direction.from3DDataValue(rnd.nextInt(6)); while (s.getAxis() == f.getAxis());
+            o[f.getAxis().ordinal()] = 8 + 30 * f.getAxisDirection().getStep();
+            d[f.getAxis().ordinal()] = -f.getAxisDirection().getStep();
+            int[] at = m.hit(o, d, 99);
+            if (at == null) continue;
+            var c = Chiseling.cut(m, 0, at, o[0], o[1], o[2], small, false, rnd.nextInt(5) == 0 || Direction.from3DDataValue(at[3]).getAxis() == s.getAxis() ? null : s);
+            var l = Chiseling.cells(m, c);
+            h.assertTrue(l.size() == 1, "видно піксель, а зрізати не можна: " + c);
+            m = m.carved(l, Chiseling.slant(m, c, l.get(0))).get(0);
+        }
+        WoodPiece back = WoodPieceItem.piece(WoodPieceItem.of(m));
+        boolean keeps = sameShape(m, back) && m.dug.equals(WoodPiece.load(m.save()).dug);
+        for (var q : WoodPiece.turnsNear(new org.joml.Quaterniond())) {
+            WoodPiece r = m.rotated(new org.joml.Matrix3d().rotation(q));
+            keeps &= WoodPieceItem.stacks(WoodPieceItem.of(m), WoodPieceItem.of(r));
+        }
+        WoodPiece[] two = m.split(Direction.Axis.X, 8, 0);
+        double all = m.volume() * m.dug.left(), parts = two[0].volume() * two[0].dug.left() + two[1].volume() * two[1].dug.left();
+        float lap = com.gigongibus.hungrycows.client.DugMesh.LAP, lap2 = com.gigongibus.hungrycows.client.CarvedLog.LAP;
+        com.gigongibus.hungrycows.client.DugMesh.LAP = com.gigongibus.hungrycows.client.CarvedLog.LAP = 0;
+        int rays = 6000, mesh = holes(m, com.gigongibus.hungrycows.client.DugMesh.of(m.copy()).stream().map(q -> q.v()).toList(), rays);
+        boolean[] gone = new boolean[4096];
+        byte[] slant = new byte[4096];
+        for (int y = 0; y < m.sy; y++) for (int z = 0; z < m.sz; z++) for (int x = 0; x < m.sx; x++) {
+            int i = (y * 16 + z) * 16 + x;
+            gone[i] = m.dug.gone(x, y, z);
+            slant[i] = (byte) m.slant(x, y, z);
+        }
+        int tree = holes(m, com.gigongibus.hungrycows.client.CarvedLog.build(List.of(), com.gigongibus.hungrycows.client.CarvedLog.ALL, gone, slant).stream().map(q -> q.v()).toList(), rays);
+        com.gigongibus.hungrycows.client.DugMesh.LAP = lap;
+        com.gigongibus.hungrycows.client.CarvedLog.LAP = lap2;
+        LOG.info("[тест] slantedCut: половинка {}, решта {}, зберігається {}, дерева {} = {} після розрубу; промені повз: {} (шматок), {} (дерево) з {}", half, rest, keeps, all, parts, mesh, tree, rays);
+        h.assertTrue(half && rest && keeps && Math.abs(all - parts) < 0.01, "скіс");
+        h.assertTrue(mesh <= rays / 1000 && tree <= rays / 1000 && m.sy == 16, "щілини в малюнку: " + mesh + " / " + tree);
+        // у світі: колода; тільки мале
+        BlockPos pos = h.absolutePos(new BlockPos(7, 2, 7)), base = h.absolutePos(new BlockPos(3, 2, 3));
+        level.setBlock(pos, Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X), 3);
+        var p = player(h, new ItemStack(Carving.CHISEL.get()));
+        p.setPos(Vec3.atBottomCenterOf(pos).add(0, 0, 2));
+        boolean middle = Chiseling.strike(level, p, pos, cut);
+        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(small));
+        boolean ours = Chiseling.strike(level, p, pos, cut);
+        h.assertTrue(!middle && ours && Chiseling.targets(level, pos).get(0).slant(8, 15, 15) == mask, "удар навскіс у світі: " + middle + " " + ours);
+        // гілка (лежить уздовж X) дерева, що стоїть: бік зрізано той самий, хоч колода всередині «стоїть»
+        level.setBlock(base.below(), Blocks.GRASS_BLOCK.defaultBlockState(), 3);
+        for (int y = 0; y < 5; y++) level.setBlock(base.above(y), Blocks.OAK_LOG.defaultBlockState(), 3);
+        BlockPos branch = base.above(4).east();
+        level.setBlock(branch, Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X), 3);
+        for (int x = -2; x <= 3; x++) for (int z = -2; z <= 2; z++) for (int y = 3; y < 7; y++) if (level.getBlockState(base.offset(x, y, z)).isAir())
+            level.setBlock(base.offset(x, y, z), Blocks.OAK_LEAVES.defaultBlockState(), 3);
+        StringBuilder got = new StringBuilder();
+        for (BlockPos t : new BlockPos[]{ base.above(), branch }) {
+            WoodPiece a = Chiseling.living(level, t);
+            h.assertTrue(a != null, "не дерево: " + t);
+            int[] k = a.hit(new double[]{ 8.5, 8.5, 40 }, new double[]{ 0, 0, -1 }, 99);
+            var c = Chiseling.cut(a, 0, k, 8.5, 8.5, 16, small, false, Direction.EAST);
+            p.setPos(Vec3.atBottomCenterOf(t).add(0, -1, 1.5));
+            Chiseling.strike(level, p, t, c);
+            got.append(Chiseling.living(level, t).slant(8, 8, 15)).append(' ');
+        }
+        int east = 1 << Direction.SOUTH.get3DDataValue() | 1 << Direction.EAST.get3DDataValue();
+        LOG.info("[тест] slantedCut: дерево й гілка {} (треба {})", got, east);
+        h.assertTrue(got.toString().equals(east + " " + east + " "), "дерево: " + got);
+        h.succeed();
+    }
 }

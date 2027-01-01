@@ -86,6 +86,30 @@ public final class WoodPiece {
         return grid[Dig.at(sx, sz, px, py, pz)];
     }
 
+    /** Котрі боки пікселя зрізано навскіс (`Dig.slant`); 0 — рівний */
+    public int slant(int px, int py, int pz) { return dug == null ? 0 : dug.slant(px, py, pz); }
+
+    /** Чи бік d цього пікселя відкритий, хоч наполовину: сусіда немає або його зрізано навскіс якраз тут */
+    public boolean open(int px, int py, int pz, Direction d) {
+        int a = px + d.getStepX(), b = py + d.getStepY(), c = pz + d.getStepZ();
+        if (!wood(a, b, c)) return true;
+        int m = slant(a, b, c);
+        if (m == 0) return false;
+        if ((m >> d.getOpposite().get3DDataValue() & 1) != 0) return true;
+        return (m & 3 << (d.get3DDataValue() & 6)) == 0 && slant(px, py, pz) != m;      // торець трикутника: закритий лише таким самим
+    }
+
+    /** Чи тримається піксель за сусідній з боку d (обидва є): дерево до дерева, а не ребром */
+    public boolean joined(int px, int py, int pz, Direction d) {
+        int a = px + d.getStepX(), b = py + d.getStepY(), c = pz + d.getStepZ(), i = d.get3DDataValue();
+        if (!wood(px, py, pz) || !wood(a, b, c)) return false;
+        int m = slant(px, py, pz), n = slant(a, b, c);
+        if (m == 0 && n == 0) return true;
+        if ((m >> i & 1) != 0 || (n >> (i ^ 1) & 1) != 0) return false;
+        int across = 3 << (i & 6);
+        return (m & across) != 0 || (n & across) != 0 || m == 0 || n == 0 || ((m & 21) << 1 | m >> 1 & 21) != n;      // протилежні половинки торкаються лише ребром
+    }
+
     private java.util.List<float[]> dugBoxes;            // тверда форма вирізаного, від нижнього кута шматка
     private Dig boxesDug;
     private Carve boxesCarve;
@@ -336,11 +360,12 @@ public final class WoodPiece {
      * Вибрати зубилом ці «пікселі» (від нижнього кута шматка). Що лишилось: один шматок; кілька — якщо прорізав наскрізь (крихти відпадають); порожньо —
      * зрізав усе.
      */
-    public java.util.List<WoodPiece> carved(java.util.List<int[]> cells) {
-        java.util.BitSet b = dug == null ? new java.util.BitSet() : dug.bits();
-        for (int[] c : cells) b.set(Dig.at(sx, sz, c[0], c[1], c[2]));
+    public java.util.List<WoodPiece> carved(java.util.List<int[]> cells) { return carved(cells, 0); }
+
+    /** …slant ≠ 0 — не вибрати, а зрізати навскіс з цих боків */
+    public java.util.List<WoodPiece> carved(java.util.List<int[]> cells, int slant) {
         WoodPiece all = copy();
-        all.dug = Dig.of(sx, sy, sz, b);
+        all.dug = Dig.with(dug, sx, sy, sz, cells, slant);
         all.snow = false;
         int n = volume();
         int[] part = new int[n];
@@ -356,7 +381,7 @@ public final class WoodPiece {
                 k++;
                 for (Direction d : Direction.values()) {
                     int a = c[0] + d.getStepX(), e = c[1] + d.getStepY(), f = c[2] + d.getStepZ();
-                    if (!all.wood(a, e, f) || part[Dig.at(sx, sz, a, e, f)] != 0) continue;
+                    if (!all.joined(c[0], c[1], c[2], d) || part[Dig.at(sx, sz, a, e, f)] != 0) continue;
                     part[Dig.at(sx, sz, a, e, f)] = id;
                     q.add(new int[]{ a, e, f });
                 }
@@ -368,10 +393,10 @@ public final class WoodPiece {
         for (int i = 1; i < size.size(); i++) if (size.get(i) > size.get(big)) big = i;
         for (int i = 0; i < size.size(); i++) {
             if (i != big && size.get(i) <= CHIP) continue;
-            java.util.BitSet g = all.dug == null ? new java.util.BitSet() : all.dug.bits();
+            java.util.BitSet g = new java.util.BitSet();
             for (int c = 0; c < n; c++) if (part[c] != 0 && part[c] != i + 1) g.set(c);      // зрубане сокирою вирізаним не рахуємо — інакше край став би східцями
             WoodPiece p = all.copy();
-            p.dug = Dig.of(sx, sy, sz, g);
+            if (!g.isEmpty()) p.dug = all.dug == null ? Dig.of(sx, sy, sz, g, java.util.stream.IntStream.empty()) : all.dug.without(g);
             out.add(p.tight());
         }
         return out;
@@ -395,7 +420,23 @@ public final class WoodPiece {
         int[] c = new int[3];
         for (int a = 0; a < 3; a++) c[a] = Math.max(0, Math.min(s[a] - 1, (int) Math.floor(o[a] + d[a] * (t0 + 1e-6) - at[a])));
         for (double t = t0; t <= t1; ) {
-            if (face >= 0 && wood(c[0], c[1], c[2]))
+            int m = face >= 0 ? slant(c[0], c[1], c[2]) : 0;
+            if (m != 0 && wood(c[0], c[1], c[2])) {      // половинка: де промінь увійшов і вийшов — у порожньому боці чи в дереві
+                double end = t1, s0 = -1, s1 = -1;
+                for (int a = 0; a < 3; a++) if (Math.abs(d[a]) >= 1e-9) end = Math.min(end, (at[a] + c[a] + (d[a] > 0 ? 1 : 0) - o[a]) / d[a]);
+                Direction side = null;
+                for (Direction f : Direction.values()) if ((m >> f.get3DDataValue() & 1) != 0) {
+                    int a = f.getAxis().ordinal(), sg = f.getAxisDirection().getStep();
+                    s0 += sg * (2 * (o[a] + d[a] * t - at[a] - c[a]) - 1) / 2 + 0.5;
+                    s1 += sg * (2 * (o[a] + d[a] * end - at[a] - c[a]) - 1) / 2 + 0.5;
+                    if (open(c[0], c[1], c[2], f) && (side == null || d[a] * sg < d[side.getAxis().ordinal()] * side.getAxisDirection().getStep())) side = f;
+                }
+                if (s0 > 1e-6 && s1 < 0)
+                    return new int[]{ c[0], c[1], c[2], side != null ? side.get3DDataValue() : Direction.fromAxisAndDirection(Direction.Axis.values()[face],
+                            d[face] > 0 ? Direction.AxisDirection.NEGATIVE : Direction.AxisDirection.POSITIVE).get3DDataValue(), (int) ((t + (end - t) * s0 / (s0 - s1)) * 1000) };
+                if (s0 > 1e-6) m = -1;                   // пройшов повз дерево
+            }
+            if (face >= 0 && m >= 0 && wood(c[0], c[1], c[2]))
                 return new int[]{ c[0], c[1], c[2], Direction.fromAxisAndDirection(Direction.Axis.values()[face],
                         d[face] > 0 ? Direction.AxisDirection.NEGATIVE : Direction.AxisDirection.POSITIVE).get3DDataValue(), (int) (t * 1000) };
             double next = Double.MAX_VALUE;
@@ -643,7 +684,7 @@ public final class WoodPiece {
         if (sanded != 0) t.putByte("Sanded", sanded);
         if (from[0] >= 0 || from[1] >= 0 || from[2] >= 0) t.putIntArray("Origin", from.clone());
         if (carve != null) t.put("Carve", carve.save());
-        if (dug != null) t.putLongArray("Dug", dug.save());
+        if (dug != null) dug.save(t);
         if (notch > 0) { t.putFloat("Notch", notch); t.putInt("NotchAxis", notchAxis); t.putInt("NotchAt", notchAt); }
         if (moist != null) t.put("Moist", moist.save());
         if (lit) t.putBoolean("Lit", true);
@@ -664,7 +705,7 @@ public final class WoodPiece {
         int[] o = t.getIntArray("Origin");
         if (o.length == 3) System.arraycopy(o, 0, p.from, 0, 3);
         if (t.contains("Carve")) p.carve = Carve.load(t.getCompound("Carve"));
-        if (t.contains("Dug")) p.dug = Dig.load(p.sx, p.sy, p.sz, t.getLongArray("Dug"));
+        p.dug = Dig.load(p.sx, p.sy, p.sz, t);
         p.dropCarve();                                                    // держаки, вирубані раніше
         p.notch = t.getFloat("Notch");
         p.notchAxis = t.contains("NotchAxis") ? t.getInt("NotchAxis") : -1;

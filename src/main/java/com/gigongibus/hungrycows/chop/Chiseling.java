@@ -37,7 +37,8 @@ import java.util.function.Supplier;
  * ЗУБИЛО (Fij, 1.01): один клац — один маленький шматочок там, куди дивишся, на піксель углиб; без сили й шкали. Розмір — від зубила (мале 1 × 1, середнє
  * 2 × 1, велике 3 × 1, широке 2 × 3), ↑/↓ — повернути. Колоди й шматки, що лежать (блоком, купою, фізичним тілом): кожен піксель — з одного удару, на
  * будь-яку глибину; вирізане живе на самому шматку (`WoodPiece.dug`). Дерево, що стоїть: 1 / 2 / 3 / 5 ударів і не глибше 4 пікс.
- * (`FellingCutBlockEntity.chisel`).
+ * (`FellingCutBlockEntity.chisel`). Мале зубило вміє й НАВСКІС (Fij): присів + ПКМ — перемкнути, стрілки — котрий бік пікселя зрізати (`Cut.side`);
+ * від пікселя лишається трикутник, ще удар по ньому — знімає решту.
  */
 public final class Chiseling {
     private Chiseling() {
@@ -110,14 +111,22 @@ public final class Chiseling {
         if (be == null) return false;
         Vec3 at = middle(w, c);
         effects(level, player, w.wood, new Vec3(pos.getX() + at.x, pos.getY() + at.y, pos.getZ() + at.z), new Vec3(c.face.getStepX(), c.face.getStepY(), c.face.getStepZ()));
-        if (!be.chisel(cells)) return true;
+        int[] first = cells.get(0);
+        int mask = slant(w, c, new int[]{ first[4], first[5], first[6] });
+        if (mask != 0) {                                 // у колоді, що стоїть
+            var t = FellingCutBlockEntity.turn(be.axis());
+            int[] r = new int[9];
+            for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) r[i * 3 + j] = (int) Math.round(t.get(i, j));      // обернений поворот
+            mask = Dig.turn(mask, r);
+        }
+        if (!be.chisel(cells, mask)) return true;
         for (int[] p : cells) if (p[1] == 0 || p[1] == 15) Felling.openSeam(level, pos, be, p[1] == 15);
         Felling.chiselled(level, pos, be);
         return true;
     }
 
-    /** Куди ляже лезо: шматок index, бік face, шар layer углиб осі боку, кут (u, v) і розміри уздовж двох інших осей */
-    public record Cut(int index, Direction face, int layer, int u, int v, int nu, int nv) {
+    /** Куди ляже лезо: шматок index, бік face, шар layer углиб осі боку, кут (u, v) і розміри уздовж двох інших осей; side — навскіс, з цього боку (null — рівно) */
+    public record Cut(int index, Direction face, int layer, int u, int v, int nu, int nv, Direction side) {
         public static int axisU(Direction f) { return f.getAxis() == Direction.Axis.X ? 1 : 0; }
 
         public static int axisV(Direction f) { return f.getAxis() == Direction.Axis.Z ? 1 : 2; }
@@ -127,14 +136,24 @@ public final class Chiseling {
      * hit — піксель під прицілом (`WoodPiece.hit`), (px, py, pz) — точка прицілу від нижнього кута шматка. Довга сторона леза — уздовж волокон, turned —
      * упоперек; на торці — уздовж першої осі.
      */
-    public static Cut cut(WoodPiece w, int index, int[] hit, double px, double py, double pz, ChiselItem c, boolean turned) {
+    public static Cut cut(WoodPiece w, int index, int[] hit, double px, double py, double pz, ChiselItem c, boolean turned, Direction side) {
         Direction f = Direction.from3DDataValue(hit[3]);
         int n = f.getAxis().ordinal(), u = Cut.axisU(f), v = Cut.axisV(f);
         boolean longU = (w.grain.ordinal() != v) != turned;
         int[] s = { w.sx, w.sy, w.sz };
         double[] at = { px, py, pz };
         int nu = Math.min(s[u], longU ? c.width : c.thick), nv = Math.min(s[v], longU ? c.thick : c.width);
-        return new Cut(index, f, hit[n], start(at[u], nu, s[u], hit[u]), start(at[v], nv, s[v], hit[v]), nu, nv);
+        return new Cut(index, f, hit[n], start(at[u], nu, s[u], hit[u]), start(at[v], nv, s[v], hit[v]), nu, nv, side);
+    }
+
+    public static Cut cut(WoodPiece w, int index, int[] hit, double px, double py, double pz, ChiselItem c, boolean turned) { return cut(w, index, hit, px, py, pz, c, turned, null); }
+
+    /** Чи це зубило вміє навскіс: лише мале */
+    public static boolean slants(ChiselItem c) { return c.width == 1 && c.thick == 1; }
+
+    /** Котрі боки пікселя зріже удар навскіс (`Dig.slant`); 0 — зніме цілий (рівно або від нього й так лишився трикутник) */
+    public static int slant(WoodPiece w, Cut c, int[] cell) {
+        return c.side == null || w.slant(cell[0], cell[1], cell[2]) != 0 ? 0 : 1 << c.face.get3DDataValue() | 1 << c.side.get3DDataValue();
     }
 
     /** Лезо посередині прицілу, але не далі краю; піксель під прицілом завжди під ним */
@@ -152,13 +171,14 @@ public final class Chiseling {
             p[n] = c.layer;
             p[u] = c.u + i;
             p[v] = c.v + j;
-            if (w.wood(p[0], p[1], p[2]) && !w.wood(p[0] + c.face.getStepX(), p[1] + c.face.getStepY(), p[2] + c.face.getStepZ())) l.add(p);
+            if (w.wood(p[0], p[1], p[2]) && w.open(p[0], p[1], p[2], c.face)) l.add(p);
         }
         return l;
     }
 
     private static boolean sane(Cut c, ChiselItem item) {
-        return c.nu > 0 && c.nv > 0 && c.nu * c.nv <= item.width * item.thick && Math.max(c.nu, c.nv) <= Math.max(item.width, item.thick);
+        return c.nu > 0 && c.nv > 0 && c.nu * c.nv <= item.width * item.thick && Math.max(c.nu, c.nv) <= Math.max(item.width, item.thick)
+                && (c.side == null || slants(item) && c.side.getAxis() != c.face.getAxis());
     }
 
     /** Удар по колоді чи купі (сервер). true — щось зрізав */
@@ -176,7 +196,7 @@ public final class Chiseling {
         w.moist = log ? WetLogs.get(level, pos) : Moist.now(w.moist, Moist.at(level, pos));
         List<WoodPiece> work = new ArrayList<>(pieces);
         work.remove(c.index);
-        work.addAll(c.index, w.carved(cells));
+        work.addAll(c.index, w.carved(cells, slant(w, c, cells.get(0))));
         if (log) {
             WetLogs.take(level, pos);
             // купа спершу порожня: сусідів сповістити, коли шматки вже в ній (як у `Chopping.chop`)
@@ -209,7 +229,7 @@ public final class Chiseling {
         List<int[]> cells = cells(w, c);
         if (cells.isEmpty()) return false;
         Vector3d out = e.body.rot.transform(new Vector3d(c.face.getStepX(), c.face.getStepY(), c.face.getStepZ()));
-        BodyChop.carved(level, e, c.index, w.carved(cells), c.face.getAxis());
+        BodyChop.carved(level, e, c.index, w.carved(cells, slant(w, c, cells.get(0))), c.face.getAxis());
         effects(level, player, w.wood, new Vec3(at.x, at.y, at.z), new Vec3(out.x, out.y, out.z));
         return true;
     }
@@ -242,12 +262,14 @@ public final class Chiseling {
             b.writeBlockPos(m.pos);
             b.writeVarInt(m.cut.index);
             b.writeEnum(m.cut.face);
-            for (int v : new int[]{ m.cut.layer, m.cut.u, m.cut.v, m.cut.nu, m.cut.nv }) b.writeByte(v);
+            for (int v : new int[]{ m.cut.layer, m.cut.u, m.cut.v, m.cut.nu, m.cut.nv, m.cut.side == null ? -1 : m.cut.side.get3DDataValue() }) b.writeByte(v);
         }
 
         public static Hit decode(FriendlyByteBuf b) {
-            return new Hit(b.readVarInt() - 1, b.readBlockPos(), new Cut(b.readVarInt(), b.readEnum(Direction.class), b.readByte(), b.readByte(), b.readByte(), b.readByte(), b.readByte()));
+            return new Hit(b.readVarInt() - 1, b.readBlockPos(), new Cut(b.readVarInt(), b.readEnum(Direction.class), b.readByte(), b.readByte(), b.readByte(), b.readByte(), b.readByte(), side(b.readByte())));
         }
+
+        private static Direction side(int v) { return v < 0 || v > 5 ? null : Direction.from3DDataValue(v); }
 
         public static void handle(Hit m, Supplier<NetworkEvent.Context> ctx) {
             ServerPlayer p = ctx.get().getSender();

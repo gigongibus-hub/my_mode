@@ -155,7 +155,7 @@ public class FellingCutBlockEntity extends BlockEntity {
     /** Грані дерева так, як вони стоять у світі (гілка — лежить) */
     private java.util.List<float[][]> surface() {
         java.util.List<float[][]> l = new java.util.ArrayList<>();
-        for (com.gigongibus.hungrycows.client.CarvedLog.Quad q : com.gigongibus.hungrycows.client.CarvedLog.build(sections(), com.gigongibus.hungrycows.client.CarvedLog.ALL, hollow())) {
+        for (com.gigongibus.hungrycows.client.CarvedLog.Quad q : com.gigongibus.hungrycows.client.CarvedLog.build(sections(), com.gigongibus.hungrycows.client.CarvedLog.ALL, hollow(), slants())) {
             float[][] o = new float[4][];
             for (int i = 0; i < 4; i++) {
                 net.minecraft.world.phys.Vec3 v = fromLog(new net.minecraft.world.phys.Vec3(q.v()[i][0], q.v()[i][1], q.v()[i][2]));
@@ -171,6 +171,14 @@ public class FellingCutBlockEntity extends BlockEntity {
         if (dug == null) return null;
         boolean[] h = new boolean[4096];
         for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) h[(y * 16 + z) * 16 + x] = dug.gone(x, y, z);
+        return h;
+    }
+
+    /** …і зрізане навскіс (`Dig.slant`); null — немає */
+    public byte[] slants() {
+        if (dug == null || !dug.slanted()) return null;
+        byte[] h = new byte[4096];
+        for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) h[(y * 16 + z) * 16 + x] = (byte) dug.slant(x, y, z);
         return h;
     }
 
@@ -223,7 +231,7 @@ public class FellingCutBlockEntity extends BlockEntity {
     public com.gigongibus.hungrycows.chop.WoodPiece seen() { return seen == null ? seen = rest() : seen; }
 
     /** Удар зубилом по пікселях колоди {x, y, z, скільки ударів треба}; true — хоч один знявся */
-    public boolean chisel(java.util.List<int[]> cells) {
+    public boolean chisel(java.util.List<int[]> cells, int slant) {
         java.util.List<int[]> off = new java.util.ArrayList<>();
         for (int[] c : cells) {
             int i = (c[1] * 16 + c[2]) * 16 + c[0];
@@ -231,7 +239,7 @@ public class FellingCutBlockEntity extends BlockEntity {
         }
         if (off.isEmpty()) { setChanged(); return false; }
         snow = false;
-        dug = com.gigongibus.hungrycows.chop.Dig.with(dug, 16, 16, 16, off);
+        dug = com.gigongibus.hungrycows.chop.Dig.with(dug, 16, 16, 16, off, slant);
         dropLoose();
         changed();
         return true;
@@ -250,7 +258,7 @@ public class FellingCutBlockEntity extends BlockEntity {
             int[] c = q.poll();
             for (Direction d : Direction.values()) {
                 int x = c[0] + d.getStepX(), y = c[1] + d.getStepY(), z = c[2] + d.getStepZ();
-                if (!w.wood(x, y, z) || held[(y * 16 + z) * 16 + x]) continue;
+                if (!w.joined(c[0], c[1], c[2], d) || held[(y * 16 + z) * 16 + x]) continue;
                 held[(y * 16 + z) * 16 + x] = true;
                 q.add(new int[]{ x, y, z });
             }
@@ -595,7 +603,7 @@ public class FellingCutBlockEntity extends BlockEntity {
         tag.putBoolean("HiStays", hiStays);
         tag.putBoolean("Snow", snow);
         if (lit) tag.putBoolean("Lit", true);
-        if (dug != null) tag.putLongArray("Dug", dug.save());
+        if (dug != null) dug.save(tag);
         if (!worn.isEmpty()) tag.putIntArray("Worn", worn.entrySet().stream().mapToInt(e -> e.getValue() << 12 | e.getKey()).toArray());
     }
 
@@ -607,7 +615,7 @@ public class FellingCutBlockEntity extends BlockEntity {
         if (tag.contains("Second")) cuts.add(Cut.load(tag.getCompound("Second")));      // 1.0.26
         for (var one : tag.getList("More", net.minecraft.nbt.Tag.TAG_COMPOUND)) cuts.add(Cut.load((CompoundTag) one));
         seen = null;
-        dug = tag.contains("Dug") ? com.gigongibus.hungrycows.chop.Dig.load(16, 16, 16, tag.getLongArray("Dug")) : null;
+        dug = com.gigongibus.hungrycows.chop.Dig.load(16, 16, 16, tag);
         worn.clear();
         for (int v : tag.getIntArray("Worn")) worn.put(v & 4095, v >> 12);
         solid = null;                                  // у грі гравця форма мусить іти за новими зарубками (гравець упирався в уже вирубане)

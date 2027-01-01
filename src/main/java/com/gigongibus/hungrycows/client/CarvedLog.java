@@ -65,9 +65,13 @@ public final class CarvedLog {
     public static List<Quad> build(List<Sec> secs, int[] b) { return new Builder(secs, b).build(); }
 
     /** …і вирізане зубилом: dug — яких пікселів колоди немає ([(y · 16 + z) · 16 + x]) */
-    public static List<Quad> build(List<Sec> secs, int[] b, boolean[] dug) {
+    public static List<Quad> build(List<Sec> secs, int[] b, boolean[] dug) { return build(secs, b, dug, null); }
+
+    /** slant — зрізане навскіс (`Dig.slant`), так само за пікселями; null — немає */
+    public static List<Quad> build(List<Sec> secs, int[] b, boolean[] dug, byte[] slant) {
         Builder w = new Builder(secs, b);
         w.dug = dug;
+        w.slant = slant;
         return w.build();
     }
 
@@ -85,6 +89,7 @@ public final class CarvedLog {
         final int[] b;
         final List<Quad> out = new ArrayList<>();
         final List<List<Span>> solid = new ArrayList<>(256);
+        byte[] slant;                                 // зрізане навскіс (null — нічого)
         boolean[] dug;                                // вирізане зубилом (null — нічого)
         final float[][][] shards;                     // скалки зламу в кожної зарубки (null — не зламано); у твердій формі їх немає
         int look;                                     // від чого залежать текстури й кора по краю
@@ -105,12 +110,49 @@ public final class CarvedLog {
 
         private void fill() {
             for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
-                solid.add(x >= b[0] && x < b[3] && z >= b[2] && z < b[5] ? dig(left(voids(secs, shards, b, x, z)), x, z) : List.of());
+                solid.add(x >= b[0] && x < b[3] && z >= b[2] && z < b[5] ? dig(left(voids(secs, shards, b, x, z)), x, z, dug) : List.of());
             dropLoose();
+            if (slant == null) return;
+            boolean[] off = new boolean[4096];       // половинки малюються окремо (`halves`), тут їх місце порожнє
+            for (int i = 0; i < 4096; i++) if (slant[i] != 0) { off[i] = solid(i % 16, i / 256, i / 16 % 16); if (!off[i]) slant[i] = 0; }
+            for (int i = 0; i < 256; i++) if (!solid.get(i).isEmpty()) solid.set(i, dig(solid.get(i), i % 16, i / 16, off));
+        }
+
+        /** Чи є дерево посередині пікселя */
+        private boolean solid(int x, int y, int z) {
+            if (x < b[0] || z < b[2] || x >= b[3] || z >= b[5] || y + 0.5F < b[1] || y + 0.5F > b[4]) return false;
+            for (Span s : solid.get(z * 16 + x)) if (mean(s.a) <= y + 0.5F && mean(s.b) >= y + 0.5F) return true;
+            return false;
+        }
+
+        /** Пікселі, зрізані навскіс */
+        private void halves() {
+            for (int i = 0; i < 4096; i++) if (slant[i] != 0) {
+                int x = i % 16, y = i / 256, z = i / 16 % 16, m = slant[i];
+                for (DugMesh.Quad q : DugMesh.half(x, y, z, m, d -> open(x, y, z, m, d))) {
+                    Direction d = q.d(), o = q.other();
+                    int nx = x + d.getStepX(), ny = y + d.getStepY(), nz = z + d.getStepZ();
+                    boolean edge = o == null && (nx < b[0] || nx >= b[3] || nz < b[2] || nz >= b[5] || ny < b[1] || ny >= b[4]);
+                    boolean bark = d.getAxis() != Direction.Axis.Y && (ox + nx < 0 || oz + nz < 0 || ox + nx >= size || oz + nz >= size);
+                    float dim = (light(d) + light(o == null ? d : o)) / 2;
+                    out.add(edge && d.getAxis() == Direction.Axis.Y ? new Quad(d, q.v(), END, 1) : edge && bark ? new Quad(d, q.v(), BARK, 1) : new Quad(d, q.v(), fresh(x, z), dim * ring(x, z)));
+                }
+            }
+        }
+
+        private static float light(Direction d) { return d == Direction.UP ? 1 : d == Direction.DOWN ? 1 - 2 * FLOOR : wallShade(d); }
+
+        private boolean open(int x, int y, int z, int m, Direction d) {
+            int a = x + d.getStepX(), b1 = y + d.getStepY(), c = z + d.getStepZ();
+            if (a < 0 || b1 < 0 || c < 0 || a > 15 || b1 > 15 || c > 15) return true;
+            int n = slant[(b1 * 16 + c) * 16 + a];
+            if (n == 0) return !solid(a, b1, c);
+            if ((n >> d.getOpposite().get3DDataValue() & 1) != 0) return true;
+            return (n & 3 << (d.get3DDataValue() & 6)) == 0 && n != m;
         }
 
         /** Забрати з клітинки вирізане зубилом */
-        private List<Span> dig(List<Span> l, int x, int z) {
+        private List<Span> dig(List<Span> l, int x, int z, boolean[] dug) {
             if (dug == null) return l;
             for (int y = 0; y < 16; y++) {
                 if (!dug[(y * 16 + z) * 16 + x]) continue;
@@ -176,6 +218,7 @@ public final class CarvedLog {
                 lid(x, z, s, false, bottom);
                 for (Direction d : Direction.Plane.HORIZONTAL) side(x, z, s, d);
             }
+            if (slant != null) halves();
             return out;
         }
 
@@ -239,11 +282,12 @@ public final class CarvedLog {
 
         /** Рівна стінка, яку лишило зубило, — чиста, без рваної кори по краю */
         private boolean chiselled(int x, int z, float[][] v, boolean up) {
-            if (dug == null) return false;
+            if (dug == null && slant == null) return false;
             int y = Math.round(v[0][1]);
             for (float[] p : v) if (Math.abs(p[1] - y) > 0.01F) return false;
             if (!up) y--;
-            return y >= 0 && y < 16 && dug[(y * 16 + z) * 16 + x];
+            int i = (y * 16 + z) * 16 + x;
+            return y >= 0 && y < 16 && (dug != null && dug[i] || slant != null && slant[i] != 0);
         }
 
         private static float[][] back(float[][] v) { return new float[][]{ v[0], v[3], v[2], v[1] }; }

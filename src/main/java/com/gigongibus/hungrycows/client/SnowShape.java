@@ -106,14 +106,19 @@ public final class SnowShape {
         List<Cut> out = new ArrayList<>();
         for (var c : one ? List.of(w.carve) : all) {
             boolean[] dug = new boolean[4096];
-            for (int y = 0; y < w.sy; y++) for (int z = 0; z < w.sz; z++) for (int x = 0; x < w.sx; x++) if (w.dug.gone(x, y, z)) {
+            byte[] slant = w.dug.slanted() ? new byte[4096] : null;
+            int[] back = { c.m[0], c.m[3], c.m[6], c.m[1], c.m[4], c.m[7], c.m[2], c.m[5], c.m[8] };
+            for (int y = 0; y < w.sy; y++) for (int z = 0; z < w.sz; z++) for (int x = 0; x < w.sx; x++) if (w.dug.gone(x, y, z) || w.dug.slant(x, y, z) != 0) {
                 float[] o = c.log(x + 0.5F - w.sx / 2F, y + 0.5F - w.sy / 2F, z + 0.5F - w.sz / 2F);
                 int a = (int) Math.floor(o[0]), b = (int) Math.floor(o[1]), e = (int) Math.floor(o[2]);
-                if (a >= 0 && b >= 0 && e >= 0 && a < 16 && b < 16 && e < 16) dug[(b * 16 + e) * 16 + a] = true;
+                if (a >= 0 && b >= 0 && e >= 0 && a < 16 && b < 16 && e < 16) {
+                    if (w.dug.gone(x, y, z)) dug[(b * 16 + e) * 16 + a] = true;
+                    else slant[(b * 16 + e) * 16 + a] = (byte) com.gigongibus.hungrycows.chop.Dig.turn(w.dug.slant(x, y, z), back);
+                }
             }
             int[] box = one ? c.box : c.shareAll(w.carve);
             var secs = (one ? all : List.of(c)).stream().map(k -> new CarvedLog.Sec(k.lo, k.hi, k.at, k.quad)).toList();
-            out.add(new Cut(c, box[1] >= box[4] ? List.of() : CarvedLog.build(secs, box, dug)));
+            out.add(new Cut(c, box[1] >= box[4] ? List.of() : CarvedLog.build(secs, box, dug, slant)));
         }
         w.dug.mesh = out;
         w.dug.meshFor = w.carve;

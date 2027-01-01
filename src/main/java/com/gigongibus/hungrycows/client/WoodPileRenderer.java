@@ -169,18 +169,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
                     .uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(p.normal(), 0, 1, 0).endVertex();
     }
 
-    /** Чотири кути грані d бруска lo…hi, проти годинникової стрілки, якщо дивитись ззовні */
-    static float[][] corners(Direction d, float[] lo, float[] hi) {
-        float x0 = lo[0], y0 = lo[1], z0 = lo[2], x1 = hi[0], y1 = hi[1], z1 = hi[2];
-        return switch (d) {
-            case DOWN -> new float[][]{ { x0, y0, z0 }, { x1, y0, z0 }, { x1, y0, z1 }, { x0, y0, z1 } };
-            case UP -> new float[][]{ { x0, y1, z0 }, { x0, y1, z1 }, { x1, y1, z1 }, { x1, y1, z0 } };
-            case NORTH -> new float[][]{ { x0, y0, z0 }, { x0, y1, z0 }, { x1, y1, z0 }, { x1, y0, z0 } };
-            case SOUTH -> new float[][]{ { x0, y0, z1 }, { x1, y0, z1 }, { x1, y1, z1 }, { x0, y1, z1 } };
-            case WEST -> new float[][]{ { x0, y0, z0 }, { x0, y0, z1 }, { x0, y1, z1 }, { x0, y1, z0 } };
-            default -> new float[][]{ { x1, y0, z0 }, { x1, y1, z0 }, { x1, y1, z1 }, { x1, y0, z1 } };
-        };
-    }
+    static float[][] corners(Direction d, float[] lo, float[] hi) { return DugMesh.corners(d, lo, hi); }
 
     private static final ResourceLocation STRING = new ResourceLocation("minecraft", "block/white_wool");
     public static final float STRING_WIDTH = 0.8F;   // ширина нитки (пікс.)
@@ -249,7 +238,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
                 else lit.face(level, d, turn);
             }
             TextureAtlasSprite t = q.inner() || w.isSanded(d) ? fresh : tex[Math.max(0, Math.min(2, w.faces[d.get3DDataValue()]))];
-            quad(vc, p, d, w, t, q.on(w), shaded ? shade(d) : 1F, q.inner() ? DugMesh.shade(d, lit != null || !shaded) : 1F, light, shaded, lit, 1F);
+            quad(vc, p, d, w, t, q.on(w), shaded ? shade(d) : 1F, q.inner() ? q.shade(lit != null || !shaded) : 1F, light, shaded, lit, 1F);
         }
     }
 
