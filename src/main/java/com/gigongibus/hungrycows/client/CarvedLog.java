@@ -57,25 +57,6 @@ public final class CarvedLog {
         for (Quad q : all) out.quad(q.d, q.v, q.kind, q.dim);
     }
 
-    /** Ті самі грані, порізані на рівнях, де гнуться скалки зламу на висоті at (`HingeFibres.lean`), — інакше зігнуті сусідні грані розходяться */
-    public static List<Quad> slice(List<Quad> mesh, int at) {
-        List<Quad> now = mesh;
-        for (int sg = -1; sg <= 1; sg += 2) for (float r = HingeFibres.LEAN_FROM; r < 16; r += HingeFibres.LEAN_STEP) {
-            float y = at + sg * r;
-            List<Quad> next = new ArrayList<>(now.size());
-            for (Quad q : now) {
-                float lo = Math.min(Math.min(q.v[0][1], q.v[1][1]), Math.min(q.v[2][1], q.v[3][1])), hi = Math.max(Math.max(q.v[0][1], q.v[1][1]), Math.max(q.v[2][1], q.v[3][1]));
-                if (hi <= y + 1e-4F || lo >= y - 1e-4F) { next.add(q); continue; }
-                for (int s = -1; s <= 1; s += 2) {
-                    List<float[]> p = Builder.clip(List.of(q.v), 1, s, -s * y);
-                    for (int i = 1; i + 1 < p.size(); i += 2) next.add(new Quad(q.d, new float[][]{ p.get(0), p.get(i), p.get(i + 1), p.get(Math.min(i + 2, p.size() - 1)) }, q.kind, q.dim));
-                }
-            }
-            now = next;
-        }
-        return now;
-    }
-
     static boolean isCut(int kind) { return kind >= CUT && kind != END; }
 
     static int texture(int kind) { return kind < 3 ? 0 : (kind - 1) / 3; }

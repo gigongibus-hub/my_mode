@@ -235,7 +235,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
                                PoseStack.Pose p, FaceLight lit, net.minecraft.world.level.Level level, org.joml.Quaternionf turn, int light, boolean shaded) {
         boolean back = carve.mirrored();
         TextureAtlasSprite[] fresh = FellingCutRenderer.freshAll(w.wood);
-        CarvedLog.draw(TreeFall.sliced(mesh), (d0, q, kind, dim) -> {
+        CarvedLog.draw(mesh, (d0, q, kind, dim) -> {
             TextureAtlasSprite t = CarvedLog.isCut(kind) ? fresh[CarvedLog.texture(kind)] : tex[kind];
             Direction d = carve.dir(d0);
             if (lit != null) { if (CarvedLog.isCut(kind)) lit.carved(level, d, turn); else lit.face(level, d, turn); }

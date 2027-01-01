@@ -31,26 +31,6 @@ public final class HingeFibres {
     public static final float RIM = 0.97F, DEEP = 0.78F;           // світлість: зовні, у глибині
     public static final float TONE_MIN = 0.84F, TONE_MAX = 1.05F;  // кожне трохи світліше чи темніше за сусіднє
 
-    // Fij (1.01): «вони не прогинаються, це не дуже» — скалки пня тягне за деревом, скалки стовбура — назад до пня; вирвались — пружинять
-    public static final float LEAN = 2.6F, LEAN_MAX = 0.6F;        // кінчик нахиляється у стільки разів дужче за дерево, не більше (рад)
-    public static final float LEAN_UNTIL = 0.3F;                   // дерево нахилилось на стільки (~17°) — скалки вже вийшли одна з одної …
-    public static final float LEAN_SPRING = 0.9F, LEAN_KEEP = 0.74F;      // … і хитаються: пружність, скільки руху лишається за тік
-    public static final float LEAN_FROM = 1, LEAN_ROOT = 9, LEAN_STEP = 2;        // гнеться з пікселя над зрубом; плавно — перші 9 пікс., далі рівно
-
-    /** На скільки пікселів убік зсунута точка скалки за r пікселів від зрубу, коли кінчик нахилено на lean */
-    public static float lean(float r, float lean) {
-        r -= LEAN_FROM;
-        if (r <= 0) return 0;
-        // ламана по рівнях LEAN_STEP: на тих самих рівнях порізано й грані (`CarvedLog.slice`), тож сусідні скалки сходяться край у край
-        float k = Mth.floor(r / LEAN_STEP) * LEAN_STEP, t = (r - k) / LEAN_STEP;
-        return lean * Mth.lerp(t, arc(k), arc(k + LEAN_STEP));
-    }
-
-    private static float arc(float r) {
-        float in = Math.min(r, LEAN_ROOT);
-        return in * in / (2 * LEAN_ROOT) + (r - in);
-    }
-
     /** Низ однієї колоди стовбура: де її кут від точки обертання (бл.), поверхня зламу (`Notch.profile`, низ верхньої частини), котра колода велетня й висота зрубу */
     public record Log(float x, float y, float z, float[] hi, int look, int at) {}
 

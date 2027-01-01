@@ -91,60 +91,7 @@ public final class TreeFall {
         float leafy = 1;
         boolean[] wet;
         double[] lastY;
-        final Vector3f lean = new Vector3f(), leanVel = new Vector3f(), leanOld = new Vector3f();      // як нахилені скалки (x, z — куди; довжина — рад)
-        boolean leaning, freed;
-        int cutPx;
-        final java.util.Map<List<CarvedLog.Quad>, List<CarvedLog.Quad>> sliced = new java.util.IdentityHashMap<>();
-        float cut;                                                    // де зруб у системі дерева (бл.)
         float midX, midZ;                                             // середина стовбура
-        WoodBodyEntity of;
-    }
-
-    private static final java.util.Map<BlockPos, State> STUMPS = new java.util.HashMap<>();       // пні, чиї скалки зараз гнуться
-
-    /** Як нахилені скалки пня в цій клітинці (x, z); null — рівні */
-    static Vector3f stumpLean(BlockPos pos, float partial) {
-        if (STUMPS.isEmpty()) return null;
-        State s = STUMPS.get(pos);
-        return s == null ? null : new Vector3f(s.leanOld).lerp(s.lean, partial);
-    }
-
-    private static State drawing;                                     // дерево, яке малюється саме зараз: його зламаний кінець гнеться
-
-    static void drawing(WoodBodyEntity e) {
-        State s = e == null ? null : state(e);
-        drawing = s != null && s.leaning ? s : null;
-    }
-
-    /** Грані шматка дерева, що малюється зараз: поки скалки гнуться — порізані на рівнях згину */
-    static List<CarvedLog.Quad> sliced(List<CarvedLog.Quad> mesh) {
-        State s = drawing;
-        return s == null ? mesh : s.sliced.computeIfAbsent(mesh, m -> CarvedLog.slice(m, s.cutPx));
-    }
-
-    static List<CarvedLog.Quad> sliced(BlockPos stump, List<CarvedLog.Quad> mesh) {
-        State s = STUMPS.get(stump);
-        return s == null ? mesh : s.sliced.computeIfAbsent(mesh, m -> CarvedLog.slice(m, s.cutPx));
-    }
-
-    private static void lean(WoodBodyEntity e, State s, boolean held) {
-        if (!s.leaning) return;
-        s.leanOld.set(s.lean);
-        Vector3f up = e.curQ.transform(new Vector3f(0, 1, 0));
-        float l = Mth.sqrt(up.x * up.x + up.z * up.z), tilt = (float) Math.atan2(l, up.y);
-        if (!held || tilt > HingeFibres.LEAN_UNTIL) s.freed = true;
-        if (!s.freed) {
-            Vector3f to = l < 1e-4F ? new Vector3f() : new Vector3f(up.x, 0, up.z).mul(Math.min(HingeFibres.LEAN_MAX, tilt * HingeFibres.LEAN) / l);
-            s.lean.lerp(to, 0.6F);
-            return;
-        }
-        s.leanVel.fma(-HingeFibres.LEAN_SPRING, s.lean).mul(HingeFibres.LEAN_KEEP);
-        s.lean.add(s.leanVel);
-        if (s.lean.length() > 0.01F || s.leanVel.length() > 0.01F) return;
-        s.leaning = false;
-        s.sliced.clear();
-        s.lean.zero(); s.leanOld.zero();
-        STUMPS.values().removeIf(o -> o == s);
     }
 
     /**
@@ -156,8 +103,7 @@ public final class TreeFall {
         private final Matrix4f to, from;
         private final Vector3f b;                                     // згин у системі дерева
         private final float h, flutter, time;
-        private Vector3f lean;                                        // скалки на нижньому кінці
-        private float cut, midX, midZ;
+        private float midX, midZ;
 
         private Shape(MultiBufferSource buf, Matrix4f to, Vector3f b, float h, float flutter, float time) {
             this.buf = buf; this.to = to; this.from = new Matrix4f(to).invert(); this.b = b; this.h = h; this.flutter = flutter; this.time = time;
@@ -165,8 +111,6 @@ public final class TreeFall {
 
         private void bend(Vector3f v) {
             from.transformPosition(v);
-            float below = (cut - v.y) * 16;
-            if (lean != null && below > HingeFibres.LEAN_FROM) { float d = HingeFibres.lean(below, 1) / 16; v.add(lean.x * d, 0, lean.z * d); }
             float y = Mth.clamp(v.y, 0, h), k = y / h, x = v.x, z = v.z, arc = y * k / 2;
             // зсув уздовж дуги + поворот перерізу: b × (0, arc, 0) + k·b × (x, 0, z)
             v.add(-b.z * arc + k * b.y * z, k * (b.z * x - b.x * z), b.x * arc - k * b.y * x);
@@ -203,7 +147,7 @@ public final class TreeFall {
 
     static boolean bending(WoodBodyEntity e) {
         State s = state(e);
-        return s != null && (s.active || s.leaning);
+        return s != null && s.active;
     }
 
     /** У зрубі ще є волокна — пень мусить лишатися в полі зору дерева */
@@ -215,12 +159,11 @@ public final class TreeFall {
     /** Дерево гнеться — малювати крізь це; інакше сам buf. at — де зараз малюється тіло, q — його поворот */
     static MultiBufferSource shape(WoodBodyEntity e, Quaternionf q, PoseStack at, MultiBufferSource buf) {
         State s = state(e);
-        if (s == null || !s.active && !s.leaning) return buf;
+        if (s == null || !s.active) return buf;
         float partial = Minecraft.getInstance().getFrameTime();
         Vector3f b = new Quaternionf(q).conjugate().transform(new Vector3f(s.old).lerp(s.bend, partial));
-        Shape sh = new Shape(buf, new Matrix4f(at.last().pose()).rotate(q), b, Math.max(1, s.height), s.flutter, e.tickCount + partial);
-        sh.midX = s.midX; sh.midZ = s.midZ; sh.cut = s.cut;
-        if (s.leaning) sh.lean = new Vector3f(s.leanOld).lerp(s.lean, partial);       // куди падає — у системі дерева той самий бік: вісь шарніра лежить рівно
+        Shape sh = new Shape(buf, new Matrix4f(at.last().pose()).rotate(q), b, s.height, s.flutter, e.tickCount + partial);
+        sh.midX = s.midX; sh.midZ = s.midZ;
         return sh;
     }
 
@@ -249,8 +192,6 @@ public final class TreeFall {
         bend(s);
         CompoundTag hinge = e.hingeClient();
         tear(e, s, hinge);
-        lean(e, s, !hinge.isEmpty());
-        if (!STUMPS.isEmpty()) STUMPS.values().removeIf(o -> o.of.isRemoved() || o.of.level() != e.level());
         water(e, s);
         if (s.rain > 0) rain(e, s);
     }
@@ -297,7 +238,7 @@ public final class TreeFall {
     }
 
     /** Недорубана частина стовбура — з того самого зрубу, що й малюється на його кінці */
-    private static HingeFibres fibres(WoodBodyEntity e, State s, CompoundTag h) {
+    private static HingeFibres fibres(WoodBodyEntity e, CompoundTag h) {
         List<HingeFibres.Log> logs = new ArrayList<>();
         for (Part p : e.body.parts) {
             if (p.gone || p.kind != Part.PIECE || p.piece.carve == null) continue;
@@ -309,13 +250,6 @@ public final class TreeFall {
                 if (Math.abs(y + c.at / 16F) < 0.6F) logs.add(new HingeFibres.Log(x, y, z, c.hi, c.quad, c.at));             // саме той зруб, на якому хилиться
             }
         }
-        s.of = e;
-        for (HingeFibres.Log l : logs) {
-            s.leaning = true;
-            s.cut = l.y() + l.at() / 16F;
-            s.cutPx = l.at();
-            STUMPS.put(BlockPos.containing(s.stump.x + l.x() + 0.5, s.stump.y + l.y() + 0.5, s.stump.z + l.z() + 0.5), s);
-        }
         return HingeFibres.of(logs, h.getFloat("DX"), h.getFloat("DZ"), e.getUUID().getLeastSignificantBits());
     }
 
@@ -325,7 +259,7 @@ public final class TreeFall {
         if (s.stump == null) {
             if (h.isEmpty()) return;
             s.stump = new Vec3(h.getDouble("X"), h.getDouble("Y"), h.getDouble("Z"));
-            s.fibres = fibres(e, s, h);
+            s.fibres = fibres(e, h);
             fresh = true;
         }
         HingeFibres f = s.fibres;
