@@ -58,7 +58,6 @@ public final class TreeFall {
     public static final float SEEN_FROM = 0.12F;         // повертається швидше (рад/с) — падає
     // волокна в зрубі — `HingeFibres`; тут лише тріски з них
     public static final int FIBRE_DUST = 3;                              // скільки летить, коли скалка лусне
-    public static final int FIBRE_CRUMBS = 4;                            // і коли обламаний зуб відпаде
     // гупнуло
     public static final int HAZE_PER_LOG = 9, HAZE_LOGS = 34;            // курява: клубків на колоду, не більше колод
     public static final float HAZE_BIG = 24;                             // дерево зі стількох колод — клубки вдвічі більші й летять далі
@@ -241,13 +240,13 @@ public final class TreeFall {
                 float[] o = c.point(p.piece, new float[]{ 0, 0, 0 });
                 float x = (float) p.c.x + (o[0] - p.piece.x - p.piece.sx / 2F) / 16, y = (float) p.c.y + (o[1] - p.piece.y - p.piece.sy / 2F) / 16,
                         z = (float) p.c.z + (o[2] - p.piece.z - p.piece.sz / 2F) / 16;
-                if (Math.abs(y + c.at / 16F) < 0.6F) logs.add(new HingeFibres.Log(x, y, z, c.hi));             // саме той зруб, на якому хилиться
+                if (Math.abs(y + c.at / 16F) < 0.6F) logs.add(new HingeFibres.Log(x, y, z, c.hi, c.quad, c.at));             // саме той зруб, на якому хилиться
             }
         }
         return HingeFibres.of(logs, h.getFloat("DX"), h.getFloat("DZ"), e.getUUID().getLeastSignificantBits());
     }
 
-    /** Розтягуються, рвуться, обсипаються; з кожного летять тріски */
+    /** Тягнуться й рвуться; з кожного летять тріски (скалки зламу лишаються — вони частина дерева, `Notch.shards`) */
     private static void tear(WoodBodyEntity e, State s, CompoundTag h) {
         boolean fresh = false;
         if (s.stump == null) {
@@ -266,7 +265,7 @@ public final class TreeFall {
             Vector3f at = f.breakAt(k, e.curQ, off);
             for (int n = amount(FIBRE_DUST); n > 0; n--) chip(e, dust, s.stump, at, r);
         }
-        if (f.crumble(e.tickCount, (k, low) -> { for (int n = amount(FIBRE_CRUMBS); n > 0; n--) chip(e, dust, s.stump, f.where(k, low, e.curQ, off, e.tickCount), r); })) s.fibres = null;
+        if (f.done(e.tickCount)) s.fibres = null;
     }
 
     private static void chip(WoodBodyEntity e, BlockParticleOption dust, Vec3 stump, Vector3f at, RandomSource r) {
@@ -307,7 +306,6 @@ public final class TreeFall {
         State s = state(e);
         if (s == null) e.clientFall = s = new State();
         s.rain = RAIN_TICKS;
-        if (s.fibres != null && s.fibres.hit < 0) s.fibres.hit = e.tickCount;
         List<Part> logs = new ArrayList<>();
         for (Part p : e.body.parts) if (!p.gone && !p.leaf) logs.add(p);
         if (logs.isEmpty()) return;

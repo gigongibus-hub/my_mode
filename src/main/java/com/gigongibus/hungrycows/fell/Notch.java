@@ -32,7 +32,16 @@ public final class Notch {
     public static final float TEAR_BIG = 2.4F, TEAR_FINE = 1.3F;       // великі горби (± пікс.) і дрібні зубці
     public static final float TEAR_SPIKE = 2.6F, TEAR_SPIKES = 0.14F;  // подекуди (14% місць) — довга скалка ще на стільки
     public static final float TEAR_MAX = 5F;                           // але не далі від лінії розрубу
-    public static final int TEAR_BOX = 7;                              // на стільки злам може вийти за рівний край шматка (горби + нахил зрубу)
+    public static final int TEAR_BOX = 20;                             // на стільки злам може вийти за рівний край шматка (горби, скалки, нахил зрубу)
+    // СКАЛКИ (Fij, 1.01: «дивно, якщо вони після розривання пропадають з пня і самого стовбура»; «якось реалістично»): злам — не гладкий горб, а
+    // довгі гострі скалки вздовж волокон. Це саме дерево пня й стовбура: де на пні стирчить, там у стовбурі яма, тож дерево хилиться — вони
+    // витягуються одна з одної й лишаються з обох боків назавжди
+    public static final float PLATE = 2.8F, PLATE_WIDE = 5F;           // ламається пластами: сусідні скалки майже рівні (± пікс.; пласт — близько 5 пікс.)
+    public static final float OWN = 1.3F;                              // і кожна трохи по-своєму (± пікс.)
+    public static final float LONG = 0.16F, LONG_MIN = 2F, LONG_MAX = 4.5F;       // 16% — довгі: ще на 2…4,5 пікс.
+    public static final float POINT_MIN = 1F, POINT_MAX = 3.5F;        // загострена: кінчик вищий за решту на стільки
+    public static final float SHARD_GIANT = 1.5F;                      // у велетня все довше в стільки разів
+    public static final float SHARD_ROOM = 0.5F;                       // яма не глибша за саму колоду: лишає пів пікселя
     // Fij (27.12): сокира в правій руці летить справа, у лівій — зліва: зруб глибший і скошений з того боку
     public static final float HAND_SIDE = 2.4F;      // починається рівно в прицілі, але в бік руки зруб іде у стільки разів охочіше
     public static final float HAND_FROM = 3F, HAND_FULL = 7F;   // …але лише далі від прицілу (пікс. убік): саме влучання — рівно в прицілі
@@ -331,6 +340,54 @@ public final class Notch {
         float h = (big * 2 - 1) * TEAR_BIG + (noise(x, z, s + 1) * 2 - 1) * TEAR_FINE, n = noise(x, z, s + 2);
         if (n < TEAR_SPIKES) h += TEAR_SPIKE * (n < TEAR_SPIKES / 2 ? 1 : -1);
         return Math.max(-TEAR_MAX, Math.min(TEAR_MAX, h));
+    }
+
+    /**
+     * Скалки зламу: на скільки кожна ціла клітинка вища (+) чи нижча за поверхню `profile` у своїх кутах 00, 01, 11, 10; null — клітинку вирубано.
+     * Однакові для пня й для стовбура (p — їхня форма, look — котра колода велетня).
+     */
+    public static float[][] shards(float[] p, int look, int at) {
+        boolean big = look >= 0;
+        int ox = big ? (look & 1) * N : 0, oz = big ? (look >> 1 & 1) * N : 0, seed = big ? 7919 * (at + 1) + (look >> 2) : seed(p);
+        boolean turn = (seed & 1) != 0;
+        float k = big ? SHARD_GIANT : 1;
+        float[][] out = new float[N * N][];
+        for (int z = 0; z < N; z++) for (int x = 0; x < N; x++) {
+            if (!whole(p, x, z)) continue;
+            int s = turn ? ox + x : oz + z, d = turn ? oz + z : ox + x;
+            // скалка — 1–2 пікс. на 1–3: смужки попарно, уздовж — по три
+            int s0 = s, sn = 1;
+            if (noise(s / 2, d / 3, seed + 11) < 0.35F) { s0 = s / 2 * 2; sn = 2; }
+            int part = d % 3, cut = (int) (noise(s0, d / 3, seed + 12) * 3.99F), d0, dn;       // 1+2, 2+1, 3, 1+1+1
+            if (cut == 0) { d0 = part == 0 ? 0 : 1; dn = part == 0 ? 1 : 2; }
+            else if (cut == 1) { d0 = part == 2 ? 2 : 0; dn = part == 2 ? 1 : 2; }
+            else if (cut == 2) { d0 = 0; dn = 3; }
+            else { d0 = part; dn = 1; }
+            d0 += d / 3 * 3;
+            float plate = Math.max(-1, Math.min(1, (smooth((s0 + sn / 2F) / PLATE_WIDE, (d0 + dn / 2F) / PLATE_WIDE, seed + 13) * 2 - 1) * 2));
+            float h = plate * PLATE + (noise(s0, d0, seed + 14) * 2 - 1) * OWN, far = noise(s0, d0, seed + 15);
+            boolean up = noise(s0, d0, seed + 16) < 0.5F + 0.3F * plate;
+            if (far < LONG) h += (up ? 1 : -1) * (LONG_MIN + (LONG_MAX - LONG_MIN) * far / LONG);
+            float point = POINT_MIN + (POINT_MAX - POINT_MIN) * (far < LONG ? 1 : noise(s0, d0, seed + 17));
+            boolean fs = noise(s0, d0, seed + 18) < 0.5F, fd = noise(s0, d0, seed + 19) < 0.5F;       // у якого кута кінчик
+            float[] c = out[z * N + x] = new float[4];
+            for (int i = 0; i < 4; i++) {
+                int cx = ox + x + (i >= 2 ? 1 : 0), cz = oz + z + (i == 1 || i == 2 ? 1 : 0);
+                float a = ((turn ? cx : cz) - s0) / (float) sn, b = ((turn ? cz : cx) - d0) / (float) dn;
+                float low = ((fs ? a : 1 - a) + (fd ? b : 1 - b)) / 2;              // 0 — кінчик, 1 — протилежний кут
+                c[i] = (h + (up ? 0.5F - low : low - 0.5F) * point) * k;
+            }
+        }
+        return out;
+    }
+
+    private static float smooth(float x, float z, int salt) {
+        int ix = (int) x, iz = (int) z;
+        float fx = x - ix, fz = z - iz;
+        fx *= fx * (3 - 2 * fx);
+        fz *= fz * (3 - 2 * fz);
+        float a = noise(ix, iz, salt), b = noise(ix + 1, iz, salt), c = noise(ix, iz + 1, salt), d = noise(ix + 1, iz + 1, salt);
+        return (a + (b - a) * fx) * (1 - fz) + (c + (d - c) * fx) * fz;
     }
 
     private static float lerp(java.util.Random r, float a, float b) { return a + (b - a) * r.nextFloat(); }

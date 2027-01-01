@@ -28,8 +28,8 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
     /** Різні текстури того самого свіжого дерева (Fij, 26.12: «вони всі якісь однакові») */
     static TextureAtlasSprite[] freshAll(String wood) {
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
-        TextureAtlasSprite[] t = new TextureAtlasSprite[CarvedLog.CUTS];
-        for (int i = 0; i < t.length; i++) t[i] = atlas.apply(i == 0 ? fresh(wood) : fresh(wood + "_" + i));
+        TextureAtlasSprite[] t = new TextureAtlasSprite[CarvedLog.CUTS + 1];
+        for (int i = 0; i < t.length; i++) t[i] = i == CarvedLog.CUTS ? atlas.apply(fresh("fibre_" + wood)) : atlas.apply(i == 0 ? fresh(wood) : fresh(wood + "_" + i));
         return t;
     }
 

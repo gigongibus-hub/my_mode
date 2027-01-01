@@ -20,6 +20,7 @@ public final class CarvedLog {
     // Fij (26.12): «зроби види розрубу більш детальними, бо вони всі якісь однакові» — на свіжому дереві видно річні кільця (від кори до серця)
     static final float[] RINGS = { 1, 1, 0.93F, 0.98F, 0.89F, 0.95F, 0.86F, 0.88F };
     static final int CUTS = 4;                        // різних текстур свіжого дерева
+    static final int FIBRE = CUT + 3 * CUTS;          // боки скалок у зламі — довгі волокна (текстура одразу після звичайних)
     static final int PATCH = 5;                       // клаптик однієї текстури — до 5 пікс.
     static final float BARK_OFF = 0.12F;              // по краю: кора злетіла (частка клітинок) …
     static final float BARK_IN = 0.3F;                // … або лишилась ще на піксель углиб
@@ -76,6 +77,7 @@ public final class CarvedLog {
         final int[] b;
         final List<Quad> out = new ArrayList<>();
         final List<List<Span>> solid = new ArrayList<>(256);
+        final float[][][] shards;                     // скалки зламу в кожної зарубки (null — не зламано); у твердій формі їх немає
         int look;                                     // від чого залежать текстури й кора по краю
         int gone;                                     // яких з 4 колод велетня вже немає (біти)
         int size = 16, ox, oz;                        // велетень: переріз 32×32, і де в ньому ця колода — кора лише зовні
@@ -83,17 +85,18 @@ public final class CarvedLog {
         Builder(List<Sec> secs, int[] box) {
             this.secs = secs;
             b = box.clone();
+            shards = new float[secs.size()][][];
             for (Sec s : secs) if (s.quad >= 0) { size = 32; ox = (s.quad & 1) * 16; oz = (s.quad >> 1 & 1) * 16; gone = s.quad >> 2; break; }
             // порвані волокна виходять за рівний край шматка — не обрізати їх по ньому (Fij, 27.12: «плоска»)
             for (Sec s : secs) {
-                if (s.hi == null && Math.abs(box[4] - s.at) <= 1) b[4] = s.at + Notch.TEAR_BOX;
-                if (s.lo == null && Math.abs(box[1] - s.at) <= 1) b[1] = s.at - Notch.TEAR_BOX;
+                if (s.hi == null && box[4] >= s.at - 1) b[4] = s.at + Notch.TEAR_BOX;
+                if (s.lo == null && box[1] <= s.at + 1) b[1] = s.at - Notch.TEAR_BOX;
             }
         }
 
         private void fill() {
             for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
-                solid.add(x >= b[0] && x < b[3] && z >= b[2] && z < b[5] ? left(voids(secs, x, z)) : List.of());
+                solid.add(x >= b[0] && x < b[3] && z >= b[2] && z < b[5] ? left(voids(secs, shards, b, x, z)) : List.of());
             dropLoose();
         }
 
@@ -127,6 +130,7 @@ public final class CarvedLog {
 
         List<Quad> build() {
             for (Sec s : secs) look += (s.at & 15) * 37;
+            for (int i = 0; i < shards.length; i++) { Sec s = secs.get(i); if (s.lo == null || s.hi == null) shards[i] = Notch.shards(s.lo != null ? s.lo : s.hi, s.quad, s.at); }
             fill();
             boolean bottom = true, top = true;                        // кінці рівні й повні — одна велика грань замість 256
             for (int z = b[2]; z < b[5]; z++) for (int x = b[0]; x < b[3]; x++) {
@@ -230,7 +234,7 @@ public final class CarvedLog {
                 float p = m[i][0] - m[j][0], q = m[i][1] - m[j][1];
                 if (p * q < 0) at.add(p / (p - q));
             }
-            int kind = bark ? BARK : fresh(x, z);
+            int kind = bark ? BARK : broken(x, z) ? FIBRE : fresh(x, z);
             float dim = bark ? 1 : edge ? wallShade(d) : wallShade(d) * ring(x, z);
             float s0 = 0;
             for (float s1 : at) {
@@ -269,6 +273,11 @@ public final class CarvedLog {
             z += oz;
             int wob = (int) (Notch.noise(z / 3, 5, look) * 3);        // клаптики не по лінійці
             return CUT + 3 * (int) Math.min(CUTS - 1, Notch.noise((x + wob) / PATCH, z / PATCH, 31 + look) * CUTS);
+        }
+
+        private boolean broken(int x, int z) {
+            for (float[][] s : shards) if (s != null && s[z * 16 + x] != null) return true;
+            return false;
         }
 
         private float ring(int x, int z) { return RINGS[rim(x, z) % RINGS.length]; }
@@ -338,13 +347,19 @@ public final class CarvedLog {
     }
 
     /** Що вирубано в клітинці, знизу вгору */
-    private static List<Span> voids(List<Sec> secs, int x, int z) {
+    private static List<Span> voids(List<Sec> secs, float[][][] shards, int[] box, int x, int z) {
         List<Span> l = new ArrayList<>();
-        for (Sec s : secs) {
+        for (int n = 0; n < secs.size(); n++) {
+            Sec s = secs.get(n);
             boolean whole = s.whole(x, z);
             if (whole && s.lo != null && s.hi != null) continue;
             float[] a = s.lo == null ? all(-FAR) : corners(s.lo, x, z);
             float[] b = s.hi == null ? all(FAR) : corners(s.hi, x, z);
+            float[] h = shards[n] == null ? null : shards[n][z * 16 + x];
+            if (h != null) for (int k = 0; k < 4; k++) {          // яма — не далі за цю колоду
+                if (s.hi == null) a[k] = Math.max(a[k] + h[k], Math.min(a[k], box[1] + Notch.SHARD_ROOM));
+                else b[k] = Math.min(b[k] + h[k], Math.max(b[k], box[4] - Notch.SHARD_ROOM));
+            }
             l.add(new Span(a, b));
         }
         if (l.size() < 2) return l;

@@ -63,7 +63,7 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
         super.render(e, yaw, partial, pose, buf, light);
     }
 
-    /** Шпичаки на пні видно, і коли саме дерево вже поза екраном */
+    /** Волокна біля пня видно, і коли саме дерево вже поза екраном */
     @Override
     public boolean shouldRender(WoodBodyEntity e, net.minecraft.client.renderer.culling.Frustum view, double x, double y, double z) {
         if (super.shouldRender(e, view, x, y, z)) return true;

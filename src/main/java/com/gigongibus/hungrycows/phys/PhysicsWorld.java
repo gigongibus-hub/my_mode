@@ -101,6 +101,13 @@ public final class PhysicsWorld {
     public static final double CROWN_FROM = 0.35;     // нахилене більше ніж на ~70° і торкнулось землі — крона гасить …
     public static final double CROWN_ROLL = 12;       // … перекид через себе (частка за с) …
     public static final double CROWN_YAW = 12;        // … і розворот на землі
+    // ВАГА (Fij, 1.01: «іноді вони надто дивно котяться»): на пологому схилі дерево з кроною котилось, як валик, на повний оберт
+    public static final double ROLL_CROWN = 3;       // гілки впираються в землю: стільки рад/с² кочення вони гасять …
+    public static final double ROLL_CROWN_FULL = 0.12;// … якщо листя — 12% ваги й більше; обдерта крона — менше
+    public static final double ROLL_CROWN_DRAG = 12;   // і ще таку частку кочення за секунду
+    public static final double HEAVY_RISE = 0.5;      // падаюче дерево, вдарившись об горб, не підлітає: угору не швидше 0,5 бл./с (велетень підскакував на 0,9 бл.) …
+    public static final double HEAVY_BACK = 0.5;      // … і верхівка не відскакує назад швидше 0,5 рад/с
+    public static final double ROLL_LOG_DRAG = 1.2;   // голий стовбур вминає землю: котиться, але важко й недовго (частка за секунду)
     public static final double HINGE_FREE_GIANT = 2.4; // … у велетня пень 2×2: інші його колоди теж (пень сам виштовхував дерево на 7° за чверть секунди)
     // зруб відкривається (скільки це триває — `Felling.OPEN_*`)
     public static final double OPEN_POW = 2.2;         // спершу ледь-ледь, під кінець швидше
@@ -111,6 +118,8 @@ public final class PhysicsWorld {
     public static final int HINGE_MAX_TICKS = 300;   // за 15 с — однаково
     public static final double SLEEP_V = 0.08, SLEEP_W = 0.1;   // повільніше — «майже стоїть»
     public static final int SLEEP_TICKS = 15;         // стільки тіків майже стоїть — засинає
+    public static final int CALM_TICKS = 20;          // дрижить на місці (гілки під вагою), а насправді за 1 с не зсунулось …
+    public static final double CALM_MOVE = 0.1, CALM_TURN = 0.02;      // … ні на 0,1 бл., ні на ~1° — теж лягло
     public static final double WAKE_V = 0.25, WAKE_W = 0.3;  // будить сплячу, лише якщо рухається швидше (бл./с, рад/с)
     public static final int LEAF_SUPPORT_POINTS = 2;  // спить на власному листі, якщо листя торкається опори хоч у 2 точках
     public static final double TOUCH_NEAR = 0.1;      // «торкається» блока: ближче стількох бл.
@@ -702,8 +711,11 @@ public final class PhysicsWorld {
             }
         prestep(cs, dt);
         for (Vector3d[] d : drags.values()) { d[2].z = 0; d[3].x = 0; d[4].y = 0; }
+        List<Roll> rolls = new ArrayList<>();
+        for (RigidBody b : moving) if (!b.hinged) rolling(b, cs, dt, rolls);
         // поштовхи
         for (int it = 0; it < ITERATIONS; it++) {
+            for (Roll r : rolls) r.solve();
             for (RigidBody b : moving) if (b.hinged) solveHinge(b, dt);
             for (Contact c : cs) if (!c.dead) solve(c);
             // мотузка до коня — разом з дотиками (як і вони): інакше тертя об землю щоразу гасило натяг і колода лишалась позаду
@@ -1164,8 +1176,44 @@ public final class PhysicsWorld {
         for (Contact c : cs) if (c.a == b && !c.dead && c.jn > 0) { touch = true; break; }
         if (!touch) return;
         double up = b.rot.get(1, 1), pitch = b.w.dot(b.axis);           // up — косинус нахилу; pitch — перекидається вперед
+        if (up < 0.6 && b.mass >= KNOCK_MASS) {                       // важке не підлітає
+            if (b.v.y > HEAVY_RISE) b.v.y = HEAVY_RISE;
+            if (up > 0 && pitch < -HEAVY_BACK) b.w.fma(-pitch - HEAVY_BACK, b.axis);
+        }
         if (up < CROWN_FROM && pitch > 0) b.w.fma(-pitch * Math.min(1, CROWN_ROLL * dt), b.axis);
         b.w.y -= b.w.y * Math.min(1, CROWN_YAW * dt);
+    }
+
+    /** Гальмо кочення довкола власного стовбура: рахується разом із дотиками (окремо після них — дерево тихенько повзло вбік) */
+    private static final class Roll {
+        final RigidBody b;
+        final Vector3d axis, turn;                                      // стовбур; як відповідає поворот на момент довкола нього
+        final double cap;                                               // найбільше за крок (рад/с)
+        double sum;
+
+        Roll(RigidBody b, Vector3d axis, double cap) {
+            this.b = b; this.axis = axis; this.cap = cap;
+            turn = b.iWorldInv.transform(new Vector3d(axis));
+            turn.div(Math.max(1e-9, turn.dot(axis)));
+        }
+
+        void solve() {
+            double next = Math.max(-cap, Math.min(cap, sum - b.w.dot(axis)));
+            b.w.fma(next - sum, turn);
+            sum = next;
+        }
+    }
+
+    /** Кочення, поки лежить: крона не дає, голий стовбур гальмує сам */
+    private void rolling(RigidBody b, List<Contact> cs, double dt, List<Roll> out) {
+        if (b.mass < KNOCK_MASS || b.inWater || drags.containsKey(b)) return;
+        boolean touch = false;
+        for (Contact c : cs) if ((c.a == b || c.b == b) && !c.dead) { touch = true; break; }
+        if (!touch) return;
+        Vector3d trunk = b.rot.getColumn(1, new Vector3d());
+        if (Math.abs(trunk.y) > 0.8) return;                            // ще стоїть
+        double crown = Math.min(1, b.leafMass / b.mass / ROLL_CROWN_FULL);
+        out.add(new Roll(b, trunk, ((ROLL_LOG_DRAG + ROLL_CROWN_DRAG * crown) * Math.abs(b.w.dot(trunk)) + ROLL_CROWN * crown) * dt));
     }
 
     // ---------- шарнір на пні ----------

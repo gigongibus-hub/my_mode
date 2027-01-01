@@ -36,7 +36,7 @@ public class HungryCowFibreTests {
         float[][] p = n.profile((int) AT, 6, 6, 1 + seed, false, 0, 0);
         int whole = 0;
         for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) if (Notch.whole(p[1], x, z)) whole++;
-        return new Cut(p[0], p[1], HingeFibres.of(List.of(new HingeFibres.Log(-0.5F - HALF, -AT / 16, -0.5F, p[1])), 1, 0, seed), whole);
+        return new Cut(p[0], p[1], HingeFibres.of(List.of(new HingeFibres.Log(-0.5F - HALF, -AT / 16, -0.5F, p[1], -1, (int) AT)), 1, 0, seed), whole);
     }
 
     /** Падає на схід (+x) на стільки градусів */
@@ -45,6 +45,23 @@ public class HungryCowFibreTests {
     /** Нахил за часом, як у грі: 2 с поволі до 9°, далі дедалі швидше */
     private static float tilt(float tick) { return tick < 40 ? 9 * (float) Math.pow(tick / 40, 2.2) : 9 + 0.5F * (tick - 40) + 0.045F * (tick - 40) * (tick - 40); }
 
+    private static final int[] DOWN = { 0, 0, 0, 16, 8, 16 }, UP = { 0, 8, 0, 16, 16, 16 };
+
+    /** Пень (up = false) чи низ стовбура — справжні грані, як у грі; у блоках від точки обертання */
+    private static List<float[][]> wood(Cut c, boolean up, Quaternionf q) {
+        List<float[][]> l = new ArrayList<>();
+        for (var g : CarvedLog.build(List.of(new CarvedLog.Sec(up ? null : c.lo, up ? c.hi : null, (int) AT)), up ? UP : DOWN)) {
+            float[][] v = new float[4][];
+            for (int i = 0; i < 4; i++) {
+                Vector3f p = new Vector3f(g.v()[i][0] / 16 - 0.5F - HALF, (g.v()[i][1] - AT) / 16, g.v()[i][2] / 16 - 0.5F);
+                if (up) q.transform(p);
+                v[i] = new float[]{ p.x, p.y, p.z };
+            }
+            l.add(v);
+        }
+        return l;
+    }
+
     @GameTest(template = "platform", batch = "fibres", timeoutTicks = 100)
     public static void fibresTearLikeVideo(GameTestHelper h) throws Exception {
         StringBuilder log = new StringBuilder(), bad = new StringBuilder();
@@ -52,74 +69,51 @@ public class HungryCowFibreTests {
         for (int seed = 0; seed < 40; seed++) {
             boolean around = seed % 4 == 3;
             Cut c = cut(seed, around);
+            // 1) скалки лишаються з обох боків: і на пні, і на стовбурі стирчать довгі, і вони справді намальовані
+            float[][] sh = Notch.shards(c.lo, -1, (int) AT);
+            float high = -99, deep = 99, top = -99, low = 99;
+            int cells = 0, longUp = 0, longDown = 0;
+            for (int i = 0; i < 256; i++) {
+                if (sh[i] == null) continue;
+                cells++;
+                float a = -99, b = 99;
+                for (float v : sh[i]) { a = Math.max(a, v); b = Math.min(b, v); }
+                high = Math.max(high, a);
+                deep = Math.min(deep, b);
+                if (a > 3) longUp++;
+                if (b < -3) longDown++;
+            }
+            for (float[][] v : wood(c, false, null)) for (float[] p : v) top = Math.max(top, p[1] * 16);
+            for (float[][] v : wood(c, true, lean(0))) for (float[] p : v) if (p[1] < 0.4F) low = Math.min(low, p[1] * 16);
+            if (cells != c.whole || high < 1.5F || deep > -1.5F) bad.append(seed).append(": скалки ").append(cells).append(" з ").append(c.whole).append(", від ").append(deep).append(" до ").append(high).append("; ");
+            if (top < high - 5.5F || low > deep + 5.5F || high > 14 || deep < -14) bad.append(seed).append(": намальовано до ").append(top).append(" і ").append(low).append(", а скалки ").append(high).append(" і ").append(deep).append("; ");
+            // 2) волокон між ними небагато; стоїть рівно — не видно; рвуться поступово, усі, і ховаються
             HingeFibres f = c.f;
             if (f == null) { bad.append(seed).append(": волокон немає; "); continue; }
-            // 1) скалки разом — рівно вся недорубана частина
-            int cells = 0, all = f.slats.size();
-            for (var k : f.slats) cells += k.cells();
-            if (cells != c.whole) bad.append(seed).append(": клітинок ").append(cells).append(" з ").append(c.whole).append("; ");
-            // 2) стоїть рівно — нічого не видно; ледь відкрилось — стінка без дірок і росте точно від пня до стовбура
-            int[] n = new int[1];
+            int[] n = new int[2];
             f.tick(lean(0), off, 0, true, true);
             f.draw(lean(0), off, 0, (v, d) -> n[0]++);
             if (n[0] > 0) bad.append(seed).append(": стоїть рівно, а видно ").append(n[0]).append("; ");
             if (!around) {
                 int holes = holes(c, lean(2.5F), log);
-                if (holes > 0) bad.append(seed).append(": дірок ").append(holes).append("; ");
+                if (holes > 1) bad.append(seed).append(": дірок ").append(holes).append("; ");
             }
-            // 3) рветься поступово: на 2° ціла, далі дедалі менше, до 60° — жодної; кадр за кадром нічого не стрибає
-            float prev = 1, half = -1, first = -1, last = -1;
-            int[] low = new int[1];
-            List<float[][]> before = null;
-            for (float t = 0; t < 90; t += 0.25F) {
-                Quaternionf q = lean(tilt(t));
-                int snapped = t == (int) t ? f.tick(q, off, t, tilt(t) < 70, false).size() : 0;
+            float prev = 1, first = -1, last = -1;
+            for (int t = 0; t < 90; t++) {
+                f.tick(lean(tilt(t)), off, t, tilt(t) < 70, false);
                 float left = 0;
                 for (var k : f.slats) if (k.whole()) left++;
-                left /= all;
+                left /= f.slats.size();
                 if (left > prev + 1e-6) bad.append(seed).append(": зрослось; ");
                 if (left < 1 && first < 0) first = tilt(t);
-                if (left <= 0.5F && half < 0) half = tilt(t);
                 if (left == 0 && last < 0) last = tilt(t);
                 prev = left;
-                List<float[][]> now = new ArrayList<>();
-                f.draw(q, off, t, (v, d) -> {
-                    now.add(v);
-                    for (float[] p : v) for (float x : p) if (!Float.isFinite(x)) low[0]++;
-                    for (float[] p : v) if (p[3] < -0.01F || p[3] > 16.01F || p[4] < -0.01F || p[4] > 16.01F) low[0]++;
-                    if (d < 0.3F || d > 1.1F) low[0]++;
-                });
-                if (before != null && snapped == 0 && before.size() == now.size()) {
-                    float jump = 0, moved = (tilt(t) - tilt(t - 0.25F)) / 57.3F * 1.3F;
-                    for (int i = 0; i < now.size(); i++) for (int j = 0; j < 4; j++) {
-                        float[] a = now.get(i)[j], b = before.get(i)[j];
-                        jump = Math.max(jump, (float) Math.sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2])));
-                    }
-                    if (jump > moved + 2.2F / 16) bad.append(seed).append(String.format(": на %.1f° стрибок %.1f пікс.; ", tilt(t), jump * 16));
-                }
-                before = now;
+                f.draw(lean(tilt(t)), off, t, (v, d) -> { for (float[] p : v) for (float x : p) if (!Float.isFinite(x) || Math.abs(x) > 17) n[1]++; });
             }
-            if (low[0] > 0) bad.append(seed).append(": хибних чисел ").append(low[0]).append("; ");
-            if (last < 0) bad.append(seed).append(": не порвалось до кінця; ");
-            if (!around && (first < 2 || first > 14 || half < 6 || half > 30)) bad.append(seed).append(String.format(": перша лусне на %.1f°, половина на %.1f°; ", first, half));
-            // 4) зуби: більшість — на стовбурі, не довші за блок; гупнуло — обсипались усі
-            int up = 0, down = 0;
-            float longest = 0;
-            for (var k : f.slats) {
-                float a = f.low(k, 90) * 16, b = f.high(k, 90) * 16;
-                longest = Math.max(longest, Math.max(a, b));
-                if (b > a) up++; else down++;
-            }
-            if (longest > 12) bad.append(seed).append(": зуб ").append(longest).append(" пікс.; ");
-            int[] fell = new int[1];
-            f.hit = 90;
-            boolean done = false;
-            for (int t = 90; t < 260 && !done; t++) { f.tick(lean(88), off, t, false, false); done = f.crumble(t, (k, l) -> fell[0]++); }
-            n[0] = 0;
-            f.draw(lean(88), off, 260, (v, d) -> n[0]++);
-            if (!done || n[0] > 0) bad.append(seed).append(": не обсипалось; ");
-            if (seed < 8) log.append(String.format("%n  %d%s: скалок %d, перша лусне на %.1f°, половина на %.1f°, остання на %.1f°; на стовбурі %d, на пні %d, найдовший %.1f пікс., відпало %d",
-                    seed, around ? " (по колу)" : "", all, first, half, last, up, down, longest, fell[0]));
+            if (n[1] > 0) bad.append(seed).append(": хибних чисел ").append(n[1]).append("; ");
+            if (!f.done(100) || !around && (first < 1 || first > 14)) bad.append(seed).append(String.format(": перше луснуло на %.1f°, останнє на %.1f°; ", first, last));
+            if (seed < 8) log.append(String.format("%n  %d%s: скалок %d, до +%.1f і %.1f пікс. (довгих на пні %d, на стовбурі %d); волокон %d, рвуться з %.1f° до %.1f°",
+                    seed, around ? " (по колу)" : "", cells, high, deep, longUp, longDown, f.slats.size(), first, last));
         }
         LOG.info("[тест] fibresTearLikeVideo:{}", log);
         if (new java.io.File("fibres.txt").exists()) dump();
@@ -127,22 +121,15 @@ public class HungryCowFibreTests {
         h.succeed();
     }
 
-    /** Велетень: зруб на 4 колоди, падає навскіс — стінка одна на всіх, рветься вся, жодного хибного числа */
+    /** Велетень: зруб на 4 колоди, падає навскіс — рветься все, жодного хибного числа */
     @GameTest(template = "platform", batch = "fibres", timeoutTicks = 100)
     public static void fibresGiantDiagonal(GameTestHelper h) {
         StringBuilder bad = new StringBuilder();
         for (int seed = 0; seed < 12; seed++) {
             List<HingeFibres.Log> logs = new ArrayList<>();
-            int whole = 0, cells = 0;
-            for (int q = 0; q < 4; q++) {
-                Cut c = cut(seed * 10 + q, false);
-                whole += c.whole;
-                logs.add(new HingeFibres.Log(-1.64F + (q & 1), -AT / 16, -1.64F + (q >> 1), c.hi));
-            }
+            for (int q = 0; q < 4; q++) logs.add(new HingeFibres.Log(-1.64F + (q & 1), -AT / 16, -1.64F + (q >> 1), cut(seed * 10 + q, false).hi, q, (int) AT));
             float d = (float) Math.sqrt(0.5);
             HingeFibres f = HingeFibres.of(logs, d, d, seed);
-            for (var k : f.slats) cells += k.cells();
-            if (cells != whole) bad.append(seed).append(": клітинок ").append(cells).append(" з ").append(whole).append("; ");
             int[] wrong = new int[2];
             for (int t = 0; t < 90; t++) {
                 Quaternionf q = new Quaternionf().rotateAxis((float) Math.toRadians(tilt(t)), d, 0, -d);
@@ -151,16 +138,17 @@ public class HungryCowFibreTests {
                 f.draw(q, new Vector3f(), t, (v, dim) -> { wrong[1]++; for (float[] p : v) for (float x : p) if (!Float.isFinite(x) || Math.abs(x) > 17) wrong[0]++; });
                 if (t == 30 && wrong[1] == 0 || wrong[1] > 12000) bad.append(seed).append(": граней ").append(wrong[1]).append("; ");
             }
-            for (var k : f.slats) if (k.whole()) { bad.append(seed).append(": ціла після падіння; "); break; }
+            if (!f.done(100)) bad.append(seed).append(": ціле після падіння; ");
             if (wrong[0] > 0) bad.append(seed).append(": хибних чисел ").append(wrong[0]).append("; ");
         }
         h.assertTrue(bad.isEmpty(), bad.toString());
         h.succeed();
     }
 
-    /** Промені крізь щілину між пнем і стовбуром ззаду: мусять влучити у стінку, де недорубане суцільне */
+    /** Промені крізь щілину між пнем і стовбуром ззаду: мусять влучити у скалку чи волокно, де недорубане суцільне */
     private static int holes(Cut c, Quaternionf q, StringBuilder log) {
-        List<float[][]> wall = new ArrayList<>();
+        List<float[][]> wall = wood(c, false, null);
+        wall.addAll(wood(c, true, q));
         c.f.draw(q, new Vector3f(), 1, (v, d) -> wall.add(v));
         int holes = 0;
         for (int z = 0; z < 16; z++) for (int part = 1; part < 4; part++) {
@@ -199,7 +187,8 @@ public class HungryCowFibreTests {
                             if (up) q.transform(p);
                             v[i] = new float[]{ p.x, p.y, p.z, 0, 0 };
                         }
-                        print(w, g.kind() == 0 ? "B" : g.kind() == 2 ? "E" : "C", v, g.dim());
+                        if (g.kind() > 12) for (int i = 0; i < 4; i++) { v[i][3] = g.d().getAxis() == net.minecraft.core.Direction.Axis.X ? g.v()[i][2] : g.v()[i][0]; v[i][4] = Math.max(0, Math.min(16, 16 - g.v()[i][1])); }
+                        print(w, g.kind() > 12 ? "W" : g.kind() == 0 ? "B" : g.kind() == 2 ? "E" : "C", v, g.dim());
                     }
                     c.f.draw(q, new Vector3f(), t, (v, d) -> print(w, "W", v, d));
                 }

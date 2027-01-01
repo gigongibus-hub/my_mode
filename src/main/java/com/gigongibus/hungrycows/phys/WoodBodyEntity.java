@@ -433,6 +433,23 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         body.still = 0;
     }
 
+    private Vector3d calmAt, calmUp, calmSide;
+    private int calmTicks;
+
+    /** Швидкість ніби є, а дерево стоїть на місці: тремтить на гілках — без цього великий дуб не засинав і за півхвилини */
+    private boolean calm() {
+        RigidBody b = body;
+        if (b.mass < PhysicsWorld.KNOCK_MASS || b.hinged || b.inWater || dragger != null || tied() || slide != 0) { calmAt = null; return false; }
+        Vector3d c = b.comWorld(new Vector3d()), up = b.rot.getColumn(1, new Vector3d()), side = b.rot.getColumn(0, new Vector3d());
+        if (calmAt == null || calmAt.distance(c) > PhysicsWorld.CALM_MOVE || calmUp.distance(up) > PhysicsWorld.CALM_TURN || calmSide.distance(side) > PhysicsWorld.CALM_TURN) {
+            calmAt = c; calmUp = up; calmSide = side; calmTicks = 0;
+            return false;
+        }
+        if (++calmTicks < PhysicsWorld.CALM_TICKS) return false;
+        calmAt = null;
+        return true;
+    }
+
     /** Після кроку фізики (з `PhysicsWorld.tick`): сон, блоки, істоти, звуки, передача гравцям */
     void afterPhysics() {
         ServerLevel level = (ServerLevel) level();
@@ -466,7 +483,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                         getId(), b.still, String.format("%.3f", b.v.length()), String.format("%.3f", b.w.length()), b.hinged, b.inWater);
                 b.still = 0;
             }
-        }
+            if (!b.asleep && calm()) { b.falling = false; b.asleep = true; b.slick = false; b.v.zero(); b.w.zero(); }
+        } else calmAt = null;
         if (b.inWater && !wasInWater && b.v.length() > SPLASH_SPEED) splash(level);
         wasInWater = b.inWater;
         setPos(b.pos.x, b.pos.y, b.pos.z);
