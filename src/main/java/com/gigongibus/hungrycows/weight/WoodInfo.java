@@ -88,9 +88,9 @@ public final class WoodInfo {
             if (h == null) return Component.empty();
             pile.air();
             double all = 0;
-            for (WoodPiece w : pile.pieces()) all += WoodWeight.kg(w);
+            for (WoodPiece w : pile.pieces()) all += WoodWeight.kg(w) + com.gigongibus.hungrycows.chop.Vessel.resting(pile, w);
             WoodPiece w = pile.pieces().get(h[0]);
-            Component one = text(WoodWeight.kg(w), w.moist.wet());
+            Component one = text(WoodWeight.kg(w) + com.gigongibus.hungrycows.chop.Vessel.resting(pile, w), w.moist.wet());
             return pile.pieces().size() < 2 ? one : Component.translatable("info.hungrycows.wood.pile", one, Math.round(all));
         }
         if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut && cut.worked()) return text(WoodWeight.kg(cut.rest()), 1);
@@ -120,7 +120,7 @@ public final class WoodInfo {
         if (m == null || !(s.getItem() instanceof com.gigongibus.hungrycows.chop.WoodPieceItem)) return kg;
         WoodPiece w = com.gigongibus.hungrycows.chop.WoodPieceItem.piece(s);
         w.moist = m;
-        return WoodWeight.kg(w);
+        return WoodWeight.kg(w) + com.gigongibus.hungrycows.chop.Vessel.litres(s);
     }
 
     /** Гравцю: рядок біля прицілу */

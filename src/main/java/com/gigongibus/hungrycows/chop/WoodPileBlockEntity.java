@@ -22,6 +22,8 @@ public class WoodPileBlockEntity extends BlockEntity {
     private VoxelShape shape;
     /** Скільки ниток на купі (Fij, 18.11): 2 — перев'язана, ламається однією в'язанкою */
     private int strings;
+    /** Рідина в цій купі (`Vessel`); клітинки — від кутка блока */
+    public final List<Basin.Pool> pools = new ArrayList<>();
     public static final int STRINGS_TO_TIE = 2;          // потрібно ниток, щоб перев'язати
 
     public WoodPileBlockEntity(BlockPos pos, BlockState state) {
@@ -78,7 +80,8 @@ public class WoodPileBlockEntity extends BlockEntity {
 
     /** Шматок i — з купи гравцеві в інвентар (не влазить — під ноги) */
     public void give(net.minecraft.world.entity.player.Player player, int i) {
-        net.minecraft.world.item.ItemStack got = WoodPieceItem.of(pieces().remove(i));
+        net.minecraft.world.item.ItemStack got = Vessel.with(WoodPieceItem.of(pieces().get(i)), Vessel.take(this, pieces().get(i)));
+        pieces().remove(i);
         if (!player.getInventory().add(got)) player.drop(got, false);
         level.playSound(null, worldPosition, com.gigongibus.hungrycows.ModSounds.KNOCK.get(), net.minecraft.sounds.SoundSource.BLOCKS, 0.8F, 1.1F);
         if (pieces().isEmpty()) level.removeBlock(worldPosition, false);
@@ -98,6 +101,7 @@ public class WoodPileBlockEntity extends BlockEntity {
         shape = null;
         for (WoodPiece p : pieces) if (p.snow && !open(p)) p.snow = false;
         sync();
+        Vessel.settle(level, worldPosition);
         shrunk(level, worldPosition, getBlockState());
     }
 
@@ -168,6 +172,7 @@ public class WoodPileBlockEntity extends BlockEntity {
 
     /** Так само, як уже лежить like (Fij, 24.12: присівши, на інший шматок — рівно складається); інший розмір — стоячи чи лежачи, як він */
     public boolean addLike(WoodPiece p, WoodPiece like, double tx, double tz, Direction.Axis along) {
+        if (p.upright) return add(p, true, tx, tz, along);
         WoodPiece same = sameWay(p, like);
         if (same != null) return place(List.of(same), tx, tz);
         boolean stands = like.sy >= like.sx && like.sy >= like.sz && (like.grain == Direction.Axis.Y || like.size(like.grain) < like.sy);
@@ -193,6 +198,7 @@ public class WoodPileBlockEntity extends BlockEntity {
 
     /** Повороти: лежачи — найтонший бік угору (up), найдовший уздовж along; стоячи — найдовший угору */
     public static List<WoodPiece> orientations(WoodPiece p, boolean lying, Direction.Axis up, Direction.Axis along) {
+        if (p.upright) return Vessel.ways(p, along);
         List<WoodPiece> orients = new ArrayList<>();
         int best = Integer.MIN_VALUE;
         for (int[] perm : PERMS) {
@@ -394,7 +400,7 @@ public class WoodPileBlockEntity extends BlockEntity {
     /** Fij (18.11): «відвертаєшся — дрова пропадають» — межі для малювання завжди весь блок (з запасом), а не форма з шматків */
     @Override
     public net.minecraft.world.phys.AABB getRenderBoundingBox() {
-        return new net.minecraft.world.phys.AABB(worldPosition).inflate(0.25).expandTowards(0, lit() ? 1.2 : 0, 0);
+        return new net.minecraft.world.phys.AABB(worldPosition).inflate(pools.isEmpty() ? 0.25 : 3).expandTowards(0, lit() ? 1.2 : 0, 0);
     }
 
     /** Форма для ЛКМ/ПКМ і ходіння: усі шматки разом */
@@ -412,6 +418,7 @@ public class WoodPileBlockEntity extends BlockEntity {
         for (WoodPiece p : pieces) l.add(p.save());
         tag.put("Pieces", l);
         if (strings > 0) tag.putInt("Strings", strings);
+        if (!pools.isEmpty()) tag.put("Pools", Vessel.save(pools));
         if (snow()) tag.putIntArray("Snowy", java.util.stream.IntStream.range(0, pieces.size()).filter(i -> pieces.get(i).snow).toArray());
     }
 
@@ -442,6 +449,8 @@ public class WoodPileBlockEntity extends BlockEntity {
             pieces.add(p);
         }
         strings = tag.getInt("Strings");
+        pools.clear();
+        pools.addAll(Vessel.load(tag.getList("Pools", Tag.TAG_COMPOUND)));
         for (int i : tag.getIntArray("Snowy")) if (i >= 0 && i < pieces.size()) pieces.get(i).snow = true;
         snowMesh = null;
         snowShape = null;

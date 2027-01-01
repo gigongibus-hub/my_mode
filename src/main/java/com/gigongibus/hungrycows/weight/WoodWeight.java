@@ -53,7 +53,7 @@ public final class WoodWeight {
     public static double kg(ItemStack s) {
         if (s.isEmpty()) return 0;
         if (com.gigongibus.hungrycows.carry.Armful.is(s)) return com.gigongibus.hungrycows.carry.Armful.kg(s);
-        if (s.getItem() instanceof WoodPieceItem) return kg(WoodPieceItem.piece(s));
+        if (s.getItem() instanceof WoodPieceItem) return kg(WoodPieceItem.piece(s)) + com.gigongibus.hungrycows.chop.Vessel.litres(s);
         if (s.getItem() instanceof WoodBundleItem) {
             double k = 0;
             for (WoodPiece w : WoodBundleItem.pieces(s)) k += kg(w);

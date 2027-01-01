@@ -1,5 +1,6 @@
 package com.gigongibus.hungrycows.client;
 
+import com.gigongibus.hungrycows.chop.Vessel;
 import com.gigongibus.hungrycows.chop.WoodBundleItem;
 import com.gigongibus.hungrycows.chop.WoodPiece;
 import com.gigongibus.hungrycows.chop.WoodPieceItem;
@@ -42,6 +43,9 @@ public class WoodItemRenderer extends BlockEntityWithoutLevelRenderer {
     public void renderByItem(ItemStack stack, ItemDisplayContext ctx, PoseStack pose, MultiBufferSource buf, int light, int overlay) {
         boolean bundle = stack.getItem() instanceof WoodBundleItem;
         List<WoodPiece> all = bundle ? WoodBundleItem.pieces(stack) : List.of(WoodPieceItem.piece(stack));
+        var liquid = Vessel.liquid(stack);
+        boolean vessel = !bundle && (liquid != null || Vessel.product(all.get(0)));
+        if (vessel) all = List.of(Vessel.upright(all.get(0)));      // посудину тримаєш отвором догори, і видно, що в ній
         float[] mn = { 16, 16, 16 }, mx = { 0, 0, 0 };
         for (WoodPiece w : all) {
             int[] a = { w.x, w.y, w.z }, s = { w.sx, w.sy, w.sz };
@@ -70,6 +74,7 @@ public class WoodItemRenderer extends BlockEntityWithoutLevelRenderer {
             }
             WoodPileRenderer.drawStrings(all, WoodPileBlockEntity.STRINGS_TO_TIE, pose, buf, light);
         } else WoodPileRenderer.drawPile(all, bundle ? WoodPileBlockEntity.STRINGS_TO_TIE : 0, pose, buf, light, false, bundle);
+        if (liquid != null) VesselRenderer.draw(Vessel.inside(all.get(0), liquid), pose, buf, light, null, null);
         pose.popPose();
     }
 }

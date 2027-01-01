@@ -112,7 +112,7 @@ public final class Carrying {
         if (s.isEmpty()) return 0;
         if (Armful.is(s)) return Armful.fraction(s);
         if (isLog(s)) return 1;
-        if (s.getItem() instanceof WoodPieceItem) return WoodPieceItem.piece(s).fraction();
+        if (s.getItem() instanceof WoodPieceItem) return WoodPieceItem.piece(s).fraction() + com.gigongibus.hungrycows.chop.Vessel.litres(s) / 1000;      // з водою — важча
         if (s.getItem() instanceof WoodBundleItem) return total(WoodBundleItem.pieces(s));
         return 0;
     }
@@ -283,8 +283,12 @@ public final class Carrying {
                 if (pile.strings() > 0) return false;
                 int[] hit = Chopping.pick(pile.pieces(), pos, p.getEyePosition(), p.getLookAngle());
                 if (hit == null) return false;
+                WoodPiece lifted = pile.pieces().get(hit[0]);
+                float water = com.gigongibus.hungrycows.chop.Vessel.resting(pile, lifted);
+                if (water > 0 && WoodWeight.kg(lifted) + water > LIFT_MAX && !p.getAbilities().instabuild) { creak(level, pos); return false; }      // повну не зрушити
                 if (heavy(pile.pieces().get(hit[0]).fraction()) && WoodWeight.kg(pile.pieces().get(hit[0])) > LIFT_MAX && !p.getAbilities().instabuild) return haul(p, pos);
-                s = stackOf(pile.pieces().remove(hit[0]));
+                s = com.gigongibus.hungrycows.chop.Vessel.lift(pile, lifted);
+                pile.pieces().remove(hit[0]);
                 if (pile.pieces().isEmpty()) level.removeBlock(pos, false);
                 else pile.changed();
             }
@@ -440,6 +444,8 @@ public final class Carrying {
     /** З рук — фізичним тілом: лежить упоперек, перед гравцем; в'язанка розсипається, нитки — поруч */
     private static void release(ServerPlayer p, ItemStack s, double speed, double up) {
         ServerLevel level = p.serverLevel();
+        var spilled = com.gigongibus.hungrycows.chop.Vessel.liquid(s);                       // вода розхлюпалась
+        if (spilled != null) com.gigongibus.hungrycows.chop.Vessel.splash(level, p.position().add(0, 0.5, 0), spilled.kind(), spilled.litres());
         List<ItemStack> parts = new ArrayList<>();
         if (s.getItem() instanceof WoodBundleItem) {
             for (WoodPiece w : WoodBundleItem.pieces(s)) parts.add(stackOf(w));

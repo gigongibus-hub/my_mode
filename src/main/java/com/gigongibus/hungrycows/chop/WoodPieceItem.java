@@ -60,7 +60,7 @@ public class WoodPieceItem extends Item {
 
     /** Складаються разом: той самий розмір і дерево (кора може бути різна) */
     public static boolean stacks(ItemStack a, ItemStack b) {
-        return a.getItem() instanceof WoodPieceItem && b.getItem() instanceof WoodPieceItem && base(a).canonical().stacksWith(base(b).canonical());
+        return a.getItem() instanceof WoodPieceItem && b.getItem() instanceof WoodPieceItem && Vessel.liquid(a) == null && Vessel.liquid(b) == null && base(a).canonical().stacksWith(base(b).canonical());
     }
 
     private static int[] looks(ItemStack s) {
@@ -153,15 +153,28 @@ public class WoodPieceItem extends Item {
         WoodPiece p = piece(stack);
         if (com.gigongibus.hungrycows.axe.HandAxe.isHandle(p))              // 1 × 1 × 13 — держак (Fij, 26.12)
             return Component.translatable(p.sandedSides() == 4 ? "item.hungrycows.wood_piece.handle_smooth" : "item.hungrycows.wood_piece.handle");
+        if (Vessel.product(p)) return Component.translatable("item.hungrycows.wood_piece.product");      // Fij, 1.01: «просто виріб з дерева»
         String key = "item.hungrycows.wood_piece." + SIZE_KEYS[sizeClass(p.fraction())];
         // ціла колода — з назвою дерева (дубова / темного дуба); менші шматки — однаково
         return Component.translatable(sizeClass(p.fraction()) == 0 && !WoodPiece.DARK_OAK.equals(p.wood) ? key + "." + p.wood : key);
+    }
+
+    /** Посудиною по воді, де блока під прицілом немає */
+    @Override
+    public net.minecraft.world.InteractionResultHolder<ItemStack> use(Level level, net.minecraft.world.entity.player.Player p, net.minecraft.world.InteractionHand hand) {
+        InteractionResult r = Vessel.use(level, p, hand, null);
+        return new net.minecraft.world.InteractionResultHolder<>(r == null ? InteractionResult.PASS : r, p.getItemInHand(hand));
     }
 
     /** Fij (24.12): просто — лежачи, рівно туди, куди дивиться; присівши — рівно (`phys/WoodPlacing`) */
     @Override
     public InteractionResult useOn(UseOnContext ctx) {
         if (ctx.getPlayer() == null) return InteractionResult.FAIL;
+        if (ctx.getItemInHand() == ctx.getPlayer().getItemInHand(ctx.getHand())) {       // з рук (`Carrying`) — лише ставиться
+            InteractionResult r = Vessel.use(ctx.getLevel(), ctx.getPlayer(), ctx.getHand(),
+                    new net.minecraft.world.phys.BlockHitResult(ctx.getClickLocation(), ctx.getClickedFace(), ctx.getClickedPos(), ctx.isInside()));
+            if (r != null) return r;
+        }
         if (ctx.getLevel().isClientSide) return InteractionResult.SUCCESS;
         var hit = new net.minecraft.world.phys.BlockHitResult(ctx.getClickLocation(), ctx.getClickedFace(), ctx.getClickedPos(), ctx.isInside());
         return com.gigongibus.hungrycows.phys.WoodPlacing.place(ctx.getPlayer(), ctx.getItemInHand(), hit) ? InteractionResult.CONSUME : InteractionResult.FAIL;

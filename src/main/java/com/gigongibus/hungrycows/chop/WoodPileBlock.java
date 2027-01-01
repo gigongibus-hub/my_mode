@@ -58,6 +58,7 @@ public class WoodPileBlock extends BaseEntityBlock {
     @SuppressWarnings("deprecation")
     public BlockState updateShape(BlockState state, Direction dir, BlockState other, LevelAccessor level, BlockPos pos, BlockPos otherPos) {
         if (dir == Direction.DOWN && !level.isClientSide() && !held(level, pos)) level.scheduleTick(pos, this, 1);
+        else if (!level.isClientSide()) level.scheduleTick(pos, this, 2);      // стінкою посудини міг бути сусідній блок
         return state;
     }
 
@@ -69,7 +70,8 @@ public class WoodPileBlock extends BaseEntityBlock {
     @Override
     @SuppressWarnings("deprecation")
     public void tick(BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, net.minecraft.util.RandomSource rnd) {
-        if (held(level, pos) || !(level.getBlockEntity(pos) instanceof WoodPileBlockEntity be)) return;
+        if (held(level, pos)) { Vessel.settle(level, pos); return; }
+        if (!(level.getBlockEntity(pos) instanceof WoodPileBlockEntity be)) return;
         if (com.gigongibus.hungrycows.phys.FallenLogs.get(level).isFallen(level, pos)) {          // обрубок поваленого дерева — разом зі стовбуром
             com.gigongibus.hungrycows.phys.Physics.wake(level, pos, net.minecraft.world.phys.Vec3.ZERO, net.minecraft.world.phys.Vec3.atCenterOf(pos));
             return;
@@ -92,6 +94,8 @@ public class WoodPileBlock extends BaseEntityBlock {
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         if (!(level.getBlockEntity(pos) instanceof WoodPileBlockEntity be)) return InteractionResult.PASS;
         ItemStack held = player.getMainHandItem();
+        InteractionResult poured = Vessel.bucket(level, pos, player, hand, hit);
+        if (poured != null) return poured;
         // нитка (Fij): дві нитки — купа перев'язана
         if (held.is(Items.STRING)) {
             if (be.tied() || be.pieces().isEmpty()) return InteractionResult.PASS;
@@ -119,7 +123,7 @@ public class WoodPileBlock extends BaseEntityBlock {
             if (i < 0) return InteractionResult.PASS;
             if (com.gigongibus.hungrycows.phys.Burning.tooHot(player, be)) return InteractionResult.CONSUME;
             // більше половини блока в інвентар не влазить (Fij, 24.12) — у руки: присів + R
-            if (com.gigongibus.hungrycows.carry.Carrying.heavy(be.pieces().get(i).fraction()) && !player.getAbilities().instabuild) {
+            if (com.gigongibus.hungrycows.carry.Carrying.heavy(Vessel.bulk(be, be.pieces().get(i))) && !player.getAbilities().instabuild) {
                 com.gigongibus.hungrycows.carry.Carrying.creak((net.minecraft.server.level.ServerLevel) level, pos);
                 return InteractionResult.CONSUME;
             }
@@ -132,7 +136,9 @@ public class WoodPileBlock extends BaseEntityBlock {
     @SuppressWarnings("deprecation")
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState now, boolean moved) {
         if (!now.is(state.getBlock()) && level instanceof net.minecraft.server.level.ServerLevel l) com.gigongibus.hungrycows.phys.FallenLogs.get(l).unmark(pos);
+        List<Basin.Pool> had = !now.is(state.getBlock()) && level.getBlockEntity(pos) instanceof WoodPileBlockEntity be ? List.copyOf(be.pools) : List.of();
         super.onRemove(state, level, pos, now, moved);
+        if (!now.is(state.getBlock())) Vessel.gone(level, pos, had);
     }
 
     @Override

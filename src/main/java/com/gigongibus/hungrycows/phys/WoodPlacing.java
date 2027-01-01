@@ -88,16 +88,24 @@ public final class WoodPlacing {
         PhysicsWorld.of(level).freshShapes();
         WoodPiece p = WoodPieceItem.piece(stack);
         boolean neat = player.isShiftKeyDown();
+        var full = com.gigongibus.hungrycows.chop.Vessel.liquid(stack);
+        p.upright = full != null || !neat && com.gigongibus.hungrycows.chop.Vessel.product(p);      // посудина — отвором догори
+        placedIn = null;
         Target t = target(level, player, hit);
         Vector3d at;
         if (t != null) at = neat || t.pile == null ? beside(level, player, p, t) : ontoPile(level, player, p, t);
         else if (hit == null) return false;
         else at = onGrid(level, player, p, hit, !neat);
         if (at == null) return false;
+        if (full != null && placedIn != null) com.gigongibus.hungrycows.chop.Vessel.put(placedIn, placed, full);
+        else if (full != null) com.gigongibus.hungrycows.chop.Vessel.splash(level, new Vec3(at.x, at.y, at.z), full.kind(), full.litres());
         level.playSound(null, at.x, at.y, at.z, com.gigongibus.hungrycows.ModSounds.KNOCK.get(), SoundSource.BLOCKS, 1F, neat ? 0.9F : 0.8F + level.random.nextFloat() * 0.2F);
         if (!player.getAbilities().instabuild) stack.split(1);
         return true;
     }
+
+    private static WoodPileBlockEntity placedIn;             // куди щойно поклав купою (лише сервер)
+    private static WoodPiece placed;
 
     /** Шматок під прицілом: фізичний, якщо він ближче за блок, інакше — той, що в купі */
     private static Target target(ServerLevel level, Player player, BlockHitResult hit) {
@@ -294,7 +302,9 @@ public final class WoodPlacing {
                     if (!fresh) pile.changed();
                     ok = false;
                 } else {
-                    pile.pieces().set(pile.pieces().size() - 1, w = anySide(w, level.random));
+                    if (!p.upright) pile.pieces().set(pile.pieces().size() - 1, w = anySide(w, level.random));
+                    placedIn = pile;
+                    placed = w;
                     pile.changed();
                 }
             }

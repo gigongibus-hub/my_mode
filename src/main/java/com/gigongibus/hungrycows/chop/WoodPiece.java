@@ -61,6 +61,9 @@ public final class WoodPiece {
     /** Зруб сокирою (Fij, 25.12): низ стовбура, верх пня; null — рівний. Лише вигляд */
     public Carve carve;
 
+    /** Кладеться отвором догори (`Vessel`): ставить той, хто кладе; не зберігається */
+    public boolean upright;
+
     /** Вирізане зубилом (Fij, 1.01); null — нічого */
     public Dig dug;
 

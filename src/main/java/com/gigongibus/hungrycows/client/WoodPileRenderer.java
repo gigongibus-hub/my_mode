@@ -71,6 +71,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         if (be.snow() && moving.isEmpty() && be.getLevel() != null) {
             SnowMesh.draw(be.snowMesh(), pose.last(), buf.getBuffer(RenderType.solid()), new BlockLight(be.getLevel(), be.getBlockPos()), be.getLevel(), null);
         }
+        VesselRenderer.draw(be.pools, pose, buf, light, be.getLevel(), be.getBlockPos());
         Flames.draw(be, pose, buf);
         for (WoodPiece w : moving) {
             float k = 1 - WoodBodyRenderer.smooth(((now - w.fromNanos) / 5.0E7F - WoodPileBlockEntity.HOLD_TICKS) / WoodPileBlockEntity.GLIDE_TICKS);
