@@ -57,9 +57,18 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
         } else parts(e, q, origin, cells, axes, whole, gl, pose, cells.length == 0 ? TreeFall.shape(e, q, pose, buf) : buf, shade, cuts);   // у падінні стовбур гнеться
         pose.popPose();
         for (Runnable r : cuts) r.run();
+        TreeFall.drawFibres(e, q, origin, partial, pose, buf);
         rope(e, partial, pose, buf, q, origin);
         ties(e, partial, pose, buf, q, origin);
         super.render(e, yaw, partial, pose, buf, light);
+    }
+
+    /** Шпичаки на пні видно, і коли саме дерево вже поза екраном */
+    @Override
+    public boolean shouldRender(WoodBodyEntity e, net.minecraft.client.renderer.culling.Frustum view, double x, double y, double z) {
+        if (super.shouldRender(e, view, x, y, z)) return true;
+        var s = TreeFall.stump(e);
+        return s != null && view.isVisible(net.minecraft.world.phys.AABB.ofSize(s, 3, 3, 3));
     }
 
     /** Лінії стиків і засічок на шматках тіла: товщина залежить від відстані, тож щокадру */

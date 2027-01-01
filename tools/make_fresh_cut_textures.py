@@ -37,3 +37,16 @@ for name, base in {'oak': (222, 188, 130), 'spruce': (212, 172, 116), 'dark_oak'
         if kind == 2:                                    # сучок
             for x, y, d in [(9, 6, -50), (10, 6, -62), (9, 7, -62), (10, 7, -50), (8, 6, -24), (11, 7, -24), (9, 5, -24), (10, 8, -24)]: put(x, y, d)
         im.save(os.path.join(OUT, f'{name}_{kind}.png'))
+
+# Fij (1.01.2027): волокна, що тягнуться в зрубі («щоб виглядало гарно»), — довгі світлі смужки вздовж, як на його відео
+for name, base in {'oak': (232, 202, 148), 'spruce': (226, 190, 136), 'dark_oak': (166, 126, 84)}.items():
+    random.seed(7)
+    im = Image.new('RGB', (16, 16))
+    for x in range(16):
+        tone = random.choice([-30, -18, -8, 0, 4, 10, 15])
+        y = 0
+        while y < 16:
+            n, d = random.randint(5, 11), tone + random.choice([-4, 0, 0, 3])
+            for k in range(y, min(16, y + n)): im.putpixel((x, k), tuple(max(0, min(255, c + d)) for c in base))
+            y += n
+    im.save(os.path.join(OUT, f'fibre_{name}.png'))

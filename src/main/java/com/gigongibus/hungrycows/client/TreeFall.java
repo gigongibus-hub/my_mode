@@ -1,5 +1,6 @@
 package com.gigongibus.hungrycows.client;
 
+import com.gigongibus.hungrycows.chop.Carve;
 import com.gigongibus.hungrycows.chop.WoodPiece;
 import com.gigongibus.hungrycows.fell.Felling;
 import com.gigongibus.hungrycows.phys.Part;
@@ -9,20 +10,25 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ConcretePowderBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -32,7 +38,7 @@ import java.util.List;
 
 /**
  * ЯК ВИГЛЯДАЄ ПАДІННЯ ДЕРЕВА (Fij, 1.01: «не подобається, як падають дерева», 8 відео). Лише вигляд, у грі гравця — фізика стовбура пряма
- * й тверда, як була. Стовбур гнеться: верхівка відстає від низу, а гупнувши, здригається. Зі зрубу летять тріски. Після удару —
+ * й тверда, як була. Стовбур гнеться: верхівка відстає від низу, а гупнувши, здригається. У зрубі тягнуться й рвуться волокна (`HingeFibres`). Після удару —
  * курява (її скільки й якого кольору — за землею й біомом) і ще кілька секунд сипле листям та корою. У воду — стіна бризок.
  */
 public final class TreeFall {
@@ -50,10 +56,9 @@ public final class TreeFall {
     public static final float REBOUND = 0.12F;           // … лежачи лише здригається: частка швидкості назад
     public static final float FLUTTER = 0.05F;           // і тріпоче на льоту (бл. на рад/с)
     public static final float SEEN_FROM = 0.12F;         // повертається швидше (рад/с) — падає
-    // тріски зі зрубу, поки він рветься (самих волокон не видно — Fij, 1.01: «не подобається, як тягнуться»)
-    public static final int FIBRES = 14, FIBRES_BIG = 34;                // скільки разів лусне (звичайне дерево / велетень)
-    public static final float FIBRE_MIN = 0.04F, FIBRE_LONG = 0.34F;     // коли щілина стільки блоків (у велетня — удвічі)
-    public static final int FIBRE_DUST = 5;                              // скільки трісок летить з одного
+    // волокна в зрубі — `HingeFibres`; тут лише тріски з них
+    public static final int FIBRE_DUST = 3;                              // скільки летить, коли скалка лусне
+    public static final int FIBRE_CRUMBS = 4;                            // і коли обламаний зуб відпаде
     // гупнуло
     public static final int HAZE_PER_LOG = 9, HAZE_LOGS = 34;            // курява: клубків на колоду, не більше колод
     public static final float HAZE_BIG = 24;                             // дерево зі стількох колод — клубки вдвічі більші й летять далі
@@ -78,10 +83,12 @@ public final class TreeFall {
     /** Стан одного дерева */
     private static final class State {
         final Vector3f bend = new Vector3f(), vel = new Vector3f(), lastW = new Vector3f(), w = new Vector3f(), axis = new Vector3f();
-        float height, prevTilt, prevBend, flutter;
+        float height, flutter;
         final Vector3f old = new Vector3f();
         boolean active;
         int rain;
+        HingeFibres fibres;                                           // недорубана частина стовбура: тягнеться й рветься
+        Vec3 stump;                                                   // точка на пні, довкола якої хилився
         float leafy = 1;
         boolean[] wet;
         double[] lastY;
@@ -142,6 +149,12 @@ public final class TreeFall {
         return s != null && s.active;
     }
 
+    /** У зрубі ще є волокна — пень мусить лишатися в полі зору дерева */
+    public static Vec3 stump(WoodBodyEntity e) {
+        State s = state(e);
+        return s == null || s.fibres == null ? null : s.stump;
+    }
+
     /** Дерево гнеться — малювати крізь це; інакше сам buf. at — де зараз малюється тіло, q — його поворот */
     static MultiBufferSource shape(WoodBodyEntity e, Quaternionf q, PoseStack at, MultiBufferSource buf) {
         State s = state(e);
@@ -171,11 +184,8 @@ public final class TreeFall {
         s.w.lerp(w, 0.5F);
         s.flutter = s.w.length();
         bend(s);
-        Quaternionf q = e.curQ;
-        float tilt = (float) Math.acos(Mth.clamp(q.transform(new Vector3f(0, 1, 0)).y, -1, 1));
         CompoundTag hinge = e.hingeClient();
-        if (!hinge.isEmpty()) tear(e, hinge, s.prevTilt, tilt);
-        s.prevTilt = tilt;
+        tear(e, s, hinge);
         water(e, s);
         if (s.rain > 0) rain(e, s);
     }
@@ -216,34 +226,73 @@ public final class TreeFall {
 
     // ---------- волокна в зрубі ----------
 
-    private record Fibre(float back, float side, float snap) { }
-
-    private static Fibre fibre(WoodBodyEntity e, int i, boolean big, float half) {
-        RandomSource r = RandomSource.create(e.getUUID().getLeastSignificantBits() * 31 + i * 7919L);
-        r.nextInt();
-        return new Fibre(half * (0.45F + 1.25F * r.nextFloat()), half * (r.nextFloat() * 1.7F - 0.85F), (FIBRE_MIN + FIBRE_LONG * r.nextFloat() * r.nextFloat()) * (big ? 2 : 1));
-    }
-
-    private static float gap(Fibre f, float tilt) { return 2 * f.back * Mth.sin(tilt / 2); }
-
     private static String wood(WoodBodyEntity e) {
         for (Part p : e.body.parts) if (!p.gone && p.kind == Part.PIECE) return p.piece.wood;
         return "oak";
     }
 
-    /** Волокна, що луснули за цей тік: летять тріски */
-    private static void tear(WoodBodyEntity e, CompoundTag h, float from, float to) {
-        float half = h.getFloat("H"), dx = h.getFloat("DX"), dz = h.getFloat("DZ");
-        boolean big = half > 0.75F;
+    /** Недорубана частина стовбура — з того самого зрубу, що й малюється на його кінці */
+    private static HingeFibres fibres(WoodBodyEntity e, CompoundTag h) {
+        List<HingeFibres.Log> logs = new ArrayList<>();
+        for (Part p : e.body.parts) {
+            if (p.gone || p.kind != Part.PIECE || p.piece.carve == null) continue;
+            for (Carve c = p.piece.carve; c != null; c = c.other) {
+                if (c.hi == null || c.lo != null || c.m[0] != 1 || c.m[4] != 1 || c.m[8] != 1) continue;        // не низ стовбура, що стояв
+                float[] o = c.point(p.piece, new float[]{ 0, 0, 0 });
+                float x = (float) p.c.x + (o[0] - p.piece.x - p.piece.sx / 2F) / 16, y = (float) p.c.y + (o[1] - p.piece.y - p.piece.sy / 2F) / 16,
+                        z = (float) p.c.z + (o[2] - p.piece.z - p.piece.sz / 2F) / 16;
+                if (Math.abs(y + c.at / 16F) < 0.6F) logs.add(new HingeFibres.Log(x, y, z, c.hi));             // саме той зруб, на якому хилиться
+            }
+        }
+        return HingeFibres.of(logs, h.getFloat("DX"), h.getFloat("DZ"), e.getUUID().getLeastSignificantBits());
+    }
+
+    /** Розтягуються, рвуться, обсипаються; з кожного летять тріски */
+    private static void tear(WoodBodyEntity e, State s, CompoundTag h) {
+        boolean fresh = false;
+        if (s.stump == null) {
+            if (h.isEmpty()) return;
+            s.stump = new Vec3(h.getDouble("X"), h.getDouble("Y"), h.getDouble("Z"));
+            s.fibres = fibres(e, h);
+            fresh = true;
+        }
+        HingeFibres f = s.fibres;
+        if (f == null) return;
+        Vector3f off = e.position().subtract(s.stump).toVector3f();
         BlockState st = WoodPiece.block(wood(e), true).defaultBlockState();
         RandomSource r = e.level().random;
-        for (int i = 0; i < (big ? FIBRES_BIG : FIBRES); i++) {
-            Fibre f = fibre(e, i, big, half);
-            if (gap(f, from) >= f.snap || gap(f, to) < f.snap) continue;
-            double x = h.getDouble("X") - dx * f.back - dz * f.side, y = h.getDouble("Y") + f.snap / 2, z = h.getDouble("Z") - dz * f.back + dx * f.side;
-            for (int k = amount(FIBRE_DUST); k > 0; k--)
-                e.level().addParticle(new BlockParticleOption(Felling.SAWDUST.get(), st), x, y, z, -dx * 0.06 + r.nextGaussian() * 0.05, 0.05 + r.nextDouble() * 0.1, -dz * 0.06 + r.nextGaussian() * 0.05);
+        var dust = new BlockParticleOption(Felling.SAWDUST.get(), st);
+        for (HingeFibres.Slat k : f.tick(e.curQ, off, e.tickCount, !h.isEmpty(), fresh)) {
+            Vector3f at = f.breakAt(k, e.curQ, off);
+            for (int n = amount(FIBRE_DUST); n > 0; n--) chip(e, dust, s.stump, at, r);
         }
+        if (f.crumble(e.tickCount, (k, low) -> { for (int n = amount(FIBRE_CRUMBS); n > 0; n--) chip(e, dust, s.stump, f.where(k, low, e.curQ, off, e.tickCount), r); })) s.fibres = null;
+    }
+
+    private static void chip(WoodBodyEntity e, BlockParticleOption dust, Vec3 stump, Vector3f at, RandomSource r) {
+        e.level().addParticle(dust, stump.x + at.x, stump.y + at.y, stump.z + at.z, r.nextGaussian() * 0.05, 0.03 + r.nextDouble() * 0.09, r.nextGaussian() * 0.05);
+    }
+
+    /** origin — де зараз малюється тіло; pose — там само, ще не повернуто */
+    static void drawFibres(WoodBodyEntity e, Quaternionf q, Vec3 origin, float partial, PoseStack pose, MultiBufferSource buf) {
+        State s = state(e);
+        if (s == null || s.fibres == null) return;
+        Vector3f off = origin.subtract(s.stump).toVector3f();
+        TextureAtlasSprite t = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS)
+                .apply(new ResourceLocation(com.gigongibus.hungrycows.HungryCowsMod.MODID, "block/fresh_cut/fibre_" + wood(e)));
+        VertexConsumer vc = buf.getBuffer(RenderType.solid());
+        int sky = 0, block = 0;                                       // найсвітліше довкола пня: сам пень і стовбур світла не пускають
+        for (int dx = -2; dx <= 2; dx += 2) for (int dz = -2; dz <= 2; dz += 2) {
+            int l = LevelRenderer.getLightColor(e.level(), BlockPos.containing(s.stump.x + dx, s.stump.y + 0.2, s.stump.z + dz));
+            block = Math.max(block, l & 0xFFFF);
+            sky = Math.max(sky, l >>> 16);
+        }
+        int light = block | sky << 16;
+        Matrix4f m = pose.last().pose();
+        s.fibres.draw(q, off, e.tickCount + partial, (v, dim) -> {
+            for (float[] p : v) vc.vertex(m, p[0] - off.x, p[1] - off.y, p[2] - off.z).color(dim, dim, dim, 1F).uv(t.getU(p[3]), t.getV(p[4]))
+                    .uv2(light).normal(0, 1, 0).endVertex();
+        });
     }
 
     // ---------- гупнуло ----------
@@ -258,6 +307,7 @@ public final class TreeFall {
         State s = state(e);
         if (s == null) e.clientFall = s = new State();
         s.rain = RAIN_TICKS;
+        if (s.fibres != null && s.fibres.hit < 0) s.fibres.hit = e.tickCount;
         List<Part> logs = new ArrayList<>();
         for (Part p : e.body.parts) if (!p.gone && !p.leaf) logs.add(p);
         if (logs.isEmpty()) return;
