@@ -339,6 +339,7 @@ public final class Burning {
         be.setChanged();
         if (!gone.isEmpty()) {
             for (WoodPiece w : gone) ash(level, new Vector3d(pos.getX() + (w.x + w.sx / 2.0) / 16, pos.getY() + (w.y + w.sy / 2.0) / 16, pos.getZ() + (w.z + w.sz / 2.0) / 16), false);
+            for (WoodPiece w : gone) com.gigongibus.hungrycows.chop.Garden.drop(level, pos, w);
             all.removeIf(gone::contains);
             if (be.strings() > 0) be.burnStrings();
             if (all.isEmpty()) level.removeBlock(pos, false); else be.changed();

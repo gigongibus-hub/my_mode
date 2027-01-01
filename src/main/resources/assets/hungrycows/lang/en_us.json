@@ -70,6 +70,7 @@
   "info.hungrycows.wood.whole": "%s — all together %s kg",
   "info.hungrycows.wood.pile": "%s — whole pile %s kg",
   "item.hungrycows.wood_piece.product": "Wooden Ware",
+  "info.hungrycows.garden.small": "Too little soil for this plant…",
   "item.hungrycows.wood_piece": "Log Piece",
   "item.hungrycows.wood_piece.log": "Dark Oak Log",
   "item.hungrycows.wood_piece.half": "Half Log",

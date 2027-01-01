@@ -83,7 +83,7 @@ public final class Turning {
         if (level.getBlockEntity(pos) instanceof WoodPileBlockEntity pile) {
             if (pile.strings() > 0 || Burning.tooHot(p, pile)) return null;
             int[] hit = Chopping.pick(pile.pieces(), pos, p.getEyePosition(), p.getLookAngle());
-            if (hit == null) return null;
+            if (hit == null || pile.pieces().get(hit[0]).garden != null) return null;      // із землею не крутять — висиплеться
             pile.air();
             WoodPiece w = pile.pieces().remove(hit[0]);
             if (pile.pieces().isEmpty()) level.removeBlock(pos, false);

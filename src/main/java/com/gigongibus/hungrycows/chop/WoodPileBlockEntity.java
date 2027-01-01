@@ -48,6 +48,8 @@ public class WoodPileBlockEntity extends BlockEntity {
     }
 
     public void setPieces(List<WoodPiece> list) {
+        if (level instanceof net.minecraft.server.level.ServerLevel l) for (WoodPiece p : pieces)       // посудину розрубали — земля висипалась
+            if (p.garden != null && list.stream().noneMatch(o -> o.garden == p.garden)) Garden.drop(l, worldPosition, p);
         pieces.clear();
         pieces.addAll(list);
         changed();
@@ -99,6 +101,7 @@ public class WoodPileBlockEntity extends BlockEntity {
     public void changed() {
         settle();
         shape = null;
+        plants = null;
         for (WoodPiece p : pieces) if (p.snow && !open(p)) p.snow = false;
         sync();
         Vessel.settle(level, worldPosition);
@@ -378,7 +381,7 @@ public class WoodPileBlockEntity extends BlockEntity {
             for (int y = p.y; y < p.y + p.sy; y++)
                 for (int z = p.z; z < p.z + p.sz; z++)
                     for (int x = p.x; x < p.x + p.sx; x++)
-                        if (x >= 0 && y >= 0 && z >= 0 && x < n && y < n && z < n && (p.dug == null || p.wood(x - p.x, y - p.y, z - p.z))) occ[(y * n + z) * n + x] = true;
+                        if (x >= 0 && y >= 0 && z >= 0 && x < n && y < n && z < n && (p.dug == null || p.wood(x - p.x, y - p.y, z - p.z) || p.garden != null && p.garden.soil(x - p.x, y - p.y, z - p.z))) occ[(y * n + z) * n + x] = true;
         return occ;
     }
 
@@ -400,15 +403,28 @@ public class WoodPileBlockEntity extends BlockEntity {
     /** Fij (18.11): «відвертаєшся — дрова пропадають» — межі для малювання завжди весь блок (з запасом), а не форма з шматків */
     @Override
     public net.minecraft.world.phys.AABB getRenderBoundingBox() {
-        return new net.minecraft.world.phys.AABB(worldPosition).inflate(pools.isEmpty() ? 0.25 : 3).expandTowards(0, lit() ? 1.2 : 0, 0);
+        return new net.minecraft.world.phys.AABB(worldPosition).inflate(pools.isEmpty() && plants().isEmpty() ? 0.25 : 3).expandTowards(0, lit() ? 1.2 : 0, 0);
     }
 
     /** Форма для ЛКМ/ПКМ і ходіння: усі шматки разом */
     public VoxelShape shape() {
         if (shape != null) return shape;
         List<float[]> all = new ArrayList<>();
-        for (WoodPiece p : pieces) all.addAll(p.solids());
+        for (WoodPiece p : pieces) {
+            all.addAll(p.solids());
+            if (p.garden != null) all.addAll(p.soils());
+        }
         return shape = all.isEmpty() ? Block.box(6, 0, 6, 10, 1, 10) : WoodPiece.shape(all);
+    }
+
+    private VoxelShape plants;
+
+    /** Рослини в землі: у них можна прицілитись, але вони не тверді */
+    public VoxelShape plants() {
+        if (plants != null) return plants;
+        List<float[]> all = new ArrayList<>();
+        for (WoodPiece p : pieces) if (p.garden != null) all.addAll(Garden.outline(p));
+        return plants = all.isEmpty() ? net.minecraft.world.phys.shapes.Shapes.empty() : WoodPiece.shape(all);
     }
 
     @Override
@@ -455,6 +471,7 @@ public class WoodPileBlockEntity extends BlockEntity {
         snowMesh = null;
         snowShape = null;
         shape = null;
+        plants = null;
     }
 
     @Override

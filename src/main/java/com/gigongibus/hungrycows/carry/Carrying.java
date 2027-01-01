@@ -112,7 +112,10 @@ public final class Carrying {
         if (s.isEmpty()) return 0;
         if (Armful.is(s)) return Armful.fraction(s);
         if (isLog(s)) return 1;
-        if (s.getItem() instanceof WoodPieceItem) return WoodPieceItem.piece(s).fraction() + com.gigongibus.hungrycows.chop.Vessel.litres(s) / 1000;      // з водою — важча
+        if (s.getItem() instanceof WoodPieceItem) {
+            WoodPiece w = WoodPieceItem.piece(s);
+            return w.fraction() + (w.garden == null ? 0 : w.garden.litres() / 1000) + com.gigongibus.hungrycows.chop.Vessel.litres(s) / 1000;      // з водою — важча
+        }
         if (s.getItem() instanceof WoodBundleItem) return total(WoodBundleItem.pieces(s));
         return 0;
     }
@@ -285,7 +288,7 @@ public final class Carrying {
                 if (hit == null) return false;
                 WoodPiece lifted = pile.pieces().get(hit[0]);
                 float water = com.gigongibus.hungrycows.chop.Vessel.resting(pile, lifted);
-                if (water > 0 && WoodWeight.kg(lifted) + water > LIFT_MAX && !p.getAbilities().instabuild) { creak(level, pos); return false; }      // повну не зрушити
+                if ((water > 0 || lifted.garden != null) && WoodWeight.kg(lifted) + water > LIFT_MAX && !p.getAbilities().instabuild) { creak(level, pos); return false; }      // повну не зрушити
                 if (heavy(pile.pieces().get(hit[0]).fraction()) && WoodWeight.kg(pile.pieces().get(hit[0])) > LIFT_MAX && !p.getAbilities().instabuild) return haul(p, pos);
                 s = com.gigongibus.hungrycows.chop.Vessel.lift(pile, lifted);
                 pile.pieces().remove(hit[0]);
@@ -446,6 +449,11 @@ public final class Carrying {
         ServerLevel level = p.serverLevel();
         var spilled = com.gigongibus.hungrycows.chop.Vessel.liquid(s);                       // вода розхлюпалась
         if (spilled != null) com.gigongibus.hungrycows.chop.Vessel.splash(level, p.position().add(0, 0.5, 0), spilled.kind(), spilled.litres());
+        if (s.getItem() instanceof WoodPieceItem && WoodPieceItem.piece(s).garden != null) {
+            WoodPiece w = WoodPieceItem.piece(s);
+            com.gigongibus.hungrycows.chop.Garden.drop(level, p.blockPosition(), w);
+            s = WoodPieceItem.of(w);
+        }
         List<ItemStack> parts = new ArrayList<>();
         if (s.getItem() instanceof WoodBundleItem) {
             for (WoodPiece w : WoodBundleItem.pieces(s)) parts.add(stackOf(w));
@@ -539,7 +547,7 @@ public final class Carrying {
             float all = total(pile.pieces());
             if (pile.tied() && !heavy(all)) out.add(WoodBundleItem.of(pile));
             else {
-                for (WoodPiece w : pile.pieces()) out.add(stackOf(w));
+                for (WoodPiece w : pile.pieces()) out.add(stackOf(w.bare()));       // земля й рослини випадуть самі
                 if (pile.strings() > 0) out.add(new ItemStack(Items.STRING, pile.strings()));
             }
         } else if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut) {

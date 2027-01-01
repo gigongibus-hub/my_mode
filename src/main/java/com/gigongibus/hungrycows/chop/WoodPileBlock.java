@@ -44,7 +44,7 @@ public class WoodPileBlock extends BaseEntityBlock {
     @Override
     @SuppressWarnings("deprecation")
     public VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) {
-        return level.getBlockEntity(pos) instanceof WoodPileBlockEntity be ? be.snow() ? net.minecraft.world.phys.shapes.Shapes.or(be.shape(), be.snowShape()) : be.shape() : box(4, 0, 4, 12, 4, 12);
+        return level.getBlockEntity(pos) instanceof WoodPileBlockEntity be ? be.snow() || !be.plants().isEmpty() ? net.minecraft.world.phys.shapes.Shapes.or(be.shape(), be.snowShape(), be.plants()) : be.shape() : box(4, 0, 4, 12, 4, 12);
     }
 
     /** Сніг видно й можна прицілитись у нього, але він не твердий */
@@ -94,11 +94,13 @@ public class WoodPileBlock extends BaseEntityBlock {
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         if (!(level.getBlockEntity(pos) instanceof WoodPileBlockEntity be)) return InteractionResult.PASS;
         ItemStack held = player.getMainHandItem();
+        InteractionResult planted = Garden.use(level, pos, be, player, hand, hit);
+        if (planted != null) return planted;
         InteractionResult poured = Vessel.bucket(level, pos, player, hand, hit);
         if (poured != null) return poured;
         // нитка (Fij): дві нитки — купа перев'язана
         if (held.is(Items.STRING)) {
-            if (be.tied() || be.pieces().isEmpty()) return InteractionResult.PASS;
+            if (be.tied() || be.pieces().isEmpty() || be.pieces().stream().anyMatch(w -> w.garden != null)) return InteractionResult.PASS;
             if (!level.isClientSide) {
                 be.setStrings(be.strings() + 1);
                 if (!player.getAbilities().instabuild) held.shrink(1);
@@ -137,6 +139,8 @@ public class WoodPileBlock extends BaseEntityBlock {
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState now, boolean moved) {
         if (!now.is(state.getBlock()) && level instanceof net.minecraft.server.level.ServerLevel l) com.gigongibus.hungrycows.phys.FallenLogs.get(l).unmark(pos);
         List<Basin.Pool> had = !now.is(state.getBlock()) && level.getBlockEntity(pos) instanceof WoodPileBlockEntity be ? List.copyOf(be.pools) : List.of();
+        if (!now.is(state.getBlock()) && level instanceof net.minecraft.server.level.ServerLevel l && level.getBlockEntity(pos) instanceof WoodPileBlockEntity be)
+            for (WoodPiece p : be.pieces()) Garden.drop(l, pos, p);
         super.onRemove(state, level, pos, now, moved);
         if (!now.is(state.getBlock())) Vessel.gone(level, pos, had);
     }
@@ -147,7 +151,7 @@ public class WoodPileBlock extends BaseEntityBlock {
         List<ItemStack> out = new ArrayList<>();
         if (b.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof WoodPileBlockEntity be) {
             if (be.tied()) { out.add(WoodBundleItem.of(be)); return out; }
-            for (WoodPiece p : be.pieces()) out.add(WoodPieceItem.of(p));
+            for (WoodPiece p : be.pieces()) out.add(WoodPieceItem.of(p.bare()));      // земля випадає окремо (`onRemove`)
             if (be.strings() > 0) out.add(new ItemStack(Items.STRING, be.strings()));
         }
         return out;

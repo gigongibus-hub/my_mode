@@ -37,7 +37,13 @@ public class WoodPieceItem extends Item {
 
     public static ItemStack of(WoodPiece p) {
         ItemStack s = new ItemStack(Chopping.WOOD_PIECE.get());
-        s.getOrCreateTag().put("Piece", p.canonical().save());
+        if (p.garden != null) {                                          // із землею — як стояв: не перевертати
+            p = p.copy();
+            p.x = p.y = p.z = 0;
+            p.notch = 0; p.notchAxis = p.notchAt = -1;
+            p.lit = false;
+            s.getOrCreateTag().put("Piece", p.save());
+        } else s.getOrCreateTag().put("Piece", p.canonical().save());
         return s;
     }
 
@@ -60,7 +66,7 @@ public class WoodPieceItem extends Item {
 
     /** Складаються разом: той самий розмір і дерево (кора може бути різна) */
     public static boolean stacks(ItemStack a, ItemStack b) {
-        return a.getItem() instanceof WoodPieceItem && b.getItem() instanceof WoodPieceItem && Vessel.liquid(a) == null && Vessel.liquid(b) == null && base(a).canonical().stacksWith(base(b).canonical());
+        return a.getItem() instanceof WoodPieceItem && b.getItem() instanceof WoodPieceItem && Vessel.liquid(a) == null && Vessel.liquid(b) == null && base(a).garden == null && base(b).garden == null && base(a).canonical().stacksWith(base(b).canonical());
     }
 
     private static int[] looks(ItemStack s) {
@@ -138,7 +144,7 @@ public class WoodPieceItem extends Item {
     /** Старі шматки в інвентарі — до єдиного повороту; кількість змінилась повз нас — запис виглядів під неї */
     @Override
     public void inventoryTick(ItemStack stack, Level level, net.minecraft.world.entity.Entity holder, int slot, boolean selected) {
-        if (level.isClientSide || holder.tickCount % NORMALIZE_EVERY != 0 || !stack.hasTag() || !stack.getTag().contains("Piece")) return;
+        if (level.isClientSide || holder.tickCount % NORMALIZE_EVERY != 0 || !stack.hasTag() || !stack.getTag().contains("Piece") || base(stack).garden != null) return;
         int[] l = stack.getTag().getIntArray("Looks");
         if (l.length > 0) {
             if (l.length != stack.getCount()) setLooks(stack, looks(stack));

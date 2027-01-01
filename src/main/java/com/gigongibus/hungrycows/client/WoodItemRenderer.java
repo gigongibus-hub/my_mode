@@ -56,6 +56,13 @@ public class WoodItemRenderer extends BlockEntityWithoutLevelRenderer {
         // без «запеченого» затінення: світло на предметах гра рахує сама; чорні лінії — лише на в'язанці й не в інвентарі:
         // лінія завжди тієї ж товщини на екрані, тож маленький значок від них був майже чорний
         boolean gui = ctx == ItemDisplayContext.GUI;
+        float rise = bundle ? 0 : GardenRenderer.rise(all.get(0));
+        if (gui && rise > 0) {                              // з квіткою вищий — значок менший, щоб влізло все
+            float k = Math.min(1, 18 / (all.get(0).sy + rise)), cx = (mn[0] + mx[0]) / 32, cy = (mn[1] + mx[1]) / 32, cz = (mn[2] + mx[2]) / 32;
+            pose.translate(cx, cy, cz);
+            pose.scale(k, k, k);
+            pose.translate(-cx, -cy - rise / 32, -cz);
+        }
         if (gui && !bundle && com.gigongibus.hungrycows.axe.HandAxe.isHandle(all.get(0))) {   // держак в 1 піксель у клітинці ледь видно — товщий
             pose.translate((mn[0] + mx[0]) / 32, (mn[1] + mx[1]) / 32, (mn[2] + mx[2]) / 32);
             pose.scale(HANDLE_ICON, 1, HANDLE_ICON);
@@ -74,6 +81,7 @@ public class WoodItemRenderer extends BlockEntityWithoutLevelRenderer {
             }
             WoodPileRenderer.drawStrings(all, WoodPileBlockEntity.STRINGS_TO_TIE, pose, buf, light);
         } else WoodPileRenderer.drawPile(all, bundle ? WoodPileBlockEntity.STRINGS_TO_TIE : 0, pose, buf, light, false, bundle);
+        if (!bundle) GardenRenderer.draw(all.get(0), pose, buf, light, null, null);
         if (liquid != null) VesselRenderer.draw(Vessel.inside(all.get(0), liquid), pose, buf, light, null, null);
         pose.popPose();
     }

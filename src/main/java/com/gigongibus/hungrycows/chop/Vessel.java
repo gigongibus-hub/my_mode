@@ -120,7 +120,7 @@ public final class Vessel {
 
     /** Той самий шматок отвором догори */
     public static WoodPiece upright(WoodPiece w) {
-        WoodPiece r = w.rotated(info(w).up);
+        WoodPiece r = w.garden != null ? w.copy() : w.rotated(info(w).up);
         r.x = r.y = r.z = 0;
         return r;
     }
@@ -224,7 +224,7 @@ public final class Vessel {
                 lastX = tx; lastY = ty; lastZ = tz;
             }
             int x = Basin.x(to) & 15, y = Basin.y(to) & 15, z = Basin.z(to) & 15;
-            if (m.w.wood(x - m.w.x, y - m.w.y, z - m.w.z)) return Basin.WOOD;
+            if (m.w.wood(x - m.w.x, y - m.w.y, z - m.w.z) || m.w.garden != null && m.w.garden.soil(x - m.w.x, y - m.w.y, z - m.w.z)) return Basin.WOOD;
             if (m.pile != null) for (WoodPiece o : m.pile.pieces()) if (o != m.w && o.wood(x - o.x, y - o.y, z - o.z)) return Basin.LOOSE;
             return Basin.AIR;
         }
@@ -389,7 +389,7 @@ public final class Vessel {
     }
 
     /** Скільки блока «займає» шматок із водою — для «чи влізе в інвентар» */
-    public static float bulk(WoodPileBlockEntity be, WoodPiece w) { return w.fraction() + resting(be, w) / 1000; }
+    public static float bulk(WoodPileBlockEntity be, WoodPiece w) { return w.fraction() + (resting(be, w) + (w.garden == null ? 0 : w.garden.litres())) / 1000; }
 
     /** Поставили посудину з рідиною: вона знову в ній */
     public static void put(WoodPileBlockEntity be, WoodPiece w, Liquid l) {
@@ -465,6 +465,7 @@ public final class Vessel {
             return InteractionResult.CONSUME;
         }
         float rest;
+        if (at.cell < 0 && at.w.garden != null) return InteractionResult.CONSUME;      // там земля
         if (at.cell < 0) {                                // не тримає зовсім: витекло
             rest = 0;
             splash((ServerLevel) level, hit.getLocation(), l.kind, l.litres);
@@ -490,7 +491,7 @@ public final class Vessel {
         ItemStack s = p.getItemInHand(hand);
         WoodPiece w = WoodPieceItem.piece(s);
         Liquid l = liquid(s);
-        if (l == null && !product(w)) return null;
+        if (w.garden != null || l == null && !product(w)) return null;
         Vec3 eye = p.getEyePosition(), to = eye.add(p.getLookAngle().scale(p.getBlockReach()));
         BlockHitResult wet = level.clip(new ClipContext(eye, to, ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, p));
         if (wet.getType() == HitResult.Type.BLOCK && level.getFluidState(wet.getBlockPos()).is(FluidTags.WATER) && level.getFluidState(wet.getBlockPos()).isSource()
@@ -518,7 +519,8 @@ public final class Vessel {
             if (rest > some - Basin.EPS) return InteractionResult.FAIL;
             into.shape.show();
             sound(level, at, SoundEvents.BUCKET_EMPTY);
-        } else if (into != null && hollow(into.w)) {       // видовбане, але не тримає — витекло крізь щілини
+        } else if (into != null && into.w.garden != null) return InteractionResult.FAIL;
+        else if (into != null && hollow(into.w)) {       // видовбане, але не тримає — витекло крізь щілини
             splash((ServerLevel) level, block.getLocation(), l.kind, some);
         } else if (water(l.kind) && some > BUCKET - 0.05F) {
             BlockPos dry = level.getBlockState(at).canBeReplaced() ? at : at.relative(block.getDirection());

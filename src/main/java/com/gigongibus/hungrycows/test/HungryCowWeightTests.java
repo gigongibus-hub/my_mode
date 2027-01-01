@@ -64,6 +64,7 @@ public class HungryCowWeightTests {
         TestWorld.calm(h);
         var lvl = h.getLevel();
         lvl.setDayTime(6000);                                          // довгі тести перед цим могли дотягти до ночі — тоді сонця немає
+        lvl.updateSkyBrightness();                                     // «день» гра рахує раз на тік — інакше ще пам'ятає ніч від попереднього тесту
         BlockPos roof = new BlockPos(3, 2, 3), open = new BlockPos(9, 2, 9);
         for (int x = 1; x <= 5; x++) for (int z = 1; z <= 5; z++) h.setBlock(new BlockPos(x, 5, z), Blocks.STONE);
         h.setBlock(roof, Blocks.OAK_LOG);

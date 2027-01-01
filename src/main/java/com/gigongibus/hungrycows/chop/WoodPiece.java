@@ -61,6 +61,12 @@ public final class WoodPiece {
     /** Зруб сокирою (Fij, 25.12): низ стовбура, верх пня; null — рівний. Лише вигляд */
     public Carve carve;
 
+    /** Земля й рослини в ямках (`Garden`, незмінне); null — немає */
+    public Garden garden;
+
+    /** Той самий шматок без землі */
+    public WoodPiece bare() { WoodPiece p = copy(); p.garden = null; return p; }
+
     /** Кладеться отвором догори (`Vessel`): ставить той, хто кладе; не зберігається */
     public boolean upright;
 
@@ -131,10 +137,22 @@ public final class WoodPiece {
 
     public static final int MAX_BOXES = 40;              // більше брусків в одному шматку — груба форма (кубики 2, потім 4 пікс.)
 
-    private java.util.List<float[]> boxes(int step) {
+    /** Тверда форма землі в ямках (у пікселях блока) */
+    java.util.List<float[]> soils() {
+        java.util.List<float[]> l = null, out = new java.util.ArrayList<>();
+        for (int step = 1; step <= 4 && (l == null || l.size() > MAX_BOXES); step *= 2) l = boxes(step, garden::soil);
+        for (float[] b : l) out.add(new float[]{ x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5] });
+        return out;
+    }
+
+    private interface Cells { boolean at(int x, int y, int z); }
+
+    private java.util.List<float[]> boxes(int step) { return boxes(step, this::wood); }
+
+    private java.util.List<float[]> boxes(int step, Cells in) {
         int nx = (sx + step - 1) / step, ny = (sy + step - 1) / step, nz = (sz + step - 1) / step;
         boolean[] f = new boolean[nx * ny * nz];
-        for (int y1 = 0; y1 < sy; y1++) for (int z1 = 0; z1 < sz; z1++) for (int x1 = 0; x1 < sx; x1++) if (wood(x1, y1, z1)) f[Dig.at(nx, nz, x1 / step, y1 / step, z1 / step)] = true;
+        for (int y1 = 0; y1 < sy; y1++) for (int z1 = 0; z1 < sz; z1++) for (int x1 = 0; x1 < sx; x1++) if (in.at(x1, y1, z1)) f[Dig.at(nx, nz, x1 / step, y1 / step, z1 / step)] = true;
         java.util.List<float[]> out = new java.util.ArrayList<>();
         for (int y1 = 0; y1 < ny; y1++) for (int z1 = 0; z1 < nz; z1++) for (int x1 = 0; x1 < nx; x1++) {
             if (!f[Dig.at(nx, nz, x1, y1, z1)]) continue;
@@ -279,6 +297,7 @@ public final class WoodPiece {
         p.sanded = sanded;
         p.carve = carve;
         p.dug = dug;
+        p.garden = garden;
         p.snow = snow;
         p.fromMove = fromMove; p.fromTurn = fromTurn; p.fromTick = fromTick; p.fromNanos = fromNanos;
         return p;
@@ -324,6 +343,7 @@ public final class WoodPiece {
         b.cut |= (byte) (1 << pos.getOpposite().get3DDataValue());
         a.sanded &= (byte) ~(1 << pos.get3DDataValue());                 // свіжий розруб — знову шорсткий
         b.sanded &= (byte) ~(1 << pos.getOpposite().get3DDataValue());
+        a.garden = b.garden = null;
         a.notch = b.notch = 0;
         a.fromMove = b.fromMove = null;
         a.notchAxis = b.notchAxis = a.notchAt = b.notchAt = -1;
@@ -412,6 +432,7 @@ public final class WoodPiece {
             if (!g.isEmpty()) p.dug = all.dug == null ? Dig.of(sx, sy, sz, g, java.util.stream.IntStream.empty()) : all.dug.without(g);
             out.add(p.tight());
         }
+        if (out.size() != 1 || out.get(0).volume() != n) for (WoodPiece p : out) p.garden = null;      // розпалось чи стало меншим — земля висиплеться
         return out;
     }
 
@@ -467,7 +488,7 @@ public final class WoodPiece {
 
     /** Віддзеркалити вздовж осі (разом із корою, зрубом і вирізаним) */
     private WoodPiece mirror(int axis) {
-        WoodPiece p = copy();
+        WoodPiece p = bare();
         int a = Direction.fromAxisAndDirection(Direction.Axis.values()[axis], Direction.AxisDirection.NEGATIVE).get3DDataValue(), b = a ^ 1;
         p.faces[a] = faces[b];
         p.faces[b] = faces[a];
@@ -636,6 +657,7 @@ public final class WoodPiece {
             int[] m = new int[9];
             for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) m[i * 3 + j] = (int) Math.round(r.get(j, i));
             p.dug = dug.turned(m);
+            if (garden != null) p.garden = garden.turned(r, m);
         }
         return p;
     }
@@ -698,6 +720,7 @@ public final class WoodPiece {
         if (from[0] >= 0 || from[1] >= 0 || from[2] >= 0) t.putIntArray("Origin", from.clone());
         if (carve != null) t.put("Carve", carve.save());
         if (dug != null) dug.save(t);
+        if (garden != null) t.put("Garden", garden.save());
         if (notch > 0) { t.putFloat("Notch", notch); t.putInt("NotchAxis", notchAxis); t.putInt("NotchAt", notchAt); }
         if (moist != null) t.put("Moist", moist.save());
         if (lit) t.putBoolean("Lit", true);
@@ -719,6 +742,7 @@ public final class WoodPiece {
         if (o.length == 3) System.arraycopy(o, 0, p.from, 0, 3);
         if (t.contains("Carve")) p.carve = Carve.load(t.getCompound("Carve"));
         p.dug = Dig.load(p.sx, p.sy, p.sz, t);
+        if (t.contains("Garden")) p.garden = Garden.load(p.sx, p.sy, p.sz, t.getList("Garden", net.minecraft.nbt.Tag.TAG_COMPOUND));
         p.dropCarve();                                                    // держаки, вирубані раніше
         p.notch = t.getFloat("Notch");
         p.notchAxis = t.contains("NotchAxis") ? t.getInt("NotchAxis") : -1;

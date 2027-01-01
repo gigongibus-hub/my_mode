@@ -89,7 +89,7 @@ public final class WoodPlacing {
         WoodPiece p = WoodPieceItem.piece(stack);
         boolean neat = player.isShiftKeyDown();
         var full = com.gigongibus.hungrycows.chop.Vessel.liquid(stack);
-        p.upright = full != null || !neat && com.gigongibus.hungrycows.chop.Vessel.product(p);      // посудина — отвором догори
+        p.upright = full != null || p.garden != null || !neat && com.gigongibus.hungrycows.chop.Vessel.product(p);      // посудина — отвором догори
         placedIn = null;
         Target t = target(level, player, hit);
         Vector3d at;
@@ -97,6 +97,7 @@ public final class WoodPlacing {
         else if (hit == null) return false;
         else at = onGrid(level, player, p, hit, !neat);
         if (at == null) return false;
+        if (p.garden != null && placedIn == null) com.gigongibus.hungrycows.chop.Garden.drop(level, BlockPos.containing(at.x, at.y, at.z), p);
         if (full != null && placedIn != null) com.gigongibus.hungrycows.chop.Vessel.put(placedIn, placed, full);
         else if (full != null) com.gigongibus.hungrycows.chop.Vessel.splash(level, new Vec3(at.x, at.y, at.z), full.kind(), full.litres());
         level.playSound(null, at.x, at.y, at.z, com.gigongibus.hungrycows.ModSounds.KNOCK.get(), SoundSource.BLOCKS, 1F, neat ? 0.9F : 0.8F + level.random.nextFloat() * 0.2F);

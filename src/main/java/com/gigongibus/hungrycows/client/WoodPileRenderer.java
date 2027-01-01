@@ -71,6 +71,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         if (be.snow() && moving.isEmpty() && be.getLevel() != null) {
             SnowMesh.draw(be.snowMesh(), pose.last(), buf.getBuffer(RenderType.solid()), new BlockLight(be.getLevel(), be.getBlockPos()), be.getLevel(), null);
         }
+        for (WoodPiece w : lying) GardenRenderer.draw(w, pose, buf, light, be.getLevel(), be.getBlockPos());
         VesselRenderer.draw(be.pools, pose, buf, light, be.getLevel(), be.getBlockPos());
         Flames.draw(be, pose, buf);
         for (WoodPiece w : moving) {

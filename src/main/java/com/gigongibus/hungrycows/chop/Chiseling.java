@@ -171,7 +171,8 @@ public final class Chiseling {
             p[n] = c.layer;
             p[u] = c.u + i;
             p[v] = c.v + j;
-            if (w.wood(p[0], p[1], p[2]) && w.open(p[0], p[1], p[2], c.face)) l.add(p);
+            if (w.wood(p[0], p[1], p[2]) && w.open(p[0], p[1], p[2], c.face)
+                    && !(w.garden != null && w.garden.soil(p[0] + c.face.getStepX(), p[1] + c.face.getStepY(), p[2] + c.face.getStepZ()))) l.add(p);
         }
         return l;
     }

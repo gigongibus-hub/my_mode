@@ -70,6 +70,7 @@
   "info.hungrycows.wood.whole": "%s — усе разом %s кг",
   "info.hungrycows.wood.pile": "%s — уся купа %s кг",
   "item.hungrycows.wood_piece.product": "Виріб з дерева",
+  "info.hungrycows.garden.small": "Замало землі для такої рослини…",
   "item.hungrycows.wood_piece": "Шматок колоди",
   "item.hungrycows.wood_piece.log": "Колода темного дуба",
   "item.hungrycows.wood_piece.half": "Половинка колоди",

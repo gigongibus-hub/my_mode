@@ -43,7 +43,7 @@ public final class WoodWeight {
     }
 
     public static double kg(WoodPiece w) {
-        return block(w.wood, w.moist == null ? 1 : w.moist.wet()) * w.fraction();
+        return block(w.wood, w.moist == null ? 1 : w.moist.wet()) * w.fraction() + (w.garden == null ? 0 : w.garden.kg());
     }
 
     // ---------- предмет ----------
