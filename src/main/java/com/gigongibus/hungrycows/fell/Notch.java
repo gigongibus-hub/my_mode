@@ -61,6 +61,8 @@ public final class Notch {
     public static final float BIG_JAM = 0.03F;       // … далі кожен піксель — на 3% довше
     public static final float BIG_MAX = 14F;         // клин розкривається до 14 пікс. угору й униз: видно, як зарубка росте з глибиною
 
+    boolean[] air;                                   // яких клітинок тут уже немає — вирізано зубилом (null — нічого); на удар сокири не витрачається
+
     private long[] cut = new long[4];
     private int s = N, ox, oz;                       // бік перерізу (16 чи 32) і де в ньому ця колода
     private int removed;
@@ -186,7 +188,7 @@ public final class Notch {
         float[] cost = new float[s * s], side = new float[s * s];
         float first = Float.MAX_VALUE;
         for (int i = 0; i < cost.length; i++) {
-            if (cutAt(i % s, i / s)) { cost[i] = Float.MAX_VALUE; continue; }
+            if (cutAt(i % s, i / s) || air != null && !big() && air[i]) { cost[i] = Float.MAX_VALUE; continue; }
             double x = i % s + 0.5 - in[0], z = i / s + 0.5 - in[1], off = x * dz - z * dx;
             // глибина — від кори, крізь яку сокира йде саме до цієї клітинки. Раніше рахувалась від прицілу вздовж погляду, і навскіс
             // «найближчим» був ріг стовбура, а не місце під прицілом: удар ліг до 13 пікс. убік (Fij, 30.12: «б'є не точно по курсору»)

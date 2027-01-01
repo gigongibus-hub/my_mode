@@ -49,10 +49,17 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
         // те саме світло, що й у сусідніх колод: стовбур — одне ціле, межі блоків не видно (Fij, 26.12)
         BlockLight lit = new BlockLight(be.getLevel(), be.getBlockPos());
         boolean lies = be.axis() != Direction.Axis.Y;                                // гілка: та сама зарубка, повернута вздовж неї
+        // торець на стику з такою ж колодою видно лише крізь вирізане зубилом — там свіже дерево, а не кільця
+        boolean[] goes = new boolean[2];
+        for (int k = 0; k < 2; k++) {
+            var n = be.getLevel().getBlockState(be.getBlockPos().relative(be.axis(), k * 2 - 1));
+            goes[k] = (k == 1 ? be.to() == 16 : be.from() == 0) && (n.is(net.minecraft.tags.BlockTags.LOGS) || n.is(com.gigongibus.hungrycows.fell.Felling.FELLING_CUT.get()));
+        }
         CarvedLog.Out out = (d0, q, kind, dim) -> {
             Vec3 to = lies ? be.dirFromLog(Vec3.atLowerCornerOf(d0.getNormal())) : null;
             Direction d = lies ? Direction.getNearest(to.x, to.y, to.z) : d0;
             if (CarvedLog.isCut(kind) || dim < 1) lit.carved(null, d, null); else lit.face(null, d, null);      // у зарубці затінення вже пораховане за нахилом
+            if (kind == CarvedLog.END && goes[d0 == Direction.UP ? 1 : 0]) kind = CarvedLog.CUT;
             TextureAtlasSprite t = CarvedLog.isCut(kind) ? cut[CarvedLog.texture(kind)] : tex[kind];
             for (float[] v : q) {
                 Vec3 at = lies ? be.fromLog(new Vec3(v[0], v[1], v[2])) : null;
@@ -63,7 +70,7 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
                         .normal(p.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
             }
         };
-        if (be.mesh == null) be.mesh = CarvedLog.build(be.sections(), CarvedLog.ALL);
+        if (be.mesh == null) be.mesh = CarvedLog.build(be.sections(), CarvedLog.ALL, be.hollow());
         CarvedLog.draw(be.mesh, out);
         Flames.draw(be, pose, buf);
         if (!be.snow()) return;

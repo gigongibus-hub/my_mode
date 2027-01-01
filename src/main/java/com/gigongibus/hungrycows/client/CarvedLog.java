@@ -64,6 +64,13 @@ public final class CarvedLog {
     /** Усі грані колоди: b — яка її частина є в шматку (x0, y0, z0, x1, y1, z1) */
     public static List<Quad> build(List<Sec> secs, int[] b) { return new Builder(secs, b).build(); }
 
+    /** …і вирізане зубилом: dug — яких пікселів колоди немає ([(y · 16 + z) · 16 + x]) */
+    public static List<Quad> build(List<Sec> secs, int[] b, boolean[] dug) {
+        Builder w = new Builder(secs, b);
+        w.dug = dug;
+        return w.build();
+    }
+
     static final int TILE = 4;                        // тверда форма: стовпчики 4×4 пікс.
     static final float ALIKE = 1;                     // сусідні стовпчики, що різняться не більше ніж на піксель, — один брусок
 
@@ -78,6 +85,7 @@ public final class CarvedLog {
         final int[] b;
         final List<Quad> out = new ArrayList<>();
         final List<List<Span>> solid = new ArrayList<>(256);
+        boolean[] dug;                                // вирізане зубилом (null — нічого)
         final float[][][] shards;                     // скалки зламу в кожної зарубки (null — не зламано); у твердій формі їх немає
         int look;                                     // від чого залежать текстури й кора по краю
         int gone;                                     // яких з 4 колод велетня вже немає (біти)
@@ -97,8 +105,30 @@ public final class CarvedLog {
 
         private void fill() {
             for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
-                solid.add(x >= b[0] && x < b[3] && z >= b[2] && z < b[5] ? left(voids(secs, shards, b, x, z)) : List.of());
+                solid.add(x >= b[0] && x < b[3] && z >= b[2] && z < b[5] ? dig(left(voids(secs, shards, b, x, z)), x, z) : List.of());
             dropLoose();
+        }
+
+        /** Забрати з клітинки вирізане зубилом */
+        private List<Span> dig(List<Span> l, int x, int z) {
+            if (dug == null) return l;
+            for (int y = 0; y < 16; y++) {
+                if (!dug[(y * 16 + z) * 16 + x]) continue;
+                int y1 = y + 1;
+                while (y1 < 16 && dug[(y1 * 16 + z) * 16 + x]) y1++;
+                List<Span> out = new ArrayList<>();
+                for (Span s : l) {
+                    float[] lo = new float[4], hi = new float[4];
+                    for (int k = 0; k < 4; k++) { lo[k] = Math.max(s.a[k], Math.min(s.b[k], y)); hi[k] = Math.min(s.b[k], Math.max(s.a[k], y1)); }
+                    if (mean(lo) - mean(s.a) > 0.01F) out.add(new Span(s.a, lo));
+                    if (mean(s.b) - mean(hi) > 0.01F) out.add(new Span(hi, s.b));
+                }
+                l = out;
+                y = y1;
+            }
+            l = new ArrayList<>(l);                                   // вирізано до самого краю — за ним у цій клітинці вже не наше (інакше на стику колод лишалась поличка)
+            l.removeIf(s -> max(s.b) <= b[1] + 0.01F || min(s.a) >= b[4] - 0.01F);
+            return l;
         }
 
         List<float[]> boxes() {
@@ -203,8 +233,17 @@ public final class CarvedLog {
             float ax = v[2][0] - v[0][0], ay = v[2][1] - v[0][1], az = v[2][2] - v[0][2], bx = v[3][0] - v[1][0], by = v[3][1] - v[1][1], bz = v[3][2] - v[1][2];
             float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, l = Math.max(1e-6F, (float) Math.sqrt(nx * nx + ny * ny + nz * nz));
             float shade = 1 - FLOOR + (up ? FLOOR : -FLOOR) * Math.abs(ny) / l - SIDE * Math.abs(nx) / l;
-            boolean rim = bark(x, z) && !torn(secs, x, z, up);
+            boolean rim = bark(x, z) && !torn(secs, x, z, up) && !chiselled(x, z, v, up);
             out.add(new Quad(up ? Direction.UP : Direction.DOWN, up ? v : back(v), rim ? BARK : fresh(x, z), rim ? RIM * shade : shade * ring(x, z)));
+        }
+
+        /** Рівна стінка, яку лишило зубило, — чиста, без рваної кори по краю */
+        private boolean chiselled(int x, int z, float[][] v, boolean up) {
+            if (dug == null) return false;
+            int y = Math.round(v[0][1]);
+            for (float[] p : v) if (Math.abs(p[1] - y) > 0.01F) return false;
+            if (!up) y--;
+            return y >= 0 && y < 16 && dug[(y * 16 + z) * 16 + x];
         }
 
         private static float[][] back(float[][] v) { return new float[][]{ v[0], v[3], v[2], v[1] }; }

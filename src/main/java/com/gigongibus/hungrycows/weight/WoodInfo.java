@@ -93,7 +93,7 @@ public final class WoodInfo {
             Component one = text(WoodWeight.kg(w), w.moist.wet());
             return pile.pieces().size() < 2 ? one : Component.translatable("info.hungrycows.wood.pile", one, Math.round(all));
         }
-        if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut && cut.real()) return text(WoodWeight.kg(cut.rest()), 1);
+        if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut && cut.worked()) return text(WoodWeight.kg(cut.rest()), 1);
         String wood = Chopping.woodOf(level.getBlockState(pos));
         if (wood == null) return Component.empty();
         float wet = WetLogs.get(level, pos).wet();

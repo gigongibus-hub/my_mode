@@ -51,8 +51,8 @@ public class ModEvents {
             event.accept(ModItems.SOUL_SAND_PINCH);              // щіпка піску душ (раніше лише крафтом — у вкладці її не було)
             event.accept(com.gigongibus.hungrycows.carve.Carving.CHISEL_SMALL);
             event.accept(com.gigongibus.hungrycows.carve.Carving.CHISEL);
+            event.accept(com.gigongibus.hungrycows.carve.Carving.CHISEL_LARGE);
             event.accept(com.gigongibus.hungrycows.carve.Carving.CHISEL_WIDE);
-            event.accept(com.gigongibus.hungrycows.carve.Carving.MALLET);
             event.accept(com.gigongibus.hungrycows.chop.Chopping.WOOD_PIECE);
             event.accept(com.gigongibus.hungrycows.chop.Chopping.WOOD_BUNDLE);
             event.accept(com.gigongibus.hungrycows.glue.Glue.RESIN);
@@ -111,8 +111,6 @@ public class ModEvents {
             event.registerEntityRenderer(ModEntities.HUNGRY_COW.get(), com.gigongibus.hungrycows.client.HungryCowDispatchRenderer::new);   // бик — модель Fij
             event.registerBlockEntityRenderer(com.gigongibus.hungrycows.salt.Salt.WICKER_BUNDLE_BE.get(),
                     com.gigongibus.hungrycows.client.WickerBundleRenderer::new);
-            event.registerBlockEntityRenderer(com.gigongibus.hungrycows.carve.Carving.WORKPIECE_BE.get(),
-                    com.gigongibus.hungrycows.client.WorkpieceRenderer::new);   // колода на верстаку   // пучки лози, розкидані по блоку
             event.registerEntityRenderer(com.gigongibus.hungrycows.phys.Physics.WOOD_BODY.get(), com.gigongibus.hungrycows.client.WoodBodyRenderer::new);
             event.registerEntityRenderer(com.gigongibus.hungrycows.pumice.Pumice.ENTITY.get(), com.gigongibus.hungrycows.client.PumiceRenderer::new);
             event.registerEntityRenderer(com.gigongibus.hungrycows.wounds.Wounds.SEVERED_PART.get(), com.gigongibus.hungrycows.client.SeveredPartRenderer::new);   // відірвані частини — 3D
@@ -126,6 +124,7 @@ public class ModEvents {
         public static void registerParticles(net.minecraftforge.client.event.RegisterParticleProvidersEvent event) {
             event.registerSpriteSet(com.gigongibus.hungrycows.glue.Glue.RESIN_BUBBLE.get(), com.gigongibus.hungrycows.client.ResinBubbleParticle.Provider::new);
             event.registerSpecial(com.gigongibus.hungrycows.fell.Felling.SAWDUST.get(), new com.gigongibus.hungrycows.client.SawdustParticle.Provider());   // тирса з-під сокири
+            event.registerSpecial(com.gigongibus.hungrycows.chop.Chiseling.SHAVING.get(), new com.gigongibus.hungrycows.client.SawdustParticle.Shaving());   // стружка з-під зубила
             event.registerSpriteSet(com.gigongibus.hungrycows.fell.Felling.HAZE.get(), com.gigongibus.hungrycows.client.HazeParticle.Provider::new);   // курява від упалого дерева
             event.registerSpriteSet(com.gigongibus.hungrycows.fell.Felling.SPRAY.get(), com.gigongibus.hungrycows.client.SprayParticle.Provider::new);  // стіна води
             event.registerSpriteSet(com.gigongibus.hungrycows.fell.Felling.OAK_LEAF.get(), com.gigongibus.hungrycows.client.OakLeafParticle.Provider::new);   // листя дуба (текстури Fij)

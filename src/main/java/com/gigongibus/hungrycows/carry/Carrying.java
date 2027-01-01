@@ -3,8 +3,6 @@ package com.gigongibus.hungrycows.carry;
 import com.gigongibus.hungrycows.HungryCowsMod;
 import com.gigongibus.hungrycows.ModNetwork;
 import com.gigongibus.hungrycows.ModSounds;
-import com.gigongibus.hungrycows.carve.Carving;
-import com.gigongibus.hungrycows.carve.WorkpieceBlockEntity;
 import com.gigongibus.hungrycows.chop.Chopping;
 import com.gigongibus.hungrycows.chop.WoodBundleItem;
 import com.gigongibus.hungrycows.chop.WoodPiece;
@@ -131,7 +129,7 @@ public final class Carrying {
 
     /** Предмет зі шматка; цілий і недоторканий — сама колода */
     public static ItemStack stackOf(WoodPiece w) {
-        if (w.volume() == WoodPiece.FULL * WoodPiece.FULL * WoodPiece.FULL && w.notch <= 0 && w.carve == null)
+        if (w.volume() == WoodPiece.FULL * WoodPiece.FULL * WoodPiece.FULL && w.notch <= 0 && w.plain())
             for (String id : new String[] { "%s_log", "stripped_%s_log", "%s_wood", "stripped_%s_wood" }) {
                 Block b = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation("minecraft", id.formatted(w.wood)));
                 WoodPiece whole = b == null ? null : Chopping.pieceOfLog(b.defaultBlockState());
@@ -293,7 +291,7 @@ public final class Carrying {
         } else {
             BlockState st = level.getBlockState(pos);
             // пень чи обрубок, над яким уже нічого немає (Fij, 27.12: «обрублене дерево не можна взяти»)
-            if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut && cut.real()) {
+            if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut && cut.worked()) {
                 if (cut.lit()) { com.gigongibus.hungrycows.phys.Burning.ouch(p); return false; }
                 // гілка з недорубаною зарубкою тримається за дерево збоку, а не згори
                 if (isWood(level.getBlockState(pos.above())) || !cut.felled() && cut.axis() != Direction.Axis.Y) { creak(level, pos); return false; }
@@ -350,26 +348,21 @@ public final class Carrying {
 
     // ---------- поставити, кинути ----------
 
-    /** ПКМ: колода — як простий блок (вісь — від грані), шматок — як з руки (лежачи; присівши — стоячи), на креслення — заготовкою */
+    /** ПКМ: колода — як простий блок (вісь — від грані), шматок — як з руки (лежачи; присівши — стоячи) */
     public static boolean place(ServerPlayer p, BlockHitResult hit) {
         ItemStack s = held(p);
         ServerLevel level = p.serverLevel();
         BlockPos pos = hit.getBlockPos();
         if (s.isEmpty() || p.isSpectator() || !p.isAlive() || !p.mayBuild() || !level.hasChunkAt(pos)
                 || p.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) > REACH + 1 || !level.mayInteract(p, pos)) return false;
-        boolean ok;
         if (Armful.is(s)) {                                            // довша за блок — не блоком, а лягає як є
-            if (level.getBlockEntity(pos) instanceof WorkpieceBlockEntity) { creak(level, pos); return false; }
             return lay(p, s, hit.getLocation(), hit.getDirection());
         }
-        if (level.getBlockEntity(pos) instanceof WorkpieceBlockEntity) ok = Carving.tryPlace(level, p, pos, s);
-        else {
-            UseOnContext ctx = new UseOnContext(level, p, InteractionHand.MAIN_HAND, s, hit);
-            BlockPos at = isLog(s) ? new net.minecraft.world.item.context.BlockPlaceContext(ctx).getClickedPos() : null;
-            var wet = WoodWeight.moist(s);
-            ok = s.getItem().useOn(ctx).consumesAction();
-            if (ok && at != null && Chopping.woodOf(level.getBlockState(at)) != null) WetLogs.put(level, at, wet == null ? null : wet.now(com.gigongibus.hungrycows.weight.Moist.Place.ROOF));
-        }
+        UseOnContext ctx = new UseOnContext(level, p, InteractionHand.MAIN_HAND, s, hit);
+        BlockPos at = isLog(s) ? new net.minecraft.world.item.context.BlockPlaceContext(ctx).getClickedPos() : null;
+        var wet = WoodWeight.moist(s);
+        boolean ok = s.getItem().useOn(ctx).consumesAction();
+        if (ok && at != null && Chopping.woodOf(level.getBlockState(at)) != null) WetLogs.put(level, at, wet == null ? null : wet.now(com.gigongibus.hungrycows.weight.Moist.Place.ROOF));
         if (ok) {
             set(p, ItemStack.EMPTY);
             p.swing(InteractionHand.MAIN_HAND, true);
@@ -532,13 +525,6 @@ public final class Carrying {
         if (!(e.getLevel() instanceof ServerLevel level) || p == null || p.getAbilities().instabuild) return;
         BlockPos pos = e.getPos();
         BlockState st = e.getState();
-        if (level.getBlockEntity(pos) instanceof WorkpieceBlockEntity be) {       // заготовка з цілою колодою: колода — тілом, решта — як завжди
-            ItemStack log = be.wholeLog();
-            if (!heavy(fraction(log))) return;
-            be.clearLog();
-            spill(level, p, pos, log, new Quaterniond());
-            return;
-        }
         if (!isWood(st)) return;
         List<ItemStack> out = new ArrayList<>();
         Quaterniond q = new Quaterniond();

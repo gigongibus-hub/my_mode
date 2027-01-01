@@ -1,11 +1,11 @@
 """Шаблони ремесла (124×124) у форматі Fij: ЧОРНЕ — дерево, що має лишитись; ЗЕЛЕНЕ — що треба вибрати.
 Гра читає лише «чорне» (темні пікселі); Fij може замінити будь-який файл своїм малюнком того ж розміру.
-Запуск: python3 tools/make_carving_templates.py → data/hungrycows/carving_templates/*.png
+Запуск: python3 tools/make_carving_templates.py → models_todo/blueprints/flat/*.png
 Також малює текстуру креслення (папір з написами) → textures/item/carve/blueprint.png"""
 import os, random
 from PIL import Image, ImageDraw
 
-OUT = 'src/main/resources/data/hungrycows/carving_templates'
+OUT = 'models_todo/blueprints/flat'
 TEX = 'src/main/resources/assets/hungrycows/textures/item/carve'
 S = 124
 BLACK, GREEN = (0, 0, 0, 255), (40, 200, 60, 255)
@@ -49,7 +49,7 @@ print('blueprint.png')
 # ---- ОБ'ЄМНІ шаблони (справжня різьба, Fij 17.11): 12×12×12, файл 12 × 144 — 12 шарів знизу вгору,
 # рядок = шар*12 + z, стовпчик = x (уздовж волокон). Чорне — лишається. Кожна деталь стоїть на кресленні (шар 0).
 N = 12
-OUT3 = 'src/main/resources/data/hungrycows/carving_templates_3d'
+OUT3 = 'models_todo/blueprints/cubes'
 os.makedirs(OUT3, exist_ok=True)
 
 def template3d(name, keep):

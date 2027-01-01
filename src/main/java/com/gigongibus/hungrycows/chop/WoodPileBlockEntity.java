@@ -62,11 +62,18 @@ public class WoodPileBlockEntity extends BlockEntity {
                 for (WoodPiece o : pieces) {
                     if (o == p) continue;
                     boolean overlapX = p.x < o.x + o.sx && o.x < p.x + p.sx, overlapZ = p.z < o.z + o.sz && o.z < p.z + p.sz;
-                    if (overlapX && overlapZ && o.y + o.sy == p.y) { free = false; break; }
+                    if (overlapX && overlapZ && (p.dug == null && o.dug == null ? o.y + o.sy == p.y : rests(p, o))) { free = false; break; }
                 }
                 if (free) { p.y--; moved = true; }
             }
         }
+    }
+
+    /** Вирізаний зубилом шматок p лежить на o (чи o вирізаний): хоч один піксель дерева стоїть на дереві */
+    private static boolean rests(WoodPiece p, WoodPiece o) {
+        for (int y = 0; y < p.sy; y++) for (int z = 0; z < p.sz; z++) for (int x = 0; x < p.sx; x++)
+            if (p.wood(x, y, z) && !p.wood(x, y - 1, z) && o.wood(p.x + x - o.x, p.y + y - 1 - o.y, p.z + z - o.z)) return true;
+        return false;
     }
 
     /** Шматок i — з купи гравцеві в інвентар (не влазить — під ноги) */
@@ -365,7 +372,7 @@ public class WoodPileBlockEntity extends BlockEntity {
             for (int y = p.y; y < p.y + p.sy; y++)
                 for (int z = p.z; z < p.z + p.sz; z++)
                     for (int x = p.x; x < p.x + p.sx; x++)
-                        if (x >= 0 && y >= 0 && z >= 0 && x < n && y < n && z < n) occ[(y * n + z) * n + x] = true;
+                        if (x >= 0 && y >= 0 && z >= 0 && x < n && y < n && z < n && (p.dug == null || p.wood(x - p.x, y - p.y, z - p.z))) occ[(y * n + z) * n + x] = true;
         return occ;
     }
 

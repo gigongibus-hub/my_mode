@@ -196,6 +196,31 @@ public final class Felling {
         return s.tree;
     }
 
+    /** Колода дерева, по якій ударили зубилом, стає колодою, на якій видно вирізане */
+    public static FellingCutBlockEntity carvable(ServerLevel level, BlockPos pos, Player player) {
+        if (!(level.getBlockEntity(pos) instanceof FellingCutBlockEntity)) {
+            Vec3 to = player.position().subtract(Vec3.atCenterOf(pos));
+            startCut(level, pos, Direction.getNearest(to.x, 0, to.z), 8);
+        }
+        return level.getBlockEntity(pos) instanceof FellingCutBlockEntity be ? be : null;
+    }
+
+    /** Вирізано до самого стику колод (hi — угорі): і сусідня колода малюється наша — у заглибині видно свіже дерево, а не торець з кільцями */
+    public static void openSeam(ServerLevel level, BlockPos pos, FellingCutBlockEntity be, boolean hi) {
+        BlockPos n = pos.relative(be.axis(), hi ? 1 : -1);
+        if (goesOn(level, pos, be, hi) && !(level.getBlockEntity(n) instanceof FellingCutBlockEntity)) startCut(level, n, be.side(), 8);
+    }
+
+    /** Зубилом обстругали з усіх боків майже до серцевини — верх падає (Fij, 1.01: «якщо сильно і цілу колоду підстригти, то й воно впаде») */
+    public static void chiselled(ServerLevel level, BlockPos pos, FellingCutBlockEntity be) {
+        if (TreeShape.quad(level, pos) != null) return;                    // серцевина велетня вдвічі ширша, ніж дістає зубило
+        int y = be.thinnest(com.gigongibus.hungrycows.chop.Chiseling.FALL);
+        if (y < 0) return;
+        be.trimmed(y);
+        if (!be.felled()) { if (readyToFall(level, pos, 0)) fell(level, pos, be); return; }
+        WoodBodyEntity.spawnPiece(level, be.slice(), new Vector3d(pos.getX(), pos.getY() + 0.02, pos.getZ()), new Vector3d(), new Vector3d());
+    }
+
     private static void startCut(Level level, BlockPos pos, Direction side, int at) {
         String wood = woodAt(level, pos);
         TreeShape t = TreeShape.scan(level, pos);

@@ -1,0 +1,310 @@
+package com.gigongibus.hungrycows.test;
+
+import com.gigongibus.hungrycows.HungryCowsMod;
+import com.gigongibus.hungrycows.carry.Carrying;
+import com.gigongibus.hungrycows.carve.Carving;
+import com.gigongibus.hungrycows.carve.ChiselItem;
+import com.gigongibus.hungrycows.chop.Chiseling;
+import com.gigongibus.hungrycows.chop.Chopping;
+import com.gigongibus.hungrycows.chop.WoodPiece;
+import com.gigongibus.hungrycows.chop.WoodPieceItem;
+import com.gigongibus.hungrycows.chop.WoodPileBlockEntity;
+import com.gigongibus.hungrycows.phys.WoodBodyEntity;
+import com.gigongibus.hungrycows.weight.WoodWeight;
+import com.mojang.logging.LogUtils;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RotatedPillarBlock;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.gametest.GameTestHolder;
+import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import org.slf4j.Logger;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Зубило по колодах і шматках (Fij, 1.01) */
+@GameTestHolder(HungryCowsMod.MODID)
+@PrefixGameTestTemplate(false)
+public class HungryCowChiselTests {
+    private static final Logger LOG = LogUtils.getLogger();
+
+    private static FakePlayer player(GameTestHelper h, ItemStack held) {
+        var p = new FakePlayer(h.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "[chisel]"));
+        p.setItemInHand(InteractionHand.MAIN_HAND, held);
+        return p;
+    }
+
+    /** Удар згори в точку (px, pz) пікселів шматка index */
+    private static Chiseling.Cut down(WoodPiece w, int index, double px, double pz, ChiselItem c, boolean turned) {
+        int[] hit = w.hit(new double[]{ w.x + px, 40, w.z + pz }, new double[]{ 0, -1, 0 }, 99);
+        return hit == null ? null : Chiseling.cut(w, index, hit, px, hit[1] + 1, pz, c, turned);
+    }
+
+    // 1. Розміри, поворот леза, глибина, стінка; зістругав бік — шматок менший; прорізав наскрізь — два шматки; порожній бік — торець / розкол
+    @GameTest(template = "platform", batch = "chisel", timeoutTicks = 20)
+    public static void chiselRules(GameTestHelper h) {
+        WoodPiece log = WoodPiece.whole(Direction.Axis.X, true, false, WoodPiece.OAK);
+        StringBuilder out = new StringBuilder();
+        int[] want = { 1, 2, 3, 6 };
+        int k = 0;
+        for (var item : List.of(Carving.CHISEL_SMALL, Carving.CHISEL, Carving.CHISEL_LARGE, Carving.CHISEL_WIDE)) {
+            ChiselItem c = (ChiselItem) item.get();
+            var along = down(log, 0, 8.3, 8.3, c, false);
+            var across = down(log, 0, 8.3, 8.3, c, true);
+            int n = Chiseling.cells(log, along).size();
+            out.append(n).append(" (").append(along.nu()).append("×").append(along.nv()).append(" / ").append(across.nu()).append("×").append(across.nv()).append(") ");
+            h.assertTrue(n == want[k++] && along.nu() >= along.nv() && along.nu() == across.nv(), "розмір чи поворот: " + out);
+        }
+        ChiselItem small = (ChiselItem) Carving.CHISEL_SMALL.get(), wide = (ChiselItem) Carving.CHISEL_WIDE.get();
+        // глибше й глибше в те саме місце — на 10 пікселів
+        WoodPiece w = log;
+        for (int i = 0; i < 10; i++) w = w.carved(Chiseling.cells(w, down(w, 0, 8.3, 8.3, small, false))).get(0);
+        int[] deep = w.hit(new double[]{ 8.3, 40, 8.3 }, new double[]{ 0, -1, 0 }, 99);
+        // широким біля самої ямки: там, де вже порожньо, нічого не зніме; сусіднє — так
+        int beside = Chiseling.cells(w, down(w, 0, 9.5, 8.3, wide, false)).size();
+        // зняти весь верх — шматок 15 заввишки, верх — розкол, вирізаного немає
+        WoodPiece t = plane(log);
+        boolean planed = t.sy == 15 && t.dug == null && t.faces[Direction.UP.get3DDataValue()] == WoodPiece.SPLIT && t.faces[Direction.DOWN.get3DDataValue()] == WoodPiece.BARK;
+        // прорізати наскрізь упоперек
+        List<int[]> slot = new ArrayList<>();
+        for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) slot.add(new int[]{ 5, y, z });
+        List<WoodPiece> two = log.carved(slot);
+        boolean split = two.size() == 2 && two.get(0).sx + two.get(1).sx == 15 && two.stream().allMatch(p -> p.dug == null);
+        LOG.info("[тест] chiselRules: {}; глибина {}; поруч {}; зістругав {}; наскрізь {}", out, deep == null ? "наскрізь" : 15 - deep[1], beside, planed, split);
+        h.assertTrue(deep != null && deep[1] == 5, "не 10 пікселів углиб");
+        h.assertTrue(beside == 5 || beside == 4, "біля ямки зняло " + beside);
+        h.assertTrue(planed, "зістругав верх — не 15: " + t.sy);
+        h.assertTrue(split, "прорізав наскрізь — не два шматки: " + two.size());
+        h.succeed();
+    }
+
+    private static WoodPiece plane(WoodPiece w) {
+        List<int[]> top = new ArrayList<>();
+        for (int x = 0; x < w.sx; x++) for (int z = 0; z < w.sz; z++) top.add(new int[]{ x, w.sy - 1, z });
+        return w.carved(top).get(0);
+    }
+
+    /** Несиметричний малюнок: літера «Г» на верху */
+    private static WoodPiece letter(WoodPiece w) {
+        List<int[]> l = new ArrayList<>();
+        for (int i = 3; i < 11; i++) l.add(new int[]{ i, 15, 4 });
+        for (int i = 5; i < 9; i++) l.add(new int[]{ 3, 15, i });
+        return w.carved(l).get(0);
+    }
+
+    /** Чи той самий малюнок після якогось СПРАВЖНЬОГО повороту */
+    private static boolean sameShape(WoodPiece a, WoodPiece b) {
+        for (var q : WoodPiece.turnsNear(new org.joml.Quaterniond())) {
+            WoodPiece r = a.rotated(new org.joml.Matrix3d().rotation(q));
+            if (r.dug != null && r.dug.equals(b.dug) && r.grain == b.grain && java.util.Arrays.equals(r.faces, b.faces)) return true;
+        }
+        return false;
+    }
+
+    // 2. Вирізане не губиться й не стає дзеркальним: предмет, збереження, усі повороти, розруб сокирою; однакові складаються, різні — ні; легшає
+    @GameTest(template = "platform", batch = "chisel", timeoutTicks = 20)
+    public static void carvedStays(GameTestHelper h) {
+        WoodPiece w = letter(WoodPiece.whole(Direction.Axis.X, true, false, WoodPiece.OAK));
+        ItemStack s = WoodPieceItem.of(w);
+        WoodPiece back = WoodPieceItem.piece(s), saved = WoodPiece.load(w.save());
+        boolean item = sameShape(w, back), save = w.dug.equals(saved.dug), log = Carrying.stackOf(w).is(Chopping.WOOD_PIECE.get());
+        boolean perms = true;
+        for (int[] p : new int[][]{ { 0, 1, 2 }, { 2, 1, 0 }, { 1, 0, 2 }, { 0, 2, 1 }, { 1, 2, 0 }, { 2, 0, 1 } }) perms &= sameShape(w, w.reoriented(p));
+        // той самий шматок, хоч як повернутий, — той самий предмет
+        boolean one = true;
+        for (var q : WoodPiece.turnsNear(new org.joml.Quaterniond())) one &= WoodPieceItem.stacks(s, WoodPieceItem.of(w.rotated(new org.joml.Matrix3d().rotation(q))));
+        boolean other = WoodPieceItem.stacks(s, WoodPieceItem.of(WoodPiece.whole(Direction.Axis.X, true, false, WoodPiece.OAK)));
+        WoodPiece[] half = w.split(Direction.Axis.X, 8, 0);
+        int gone = 0;
+        for (WoodPiece p : half) for (int y = 0; y < p.sy; y++) for (int z = 0; z < p.sz; z++) for (int x = 0; x < p.sx; x++) if (p.dug != null && p.dug.gone(x, y, z)) gone++;
+        double lighter = WoodWeight.kg(WoodPiece.whole(Direction.Axis.X, true, false, WoodPiece.OAK)) - WoodWeight.kg(w);
+        LOG.info("[тест] carvedStays: предмет {}, збереження {}, не ціла колода {}, повороти {}, один предмет {}, з цілою {}, після розрубу пікселів {} (було 12), легший на {} кг",
+                item, save, log, perms, one, other, gone, String.format("%.2f", lighter));
+        h.assertTrue(item && save && log && perms && one && !other, "вирізане змінилось дорогою");
+        h.assertTrue(gone == 12 && lighter > 0, "розруб чи вага: " + gone + " " + lighter);
+        h.succeed();
+    }
+
+    // 3. У світі: колода блоком → видовбане корито; зубило зношується; узяв і поклав — вирізане згори; сокирою рубається далі
+    @GameTest(template = "arena", batch = "chisel", timeoutTicks = 60)
+    public static void troughInWorld(GameTestHelper h) {
+        TestWorld.calm(h);
+        BlockPos at = new BlockPos(7, 2, 7), pos = h.absolutePos(at);
+        h.setBlock(at, Blocks.OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X));
+        var p = player(h, new ItemStack(Carving.CHISEL_WIDE.get()));
+        p.setPos(Vec3.atBottomCenterOf(pos).add(0, 0, 2));
+        ChiselItem c = (ChiselItem) p.getMainHandItem().getItem();
+        int hits = 0;
+        for (int y = 0; y < 6; y++) for (int z = 4; z < 12; z += 2) for (int x = 2; x < 14; x += 3) {
+            WoodPiece w = Chiseling.targets(h.getLevel(), pos).get(0);
+            if (Chiseling.strike(h.getLevel(), p, pos, down(w, 0, x + 1.5, z + 1, c, false))) hits++;
+        }
+        h.assertTrue(h.getLevel().getBlockEntity(pos) instanceof WoodPileBlockEntity, "колода не стала вирізаним шматком");
+        var pile = (WoodPileBlockEntity) h.getLevel().getBlockEntity(pos);
+        WoodPiece w = pile.pieces().get(0);
+        double bottom = pile.shape().max(Direction.Axis.Y, 0.5, 0.5);
+        boolean room = !pile.shape().toAabbs().stream().anyMatch(b -> b.contains(0.5, 0.8, 0.5)) && pile.shape().toAabbs().stream().anyMatch(b -> b.contains(0.5, 0.3, 0.5));
+        int wear = p.getMainHandItem().getDamageValue();
+        // у руки й назад: 40 разів — завжди вирізаним догори
+        ItemStack s = WoodPieceItem.of(w);
+        int up = 0;
+        BlockPos near = pos.west(3);
+        for (int i = 0; i < 40; i++) {
+            p.setItemInHand(InteractionHand.MAIN_HAND, s.copy());
+            p.setPos(Vec3.atBottomCenterOf(near).add(0, 0, 2));
+            p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, Vec3.atBottomCenterOf(near));
+            com.gigongibus.hungrycows.phys.WoodPlacing.place(p, p.getMainHandItem(), new net.minecraft.world.phys.BlockHitResult(Vec3.atBottomCenterOf(near), Direction.UP, near.below(), false));
+            if (h.getLevel().getBlockEntity(near) instanceof WoodPileBlockEntity b && b.pieces().size() == 1 && !b.pieces().get(0).wood(8, 12, 8) && b.pieces().get(0).wood(8, 3, 8)) up++;
+            h.getLevel().setBlock(near, Blocks.AIR.defaultBlockState(), 3);
+        }
+        // сокирою навпіл
+        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(net.minecraft.world.item.Items.DIAMOND_AXE));
+        p.setPos(Vec3.atBottomCenterOf(pos).add(0, 0, 2));
+        var r = Chopping.chop(h.getLevel(), p, pos, 0, Direction.Axis.X, 8, 1F);
+        LOG.info("[тест] troughInWorld: ударів {}, знос {}, дно на {}, порожньо всередині {}, догори {} з 40, сокира {}", hits, wear, bottom, room, up, r);
+        h.assertTrue(hits == 96 && wear == 96, "ударів " + hits + ", знос " + wear);
+        h.assertTrue(w.dug != null && w.dug.left() < 0.9 && room, "корита немає");
+        h.assertTrue(up == 40, "не вирізаним догори: " + up);
+        h.assertTrue(r == Chopping.Result.CLEAN || r == Chopping.Result.HARD, "сокира не бере: " + r);
+        h.succeed();
+    }
+
+    // 4. Фізичне тіло: різьба не будить і не міняє його; прорізав наскрізь — два тіла; дерево, що росте, зубило поки не бере
+    @GameTest(template = "arena", batch = "chisel_body", timeoutTicks = 200)
+    public static void carveBody(GameTestHelper h) {
+        TestWorld.calm(h);
+        Vec3 o = Vec3.atLowerCornerOf(h.absolutePos(new BlockPos(6, 2, 6)));
+        WoodPiece log = WoodPiece.whole(Direction.Axis.X, true, false, WoodPiece.OAK);
+        var e = WoodBodyEntity.spawnPiece(h.getLevel(), log, new org.joml.Vector3d(o.x, o.y, o.z), new org.joml.Vector3d(), new org.joml.Vector3d());
+        var p = player(h, new ItemStack(Carving.CHISEL.get()));
+        p.setPos(o.add(0.5, 0, 2.5));
+        ChiselItem c = (ChiselItem) p.getMainHandItem().getItem();
+        h.runAfterDelay(15, () -> {
+            h.assertTrue(e != null && !e.isRemoved(), "тіла немає");
+            double mass = e.body.mass;
+            var at = new org.joml.Vector3d(e.body.pos);
+            int hits = 0;
+            for (int i = 0; i < 10; i++) if (Chiseling.strike(h.getLevel(), p, e, down(e.body.parts.get(0).piece, 0, 4 + i % 3 * 2 + 1, 8, c, false))) hits++;
+            double moved = at.distance(e.body.pos), lost = mass - e.body.mass;
+            boolean same = !e.isRemoved() && e.body.parts.get(0).piece.dug != null;
+            List<int[]> slot = new ArrayList<>();
+            for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) slot.add(new int[]{ 11, y, z });
+            var w = e.body.parts.get(0).piece;
+            com.gigongibus.hungrycows.phys.BodyChop.carved(h.getLevel(), e, 0, w.carved(slot), Direction.Axis.X);
+            int bodies = h.getLevel().getEntitiesOfClass(WoodBodyEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(new BlockPos(6, 2, 6))).inflate(3), b -> !b.isRemoved()).size();
+            LOG.info("[тест] carveBody: ударів {}, зсунулось {}, полегшало на {} т, те саме тіло {}, після прорізу тіл {}", hits, moved, String.format("%.4f", lost), same, bodies);
+            h.assertTrue(hits == 10 && moved < 1e-6 && lost > 0 && same, "різьба по тілу");
+            h.assertTrue(bodies == 2, "прорізав наскрізь — тіл " + bodies);
+            h.succeed();
+        });
+    }
+
+    // 5. Купа на вирізаному
+    @GameTest(template = "platform", batch = "chisel", timeoutTicks = 20)
+    public static void pileSettlesOnCarved(GameTestHelper h) {
+        // у вирізаному жолобі брусочок лягає на дно, а не висить на рівні країв
+        BlockPos at = new BlockPos(4, 2, 4);
+        h.setBlock(at, Chopping.WOOD_PILE.get());
+        var be = (WoodPileBlockEntity) h.getBlockEntity(at);
+        WoodPiece log = WoodPiece.whole(Direction.Axis.X, true, false, WoodPiece.OAK);
+        List<int[]> l = new ArrayList<>();
+        for (int y = 10; y < 16; y++) for (int z = 5; z < 11; z++) for (int x = 0; x < 16; x++) l.add(new int[]{ x, y, z });
+        WoodPiece trough = log.carved(l).get(0), bar = new WoodPiece(4, 12, 6, 8, 2, 2, Direction.Axis.X);
+        be.setPieces(new ArrayList<>(List.of(trough, bar)));
+        int y = be.pieces().get(1).y, ty = be.pieces().get(0).y;
+        LOG.info("[тест] pileSettlesOnCarved: брусок на {}, корито на {}", y, ty);
+        h.assertTrue(y == 10 && ty == 0, "брусок не на дні: " + y);
+        h.succeed();
+    }
+
+    /** Удар зубилом збоку по колоді дерева: бік side, висота y, місце уздовж боку a (пікс.) */
+    private static boolean side(GameTestHelper h, FakePlayer p, BlockPos pos, Direction side, double a, double y, boolean turned) {
+        WoodPiece w = Chiseling.living(h.getLevel(), pos);
+        if (w == null) return false;
+        double[] at = { side.getAxis() == Direction.Axis.X ? 8 + side.getStepX() * 30 : a, y, side.getAxis() == Direction.Axis.Z ? 8 + side.getStepZ() * 30 : a };
+        double[] dir = { -side.getStepX(), 0, -side.getStepZ() };
+        int[] hit = w.hit(at, dir, 99);
+        if (hit == null) return false;
+        double t = hit[4] / 1000.0;
+        p.setPos(Vec3.atBottomCenterOf(pos).add(side.getStepX() * 1.5, -0.5, side.getStepZ() * 1.5));
+        return Chiseling.strike(h.getLevel(), p, pos, Chiseling.cut(w, 0, hit, at[0] + dir[0] * t - w.x, at[1] - w.y, at[2] + dir[2] * t - w.z, (ChiselItem) p.getMainHandItem().getItem(), turned));
+    }
+
+    // 6. Живе дерево: 1 / 2 / 3 / 5 ударів на піксель, глибше 4 — ні; вирізане до стику; сокира рубає далі; обстругав з усіх боків — падає
+    @GameTest(template = "arena", batch = "chisel_tree", timeoutTicks = 200)
+    public static void livingTree(GameTestHelper h) {
+        TestWorld.calm(h);
+        var level = h.getLevel();
+        BlockPos base = h.absolutePos(new BlockPos(7, 2, 7));
+        level.setBlock(base.below(), Blocks.GRASS_BLOCK.defaultBlockState(), 3);
+        level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.CONFIGURED_FEATURE).getHolderOrThrow(net.minecraft.data.worldgen.features.TreeFeatures.OAK).value()
+                .place(level, level.getChunkSource().getGenerator(), level.random, base);
+        h.assertTrue(level.getBlockState(base).is(Blocks.OAK_LOG), "дуб не виріс");
+        BlockPos log = base.above();
+        var p = player(h, new ItemStack(Carving.CHISEL_SMALL.get()));
+        StringBuilder need = new StringBuilder();
+        for (int d = 0; d < 5; d++) {
+            int n = 0;
+            while (n < 9 && side(h, p, log, Direction.NORTH, 8.5, 8.5, false)) {
+                n++;
+                if (!Chiseling.living(level, log).wood(8, 8, d)) break;
+            }
+            need.append(n).append(' ');
+        }
+        // до самого стику з верхньою колодою — вона теж малюється наша, але ціла
+        side(h, p, log, Direction.SOUTH, 8.5, 15.5, false);
+        var upper = level.getBlockEntity(log.above()) instanceof com.gigongibus.hungrycows.fell.FellingCutBlockEntity u ? u : null;
+        boolean seam = upper != null && !upper.worked() && com.gigongibus.hungrycows.fell.Felling.isTrunk(level, log.above());
+        LOG.info("[тест] livingTree: ударів на піксель {}; стик {}", need, seam);
+        h.assertTrue(need.toString().equals("1 2 3 5 0 "), "ударів на піксель: " + need);
+        h.assertTrue(seam, "сусідня колода на стику");
+        // обстругати широким кільце 3 пікс. заввишки з усіх боків
+        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Carving.CHISEL_LARGE.get()));
+        p.getMainHandItem().getOrCreateTag().putBoolean("Unbreakable", true);
+        int hits = 0;
+        java.util.function.Supplier<WoodBodyEntity> body = () -> level.getEntitiesOfClass(WoodBodyEntity.class, new net.minecraft.world.phys.AABB(base).inflate(8), b -> !b.isRemoved()).stream().findFirst().orElse(null);
+        for (int round = 0; round < 60 && body.get() == null; round++) for (Direction d : Direction.Plane.HORIZONTAL) for (double a = 1.5; a < 16 && body.get() == null; a += 3) if (side(h, p, log, d, Math.min(a, 14.5), 4.5, true)) hits++;
+        WoodBodyEntity e = body.get();
+        boolean stump = level.getBlockEntity(log) instanceof com.gigongibus.hungrycows.fell.FellingCutBlockEntity f && f.felled();
+        LOG.info("[тест] livingTree: обстругав за {} ударів, впало {}, пень {}, частин {}", hits, e != null, stump, e == null ? 0 : e.body.parts.size());
+        h.assertTrue(e != null && stump, "обстругане дерево не впало за " + hits);
+        h.assertTrue(hits > 60, "зубилом надто швидко: " + hits);
+        h.succeed();
+    }
+
+    // 7. Три боки обстругано — стоїть; сокирі лишається менше; велетень від зубила не падає
+    @GameTest(template = "arena", batch = "chisel_tree_axe", timeoutTicks = 200)
+    public static void chiselThenAxe(GameTestHelper h) {
+        TestWorld.calm(h);
+        var level = h.getLevel();
+        int[] hits = new int[2];
+        for (int k = 0; k < 2; k++) {
+            BlockPos base = h.absolutePos(new BlockPos(7, 2, 7));
+            level.setBlock(base.below(), Blocks.GRASS_BLOCK.defaultBlockState(), 3);
+            for (int y = 0; y < 5; y++) level.setBlock(base.above(y), Blocks.OAK_LOG.defaultBlockState(), 3);
+            for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 3; y < 6; y++) if (level.getBlockState(base.offset(x, y, z)).isAir())
+                level.setBlock(base.offset(x, y, z), Blocks.OAK_LEAVES.defaultBlockState(), 3);
+            BlockPos log = base.above();
+            var p = player(h, new ItemStack(Carving.CHISEL_WIDE.get()));
+            p.getMainHandItem().getOrCreateTag().putBoolean("Unbreakable", true);
+            if (k == 1) for (int i = 0; i < 40; i++) for (Direction d : new Direction[]{ Direction.NORTH, Direction.EAST, Direction.WEST }) for (double a = 1.5; a < 16; a += 3) side(h, p, log, d, Math.min(a, 14.5), 8, true);
+            h.assertTrue(com.gigongibus.hungrycows.fell.Felling.isTrunk(level, log), "з трьох боків — уже впало");
+            p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(net.minecraft.world.item.Items.IRON_AXE));
+            p.setPos(Vec3.atBottomCenterOf(log).add(0, -1, 1.5));
+            p.setYRot(180);
+            for (int i = 0; i < 90 && com.gigongibus.hungrycows.fell.Felling.isTrunk(level, log); i++) { Chopping.chop(level, p, log, 0, Direction.Axis.Y, 8, 1F); hits[k]++; }
+            for (WoodBodyEntity b : level.getEntitiesOfClass(WoodBodyEntity.class, new net.minecraft.world.phys.AABB(base).inflate(10))) b.discard();
+            for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) for (int y = 0; y < 8; y++) level.setBlock(base.offset(x, y, z), Blocks.AIR.defaultBlockState(), 2);
+        }
+        LOG.info("[тест] chiselThenAxe: сокирою ціле {} ударів, після зубила з трьох боків {}", hits[0], hits[1]);
+        h.assertTrue(hits[1] < hits[0] * 0.7 && hits[1] > 1, "сокира не рахує вирізаного: " + hits[0] + " / " + hits[1]);
+        h.succeed();
+    }
+}

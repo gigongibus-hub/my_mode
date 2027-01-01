@@ -255,6 +255,33 @@ public final class BodyChop {
     }
 
     /**
+     * Зубилом вирізано на частині index (Fij, 1.01): лишився один шматок у тих самих межах — тіло те саме, міняється лише ця частина (щоудару складати дерево
+     * наново й будити його — воно б здригалось). Розпалось чи стало меншим — наново, як після сокири.
+     */
+    public static void carved(ServerLevel level, WoodBodyEntity e, int index, List<WoodPiece> left, Direction.Axis axis) {
+        Part was = e.body.parts.get(index);
+        WoodPiece w = pieceOf(was);
+        Vector3d cell = cellOf(was);
+        if (left.size() != 1 || left.get(0).volume() != w.volume()) {
+            if (left.isEmpty() && e.body.parts.stream().filter(p -> !p.gone && !p.leaf).count() == 1) { Tether.reattach(level, e, List.of()); if (e.ropeHorse != null) Rope.untie(e, null); e.discard(); return; }
+            rebuild(level, e, index, left, cell, axis, 0, false);
+            return;
+        }
+        replace(e, index, left.get(0), cell, was.snow);
+        com.gigongibus.hungrycows.ModNetwork.CHANNEL.send(net.minecraftforge.network.PacketDistributor.TRACKING_ENTITY.with(() -> e),
+                new com.gigongibus.hungrycows.chop.Chiseling.BodyPiece(e.getId(), index, left.get(0).save()));
+    }
+
+    /** Замінити частину шматком w на тому самому місці (сервер і гра гравця) */
+    public static void replace(WoodBodyEntity e, int index, WoodPiece w, Vector3d cell, byte snow) {
+        Part p = Part.piece(w, cell);
+        p.snow = snow;
+        e.body.parts.set(index, p);
+        e.body.recompute();
+        e.clientMesh = e.clientLight = null;
+    }
+
+    /**
      * Тіло наново: частина index → шматки work (у тій самій клітинці); що розпалось — окремими тілами. Старе тіло зникає (гравцям
      * нове приходить звичайною появою — так усі бачать нові частини). index −1 — розруб по стику колод: cell — точка на ньому.
      */

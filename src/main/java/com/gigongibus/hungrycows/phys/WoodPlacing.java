@@ -168,6 +168,7 @@ public final class WoodPlacing {
             WoodPiece w = o.rotated(new org.joml.Matrix3d().rotation(t));
             if (w.sx == o.sx && w.sy == o.sy && w.sz == o.sz && w.grain == o.grain) l.add(w);
         }
+        if (o.dug != null) return carvedUp(o, l);
         WoodPiece w = l.get(r.nextInt(l.size()));
         w.x = o.x; w.y = o.y; w.z = o.z;
         // і малюнок різний: місце на текстурі (лише де кори немає — інакше кільце кори на зрізі опинилось би не там) та віддзеркалення
@@ -179,6 +180,21 @@ public final class WoodPlacing {
         }
         w.flip = (byte) r.nextInt(4);
         return w;
+    }
+
+    /** Вирізаний зубилом — не як трапиться, а вирізаним догори: корито догори дном чи малюнок лицем у землю нікому не потрібні */
+    private static WoodPiece carvedUp(WoodPiece o, List<WoodPiece> ways) {
+        WoodPiece best = o;
+        for (WoodPiece w : ways) if (openTop(w) > openTop(best)) best = w;
+        best.x = o.x; best.y = o.y; best.z = o.z;
+        return best;
+    }
+
+    /** Скільки порожніх пікселів видно згори */
+    private static int openTop(WoodPiece w) {
+        int n = 0;
+        for (int z = 0; z < w.sz; z++) for (int x = 0; x < w.sx; x++) for (int y = w.sy - 1; y >= 0 && !w.wood(x, y, z); y--) n++;
+        return n;
     }
 
     /** Присів, на шматок (або просто на фізичний): впритул, так само повернутий; до купи — лише купою */

@@ -126,7 +126,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
      * лініями гри, а ті завжди однаково товсті на екрані — здалеку закривали все дерево (Fij, 25.12). Далеко — тануть.
      */
     private static void ink(WoodPiece w, int seams6, PoseStack pose, MultiBufferSource buf, int light) {
-        if (w.carve != null) seams6 = 0;                            // край зрубу нерівний — рівні лінії висіли б у повітрі
+        if (!w.plain()) seams6 = 0;                            // край зрубу нерівний — рівні лінії висіли б у повітрі
         if ((seams6 & 63) == 0 && w.notchAxis < 0) return;
         PoseStack.Pose p = pose.last();
         float[] mn = { w.x, w.y, w.z }, mx = { w.x + w.sx, w.y + w.sy, w.z + w.sz };
@@ -170,7 +170,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
     }
 
     /** Чотири кути грані d бруска lo…hi, проти годинникової стрілки, якщо дивитись ззовні */
-    private static float[][] corners(Direction d, float[] lo, float[] hi) {
+    static float[][] corners(Direction d, float[] lo, float[] hi) {
         float x0 = lo[0], y0 = lo[1], z0 = lo[2], x1 = hi[0], y1 = hi[1], z1 = hi[2];
         return switch (d) {
             case DOWN -> new float[][]{ { x0, y0, z0 }, { x1, y0, z0 }, { x1, y0, z1 }, { x0, y0, z1 } };
@@ -201,6 +201,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
      */
     public static void drawPiece(WoodPiece w, VertexConsumer vc, PoseStack.Pose p, int light, boolean shaded) {
         if (w.carve != null) { drawCarved(w, vc, p, null, null, null, light, shaded); return; }
+        if (w.dug != null) { drawDug(w, vc, p, null, null, null, light, shaded); return; }
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
         TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[w.anyBark() ? 2 : 3]) };   // без кори — зріз обтесаної, без темного кільця
@@ -211,6 +212,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
     /** Шматок фізичного тіла: світло й тіні кожної точки — з `BodyLight` (як у блоків), turn — як він повернутий у світі */
     static void drawPiece(WoodPiece w, VertexConsumer vc, PoseStack.Pose p, FaceLight lit, net.minecraft.world.level.Level level, org.joml.Quaternionf turn) {
         if (w.carve != null) { drawCarved(w, vc, p, lit, level, turn, 0, false); return; }
+        if (w.dug != null) { drawDug(w, vc, p, lit, level, turn, 0, false); return; }
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
         TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[w.anyBark() ? 2 : 3]) };
@@ -230,6 +232,25 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         ResourceLocation[] rl = tex(w.wood);
         TextureAtlasSprite[] tex = { atlas.apply(rl[w.anyBark() ? 0 : 1]), atlas.apply(FellingCutRenderer.fresh(w.wood)), atlas.apply(rl[w.anyBark() ? 2 : 3]) };
         for (SnowShape.Cut c : SnowShape.cuts(w)) carved(w, c.of(), c.mesh(), tex, vc, p, lit, level, turn, light, shaded);
+    }
+
+    /** Вирізане зубилом (Fij, 1.01): зовні — та сама кора, розкол чи торець, що й були, всередині — свіже дерево */
+    private static void drawDug(WoodPiece w, VertexConsumer vc, PoseStack.Pose p, FaceLight lit, net.minecraft.world.level.Level level,
+                                org.joml.Quaternionf turn, int light, boolean shaded) {
+        var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+        ResourceLocation[] rl = tex(w.wood);
+        TextureAtlasSprite fresh = atlas.apply(FellingCutRenderer.fresh(w.wood));
+        TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[w.anyBark() ? 2 : 3]) };
+        for (DugMesh.Quad q : DugMesh.of(w)) {
+            Direction d = q.d();
+            if (lit != null) {
+                if (q.inner()) lit.carved(level, d, turn);
+                else if (lit instanceof BlockLight b && !onEdge(w, d)) b.inner(d);
+                else lit.face(level, d, turn);
+            }
+            TextureAtlasSprite t = q.inner() || w.isSanded(d) ? fresh : tex[Math.max(0, Math.min(2, w.faces[d.get3DDataValue()]))];
+            quad(vc, p, d, w, t, q.on(w), shaded ? shade(d) : 1F, q.inner() ? DugMesh.shade(d, lit != null || !shaded) : 1F, light, shaded, lit, 1F);
+        }
     }
 
     private static void carved(WoodPiece w, com.gigongibus.hungrycows.chop.Carve carve, java.util.List<CarvedLog.Quad> mesh, TextureAtlasSprite[] tex, VertexConsumer vc,
@@ -353,6 +374,13 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
             case WEST -> new float[][]{ { x0, y0, z0 }, { x0, y0, z1 }, { x0, y1, z1 }, { x0, y1, z0 } };
             default -> new float[][]{ { x1, y0, z0 }, { x1, y1, z0 }, { x1, y1, z1 }, { x1, y0, z1 } };
         };
+        quad(vc, p, d, w, tex, q, c, 1F, light, shaded, lit, alpha);
+    }
+
+    /** Чотирикутник q (пікс.) на грані чи в глибині шматка; dim — додаткове затінення */
+    private static void quad(VertexConsumer vc, PoseStack.Pose p, Direction d, WoodPiece w, TextureAtlasSprite tex, float[][] q, float c, float dim, int light, boolean shaded,
+                             FaceLight lit, float alpha) {
+        c *= dim;
         // дві осі грані: «довжина» текстури (V) — уздовж волокон, якщо вони лежать у грані
         int na = d.getAxis().ordinal(), ga = w.grain.ordinal();
         int ua = -1, va = -1;
@@ -370,7 +398,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
             }
             if (lit != null) {
                 lit.at(v[0] / 16F, v[1] / 16F, v[2] / 16F);
-                c = lit.bright;
+                c = lit.bright * dim;
                 light = lit.light;
             }
             vc.vertex(p.pose(), v[0] / 16F, v[1] / 16F, v[2] / 16F).color(c, c, c, alpha)

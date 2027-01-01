@@ -19,10 +19,6 @@ public final class ModNetwork {
         CHANNEL.registerMessage(id++, OpenCowBookPacket.class,
                 OpenCowBookPacket::encode, OpenCowBookPacket::decode, OpenCowBookPacket::handle);
         // ремесло (Fij): вікно різьблення
-        CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.carve.OpenCarvingPacket.class, com.gigongibus.hungrycows.carve.OpenCarvingPacket::encode,
-                com.gigongibus.hungrycows.carve.OpenCarvingPacket::decode, com.gigongibus.hungrycows.carve.OpenCarvingPacket::handle);
-        CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.carve.CarveUpdatePacket.class, com.gigongibus.hungrycows.carve.CarveUpdatePacket::encode,
-                com.gigongibus.hungrycows.carve.CarveUpdatePacket::decode, com.gigongibus.hungrycows.carve.CarveUpdatePacket::handle);
         // розрубка дерева (Fij): удар сокирою
         CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.chop.ChopPacket.class, com.gigongibus.hungrycows.chop.ChopPacket::encode,
                 com.gigongibus.hungrycows.chop.ChopPacket::decode, com.gigongibus.hungrycows.chop.ChopPacket::handle);
@@ -54,6 +50,11 @@ public final class ModNetwork {
         // шліфування держака (Fij, 26.12)
         CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.axe.HandAxe.Packet.class, com.gigongibus.hungrycows.axe.HandAxe.Packet::encode,
                 com.gigongibus.hungrycows.axe.HandAxe.Packet::decode, com.gigongibus.hungrycows.axe.HandAxe.Packet::handle);
+        // зубило (Fij, 1.01)
+        CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.chop.Chiseling.Hit.class, com.gigongibus.hungrycows.chop.Chiseling.Hit::encode,
+                com.gigongibus.hungrycows.chop.Chiseling.Hit::decode, com.gigongibus.hungrycows.chop.Chiseling.Hit::handle);
+        CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.chop.Chiseling.BodyPiece.class, com.gigongibus.hungrycows.chop.Chiseling.BodyPiece::encode,
+                com.gigongibus.hungrycows.chop.Chiseling.BodyPiece::decode, com.gigongibus.hungrycows.chop.Chiseling.BodyPiece::handle);
         // скалка в пальці (Fij, 27.12)
         CHANNEL.registerMessage(id++, com.gigongibus.hungrycows.axe.Splinter.Packet.class, com.gigongibus.hungrycows.axe.Splinter.Packet::encode,
                 com.gigongibus.hungrycows.axe.Splinter.Packet::decode, com.gigongibus.hungrycows.axe.Splinter.Packet::handle);

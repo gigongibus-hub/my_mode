@@ -155,7 +155,7 @@ public class FellingCutBlockEntity extends BlockEntity {
     /** Грані дерева так, як вони стоять у світі (гілка — лежить) */
     private java.util.List<float[][]> surface() {
         java.util.List<float[][]> l = new java.util.ArrayList<>();
-        for (com.gigongibus.hungrycows.client.CarvedLog.Quad q : com.gigongibus.hungrycows.client.CarvedLog.build(sections(), com.gigongibus.hungrycows.client.CarvedLog.ALL)) {
+        for (com.gigongibus.hungrycows.client.CarvedLog.Quad q : com.gigongibus.hungrycows.client.CarvedLog.build(sections(), com.gigongibus.hungrycows.client.CarvedLog.ALL, hollow())) {
             float[][] o = new float[4][];
             for (int i = 0; i < 4; i++) {
                 net.minecraft.world.phys.Vec3 v = fromLog(new net.minecraft.world.phys.Vec3(q.v()[i][0], q.v()[i][1], q.v()[i][2]));
@@ -164,6 +164,14 @@ public class FellingCutBlockEntity extends BlockEntity {
             l.add(o);
         }
         return l;
+    }
+
+    /** Вирізане зубилом — для малювання; null — нічого */
+    public boolean[] hollow() {
+        if (dug == null) return null;
+        boolean[] h = new boolean[4096];
+        for (int y = 0; y < 16; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) h[(y * 16 + z) * 16 + x] = dug.gone(x, y, z);
+        return h;
     }
 
     /** Усі зарубки колоди разом із краями сусідніх (дерево — одне ціле); у пня перша — та, по якій упало */
@@ -200,6 +208,94 @@ public class FellingCutBlockEntity extends BlockEntity {
 
     public static final int STUMP_MIN = 2;       // пень (цурпалок) у 1 пікс. уже не рубається — ламається сокирою (Fij, 26.12: «є місця, які не можливо розрубати»; було 4)
 
+    // ---------- вирізане зубилом (Fij, 1.01; `chop/Chiseling`): пікселі колоди, що стоїть ----------
+
+    private com.gigongibus.hungrycows.chop.Dig dug;
+    private final java.util.Map<Integer, Integer> worn = new java.util.HashMap<>();      // скільки разів уже вдарили по пікселю, що ще тримається
+    private com.gigongibus.hungrycows.chop.WoodPiece seen;                                // те, що стоїть (лише дивитись; `rest`)
+
+    public com.gigongibus.hungrycows.chop.Dig dug() { return dug; }
+
+    /** Тут рубали чи різали — не просто ціла колода */
+    public boolean worked() { return dug != null || real(); }
+
+    /** Те саме, що `rest`, але раз на зміну — для прицілу. Не міняти! */
+    public com.gigongibus.hungrycows.chop.WoodPiece seen() { return seen == null ? seen = rest() : seen; }
+
+    /** Удар зубилом по пікселях колоди {x, y, z, скільки ударів треба}; true — хоч один знявся */
+    public boolean chisel(java.util.List<int[]> cells) {
+        java.util.List<int[]> off = new java.util.ArrayList<>();
+        for (int[] c : cells) {
+            int i = (c[1] * 16 + c[2]) * 16 + c[0];
+            if (worn.merge(i, 1, Integer::sum) >= c[3]) { off.add(c); worn.remove(i); }
+        }
+        if (off.isEmpty()) { setChanged(); return false; }
+        snow = false;
+        dug = com.gigongibus.hungrycows.chop.Dig.with(dug, 16, 16, 16, off);
+        dropLoose();
+        changed();
+        return true;
+    }
+
+    /** Обрізане з усіх боків, що вже ні за що не тримається, відпадає */
+    private void dropLoose() {
+        var w = upright(from(), to());
+        int h = w.sy;
+        boolean[] held = new boolean[h * 256];
+        java.util.ArrayDeque<int[]> q = new java.util.ArrayDeque<>();
+        int core = com.gigongibus.hungrycows.chop.Chiseling.DEEPEST;
+        for (int y = 0; y < h; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++)
+            if ((y == 0 || y == h - 1 || x >= core && z >= core && x < 16 - core && z < 16 - core) && w.wood(x, y, z)) { held[(y * 16 + z) * 16 + x] = true; q.add(new int[]{ x, y, z }); }
+        while (!q.isEmpty()) {
+            int[] c = q.poll();
+            for (Direction d : Direction.values()) {
+                int x = c[0] + d.getStepX(), y = c[1] + d.getStepY(), z = c[2] + d.getStepZ();
+                if (!w.wood(x, y, z) || held[(y * 16 + z) * 16 + x]) continue;
+                held[(y * 16 + z) * 16 + x] = true;
+                q.add(new int[]{ x, y, z });
+            }
+        }
+        java.util.List<int[]> off = new java.util.ArrayList<>();
+        for (int y = 0; y < h; y++) for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) if (!held[(y * 16 + z) * 16 + x] && w.wood(x, y, z)) off.add(new int[]{ x, y + from(), z });
+        if (!off.isEmpty()) dug = com.gigongibus.hungrycows.chop.Dig.with(dug, 16, 16, 16, off);
+    }
+
+    private static final int STUMP_TOP = 6;      // верх пня й так рваний — там «найтонше місце» не шукаємо
+
+    /** Найтонше місце колоди (шар пікселів), якщо в ньому вже немає хоч gone із 256; −1 — ще тримається */
+    int thinnest(int gone) {
+        var w = upright(from(), to());
+        int best = -1, most = gone - 1;
+        for (int y = felled && hiStays ? STUMP_TOP : 0; y < w.sy - (felled && !hiStays ? STUMP_TOP : 0); y++) {
+            int n = 256;
+            for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) if (w.wood(x, y, z)) n--;
+            if (n > most) { most = n; best = y + from(); }
+        }
+        return best;
+    }
+
+    /** Обстругана з усіх боків колода переламується в шарі y: зарубка там — рівно те, чого вже немає, без клина */
+    void trimmed(int y) {
+        for (Cut c : cuts) if (c.depth() > 0 && !(felled && c == cuts.get(0)) && (c.at == y || c.at == y + 1)) { now = c; return; }
+        var w = upright(from(), to());
+        long[] l = new long[4];
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) if (!w.wood(x, y - from(), z)) l[z * 16 + x >> 6] |= 1L << (z * 16 + x & 63);
+        aim(y + (y < 8 ? 1 : 0));
+        if (now.depth() > 0) return;
+        now.notch.load(l);
+        now.up = now.down = 0;
+        now.seed = 1 + (worldPosition.hashCode() * 31 + y * 7919 & 0xFFFF);
+        changed();
+    }
+
+    /** Котрих із 256 клітинок перерізу на висоті at уже немає — вирізано зубилом; null — нічого */
+    private boolean[] air(int at) {
+        if (dug == null) return null;
+        boolean[] a = new boolean[256];
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) a[z * 16 + x] = at > 0 && dug.gone(x, at - 1, z) || at < 16 && dug.gone(x, at, z);
+        return a;
+    }
+
     private final java.util.List<Cut> cuts = new java.util.ArrayList<>(java.util.List.of(new Cut()));
     private Cut now = cuts.get(0);               // з якою зарубкою зараз працюємо; у пня — та, по якій упало
     boolean bare;                                // вище немає крони — само не падає (`Felling.bare`); не зберігається
@@ -217,7 +313,13 @@ public class FellingCutBlockEntity extends BlockEntity {
     public Direction side() { return now.side; }
     public int at() { return now.at; }
     /** Скільки вирубано, як «глибина» 0…16 (16 — увесь переріз) */
-    public float depth() { return now.depth(); }
+    public float depth() {
+        boolean[] a = now.depth() > 0 && !giant() ? air(now.at) : null;      // вирізане зубилом на висоті зарубки теж уже не тримає
+        if (a == null) return now.depth();
+        int n = 0;
+        for (int i = 0; i < 256; i++) if (a[i] || now.notch.isCut(i % 16, i / 16)) n++;
+        return n / 16F;
+    }
     public Notch notch() { return now.notch; }
 
     /** З якого боку рубали цю зарубку (0…1 завдовжки; коротке — з усіх боків чи не сокирою) */
@@ -321,7 +423,9 @@ public class FellingCutBlockEntity extends BlockEntity {
     // ---------- колода лежить (гілка): зарубку рахуємо так, ніби вона стоїть ----------
 
     /** Поворот «колода, що стоїть» → так, як вона йде насправді */
-    private org.joml.Matrix3d turn() {
+    private org.joml.Matrix3d turn() { return turn(axis); }
+
+    public static org.joml.Matrix3d turn(Direction.Axis axis) {
         return axis == Direction.Axis.X ? new org.joml.Matrix3d().rotationZ(-Math.PI / 2)
                 : axis == Direction.Axis.Z ? new org.joml.Matrix3d().rotationX(Math.PI / 2) : new org.joml.Matrix3d();
     }
@@ -352,6 +456,15 @@ public class FellingCutBlockEntity extends BlockEntity {
 
     /** Відрізок колоди від y0 до y1: зарубки, що влучили в нього, лишаються на ньому, по крайніх — розділено */
     private com.gigongibus.hungrycows.chop.WoodPiece piece(int y0, int y1) {
+        var w = upright(y0, y1);
+        if (axis == Direction.Axis.Y) return w;
+        var o = w.rotated(turn());
+        if (axis == Direction.Axis.X) o.x = y0; else o.z = y0;
+        return o;
+    }
+
+    /** …ніби колода стоїть */
+    private com.gigongibus.hungrycows.chop.WoodPiece upright(int y0, int y1) {
         var w = com.gigongibus.hungrycows.chop.WoodPiece.whole(Direction.Axis.Y, !stripped, false, wood);
         w.y = y0;
         w.sy = y1 - y0;
@@ -372,10 +485,8 @@ public class FellingCutBlockEntity extends BlockEntity {
             var one = com.gigongibus.hungrycows.chop.Carve.of(hi ? c.profile()[0] : null, hi ? null : c.profile()[1], c.at, w, c.notch.look());
             if (one != null) w.carve = w.carve == null ? one : w.carve.with(one);
         }
-        if (axis == Direction.Axis.Y) return w;
-        var o = w.rotated(turn());
-        if (axis == Direction.Axis.X) o.x = y0; else o.z = y0;
-        return o;
+        if (dug != null) w.dug = dug.part(0, y0, 0, 16, y1 - y0, 16);
+        return w;
     }
 
     public void start(Direction side, int at, String wood, float tough, Direction.Axis axis, boolean stripped) {
@@ -399,6 +510,7 @@ public class FellingCutBlockEntity extends BlockEntity {
         int before = now.notch.removed();
         snow = false;                                 // від удару осипався
         if (before == 0) now.tall = tall;             // який зруб почав, такий він і лишиться
+        now.notch.air = air(now.at);
         var chip = now.notch.strike(px, pz, dx, dz, force, hand, tall, rnd);
         int got = now.notch.removed() - before;
         if (got > 0) {
@@ -447,6 +559,7 @@ public class FellingCutBlockEntity extends BlockEntity {
     }
 
     public void changed() {
+        seen = null;
         solid = null;
         mesh = null;
         snowMesh = null;
@@ -482,6 +595,8 @@ public class FellingCutBlockEntity extends BlockEntity {
         tag.putBoolean("HiStays", hiStays);
         tag.putBoolean("Snow", snow);
         if (lit) tag.putBoolean("Lit", true);
+        if (dug != null) tag.putLongArray("Dug", dug.save());
+        if (!worn.isEmpty()) tag.putIntArray("Worn", worn.entrySet().stream().mapToInt(e -> e.getValue() << 12 | e.getKey()).toArray());
     }
 
     @Override
@@ -491,6 +606,10 @@ public class FellingCutBlockEntity extends BlockEntity {
         cuts.add(Cut.load(tag));
         if (tag.contains("Second")) cuts.add(Cut.load(tag.getCompound("Second")));      // 1.0.26
         for (var one : tag.getList("More", net.minecraft.nbt.Tag.TAG_COMPOUND)) cuts.add(Cut.load((CompoundTag) one));
+        seen = null;
+        dug = tag.contains("Dug") ? com.gigongibus.hungrycows.chop.Dig.load(16, 16, 16, tag.getLongArray("Dug")) : null;
+        worn.clear();
+        for (int v : tag.getIntArray("Worn")) worn.put(v & 4095, v >> 12);
         solid = null;                                  // у грі гравця форма мусить іти за новими зарубками (гравець упирався в уже вирубане)
         mesh = null;
         snowMesh = null;

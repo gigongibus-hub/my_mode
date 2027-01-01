@@ -22,9 +22,9 @@ public class HungryCowsMod {
         ModItems.init();
         com.gigongibus.hungrycows.salt.Salt.init();                    // сіль (план Fij)
         com.gigongibus.hungrycows.salt.Salt.register(modEventBus);
-        com.gigongibus.hungrycows.carve.Carving.init();               // ремесло: зубило й заготовка (Fij)
-        com.gigongibus.hungrycows.carve.Carving.register(modEventBus);
+        com.gigongibus.hungrycows.carve.Carving.init();               // зубила, креслення, деталі й кружка (Fij)
         com.gigongibus.hungrycows.chop.Chopping.init();               // розрубка дерева (Fij)
+        com.gigongibus.hungrycows.chop.Chiseling.init();              // зубило по колодах (Fij, 1.01)
         com.gigongibus.hungrycows.glue.Glue.init();                   // склеювання кружки смолою (Fij)
         com.gigongibus.hungrycows.fell.Felling.init();                // падіння дерева (Fij)
         com.gigongibus.hungrycows.fell.Felling.register(modEventBus);

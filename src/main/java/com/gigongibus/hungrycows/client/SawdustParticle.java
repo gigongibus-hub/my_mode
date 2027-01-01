@@ -24,7 +24,8 @@ public class SawdustParticle extends TextureSheetParticle {
     public static final float FINE_MIN = 0.002F, FINE_MAX = 0.009F, FINE_FLAKES = 0.04F, FINE_FLAKE = 0.013F;
     public static final int FINE_LIFE_MIN = 25, FINE_LIFE_MAX = 160;     // 1–8 с: дещо лишається лежати
 
-    private final float u, v, spin, size;
+    private final float u, v;
+    private float spin, size;
 
     /** Дрібна тирса від шліфування: кожна частинка — свого розміру, відтінку, ваги */
     static SawdustParticle fine(ClientLevel level, double x, double y, double z, double dx, double dy, double dz, String wood) {
@@ -75,6 +76,26 @@ public class SawdustParticle extends TextureSheetParticle {
     @Override
     public ParticleRenderType getRenderType() {
         return ParticleRenderType.TERRAIN_SHEET;
+    }
+
+    // з-під зубила (Fij, 1.01: «давай меншу і трохи іншу»): кілька тонких завитків і дрібки, одразу падають
+    public static final float CURL_MIN = 0.012F, CURL_MAX = 0.024F, CRUMB = 0.008F, CURLS = 0.55F;
+    public static final int CURL_LIFE_MIN = 20, CURL_LIFE_MAX = 50;      // 1–2,5 с
+
+    public static class Shaving implements ParticleProvider<BlockParticleOption> {
+        @Override
+        public Particle createParticle(BlockParticleOption o, ClientLevel level, double x, double y, double z, double dx, double dy, double dz) {
+            String wood = Chopping.woodOf(o.getState());
+            if (wood == null) return null;
+            SawdustParticle p = new SawdustParticle(level, x, y, z, dx, dy, dz, wood, true);
+            boolean curl = p.random.nextFloat() < CURLS;
+            p.size = p.quadSize = curl ? CURL_MIN + p.random.nextFloat() * (CURL_MAX - CURL_MIN) : CRUMB;
+            p.spin = curl ? (p.random.nextFloat() * 2 - 1) * SPIN * 1.5F : 0;
+            p.gravity = 0.7F;
+            p.friction = 0.94F;
+            p.lifetime = CURL_LIFE_MIN + p.random.nextInt(CURL_LIFE_MAX - CURL_LIFE_MIN);
+            return p;
+        }
     }
 
     public static class Provider implements ParticleProvider<BlockParticleOption> {

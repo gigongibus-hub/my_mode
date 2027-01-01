@@ -56,7 +56,7 @@ public final class Part {
         this.hy = hy;
         this.hz = hz;
         this.mass = mass;
-        this.vol = 8 * hx * hy * hz;
+        this.vol = 8 * hx * hy * hz * (piece == null || piece.dug == null ? 1 : piece.dug.left());
         this.leaf = leaf;
     }
 
@@ -66,7 +66,7 @@ public final class Part {
 
     /** Тверда форма частини: рівна — сама вона; зі зрубом — кілька брусків, як вона виглядає (Fij, 27.12) */
     java.util.List<Part> solids() {
-        if (piece == null || piece.carve == null) return java.util.List.of(this);
+        if (piece == null || piece.plain()) return java.util.List.of(this);
         java.util.List<Part> l = new java.util.ArrayList<>();
         for (float[] b : piece.solids()) {
             Part p = new Part(kind, state, piece, new Vector3d(c).add(((b[0] + b[3]) / 2 - piece.x - piece.sx / 2.0) / 16, ((b[1] + b[4]) / 2 - piece.y - piece.sy / 2.0) / 16,

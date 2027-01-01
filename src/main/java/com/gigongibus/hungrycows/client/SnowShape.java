@@ -43,7 +43,7 @@ public final class SnowShape {
         for (var p : pieces) for (int z = Math.max(0, p.z); z < Math.min(n, p.z + p.sz); z++) for (int x = Math.max(0, p.x); x < Math.min(n, p.x + p.sx); x++)
             if (top[z * n + x] == null || top[z * n + x].y + top[z * n + x].sy < p.y + p.sy) top[z * n + x] = p;
         int[] high = new int[n * n];
-        for (int c = 0; c < high.length; c++) high[c] = top[c] != null && top[c].snow && top[c].carve == null ? top[c].y + top[c].sy : -1;
+        for (int c = 0; c < high.length; c++) high[c] = top[c] != null && top[c].snow && top[c].plain() ? top[c].y + top[c].sy : -1;
         List<Face> out = new ArrayList<>();
         for (int z = 0; z < n; z++) for (int x = 0; x < n; x++) {
             int h = high[z * n + x], w = 1, d = 1;
@@ -58,7 +58,7 @@ public final class SnowShape {
             out.addAll(flat(new float[]{ x, 0, z }, new float[]{ x + w, h, z + d }, Direction.UP, List.of()));
         }
         for (var p : pieces) {
-            if (!p.snow || p.carve == null) continue;
+            if (!p.snow || p.plain()) continue;
             boolean free = true;
             for (int z = Math.max(0, p.z); z < Math.min(n, p.z + p.sz); z++) for (int x = Math.max(0, p.x); x < Math.min(n, p.x + p.sx); x++) free &= top[z * n + x] == p;
             if (free) out.addAll(snow(p, Direction.UP, List.of()));
@@ -68,9 +68,10 @@ public final class SnowShape {
 
     /** Шар снігу на боці up шматка: зі зрубом — за справжньою поверхнею */
     public static List<Face> snow(com.gigongibus.hungrycows.chop.WoodPiece w, Direction up, List<Direction> over) {
-        if (w.carve == null) return flat(new float[]{ w.x, w.y, w.z }, new float[]{ w.x + w.sx, w.y + w.sy, w.z + w.sz }, up, over);
+        if (w.plain()) return flat(new float[]{ w.x, w.y, w.z }, new float[]{ w.x + w.sx, w.y + w.sy, w.z + w.sz }, up, over);
         List<float[][]> q = new ArrayList<>();
-        for (Cut c : cuts(w)) for (CarvedLog.Quad f : c.mesh) q.add(new float[][]{ c.of.point(w, f.v()[0]), c.of.point(w, f.v()[1]), c.of.point(w, f.v()[2]), c.of.point(w, f.v()[3]) });
+        if (w.carve == null) for (DugMesh.Quad f : DugMesh.of(w)) q.add(f.on(w));
+        else for (Cut c : cuts(w)) for (CarvedLog.Quad f : c.mesh) q.add(new float[][]{ c.of.point(w, f.v()[0]), c.of.point(w, f.v()[1]), c.of.point(w, f.v()[2]), c.of.point(w, f.v()[3]) });
         return rough(q, new int[]{ w.x, w.y, w.z }, new int[]{ w.x + w.sx, w.y + w.sy, w.z + w.sz }, up, over, up.getAxis() == w.grain);
     }
 
@@ -78,6 +79,7 @@ public final class SnowShape {
 
     /** Грані зрубаного шматка: зруби з тієї самої колоди — разом (`CarvedLog.build`); складено з різних колод — кожен до середини між ними */
     static List<Cut> cuts(com.gigongibus.hungrycows.chop.WoodPiece w) {
+        if (w.dug != null) return dugCuts(w);
         List<com.gigongibus.hungrycows.chop.Carve> all = new ArrayList<>();
         boolean one = true;
         for (var c = w.carve; c != null; c = c.other) { all.add(c); one &= Arrays.equals(c.box, w.carve.box) && Arrays.equals(c.m, w.carve.m); }
@@ -91,6 +93,30 @@ public final class SnowShape {
             if (c.mesh == null) c.mesh = box[1] >= box[4] ? List.of() : CarvedLog.build(List.of(new CarvedLog.Sec(c.lo, c.hi, c.at, c.quad)), box);
             out.add(new Cut(c, c.mesh));
         }
+        return out;
+    }
+
+    /** Те саме, коли на шматку ще й вирізано зубилом: пам'ятається на самому вирізаному */
+    @SuppressWarnings("unchecked")
+    private static List<Cut> dugCuts(com.gigongibus.hungrycows.chop.WoodPiece w) {
+        if (w.dug.mesh != null && w.dug.meshFor == w.carve) return (List<Cut>) w.dug.mesh;
+        List<com.gigongibus.hungrycows.chop.Carve> all = new ArrayList<>();
+        boolean one = true;
+        for (var c = w.carve; c != null; c = c.other) { all.add(c); one &= Arrays.equals(c.box, w.carve.box) && Arrays.equals(c.m, w.carve.m); }
+        List<Cut> out = new ArrayList<>();
+        for (var c : one ? List.of(w.carve) : all) {
+            boolean[] dug = new boolean[4096];
+            for (int y = 0; y < w.sy; y++) for (int z = 0; z < w.sz; z++) for (int x = 0; x < w.sx; x++) if (w.dug.gone(x, y, z)) {
+                float[] o = c.log(x + 0.5F - w.sx / 2F, y + 0.5F - w.sy / 2F, z + 0.5F - w.sz / 2F);
+                int a = (int) Math.floor(o[0]), b = (int) Math.floor(o[1]), e = (int) Math.floor(o[2]);
+                if (a >= 0 && b >= 0 && e >= 0 && a < 16 && b < 16 && e < 16) dug[(b * 16 + e) * 16 + a] = true;
+            }
+            int[] box = one ? c.box : c.shareAll(w.carve);
+            var secs = (one ? all : List.of(c)).stream().map(k -> new CarvedLog.Sec(k.lo, k.hi, k.at, k.quad)).toList();
+            out.add(new Cut(c, box[1] >= box[4] ? List.of() : CarvedLog.build(secs, box, dug)));
+        }
+        w.dug.mesh = out;
+        w.dug.meshFor = w.carve;
         return out;
     }
 

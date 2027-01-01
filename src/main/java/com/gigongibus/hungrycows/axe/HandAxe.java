@@ -85,7 +85,7 @@ public final class HandAxe {
     // ---------- держак ----------
 
     public static boolean isHandle(WoodPiece p) {
-        return p.carve == null && p.size(p.grain) == HANDLE_LONG && p.volume() == HANDLE_LONG * HANDLE_THICK * HANDLE_THICK
+        return p.plain() && p.size(p.grain) == HANDLE_LONG && p.volume() == HANDLE_LONG * HANDLE_THICK * HANDLE_THICK
                 && p.sx <= HANDLE_LONG && p.sy <= HANDLE_LONG && p.sz <= HANDLE_LONG;
     }
 

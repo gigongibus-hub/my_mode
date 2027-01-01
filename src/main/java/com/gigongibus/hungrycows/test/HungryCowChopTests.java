@@ -2,8 +2,6 @@ package com.gigongibus.hungrycows.test;
 
 import com.gigongibus.hungrycows.HungryCowsMod;
 import com.gigongibus.hungrycows.carve.Carving;
-import com.gigongibus.hungrycows.carve.WorkpieceBlock;
-import com.gigongibus.hungrycows.carve.WorkpieceBlockEntity;
 import com.gigongibus.hungrycows.chop.Chopping;
 import com.gigongibus.hungrycows.chop.WoodPiece;
 import com.gigongibus.hungrycows.chop.WoodPieceItem;
@@ -381,29 +379,6 @@ public class HungryCowChopTests {
         h.assertTrue(fitted == 16, "у купу не 16 скіпок: " + fitted);
         h.assertTrue(mixed, "різні шматки разом не складаються");
         h.assertTrue(stacks, "однакові шматки не стосуються");
-        h.succeed();
-    }
-
-    // 4. Різьба зі шматка: скіпку на креслення ручки — заготовка 3 × 12 × 3, місце ручки (лежачи) знайдене; не чіпав — назад та сама скіпка
-    @GameTest(template = "arena", batch = "chop", timeoutTicks = 20)
-    public static void carveFromPiece(GameTestHelper h) {
-        BlockPos table = new BlockPos(5, 2, 5), top = table.above();
-        h.setBlock(table, Blocks.CRAFTING_TABLE);
-        var p = net.minecraftforge.common.util.FakePlayerFactory.getMinecraft(h.getLevel());
-        Carving.tryPlace(h.getLevel(), p, h.absolutePos(table), new ItemStack(Carving.BLUEPRINT_MUG_HANDLE.get()));
-        ItemStack sp = WoodPieceItem.of(new WoodPiece(0, 0, 0, 4, 16, 4, Direction.Axis.Y));
-        boolean placed = Carving.tryPlace(h.getLevel(), p, h.absolutePos(top), sp.copy());
-        var be = (WorkpieceBlockEntity) h.getBlockEntity(top);
-        int vox = be.voxels() == null ? -1 : be.voxels().count();
-        int guide = be.guide() == null ? 0 : be.guide().count();
-        ItemStack back = WorkpieceBlock.finish(h.getLevel(), be);
-        boolean same = ItemStack.isSameItemSameTags(back, sp);
-        LOG.info("[тест] carveFromPiece: поклалась {}, «пікселів» {}, місце ручки {} клітинок, не чіпав → {} (та сама {})", placed, vox, guide, back.getHoverName().getString(), same);
-        h.setBlock(top, Blocks.AIR);
-        h.setBlock(table, Blocks.AIR);
-        h.assertTrue(placed && vox == 3 * 12 * 3, "скіпка — не заготовка 3×12×3: " + vox);
-        h.assertTrue(guide == 14, "місце ручки в скіпці не знайдене: " + guide);
-        h.assertTrue(same, "нечіпана скіпка повернулась не тією: " + back);
         h.succeed();
     }
 

@@ -153,6 +153,29 @@ public final class Carve {
         return o;
     }
 
+    /** Точка шматка (пікс. від його середини) → у колоді */
+    public float[] log(float px, float py, float pz) {
+        float[] p = { px, py, pz }, o = new float[3];
+        for (int j = 0; j < 3; j++) {
+            o[j] = (box[j] + box[j + 3]) / 2F;
+            for (int i = 0; i < 3; i++) o[j] += m[i * 3 + j] * p[i];
+        }
+        return o;
+    }
+
+    /** Чи лишилось дерево в цій точці шматка (пікс. від його середини) після всіх зрубів */
+    public boolean has(float px, float py, float pz) {
+        for (Carve c = this; c != null; c = c.other) {
+            float[] o = c.log(px, py, pz);
+            int x = Math.max(0, Math.min(15, (int) Math.floor(o[0]))), z = Math.max(0, Math.min(15, (int) Math.floor(o[2])));
+            boolean whole = Notch.whole(c.lo != null ? c.lo : c.hi, x, z);
+            if (whole && c.lo != null && c.hi != null) continue;
+            float bottom = c.lo == null ? -99 : whole ? c.at : mean(c.lo, x, z), top = c.hi == null ? 99 : whole ? c.at : mean(c.hi, x, z);
+            if (o[1] > bottom && o[1] < top) return false;
+        }
+        return true;
+    }
+
     /** Де зарубка на шматку: відстань уздовж нього (пікс.) від того кінця, що ближче до початку осі */
     private int along() {
         int d = Math.max(0, Math.min(box[4] - box[1], at - box[1]));
