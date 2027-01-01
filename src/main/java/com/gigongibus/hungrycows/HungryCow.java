@@ -2411,7 +2411,7 @@ public class HungryCow extends Cow implements software.bernie.geckolib.animatabl
         for (BlockPos p : BlockPos.betweenClosed(o.offset(-FIRE_RADIUS, -1, -FIRE_RADIUS), o.offset(FIRE_RADIUS, 2, FIRE_RADIUS))) {
             if (this.level().getBlockState(p).is(BlockTags.FIRE)) return true;
         }
-        return false;
+        return com.gigongibus.hungrycows.phys.Burning.near(this.level(), o, FIRE_RADIUS) != null;
     }
 
     // ===================== ВОРОЖА КОРОВА =====================

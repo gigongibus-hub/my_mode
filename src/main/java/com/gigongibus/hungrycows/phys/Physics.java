@@ -54,7 +54,10 @@ public final class Physics {
 
     @SubscribeEvent
     public static void onLevelTick(TickEvent.LevelTickEvent e) {
-        if (e.phase == TickEvent.Phase.END && e.level instanceof ServerLevel level) PhysicsWorld.of(level).tick();
+        if (e.phase == TickEvent.Phase.END && e.level instanceof ServerLevel level) {
+            Burning.tick(level, PhysicsWorld.of(level).bodies());
+            PhysicsWorld.of(level).tick();
+        }
     }
 
     /** Зламали блок — тіла, що на ньому лежали, прокидаються; повалені колоди над ним — знову фізичні */
@@ -208,6 +211,8 @@ public final class Physics {
 
     /** Ці колоди, купи й листя зі світу — одним фізичним тілом, на тому самому місці */
     static WoodBodyEntity lift(ServerLevel level, List<BlockPos> logs, List<BlockPos> leaves, BlockPos o) {
+        Burning.remember(level, logs);
+        Burning.remember(level, leaves);
         FallenLogs fallen = FallenLogs.get(level);
         BlockState air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
         List<BlockPos> piles = new ArrayList<>();

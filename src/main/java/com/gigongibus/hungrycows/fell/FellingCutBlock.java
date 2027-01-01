@@ -62,8 +62,25 @@ public class FellingCutBlock extends BaseEntityBlock {
         return level.isClientSide ? null : createTickerHelper(type, Felling.FELLING_CUT_BE.get(),
                 (l, p, s, be) -> {
                     com.gigongibus.hungrycows.phys.SnowOnWood.stump((net.minecraft.server.level.ServerLevel) l, p, be);
+                    com.gigongibus.hungrycows.phys.Burning.stump((net.minecraft.server.level.ServerLevel) l, p, be);
+                    if (be.isRemoved()) return;
                     Felling.weaken((net.minecraft.server.level.ServerLevel) l, p, be);
                 });
+    }
+
+    /** Вогонь тримається біля нього й перекидається далі; саме горіння — своє (`phys/Burning`), блок вогню його не з'їдає */
+    @Override
+    public boolean isFlammable(BlockState state, BlockGetter level, BlockPos pos, net.minecraft.core.Direction face) { return true; }
+
+    @Override
+    public int getFlammability(BlockState state, BlockGetter level, BlockPos pos, net.minecraft.core.Direction face) { return 0; }
+
+    @Override
+    public int getFireSpreadSpeed(BlockState state, BlockGetter level, BlockPos pos, net.minecraft.core.Direction face) { return 5; }
+
+    @Override
+    public void animateTick(BlockState state, net.minecraft.world.level.Level level, BlockPos pos, net.minecraft.util.RandomSource r) {
+        if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity be && be.lit()) com.gigongibus.hungrycows.client.Flames.smoke(level, pos, r);
     }
 
     @Override

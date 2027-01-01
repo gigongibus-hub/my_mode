@@ -684,6 +684,8 @@ public final class Felling {
 
     /** Дерево зникає зі світу (стало тілом); сусідньому лишається спільне листя, а чого бракує — з'являється тієї ж миті (Fij, 24.12) */
     private static void lift(ServerLevel level, TreeShape tree) {
+        com.gigongibus.hungrycows.phys.Burning.remember(level, tree.logs);
+        com.gigongibus.hungrycows.phys.Burning.remember(level, tree.leaves);
         for (BlockPos p : tree.leaves)
             if (!tree.shared.contains(p)) level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         for (BlockPos p : tree.logs) level.setBlock(p, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);

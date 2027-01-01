@@ -178,6 +178,22 @@ public class FellingCutBlockEntity extends BlockEntity {
     }
 
 
+    private boolean lit;                         // горить і наскільки обгоріло (`phys/Burning`)
+    private float burn;
+
+    public boolean lit() { return lit; }
+    public float burn() { return burn; }
+
+    public void fire(boolean on, float burnt) {
+        int was = Math.round(burn * com.gigongibus.hungrycows.phys.Burning.LEVELS);
+        boolean show = on != lit || was != Math.round(burnt * com.gigongibus.hungrycows.phys.Burning.LEVELS);
+        lit = on;
+        burn = burnt;
+        if (on && snow) { snow(false); return; }
+        setChanged();
+        if (show && level != null && !level.isClientSide) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+    }
+
     public boolean snow() { return snow; }
 
     public void snow(boolean on) {
@@ -343,6 +359,8 @@ public class FellingCutBlockEntity extends BlockEntity {
         var w = com.gigongibus.hungrycows.chop.WoodPiece.whole(Direction.Axis.Y, !stripped, false, wood);
         w.y = y0;
         w.sy = y1 - y0;
+        w.lit = lit;
+        w.burn = burn;
         for (Direction d : new Direction[]{ Direction.DOWN, Direction.UP }) if (d == Direction.DOWN ? y0 > 0 : y1 < 16) {
             w.cut |= (byte) (1 << d.get3DDataValue());
             w.faces[d.get3DDataValue()] = com.gigongibus.hungrycows.chop.WoodPiece.END;
@@ -468,6 +486,8 @@ public class FellingCutBlockEntity extends BlockEntity {
         tag.putBoolean("Stripped", stripped);
         tag.putBoolean("HiStays", hiStays);
         tag.putBoolean("Snow", snow);
+        if (lit) tag.putBoolean("Lit", true);
+        if (burn > 0) tag.putFloat("Burn", burn);
     }
 
     @Override
@@ -482,6 +502,8 @@ public class FellingCutBlockEntity extends BlockEntity {
         snowMesh = null;
         snowShape = null;
         snow = tag.getBoolean("Snow");
+        lit = tag.getBoolean("Lit");
+        burn = tag.getFloat("Burn");
         spills.clear();
         for (var one : tag.getList("Spills", net.minecraft.nbt.Tag.TAG_COMPOUND)) spills.add(Cut.load((CompoundTag) one));
         now = cuts.get(0);
@@ -505,6 +527,6 @@ public class FellingCutBlockEntity extends BlockEntity {
 
     @Override
     public net.minecraft.world.phys.AABB getRenderBoundingBox() {
-        return new net.minecraft.world.phys.AABB(worldPosition).inflate(0.25);
+        return new net.minecraft.world.phys.AABB(worldPosition).inflate(0.25).expandTowards(0, lit ? 1.2 : 0, 0);
     }
 }

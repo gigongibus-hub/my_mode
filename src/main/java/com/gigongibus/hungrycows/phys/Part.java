@@ -30,6 +30,21 @@ public final class Part {
     public boolean gone;                  // відламався / розчавлено
     public byte snow;                     // на яких боках лежить сніг: біт на бік у системі тіла, 0 — немає (`SnowOnWood`)
 
+    /** Горить і наскільки обгоріло (`Burning`): колода й листок — тут, шматок пам'ятає сам */
+    private boolean lit;
+    private float burn;
+    /** Гравцю: яке зараз полум'я (0…1) — розгорається й гасне плавно */
+    public float flame;
+
+    public boolean lit() { return piece != null ? piece.lit : lit; }
+    public float burn() { return piece != null ? piece.burn : burn; }
+    public void lit(boolean on) { if (piece != null) piece.lit = on; else lit = on; }
+    public void burn(float b) { if (piece != null) piece.burn = b; else burn = b; }
+
+    /** Для передачі гравцю одним байтом: горить — старший біт, обгоріло — решта */
+    byte fire() { return (byte) ((lit() ? 128 : 0) | Math.round(Math.min(1, burn()) * Burning.LEVELS)); }
+    void fire(byte f) { lit((f & 128) != 0); burn((f & 127) / (float) Burning.LEVELS); }
+
     public boolean snowOn(net.minecraft.core.Direction d) { return (snow >> d.ordinal() & 1) != 0; }
 
     /** Скільки бруска у воді (0…1) і куди тече вода там (бл./с) — рахує `PhysicsWorld` раз на тік, не зберігається */
@@ -95,7 +110,7 @@ public final class Part {
 
     /** Вага — за породою, розміром і вологою */
     void weigh() {
-        if (!leaf) mass = WoodWeight.mass(piece != null ? piece.wood : com.gigongibus.hungrycows.chop.Chopping.woodOf(state), vol, moist());
+        if (!leaf) mass = WoodWeight.mass(piece != null ? piece.wood : com.gigongibus.hungrycows.chop.Chopping.woodOf(state), vol, moist()) * (1 - Burning.LIGHTER * burn());
     }
 
     /** Маса води, яку витісняє весь брусок */
@@ -128,6 +143,9 @@ public final class Part {
         p.gone = gone;
         p.snow = snow;
         p.moist = moist;
+        p.lit = lit;
+        p.burn = burn;
+        p.flame = flame;
         return p;
     }
 
@@ -151,6 +169,8 @@ public final class Part {
         if (leaf) t.putBoolean("L", true);
         if (gone) t.putBoolean("G", true);
         if (snow != 0) t.putByte("Snowy", snow);
+        if (piece == null && burn > 0) t.putFloat("Burn", burn);
+        if (piece == null && lit) t.putBoolean("Lit", true);
         return t;
     }
 
@@ -163,6 +183,7 @@ public final class Part {
         part.gone = t.getBoolean("G");
         part.snow = t.contains("Snow") ? (byte) (1 << t.getByte("Snow") - 1) : t.getByte("Snowy");      // "Snow" — 1.0.49: один бік
         if (t.contains("Moist")) part.moist = Moist.load(t.getCompound("Moist"));
+        if (p == null) { part.burn = t.getFloat("Burn"); part.lit = t.getBoolean("Lit"); }
         part.weigh();
         if (t.contains("C") && p != null) p.carve = com.gigongibus.hungrycows.chop.Carve.old(t.getByteArray("C"), p);   // до 1.0.12
         return part;
@@ -181,6 +202,7 @@ public final class Part {
         buf.writeFloat((float) hz);
         buf.writeBoolean(leaf);
         buf.writeByte(snow);
+        buf.writeByte(fire());
     }
 
     public static Part read(net.minecraft.network.FriendlyByteBuf buf) {
@@ -192,6 +214,7 @@ public final class Part {
         boolean leaf = buf.readBoolean();
         Part part = new Part(k, k == BLOCK ? Block.stateById(sid) : null, p, c, hx, hy, hz, 0, leaf);
         part.snow = buf.readByte();
+        part.fire(buf.readByte());
         return part;
     }
 }

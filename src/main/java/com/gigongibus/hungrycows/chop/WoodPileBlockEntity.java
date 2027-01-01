@@ -109,6 +109,15 @@ public class WoodPileBlockEntity extends BlockEntity {
         return under < p.sx * p.sz;
     }
 
+    /** Хоч один шматок горить (`phys/Burning`) */
+    public boolean lit() {
+        for (WoodPiece p : pieces) if (p.lit) return true;
+        return false;
+    }
+
+    /** Нитки перегоріли — купа розв'язалась */
+    public void burnStrings() { strings = 0; }
+
     public boolean snow() {
         for (WoodPiece p : pieces) if (p.snow) return true;
         return false;
@@ -378,7 +387,7 @@ public class WoodPileBlockEntity extends BlockEntity {
     /** Fij (18.11): «відвертаєшся — дрова пропадають» — межі для малювання завжди весь блок (з запасом), а не форма з шматків */
     @Override
     public net.minecraft.world.phys.AABB getRenderBoundingBox() {
-        return new net.minecraft.world.phys.AABB(worldPosition).inflate(0.25);
+        return new net.minecraft.world.phys.AABB(worldPosition).inflate(0.25).expandTowards(0, lit() ? 1.2 : 0, 0);
     }
 
     /** Форма для ЛКМ/ПКМ і ходіння: усі шматки разом */

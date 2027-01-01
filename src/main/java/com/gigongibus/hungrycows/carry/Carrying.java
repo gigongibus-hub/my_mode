@@ -131,7 +131,7 @@ public final class Carrying {
 
     /** Предмет зі шматка; цілий і недоторканий — сама колода */
     public static ItemStack stackOf(WoodPiece w) {
-        if (w.volume() == WoodPiece.FULL * WoodPiece.FULL * WoodPiece.FULL && w.notch <= 0 && w.carve == null)
+        if (w.volume() == WoodPiece.FULL * WoodPiece.FULL * WoodPiece.FULL && w.notch <= 0 && w.carve == null && w.burn <= 0)
             for (String id : new String[] { "%s_log", "stripped_%s_log", "%s_wood", "stripped_%s_wood" }) {
                 Block b = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation("minecraft", id.formatted(w.wood)));
                 WoodPiece whole = b == null ? null : Chopping.pieceOfLog(b.defaultBlockState());
@@ -235,6 +235,7 @@ public final class Carrying {
     public static boolean take(ServerPlayer p, WoodBodyEntity e) {
         if (!ready(p) || e.isRemoved() || e.left() || e.holderId() >= 0 || e.body.hinged || e.tied()) return false;
         if (BodyChop.pick(e.body, p.getEyePosition(), p.getLookAngle(), REACH + 1) == null) return false;
+        if (com.gigongibus.hungrycows.phys.Burning.tooHot(p, e)) return false;
         Part only = null;
         int solid = 0;
         for (Part a : e.body.parts) {
@@ -246,7 +247,7 @@ public final class Carrying {
         e.air();
         // відрубане трохи довше за блок — колода й короткий кінець: береться разом, до 20 пікселів (Fij, 28.12); довше — уже стовбур
         if (solid > 1 && !Armful.fits(e.body)) return haul(p, e);
-        ItemStack s = only.kind == Part.PIECE ? stackOf(only.piece) : WoodWeight.wet(new ItemStack(only.state.getBlock()), only.moist());
+        ItemStack s = only.kind != Part.PIECE && only.burn() > 0 ? WoodPieceItem.of(com.gigongibus.hungrycows.phys.BodyChop.pieceOf(only)) : only.kind == Part.PIECE ? stackOf(only.piece) : WoodWeight.wet(new ItemStack(only.state.getBlock()), only.moist());
         if (fraction(s) <= 0) return false;
         if (solid > 1) s = Armful.write(s, e.body);
         if (tooHeavy(s) && !p.getAbilities().instabuild) return haul(p, e);
@@ -273,6 +274,7 @@ public final class Carrying {
         if (!ready(p) || !level.hasChunkAt(pos) || p.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) > REACH + 1 || !level.mayInteract(p, pos)) return false;
         ItemStack s;
         if (level.getBlockEntity(pos) instanceof WoodPileBlockEntity pile) {
+            if (com.gigongibus.hungrycows.phys.Burning.tooHot(p, pile)) return false;
             pile.air();
             if (pile.tied()) {
                 s = WoodBundleItem.of(pile);
@@ -292,6 +294,7 @@ public final class Carrying {
             BlockState st = level.getBlockState(pos);
             // пень чи обрубок, над яким уже нічого немає (Fij, 27.12: «обрублене дерево не можна взяти»)
             if (level.getBlockEntity(pos) instanceof FellingCutBlockEntity cut && cut.real()) {
+                if (cut.lit()) { com.gigongibus.hungrycows.phys.Burning.ouch(p); return false; }
                 // гілка з недорубаною зарубкою тримається за дерево збоку, а не згори
                 if (isWood(level.getBlockState(pos.above())) || !cut.felled() && cut.axis() != Direction.Axis.Y) { creak(level, pos); return false; }
                 s = stackOf(cut.rest());

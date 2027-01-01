@@ -55,6 +55,7 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
             WoodMesh.draw(e, shade.stamp, q, pose, (own, b) -> parts(e, q, origin, cells, axes, whole, gl, own, b, shade, new ArrayList<>()));
             seams(e, q, origin, pose, buf, cuts);
         } else parts(e, q, origin, cells, axes, whole, gl, pose, cells.length == 0 ? TreeFall.shape(e, q, pose, buf) : buf, shade, cuts);   // у падінні стовбур гнеться
+        if (cells.length == 0) Flames.draw(e, q, pose, buf);
         pose.popPose();
         for (Runnable r : cuts) r.run();
         TreeFall.drawFibres(e, q, origin, partial, pose, buf);
@@ -295,6 +296,7 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
         var model = mc.getBlockRenderer().getBlockModel(st);
         PoseStack.Pose at = copy(pose.last());
         boolean full = BodyLight.isFull(p);
+        float black = Flames.dark(p.burn());
         for (RenderType rt : model.getRenderTypes(st, RandomSource.create(42), ModelData.EMPTY))
             out.computeIfAbsent(rt, t -> new ArrayList<>()).add(() -> {
                 VertexConsumer vc = buf.getBuffer(rt);
@@ -309,7 +311,7 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
                         if (!full) lit.flat(e.level(), d, turn, quad.isShade());
                         else if (d != ready) lit.face(e.level(), ready = d, turn);
                         int c = quad.isTinted() ? mc.getBlockColors().getColor(st, e.level(), here, quad.getTintIndex()) : -1;
-                        float r = (c >> 16 & 255) / 255F, g = (c >> 8 & 255) / 255F, b = (c & 255) / 255F;
+                        float r = (c >> 16 & 255) / 255F * black, g = (c >> 8 & 255) / 255F * black, b = (c & 255) / 255F * black;
                         int[] v = quad.getVertices();
                         for (int k = 0; k < 4; k++) {
                             int o = k * v.length / 4;

@@ -82,6 +82,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     private static final EntityDataAccessor<Quaternionf> DATA_Q = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.QUATERNION);
     private static final EntityDataAccessor<CompoundTag> DATA_GONE = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private static final EntityDataAccessor<CompoundTag> DATA_SNOW = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);
+    private static final EntityDataAccessor<CompoundTag> DATA_FIRE = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private static final EntityDataAccessor<Integer> DATA_THUD = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.INT);
     // мотузка до коня (`Rope`): гравцю — id коня й вузол у системі тіла (−1 — немає)
     private static final EntityDataAccessor<CompoundTag> DATA_ROPE = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);
@@ -89,6 +90,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     // дерево ось-ось стане блоками (Fij, 23.12: «різко розвертається»): куди плавно їде кожна частина (місце; вісь — у «A»; 3 — зникне)
     private static final EntityDataAccessor<CompoundTag> DATA_GLIDE = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);
     private int glide = -1;                            // сервер: скільки тіків уже довертається (−1 — ні)
+    public Object clientFire;                          // гравець: які боки відкриті вогню (`client/Flames`)
     public Object clientMesh;                          // гравець: готовий малюнок (`client/WoodMesh`)
     public Object clientLight;                         // гравець: світло й тіні тіла (`client/BodyLight`)
     public long glideNanos;                            // гравець: коли почало
@@ -166,6 +168,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         entityData.define(DATA_GONE, new CompoundTag());
         entityData.define(DATA_THUD, 0);
         entityData.define(DATA_SNOW, new CompoundTag());
+        entityData.define(DATA_FIRE, new CompoundTag());
         entityData.define(DATA_ROPE, new CompoundTag());
         entityData.define(DATA_TIES, new CompoundTag());
         entityData.define(DATA_GLIDE, new CompoundTag());
@@ -241,6 +244,26 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         entityData.set(DATA_SNOW, t);
     }
 
+    /** Що горить і наскільки обгоріло — показати гравцям */
+    void syncFire() {
+        byte[] s = new byte[body.parts.size()];
+        for (int i = 0; i < s.length; i++) s[i] = body.parts.get(i).fire();
+        if (java.util.Arrays.equals(s, entityData.get(DATA_FIRE).getByteArray("F"))) return;
+        CompoundTag t = new CompoundTag();
+        t.putByteArray("F", s);
+        entityData.set(DATA_FIRE, t);
+    }
+
+    /** Вогонь: де поруч горить щось чуже, чи вже оглянули місце, чи є обгорілі колоди (блоками гри їх не показати) — веде `Burning` */
+    final it.unimi.dsi.fastutil.longs.LongOpenHashSet heat = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+    boolean fireSeen;
+
+    /** Хоч одна ціла колода обгоріла чи горить */
+    private boolean burnt() {
+        for (Part p : body.parts) if (!p.gone && !p.leaf && p.kind == Part.BLOCK && (p.burn() > 0 || p.lit())) return true;
+        return false;
+    }
+
     public boolean isPiece() {
         return !left() && kind == PIECE && body.alive() == 1 && body.parts.stream().anyMatch(p -> !p.gone && p.kind == Part.PIECE);
     }
@@ -284,6 +307,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             body.pos.set(getX(), getY(), getZ());
             body.updateWorld();
             shedLeaves();
+            net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT, () -> () -> com.gigongibus.hungrycows.client.Flames.tick(this));
             if (kind == TREE) net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT, () -> () ->
                     com.gigongibus.hungrycows.client.TreeFall.tick(this));
             return;
@@ -615,7 +639,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     /** Дерево з кроною або стовбур, який уже зсували руками, — блоками по сітці не стає ніколи, лежить, як упало (Fij, 27.12) */
     private boolean restsForever() {
         // колода трохи довша за блок (до 20 пікс.) — теж одне ціле: блоками розпалась би на колоду й окремий кінець (Fij, 28.12)
-        return kind == TREE && (body.leafMass > 0 || moved || com.gigongibus.hungrycows.carry.Armful.joined(body)) || kind == PIECE && body.alive() > 1;
+        return kind == TREE && (body.leafMass > 0 || moved || burnt() || com.gigongibus.hungrycows.carry.Armful.joined(body)) || kind == PIECE && body.alive() > 1;
     }
 
     private boolean canSettle() {
@@ -1164,6 +1188,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
     public InteractionResult interact(Player player, InteractionHand hand) {
         if (!isPiece() || holderId() >= 0) return InteractionResult.PASS;
         if (level().isClientSide) return InteractionResult.SUCCESS;
+        if (Burning.tooHot(player, this)) return InteractionResult.CONSUME;
         // у руці шматок — покласти поруч чи зверху (Fij, 24.12), а не забрати цей
         if (player.getItemInHand(hand).getItem() instanceof WoodPieceItem)
             return WoodPlacing.place(player, player.getItemInHand(hand), WoodPlacing.blockUnderLook(player)) ? InteractionResult.CONSUME : InteractionResult.FAIL;
@@ -1225,6 +1250,10 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             byte[] s = entityData.get(DATA_SNOW).getByteArray("S");
             if (s.length == body.parts.size()) for (int i = 0; i < s.length; i++) body.parts.get(i).snow = s[i];
         }
+        if (DATA_FIRE.equals(key)) {
+            byte[] s = entityData.get(DATA_FIRE).getByteArray("F");
+            if (s.length == body.parts.size()) for (int i = 0; i < s.length; i++) body.parts.get(i).fire(s[i]);
+        }
         if (DATA_GLIDE.equals(key)) glideNanos = System.nanoTime();
         if (DATA_THUD.equals(key) && entityData.get(DATA_THUD) > 0 && tickCount > 0) {      // щойно з'явилось у грі (зайшов у світ) — впало давно
             Vector3d c = new Vector3d();
@@ -1263,7 +1292,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
 
     @Override
     public AABB getBoundingBoxForCulling() {
-        return getBoundingBox().inflate(1);
+        return getBoundingBox().inflate(1.3);
     }
 
     @Override

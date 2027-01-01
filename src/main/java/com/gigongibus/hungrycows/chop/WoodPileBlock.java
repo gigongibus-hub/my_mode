@@ -117,6 +117,7 @@ public class WoodPileBlock extends BaseEntityBlock {
         if (!level.isClientSide) {
             int i = Chopping.pieceAt(be.pieces(), pos, hit.getLocation(), hit.getDirection());
             if (i < 0) return InteractionResult.PASS;
+            if (com.gigongibus.hungrycows.phys.Burning.tooHot(player, be)) return InteractionResult.CONSUME;
             // більше половини блока в інвентар не влазить (Fij, 24.12) — у руки: присів + R
             if (com.gigongibus.hungrycows.carry.Carrying.heavy(be.pieces().get(i).fraction()) && !player.getAbilities().instabuild) {
                 com.gigongibus.hungrycows.carry.Carrying.creak((net.minecraft.server.level.ServerLevel) level, pos);
@@ -151,7 +152,25 @@ public class WoodPileBlock extends BaseEntityBlock {
     public <T extends BlockEntity> net.minecraft.world.level.block.entity.BlockEntityTicker<T> getTicker(Level level, BlockState state,
             net.minecraft.world.level.block.entity.BlockEntityType<T> type) {
         return level.isClientSide ? null : createTickerHelper(type, Chopping.WOOD_PILE_BE.get(),
-                (l, p, s, be) -> com.gigongibus.hungrycows.phys.SnowOnWood.pile((net.minecraft.server.level.ServerLevel) l, p, be));
+                (l, p, s, be) -> {
+                    com.gigongibus.hungrycows.phys.SnowOnWood.pile((net.minecraft.server.level.ServerLevel) l, p, be);
+                    com.gigongibus.hungrycows.phys.Burning.pile((net.minecraft.server.level.ServerLevel) l, p, be);
+                });
+    }
+
+    /** Вогонь тримається біля нього й перекидається далі; саме горіння — своє (`phys/Burning`), блок вогню його не з'їдає */
+    @Override
+    public boolean isFlammable(BlockState state, BlockGetter level, BlockPos pos, net.minecraft.core.Direction face) { return true; }
+
+    @Override
+    public int getFlammability(BlockState state, BlockGetter level, BlockPos pos, net.minecraft.core.Direction face) { return 0; }
+
+    @Override
+    public int getFireSpreadSpeed(BlockState state, BlockGetter level, BlockPos pos, net.minecraft.core.Direction face) { return 5; }
+
+    @Override
+    public void animateTick(BlockState state, net.minecraft.world.level.Level level, BlockPos pos, net.minecraft.util.RandomSource r) {
+        if (level.getBlockEntity(pos) instanceof WoodPileBlockEntity be && be.lit()) com.gigongibus.hungrycows.client.Flames.smoke(level, pos, r);
     }
 
     @Override

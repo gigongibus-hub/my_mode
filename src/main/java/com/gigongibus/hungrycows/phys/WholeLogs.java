@@ -77,6 +77,9 @@ final class WholeLogs {
         for (Seg s : run) { length += s.len(g); if (s.len(g) == FULL) whole++; }
         // цілих колод стане більше, або зайва межа всередині короткого шматка зникне (Fij, 27.12: відрубаний кінець ділився надвоє)
         if (length / FULL <= whole && run.size() <= (length + FULL - 1) / FULL) return false;
+        float burn = 0;
+        boolean lit = false;
+        for (Seg s : run) { burn = Math.max(burn, s.part.burn()); lit |= s.part.lit(); }
         Seg first = run.get(0), last = run.get(run.size() - 1);
         Carve lo = first.carvedLo ? first.w.carve.grown(axis, 0, length - first.len(g)) : null;
         Carve hi = last.carvedHi ? last.w.carve.grown(axis, length - last.len(g), 0) : null;
@@ -104,9 +107,12 @@ final class WholeLogs {
             w.carve = c0 == null ? c1 : c1 == null ? c0 : c0.with(c1);
             Vector3d corner = new Vector3d(start).sub(0.5, 0.5, 0.5);
             corner.setComponent(g, start.get(g) + (at - pos) / (double) FULL);
-            b.parts.add(n == FULL && w.carve == null
+            Part made = n == FULL && w.carve == null
                     ? Part.log(WoodPiece.block(w.wood, !first.bark).defaultBlockState().setValue(RotatedPillarBlock.AXIS, axis), corner, moist)
-                    : Part.piece(w, corner));
+                    : Part.piece(w, corner);
+            made.burn(burn);
+            made.lit(lit);
+            b.parts.add(made);
             at += n;
         }
         return true;

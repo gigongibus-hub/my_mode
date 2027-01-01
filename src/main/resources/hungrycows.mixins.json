@@ -10,7 +10,8 @@
     "ItemStackMixin",
     "InventoryMixin",
     "ContainerMenuMixin",
-    "BlockItemMixin"
+    "BlockItemMixin",
+    "FireBlockMixin"
   ],
   "injectors": {
     "defaultRequire": 1

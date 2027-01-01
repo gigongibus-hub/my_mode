@@ -49,6 +49,7 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
         // те саме світло, що й у сусідніх колод: стовбур — одне ціле, межі блоків не видно (Fij, 26.12)
         BlockLight lit = new BlockLight(be.getLevel(), be.getBlockPos());
         boolean lies = be.axis() != Direction.Axis.Y;                                // гілка: та сама зарубка, повернута вздовж неї
+        float black = Flames.dark(be.burn());
         CarvedLog.Out out = (d0, q, kind, dim) -> {
             Vec3 to = lies ? be.dirFromLog(Vec3.atLowerCornerOf(d0.getNormal())) : null;
             Direction d = lies ? Direction.getNearest(to.x, to.y, to.z) : d0;
@@ -57,7 +58,7 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
             for (float[] v : q) {
                 Vec3 at = lies ? be.fromLog(new Vec3(v[0], v[1], v[2])) : null;
                 lit.at(lies ? (float) at.x / 16F : v[0] / 16F, lies ? (float) at.y / 16F : v[1] / 16F, lies ? (float) at.z / 16F : v[2] / 16F);
-                float c = dim * lit.bright;
+                float c = dim * lit.bright * black;
                 vc.vertex(p.pose(), lies ? (float) at.x / 16F : v[0] / 16F, lies ? (float) at.y / 16F : v[1] / 16F, lies ? (float) at.z / 16F : v[2] / 16F).color(c, c, c, 1F)
                         .uv(t.getU(CarvedLog.u(d0, v)), t.getV(CarvedLog.v(d0, v))).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(lit.light)
                         .normal(p.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
@@ -65,7 +66,8 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
         };
         if (be.mesh == null) be.mesh = CarvedLog.build(be.sections(), CarvedLog.ALL);
         CarvedLog.draw(be.mesh, out);
+        Flames.draw(be, pose, buf);
         if (!be.snow()) return;
-        SnowMesh.draw(be.snowMesh(), p, vc, lit, be.getLevel(), null);
+        SnowMesh.draw(be.snowMesh(), p, buf.getBuffer(RenderType.solid()), lit, be.getLevel(), null);
     }
 }

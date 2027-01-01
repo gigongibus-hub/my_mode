@@ -49,6 +49,7 @@ public final class Turning {
         if (!ready(p) || e.isRemoved() || e.left() || e.holder != null || e.dragger != null || e.body.hinged || e.ropeHorse != null || e.tethered || !e.ties.isEmpty()) return false;
         if (e.body.dirty) e.body.recompute();
         if (far(p, e)) return false;
+        if (Burning.tooHot(p, e)) return false;
         // цілий стовбур на льоду чи снігу — тягти за собою
         if (e.kind == WoodBodyEntity.TREE && Trunk.slides(p.serverLevel(), e.body)) return Trunk.grab(p, e);
         e.air();
@@ -80,7 +81,7 @@ public final class Turning {
         if (!ready(p) || !level.hasChunkAt(pos) || p.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) > REACH + 1 || !level.mayInteract(p, pos)) return null;
         WoodBodyEntity e;
         if (level.getBlockEntity(pos) instanceof WoodPileBlockEntity pile) {
-            if (pile.strings() > 0) return null;
+            if (pile.strings() > 0 || Burning.tooHot(p, pile)) return null;
             int[] hit = Chopping.pick(pile.pieces(), pos, p.getEyePosition(), p.getLookAngle());
             if (hit == null) return null;
             pile.air();

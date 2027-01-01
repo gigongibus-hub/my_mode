@@ -330,6 +330,10 @@ public class CowSmell {
             if (s.getBlock() instanceof CowHayBlock && s.getValue(CowHayBlock.COND) == CowHayBlock.Cond.FIRE_FUNGUS && !fungusNear
                     && reaches(Vec3.atCenterOf(p), 1.0, p.immutable())) fungusNear = true;
         }
+        if (smoke == null) {                                       // дим від поваленого дерева, пенька (`phys/Burning`)
+            BlockPos f = com.gigongibus.hungrycows.phys.Burning.near(level, o, SCAN_RADIUS);
+            if (f != null && reaches(Vec3.atCenterOf(f), 1.0, f)) smoke = f;
+        }
         if (smoke != null) {
             smokeNear = true;
             note("smoke", "дим", Vec3.atCenterOf(smoke), 1.0, null);
