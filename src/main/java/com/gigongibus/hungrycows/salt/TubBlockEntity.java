@@ -80,6 +80,8 @@ public class TubBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, TubBlockEntity be) {
+        rain((ServerLevel) level, pos, state, be);
+        state = level.getBlockState(pos);
         // Fij: чогось менше — «просто не вийде»; кришку зняли посеред справи — відлік стоїть
         if (!be.ready(state)) return;
         be.progress += WorldClock.speed((ServerLevel) level);
@@ -91,11 +93,34 @@ public class TubBlockEntity extends BlockEntity implements MenuProvider {
         be.setChanged();
     }
 
+    /** Відкрита діжка під дощем (Fij, 2.01): 14 × 14 пікселів отвору, літрами до цілого відра */
+    private static void rain(ServerLevel level, BlockPos pos, BlockState state, TubBlockEntity be) {
+        if (Math.floorMod(level.getGameTime() + pos.asLong(), com.gigongibus.hungrycows.chop.Ponds.RAIN_EVERY) != 0) return;
+        double now = com.gigongibus.hungrycows.weight.WoodClock.rainMm(level), mm = now - be.rainSeen;
+        boolean first = be.rainSeen < 0;
+        if (!first && mm == 0) return;
+        be.rainSeen = now;
+        be.setChanged();
+        int lvl = state.getValue(TubBlock.LEVEL);
+        if (first || mm < 0 || state.getValue(TubBlock.LID) || lvl >= MAX_WATER || lvl > 0 && state.getValue(TubBlock.LIQUID) != TubBlock.Liquid.WATER
+                || !com.gigongibus.hungrycows.chop.Ponds.rains(level, pos.getX(), pos.getY() + 1, pos.getZ())) return;
+        be.rain += (float) (mm * 14 * 14 / 256);
+        int more = Math.min(MAX_WATER - lvl, (int) (be.rain / com.gigongibus.hungrycows.chop.Vessel.BUCKET));
+        if (more <= 0) return;
+        be.rain = lvl + more == MAX_WATER ? 0 : be.rain - more * com.gigongibus.hungrycows.chop.Vessel.BUCKET;
+        level.setBlock(pos, state.setValue(TubBlock.LEVEL, lvl + more).setValue(TubBlock.LIQUID, TubBlock.Liquid.WATER), 3);
+    }
+
+    private double rainSeen = -1;
+    private float rain;                            // літрів дощу, ще не ціле відро
+
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
         tag.put("Salt", salt.getItem(0).save(new CompoundTag()));
         tag.putInt("Progress", progress);
+        tag.putDouble("RainSeen", rainSeen);
+        tag.putFloat("Rain", rain);
     }
 
     @Override
@@ -103,6 +128,8 @@ public class TubBlockEntity extends BlockEntity implements MenuProvider {
         super.load(tag);
         salt.setItem(0, net.minecraft.world.item.ItemStack.of(tag.getCompound("Salt")));
         progress = tag.getInt("Progress");
+        rainSeen = tag.contains("RainSeen") ? tag.getDouble("RainSeen") : -1;
+        rain = tag.getFloat("Rain");
     }
 
     @Override

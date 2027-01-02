@@ -5,6 +5,8 @@ import com.gigongibus.hungrycows.ModNetwork;
 import com.gigongibus.hungrycows.ModSounds;
 import com.gigongibus.hungrycows.chop.Chopping;
 import com.gigongibus.hungrycows.chop.WoodBundleItem;
+import com.gigongibus.hungrycows.chop.Ponds;
+import com.gigongibus.hungrycows.chop.Vessel;
 import com.gigongibus.hungrycows.chop.WoodPiece;
 import com.gigongibus.hungrycows.chop.WoodPieceItem;
 import com.gigongibus.hungrycows.chop.WoodPileBlockEntity;
@@ -252,12 +254,19 @@ public final class Carrying {
         if (only.heart != 0) s = stackOf(BodyChop.pieceOf(only));
         if (fraction(s) <= 0) return false;
         if (solid > 1) s = Armful.write(s, e.body);
+        var liquid = com.gigongibus.hungrycows.chop.Ponds.all(e.body);         // разом із водою
+        if (liquid != null) {
+            var ware = Armful.ware(s);
+            float cap = Armful.is(s) ? ware == null ? 0 : ware.litres() : com.gigongibus.hungrycows.chop.Vessel.info(WoodPieceItem.piece(s)).litres();
+            com.gigongibus.hungrycows.chop.Vessel.with(s, new com.gigongibus.hungrycows.chop.Vessel.Liquid(liquid.kind(), Math.min(cap, liquid.litres())));
+        }
         if (tooHeavy(s) && !p.getAbilities().instabuild) return haul(p, e);
         for (Part a : e.body.parts) {                                  // листя, що ще трималось, осипається
             if (a.gone || !a.leaf) continue;
             Vector3d c = e.body.toWorld(a.c.x, a.c.y, a.c.z, new Vector3d());
             p.serverLevel().levelEvent(2001, BlockPos.containing(c.x, c.y, c.z), Block.getId(a.state));
         }
+        com.gigongibus.hungrycows.chop.Ponds.take(e.body);
         e.discard();
         took(p, s, e.blockPosition());
         return true;
@@ -336,6 +345,7 @@ public final class Carrying {
 
     /** Виріб з дерева: посудина, хоч порожня, хоч з водою чи землею */
     public static boolean ware(ItemStack s) {
+        if (Armful.is(s)) return Armful.ware(s) != null;
         if (!(s.getItem() instanceof WoodPieceItem)) return false;
         WoodPiece w = WoodPieceItem.piece(s);
         return w.garden != null || com.gigongibus.hungrycows.chop.Vessel.liquid(s) != null || com.gigongibus.hungrycows.chop.Vessel.product(w);
@@ -420,8 +430,9 @@ public final class Carrying {
         ServerLevel level = p.serverLevel();
         WoodBodyEntity e = body(level, s);
         Quaterniond q = new Quaterniond().rotateY(-Math.PI / 2 * Math.round(p.getYRot() / 90));
-        if (!p.isShiftKeyDown()) q.rotateX(Math.PI / 2);
-        q.mul(Armful.upright(s));
+        var ware = Armful.ware(s);
+        if (!p.isShiftKeyDown() && ware == null) q.rotateX(Math.PI / 2);
+        q.mul(ware == null ? Armful.upright(s) : ware.turn());              // посудина — завжди отвором догори
         RigidBody b = e.body;
         double half = 0;                                               // пів розміру поперек поверхні
         Vector3d n = q.transformInverse(new Vector3d(side.getStepX(), side.getStepY(), side.getStepZ()));
@@ -431,6 +442,7 @@ public final class Carrying {
             Vector3d mid = new Vector3d(at.x + side.getStepX() * (half + LAY_GAP), at.y + side.getStepY() * (half + LAY_GAP) + up, at.z + side.getStepZ() * (half + LAY_GAP));
             if (!PhysicsWorld.of(level).fits(e, mid, q, 0, SAMPLE)) continue;
             spawn(level, e, q, List.of(mid.add(com)), new Vector3d());
+            Ponds.add(e, Vessel.liquid(s));
             set(p, ItemStack.EMPTY);
             p.swing(InteractionHand.MAIN_HAND, true);
             level.playSound(null, at.x, at.y, at.z, ModSounds.KNOCK.get(), SoundSource.BLOCKS, 1F, 0.8F);

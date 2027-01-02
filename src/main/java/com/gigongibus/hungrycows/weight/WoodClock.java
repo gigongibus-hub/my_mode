@@ -12,6 +12,20 @@ import net.minecraftforge.server.ServerLifecycleHooks;
 public final class WoodClock extends SavedData {
     private static final String NAME = HungryCowsMod.MODID + "_wood_clock";
 
+    // ================= ДОЩ (Fij, 2.01: «реалістично») =================
+    // Міліметрів за ігрову годину (1000 тіків). Метеорологи (AMS): помірний дощ 2,6–7,6 мм/год, сильний — понад 7,6, злива — від 50. Котел самої гри під дощем
+    // наповнюється в середньому на ~2,8 мм за ігрову годину — теж помірний дощ.
+    public static final double RAIN_MM = 5;              // звичайний дощ
+    public static final double STORM_MM = 30;            // гроза
+
+    private double mm;
+
+    /** Скільки міліметрів дощу випало, відколи світ почато; −1 — у цьому вимірі дощу немає */
+    public static double rainMm(ServerLevel level) {
+        WoodClock c = level.dimension() == net.minecraft.world.level.Level.OVERWORLD ? get() : null;
+        return c == null ? -1 : c.mm;
+    }
+
     long time, sun, rain;
     boolean raining;
 
@@ -34,7 +48,7 @@ public final class WoodClock extends SavedData {
     private static void pass(WoodClock c, ServerLevel level, long ticks) {
         c.raining = level.isRaining();
         c.time += ticks;
-        if (c.raining) c.rain += ticks;
+        if (c.raining) { c.rain += ticks; c.mm += (level.isThundering() ? STORM_MM : RAIN_MM) * ticks / 1000; }
         else if (level.isDay()) c.sun += ticks;
     }
 
@@ -49,6 +63,7 @@ public final class WoodClock extends SavedData {
         c.time = t.getLong("Time");
         c.sun = t.getLong("Sun");
         c.rain = t.getLong("Rain");
+        c.mm = t.getDouble("Mm");
         return c;
     }
 
@@ -57,6 +72,7 @@ public final class WoodClock extends SavedData {
         t.putLong("Time", time);
         t.putLong("Sun", sun);
         t.putLong("Rain", rain);
+        t.putDouble("Mm", mm);
         return t;
     }
 }

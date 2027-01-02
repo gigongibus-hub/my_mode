@@ -175,7 +175,22 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         entityData.define(DATA_HOLDER, -1);
         entityData.define(DATA_DRAG, new CompoundTag());
         entityData.define(DATA_HINGE, new CompoundTag());
+        entityData.define(DATA_PONDS, new CompoundTag());
     }
+
+    private static final EntityDataAccessor<CompoundTag> DATA_PONDS = SynchedEntityData.defineId(WoodBodyEntity.class, EntityDataSerializers.COMPOUND_TAG);   // рідина у видовбаному
+    public double rainSeen = -1;                       // скільки міліметрів дощу вже враховано (`WoodClock.rainMm`)
+    public Object pondsSeen, clientPonds;              // гравцю: за якою звісткою пораховано воду; готова поверхня (`client/VesselRenderer`)
+
+    /** Рідина змінилась — показати гравцям */
+    public void syncPonds() {
+        CompoundTag t = new CompoundTag();
+        if (!body.ponds.isEmpty()) t.put("P", com.gigongibus.hungrycows.chop.Ponds.save(body.ponds));
+        if (!t.equals(entityData.get(DATA_PONDS))) entityData.set(DATA_PONDS, t);
+    }
+
+    /** Гравцю: рідина, як її назвав сервер */
+    public ListTag pondsTag() { return entityData.get(DATA_PONDS).getList("P", Tag.TAG_COMPOUND); }
 
     private void syncQ() {
         entityData.set(DATA_Q, new Quaternionf((float) body.q.x, (float) body.q.y, (float) body.q.z, (float) body.q.w));
@@ -283,6 +298,10 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         // зникла назавжди (стала блоками, розсипалась) — її нитки падають на землю; вивантаження чанка — ні
         if (!level().isClientSide && !ties.isEmpty() && getRemovalReason() != null && getRemovalReason().shouldDestroy()) Tether.dropAll(this);
         if (level() instanceof ServerLevel sl) {
+            if (getRemovalReason() != null && getRemovalReason().shouldDestroy()) for (var p : body.ponds) {      // згоріло, зламали — вода розлилась
+                Vector3d w = body.toWorld(p.mid.x, p.mid.y, p.mid.z, new Vector3d());
+                com.gigongibus.hungrycows.chop.Vessel.splash(sl, new Vec3(w.x, w.y, w.z), p.kind, p.litres);
+            }
             pressing.clear(sl, this);
             if (ropeHorse != null) {                                    // зникла — повідець падає; вивантажили — кінь поки вільний
                 if (getRemovalReason() != null && getRemovalReason().shouldDestroy()) Rope.untie(this, null);
@@ -296,6 +315,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
 
     @Override
     public void tick() {
+        if (!level().isClientSide && leaving == 0) com.gigongibus.hungrycows.chop.Ponds.tick(this);
         if (frozen && body.asleep) return;
         super.tick();
         if (level().isClientSide) {
@@ -1023,6 +1043,17 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
                 if (!placed && logPass) Block.popResource(level, BlockPos.containing(c.x, c.y, c.z), new ItemStack(st.getBlock()));
             }
         placedAt.forEach((p, cell) -> { if (p.snow != 0) SnowOnWood.lay(level, cell); });
+        // вода — у ті самі ямки, тепер уже купи
+        for (var pond : com.gigongibus.hungrycows.chop.Ponds.out(b)) {
+            Vector3d at = b.toWorld(pond.at.x, pond.at.y, pond.at.z, new Vector3d());
+            if (whole != null) for (int i = 0; i < b.parts.size(); i++) {
+                Part p = b.parts.get(i);
+                if (!p.gone && whole.cells[i] != null && p.contains(pond.at.x, pond.at.y, pond.at.z, 1e-4))
+                    at = whole.turn.transform(new Vector3d(pond.at).sub(BodyChop.cellOf(p)).sub(0.5, 0.5, 0.5)).add(whole.cells[i].getX() + 0.5, whole.cells[i].getY() + 0.5, whole.cells[i].getZ() + 0.5);
+            }
+            com.gigongibus.hungrycows.chop.Vessel.refill(level, new Vec3(at.x, at.y, at.z), pond.kind, pond.litres);
+        }
+        syncPonds();
         // Fij (25.12): листок, який ліг далеко від будь-якої колоди, не висить у повітрі — одразу осипається
         for (BlockPos p : com.gigongibus.hungrycows.fell.TreeShape.hanging(level, laid, java.util.Set.of()))
             level.destroyBlock(p, level.random.nextFloat() < PhysicsWorld.LEAF_DROP);
@@ -1205,13 +1236,15 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             return InteractionResult.CONSUME;
         }
         // більше половини блока в інвентар не влазить (Fij, 24.12) — у руки: присів + R
-        if (!player.getAbilities().instabuild) for (Part p : body.parts) if (!p.gone && p.kind == Part.PIECE && com.gigongibus.hungrycows.carry.Carrying.heavy(p.piece.fraction())) {
+        var liquid = com.gigongibus.hungrycows.chop.Ponds.all(body);
+        float more = liquid == null ? 0 : liquid.litres() / 1000;
+        if (!player.getAbilities().instabuild) for (Part p : body.parts) if (!p.gone && p.kind == Part.PIECE && com.gigongibus.hungrycows.carry.Carrying.heavy(p.piece.fraction() + more)) {
             com.gigongibus.hungrycows.carry.Carrying.creak((ServerLevel) level(), blockPosition());
             return InteractionResult.CONSUME;
         }
         for (Part p : body.parts) {
             if (p.gone || p.kind != Part.PIECE) continue;
-            ItemStack s = WoodPieceItem.of(p.piece);
+            ItemStack s = com.gigongibus.hungrycows.chop.Vessel.with(WoodPieceItem.of(p.piece), com.gigongibus.hungrycows.chop.Ponds.take(body));
             if (!player.getInventory().add(s)) player.drop(s, false);
         }
         level().playSound(null, blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.4F, 1.2F);
@@ -1263,6 +1296,7 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             BitSet g = BitSet.valueOf(entityData.get(DATA_GONE).getLongArray("G"));
             for (int i = 0; i < body.parts.size(); i++) body.parts.get(i).gone = g.get(i);
             body.boxDirty();
+            body.tanks = null;
             refreshDimensions();
         }
         if (DATA_SNOW.equals(key)) {
@@ -1346,6 +1380,8 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         }
         if (!ties.isEmpty()) tag.put("Ties", Tether.save(ties));
         tag.putInt("AsleepTicks", b.asleepTicks);
+        if (!b.ponds.isEmpty()) tag.put("Ponds", com.gigongibus.hungrycows.chop.Ponds.save(b.ponds));
+        tag.putDouble("RainSeen", rainSeen);
     }
 
     private static void putD(CompoundTag t, String k, double[] a) {
@@ -1405,6 +1441,12 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         b.asleepTicks = tag.getInt("AsleepTicks");
         b.recompute();
         body = b;
+        rainSeen = tag.contains("RainSeen") ? tag.getDouble("RainSeen") : -1;
+        if (tag.contains("Ponds")) {
+            b.ponds = com.gigongibus.hungrycows.chop.Ponds.load(tag.getList("Ponds", Tag.TAG_COMPOUND));
+            com.gigongibus.hungrycows.chop.Ponds.settle(b);
+            syncPonds();
+        }
         syncQ();
     }
 

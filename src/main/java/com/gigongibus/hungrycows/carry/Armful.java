@@ -63,7 +63,7 @@ public final class Armful {
     }
 
     /** До предмета main (найбільша частина) дописати всі частини тіла; осі — так, щоб найдовша була Y */
-    static ItemStack write(ItemStack main, RigidBody b) {
+    public static ItemStack write(ItemStack main, RigidBody b) {
         List<Part> l = wood(b);
         double[] x = box(l);
         int longest = 0;
@@ -91,6 +91,32 @@ public final class Armful {
         return l;
     }
 
+    /** Посудина з кількох частин (Fij, 2.01): тіло, поворот отвором догори (довший бік — уздовж Z), скільки літрів */
+    public record Ware(RigidBody body, Quaterniond turn, float litres) {}
+
+    private static final java.util.Map<ListTag, Ware> WARES = new com.google.common.collect.MapMaker().weakKeys().makeMap();
+
+    /** null — рідини не тримає */
+    public static Ware ware(ItemStack s) {
+        if (!is(s)) return null;
+        Ware w = WARES.computeIfAbsent(s.getTag().getList(KEY, Tag.TAG_COMPOUND), k -> {
+            RigidBody b = new RigidBody();
+            b.parts.addAll(parts(s, null));
+            b.recompute();
+            net.minecraft.core.Direction best = net.minecraft.core.Direction.UP;
+            float most = 0;
+            double vol = 0;
+            for (Part p : b.parts) vol += 8 * p.hx * p.hy * p.hz;
+            for (var d : net.minecraft.core.Direction.values()) { float l = com.gigongibus.hungrycows.chop.Ponds.capacity(b, d); if (l > most + 0.01F) { most = l; best = d; } }
+            Quaterniond q = new Quaterniond().rotationTo(new Vector3d(best.getStepX(), best.getStepY(), best.getStepZ()), new Vector3d(0, 1, 0));
+            double[] x = box(b.parts);
+            Vector3d size = q.transform(new Vector3d(x[3] - x[0], x[4] - x[1], x[5] - x[2])).absolute();
+            if (size.x > size.z + 0.1) q.premul(new Quaterniond().rotateY(Math.PI / 2));
+            return new Ware(b, q, most >= com.gigongibus.hungrycows.chop.Vessel.PRODUCT_FROM * vol * 1000 ? most : 0);
+        });
+        return w.litres > 0 ? w : null;
+    }
+
     /** Поворот, що ставить найдовший бік уздовж Y (як волокна звичайної колоди-предмета) */
     public static Quaterniond upright(ItemStack s) {
         int a = s.getTag().getByte("HcAxis");
@@ -100,7 +126,7 @@ public final class Armful {
     public static double kg(ItemStack s) {
         double k = 0;
         for (Tag t : s.getTag().getList(KEY, Tag.TAG_COMPOUND)) k += ((CompoundTag) t).getDouble("M") * WoodWeight.UNIT;
-        return k;
+        return k + com.gigongibus.hungrycows.chop.Vessel.litres(s);
     }
 
     static float fraction(ItemStack s) {
@@ -109,6 +135,6 @@ public final class Armful {
             CompoundTag c = (CompoundTag) t;
             v += 8 * c.getDouble("HX") * c.getDouble("HY") * c.getDouble("HZ");
         }
-        return (float) v;
+        return (float) v + com.gigongibus.hungrycows.chop.Vessel.litres(s) / 1000;
     }
 }

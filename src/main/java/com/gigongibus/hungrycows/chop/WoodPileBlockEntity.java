@@ -24,6 +24,7 @@ public class WoodPileBlockEntity extends BlockEntity {
     private int strings;
     /** Рідина в цій купі (`Vessel`); клітинки — від кутка блока */
     public final List<Basin.Pool> pools = new ArrayList<>();
+    public double rainSeen = -1;                          // скільки міліметрів дощу вже враховано (`WoodClock.rainMm`)
     public static final int STRINGS_TO_TIE = 2;          // потрібно ниток, щоб перев'язати
 
     public WoodPileBlockEntity(BlockPos pos, BlockState state) {
@@ -434,6 +435,7 @@ public class WoodPileBlockEntity extends BlockEntity {
         for (WoodPiece p : pieces) l.add(p.save());
         tag.put("Pieces", l);
         if (strings > 0) tag.putInt("Strings", strings);
+        tag.putDouble("RainSeen", rainSeen);
         if (!pools.isEmpty()) tag.put("Pools", Vessel.save(pools));
         if (snow()) tag.putIntArray("Snowy", java.util.stream.IntStream.range(0, pieces.size()).filter(i -> pieces.get(i).snow).toArray());
     }
@@ -465,6 +467,7 @@ public class WoodPileBlockEntity extends BlockEntity {
             pieces.add(p);
         }
         strings = tag.getInt("Strings");
+        rainSeen = tag.contains("RainSeen") ? tag.getDouble("RainSeen") : -1;
         pools.clear();
         pools.addAll(Vessel.load(tag.getList("Pools", Tag.TAG_COMPOUND)));
         for (int i : tag.getIntArray("Snowy")) if (i >= 0 && i < pieces.size()) pieces.get(i).snow = true;

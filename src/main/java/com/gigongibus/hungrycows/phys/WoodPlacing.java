@@ -91,6 +91,7 @@ public final class WoodPlacing {
         var full = com.gigongibus.hungrycows.chop.Vessel.liquid(stack);
         p.upright = full != null || p.garden != null || !neat && com.gigongibus.hungrycows.chop.Vessel.product(p);      // посудина — отвором догори
         placedIn = null;
+        placedBody = null;
         Target t = target(level, player, hit);
         Vector3d at;
         if (t != null) at = neat || t.pile == null ? beside(level, player, p, t) : ontoPile(level, player, p, t);
@@ -99,7 +100,7 @@ public final class WoodPlacing {
         if (at == null) return false;
         if (p.garden != null && placedIn == null) com.gigongibus.hungrycows.chop.Garden.drop(level, BlockPos.containing(at.x, at.y, at.z), p);
         if (full != null && placedIn != null) com.gigongibus.hungrycows.chop.Vessel.put(placedIn, placed, full);
-        else if (full != null) com.gigongibus.hungrycows.chop.Vessel.splash(level, new Vec3(at.x, at.y, at.z), full.kind(), full.litres());
+        else if (full != null && placedBody != null) com.gigongibus.hungrycows.chop.Ponds.add(placedBody, full);
         level.playSound(null, at.x, at.y, at.z, com.gigongibus.hungrycows.ModSounds.KNOCK.get(), SoundSource.BLOCKS, 1F, neat ? 0.9F : 0.8F + level.random.nextFloat() * 0.2F);
         if (!player.getAbilities().instabuild) stack.split(1);
         return true;
@@ -107,6 +108,7 @@ public final class WoodPlacing {
 
     private static WoodPileBlockEntity placedIn;             // куди щойно поклав купою (лише сервер)
     private static WoodPiece placed;
+    private static WoodBodyEntity placedBody;                // … чи фізичним тілом
 
     /** Шматок під прицілом: фізичний, якщо він ближче за блок, інакше — той, що в купі */
     private static Target target(ServerLevel level, Player player, BlockHitResult hit) {
@@ -412,6 +414,7 @@ public final class WoodPlacing {
         if (world.standsFirm(e)) b.asleep = b.landed = true;
         e.setPos(b.pos.x, b.pos.y, b.pos.z);
         level.addFreshEntity(e);
+        placedBody = e;
         world.clearPlants(e);
         return at;
     }

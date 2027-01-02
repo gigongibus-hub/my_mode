@@ -484,7 +484,7 @@ public final class PhysicsWorld {
                 active.add(e);
                 continue;
             }
-            if (water(b) && (b.asleep && flowing(b))) b.asleep = false;          // течія несе — не спить
+            if (water(e) && (b.asleep && flowing(b))) b.asleep = false;          // течія несе — не спить
             if (b.asleep && (time + e.getId()) % SUPPORT_CHECK == 0 && !supported(b)) {
                 b.asleep = false;
                 if (DEBUG_WAKE) com.mojang.logging.LogUtils.getLogger().info("[фізика] тіло {} розбуджено: без опори", e.getId());
@@ -580,7 +580,8 @@ public final class PhysicsWorld {
     /**
      * Скільки кожного бруска у воді й куди там тече вода (раз на тік). Повертає true, якщо тіло хоч трохи у воді.
      */
-    boolean water(RigidBody b) {
+    boolean water(WoodBodyEntity e) {
+        RigidBody b = e.body;
         boolean any = false;
         Vector3d c = new Vector3d();
         BlockPos.MutableBlockPos bp = new BlockPos.MutableBlockPos();
@@ -612,6 +613,7 @@ public final class PhysicsWorld {
             p.wet = Math.min(1, (surface - bottom) / Math.max(1e-3, top - bottom));
             any = true;
         }
+        b.sunk = any ? com.gigongibus.hungrycows.chop.Ponds.sunk(e) : List.of();          // видовбане тримається на воді, як човен
         b.inWater = any;
         return any;
     }
@@ -630,6 +632,7 @@ public final class PhysicsWorld {
             b.impulse(j, c, cw);
             wetMass += p.wet * p.mass;
         }
+        for (var p : b.sunk) b.impulse(new Vector3d(0, p.mass() * GRAVITY * dt, 0), b.toWorld(p.at.x, p.at.y, p.at.z, c), cw);
         if (wetMass > 0) b.w.mul(Math.max(0, 1 - WATER_SPIN_DRAG * wetMass / b.mass * dt));
     }
 
@@ -643,6 +646,7 @@ public final class PhysicsWorld {
         if (b.inWater) {                                          // пливе — вода тримає
             double lift = 0;
             for (Part p : b.parts) if (!p.gone) lift += p.wet * p.water();
+            for (var p : b.sunk) lift += p.mass();
             if (lift >= b.mass * 0.95) return true;
         }
         List<Contact> cs = new ArrayList<>();

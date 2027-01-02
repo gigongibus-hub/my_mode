@@ -35,7 +35,7 @@ import java.util.Map;
 @PrefixGameTestTemplate(false)
 public class HungryCowHollowTests {
     /** Товстий стовбур уздовж осі a: len цілих колод і короткий кусок extra на початку (from) чи в кінці; видовбаний з боку open */
-    private static WoodBodyEntity trunk(GameTestHelper h, Direction.Axis a, int len, int extra, boolean from, Direction open, Vec3 at) {
+    static WoodBodyEntity trunk(GameTestHelper h, Direction.Axis a, int len, int extra, boolean from, Direction open, Vec3 at) {
         RigidBody b = new RigidBody();
         for (int i = 0; i < len + (extra > 0 ? 1 : 0); i++) for (int u = 0; u < 2; u++) for (int v = 0; v < 2; v++) {
             boolean small = extra > 0 && i == (from ? 0 : len);

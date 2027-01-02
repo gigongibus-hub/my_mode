@@ -71,12 +71,14 @@ public final class BodyBlocks {
     }
 
     /** Чи стоїть фізичне дерево між оком і місцем, куди клацнув (частина, в якій саме око, — ні: гравець у кроні) */
-    public static boolean between(Level level, Vec3 eye, Vec3 to) {
+    public static boolean between(Level level, Vec3 eye, Vec3 to) { return between(level, eye, to, null); }
+
+    public static boolean between(Level level, Vec3 eye, Vec3 to, WoodBodyEntity skip) {
         double len = eye.distanceTo(to) - MARGIN;
         if (len <= 0) return false;
         Vec3 look = to.subtract(eye).normalize();
         for (WoodBodyEntity e : BodyCollision.near(level, new AABB(eye, to))) {
-            if (e.left()) continue;
+            if (e.left() || e == skip) continue;
             Vector3d o = e.body.toLocal(new Vector3d(eye.x, eye.y, eye.z), new Vector3d());
             Vector3d d = e.body.rot.transformTranspose(new Vector3d(look.x, look.y, look.z));
             for (Part p : e.body.hard()) {

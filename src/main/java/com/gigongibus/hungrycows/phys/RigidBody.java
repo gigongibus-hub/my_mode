@@ -1,5 +1,6 @@
 package com.gigongibus.hungrycows.phys;
 
+import com.gigongibus.hungrycows.chop.Ponds;
 import org.joml.Matrix3d;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
@@ -77,6 +78,16 @@ public final class RigidBody {
 
     // ---------- маса, інерція, зв'язки ----------
 
+    // рідина у видовбаному (`chop/Ponds`, Fij, 2.01)
+    public List<com.gigongibus.hungrycows.chop.Ponds.Pond> ponds = new ArrayList<>();
+    public List<com.gigongibus.hungrycows.chop.Ponds.Tank> tanks, settled;       // порожнини (null — перерахувати); за яких і якого нахилу вода вже знайшла рівень
+    public com.gigongibus.hungrycows.chop.Basin.Slope slope;
+    public long settledAt, settleCost;                 // коли й за скільки наносекунд пораховано
+    List<com.gigongibus.hungrycows.chop.Ponds.Pond> sunk = List.of();            // що витісняє порожнина на воді
+    public float spilled;                              // витекло, ще не показано бризками
+    public String spilledKind;
+    public Vector3d spilledAt;
+
     private List<Part> hard;
     private int hardParts;
 
@@ -98,6 +109,7 @@ public final class RigidBody {
 
     public void recompute() {
         hard = null;
+        tanks = null;
         grain = -1;
         dirty = false;
         weigh();
@@ -108,7 +120,7 @@ public final class RigidBody {
     }
 
     /** Лише вага, її середина й інерція (деревина підсохла чи намокла) */
-    void weigh() {
+    public void weigh() {
         box = null;
         mass = 0;
         leafMass = 0;
@@ -120,6 +132,7 @@ public final class RigidBody {
             com.fma(p.mass, p.c);
         }
         if (mass <= 1e-9) { invMass = 0; return; }
+        for (var p : ponds) { mass += p.mass(); com.fma(p.mass(), p.mid); }
         com.div(mass);
         invMass = 1 / mass;
         double xx = 0, yy = 0, zz = 0, xy = 0, xz = 0, yz = 0;
@@ -134,6 +147,15 @@ public final class RigidBody {
             xz -= m * dx * dz;
             yz -= m * dy * dz;
             radius = Math.max(radius, Math.sqrt(dx * dx + dy * dy + dz * dz) + Math.sqrt(p.hx * p.hx + p.hy * p.hy + p.hz * p.hz));
+        }
+        for (var p : ponds) {
+            double m = p.mass(), dx = p.mid.x - com.x, dy = p.mid.y - com.y, dz = p.mid.z - com.z;
+            xx += m * (dy * dy + dz * dz);
+            yy += m * (dx * dx + dz * dz);
+            zz += m * (dx * dx + dy * dy);
+            xy -= m * dx * dy;
+            xz -= m * dx * dz;
+            yz -= m * dy * dz;
         }
         iLocal.set(xx, xy, xz, xy, yy, yz, xz, yz, zz);
         iLocalInv.set(iLocal).invert();
@@ -347,6 +369,9 @@ public final class RigidBody {
         Vector3d nc = b.comWorld(new Vector3d());
         b.v.set(v).add(new Vector3d(w).cross(new Vector3d(nc).sub(oldCom)));
         recompute();
+        Ponds.share(this, List.of(this, b));
+        b.weigh();
+        weigh();
         Vector3d mc = comWorld(new Vector3d());
         v.add(new Vector3d(w).cross(new Vector3d(mc).sub(oldCom)));
         return b;

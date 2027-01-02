@@ -160,7 +160,7 @@ public final class Vessel {
     public record Liquid(String kind, float litres) {}
 
     public static Liquid liquid(ItemStack s) {
-        if (!(s.getItem() instanceof WoodPieceItem) || s.getTag() == null || !s.getTag().contains("Liquid")) return null;
+        if (!(s.getItem() instanceof WoodPieceItem) && !com.gigongibus.hungrycows.carry.Armful.is(s) || s.getTag() == null || !s.getTag().contains("Liquid")) return null;
         CompoundTag t = s.getTag().getCompound("Liquid");
         return new Liquid(t.getString("Kind"), t.getFloat("L"));
     }
@@ -499,6 +499,104 @@ public final class Vessel {
         if (!p.getAbilities().instabuild) p.setItemInHand(hand, bucketOf(new Liquid(l.kind, rest)));
         sound(level, pos, SoundEvents.BUCKET_EMPTY);
         return InteractionResult.CONSUME;
+    }
+
+    /** Вода фізичного дерева, що лягло купою: у ту саму ямку; не влізло — поруч, решта — бризками */
+    public static void refill(ServerLevel level, Vec3 at, String kind, float litres) {
+        BlockPos b = BlockPos.containing(at);
+        List<BlockPos> tries = new ArrayList<>(List.of(b));
+        for (Direction d : Direction.values()) tries.add(b.relative(d));
+        for (BlockPos p : tries) {
+            if (!(level.getBlockEntity(p) instanceof WoodPileBlockEntity be)) continue;
+            for (WoodPiece w : List.copyOf(be.pieces())) {
+                if (w.dug == null || litres < Basin.EPS) continue;
+                World s = new World(level, p, be, w);
+                int c = Basin.cell((int) Math.floor((at.x - p.getX()) * 16), (int) Math.floor((at.y - p.getY()) * 16), (int) Math.floor((at.z - p.getZ()) * 16));
+                litres = p.equals(b) && s.at(c, c) == Basin.AIR && Basin.descend(s, c) >= 0 ? Basin.pour(s, c, kind, litres, false) : pourAll(s, tops(w, w.x, w.y, w.z), kind, litres);
+                s.show();
+            }
+        }
+        if (litres > 0.1F) splash(level, at, kind, litres);
+    }
+
+    // ---------- дощ (Fij, 2.01: «у всі можливі ємності набирається вода з дощу») ----------
+
+    /** Раз на кілька секунд: скільки випало на кожен стовпчик 1 × 1 піксель, стікає туди, куди стікало б насправді */
+    static void rain(ServerLevel level, BlockPos pos, WoodPileBlockEntity be) {
+        if (Math.floorMod(level.getGameTime() + pos.asLong(), Ponds.RAIN_EVERY) != 0) return;
+        double now = com.gigongibus.hungrycows.weight.WoodClock.rainMm(level), mm = now - be.rainSeen;
+        if (be.rainSeen < 0 || mm < 0) { be.rainSeen = now; be.setChanged(); return; }
+        if (mm < Ponds.RAIN_STEP) return;
+        be.rainSeen = now;
+        be.setChanged();
+        if (be.pieces().stream().noneMatch(w -> w.dug != null)) return;
+        Ponds.Shade sky = new Ponds.Shade(level, pos.getX(), pos.getY() + 1, pos.getZ(), null);
+        if (!sky.open) return;
+        Map<WoodPiece, IntArrayList> on = new java.util.LinkedHashMap<>();
+        for (int z = 0; z < 16; z++) for (int x = 0; x < 16; x++) {
+            down:
+            for (int y = 15; y >= 0; y--) for (WoodPiece w : be.pieces()) {
+                boolean soil = w.garden != null && w.garden.soil(x - w.x, y - w.y, z - w.z);
+                if (!soil && !w.wood(x - w.x, y - w.y, z - w.z)) { if (w.dug != null && y == 0 && w.y == 0 && hollow(w, x, z)) { drop(on, sky, pos, w, x, 0, z); break down; } continue; }
+                if (!soil && w.dug != null && y < 15) drop(on, sky, pos, w, x, y + 1, z);
+                break down;
+            }
+        }
+        on.forEach((w, starts) -> {
+            World s = new World(level, pos, be, w);
+            for (var e : Basin.drops(s, starts).int2IntEntrySet()) {
+                float l = Ponds.fallen(level, mm, e.getIntValue());
+                if (l > 0) Basin.pour(s, e.getIntKey(), WATER, l, false);      // повна — стікає через край
+            }
+            s.show();
+        });
+    }
+
+    private static boolean hollow(WoodPiece w, int x, int z) { return x >= w.x && x < w.x + w.sx && z >= w.z && z < w.z + w.sz; }
+
+    private static void drop(Map<WoodPiece, IntArrayList> on, Ponds.Shade sky, BlockPos pos, WoodPiece w, int x, int y, int z) {
+        if (!sky.over(pos.getX() + (x + 0.5) / 16, pos.getY() + 1, pos.getZ() + (z + 0.5) / 16)) on.computeIfAbsent(w, u -> new IntArrayList()).add(Basin.cell(x, y, z));
+    }
+
+    // ---------- криве, фізичне дерево ----------
+
+    /** Гравець клацнув відром чи повною посудиною по видовбаному фізичному дереву: посудина тіла й клітинка — за його поглядом (`client/VesselClient`) */
+    public static void body(net.minecraft.server.level.ServerPlayer p, com.gigongibus.hungrycows.phys.WoodBodyEntity e, int tank, int cell, InteractionHand hand) {
+        if (p.isSpectator() || Carrying.busy(p) || e.isRemoved() || e.left() || e.getBoundingBox().inflate(p.getBlockReach() + 1).contains(p.getEyePosition()) == false
+                || !p.serverLevel().mayInteract(p, e.blockPosition())) return;
+        ItemStack s = p.getItemInHand(hand);
+        boolean wood = s.getItem() instanceof WoodPieceItem;
+        Liquid l = wood ? liquid(s) : inBucket(s);
+        if (l == null && !s.is(Items.BUCKET)) return;
+        Ponds.Tank t = Ponds.begin(e, tank);
+        int at = t == null ? -1 : Ponds.sink(t, cell);
+        if (at < 0) return;
+        ServerLevel level = p.serverLevel();
+        BlockPos pos = e.blockPosition();
+        if (l == null) {
+            Basin.Pool pool = Basin.poolAt(t, at);
+            if (pool == null) return;
+            float got = Math.min(BUCKET, pool.litres);
+            if (Math.round(got * 100 / BUCKET) < 1) return;
+            t.remove(pool);
+            Basin.pour(t, pool.cell, pool.kind, pool.litres - got, false);
+            p.setItemInHand(hand, ItemUtils.createFilledResult(s, p, bucketOf(new Liquid(pool.kind, got))));
+            sound(level, pos, water(pool.kind) ? SoundEvents.BUCKET_FILL : SoundEvents.COW_MILK);
+        } else {
+            float some = Math.min(BUCKET, l.litres), rest = Basin.pour(t, at, l.kind, some, true);
+            if (rest > some - Basin.EPS) return;                        // повна або там інше
+            if (!p.getAbilities().instabuild) {
+                if (wood) hold(p, hand, s, new Liquid(l.kind, l.litres - some + rest));
+                else p.setItemInHand(hand, bucketOf(new Liquid(l.kind, rest)));
+            }
+            sound(level, pos, SoundEvents.BUCKET_EMPTY);
+        }
+        Ponds.done(e);
+    }
+
+    /** Чи може цей предмет налити в посудину чи зачерпнути з неї */
+    public static boolean pours(ItemStack s, boolean sneaking) {
+        return s.is(Items.BUCKET) || inBucket(s) != null || s.getItem() instanceof WoodPieceItem && !sneaking && liquid(s) != null;
     }
 
     private static void sound(Level level, BlockPos pos, SoundEvent s) { level.playSound(null, pos, s, SoundSource.BLOCKS, 1, 1); }

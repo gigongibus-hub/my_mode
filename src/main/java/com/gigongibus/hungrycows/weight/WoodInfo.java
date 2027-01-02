@@ -78,7 +78,7 @@ public final class WoodInfo {
         if (best != null) {
             best.air();
             Part a = best.body.parts.get(part);
-            Component one = text(a.mass * WoodWeight.UNIT, a.moist() == null ? 1 : a.moist().wet());
+            Component one = text((best.body.alive() < 2 ? best.body.mass : a.mass) * WoodWeight.UNIT, a.moist() == null ? 1 : a.moist().wet());
             return best.body.alive() < 2 ? one : Component.translatable("info.hungrycows.wood.whole", one, Math.round(best.body.mass * WoodWeight.UNIT));
         }
         if (!(hit instanceof BlockHitResult bh) || hit.getType() == HitResult.Type.MISS) return Component.empty();

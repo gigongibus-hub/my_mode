@@ -154,11 +154,13 @@ public final class CarryClient {
     /** Колода серединою в точці, волокнами впоперек погляду; посудина — отвором догори (Fij, 2.01: «горщики беруться боком»). flip — у моделі гравця «вгору» донизу */
     private static void draw(ItemStack s, PoseStack pose, MultiBufferSource buf, int light, LivingEntity who, float size, boolean flip) {
         pose.scale(size, size, size);
-        boolean ware = !com.gigongibus.hungrycows.carry.Armful.is(s) && Carrying.ware(s);
+        var big = com.gigongibus.hungrycows.carry.Armful.ware(s);
+        boolean ware = big != null || Carrying.ware(s);
         if (!ware) pose.mulPose(Axis.ZP.rotationDegrees(90));
         else if (flip) pose.mulPose(Axis.ZP.rotationDegrees(180));
         if (com.gigongibus.hungrycows.carry.Armful.is(s)) {                     // довша за блок: усі частини на своїх місцях
-            pose.mulPose(new org.joml.Quaternionf(com.gigongibus.hungrycows.carry.Armful.upright(s)));
+            if (big != null) pose.mulPose(Axis.YP.rotationDegrees(90));                            // довшим боком упоперек
+            pose.mulPose(new org.joml.Quaternionf(big != null ? big.turn() : com.gigongibus.hungrycows.carry.Armful.upright(s)));
             for (var p : com.gigongibus.hungrycows.carry.Armful.parts(s, who.level())) {
                 pose.pushPose();
                 if (p.piece == null) {
@@ -170,6 +172,7 @@ public final class CarryClient {
                 }
                 pose.popPose();
             }
+            if (big != null) VesselRenderer.drawHeld(s, big, pose, buf, light);
             return;
         }
         Minecraft.getInstance().getItemRenderer().renderStatic(who, s, ItemDisplayContext.NONE, false, pose, buf, who.level(), light,

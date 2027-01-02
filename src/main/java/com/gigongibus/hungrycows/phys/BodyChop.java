@@ -404,6 +404,7 @@ public final class BodyChop {
             fresh.add(ne);
         }
         if (index < 0) fresh.stream().max(java.util.Comparator.comparingDouble(f -> f.body.mass)).ifPresent(f -> f.parted = e.parted);
+        com.gigongibus.hungrycows.chop.Ponds.share(old, fresh.stream().map(f -> f.body).toList());      // вода — в ту частину, де її порожнина
         Tether.reattach(level, e, fresh);                                    // нитки — на ту частину, де був вузол
         e.discard();
     }

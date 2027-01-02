@@ -82,10 +82,12 @@ public class WoodPileBlock extends BaseEntityBlock {
         for (WoodPiece p : pieces) all += p.fraction();
         if (be.tied() && !com.gigongibus.hungrycows.carry.Carrying.heavy(all)) { level.destroyBlock(pos, true); return; }      // легка в'язанка — цілою
         int strings = be.strings();
+        List<Vessel.Liquid> wet = new ArrayList<>();
+        for (WoodPiece p : pieces) wet.add(Vessel.take(be, p));
         level.removeBlock(pos, false);
         if (strings > 0) popResource(level, pos, new ItemStack(Items.STRING, strings));
-        for (WoodPiece p : pieces)
-            com.gigongibus.hungrycows.phys.WoodBodyEntity.spawnPiece(level, p, new org.joml.Vector3d(pos.getX(), pos.getY(), pos.getZ()), new org.joml.Vector3d(), new org.joml.Vector3d());
+        for (int i = 0; i < pieces.size(); i++)
+            Ponds.add(com.gigongibus.hungrycows.phys.WoodBodyEntity.spawnPiece(level, pieces.get(i), new org.joml.Vector3d(pos.getX(), pos.getY(), pos.getZ()), new org.joml.Vector3d(), new org.joml.Vector3d()), wet.get(i));
     }
 
     @Override
@@ -165,6 +167,7 @@ public class WoodPileBlock extends BaseEntityBlock {
                 (l, p, s, be) -> {
                     com.gigongibus.hungrycows.phys.SnowOnWood.pile((net.minecraft.server.level.ServerLevel) l, p, be);
                     Garden.tick((net.minecraft.server.level.ServerLevel) l, p, be);
+                    Vessel.rain((net.minecraft.server.level.ServerLevel) l, p, be);
                     com.gigongibus.hungrycows.phys.Burning.pile((net.minecraft.server.level.ServerLevel) l, p, be);
                 });
     }

@@ -85,14 +85,15 @@ public final class Turning {
             int[] hit = Chopping.pick(pile.pieces(), pos, p.getEyePosition(), p.getLookAngle());
             if (hit == null || pile.pieces().get(hit[0]).garden != null) return null;      // із землею не крутять — висиплеться
             if (Giant.joined(level, pos, pile.pieces().get(hit[0]))) {      // товстий стовбур — одне дерево: береться весь
-                if (com.gigongibus.hungrycows.chop.Vessel.resting(pile, pile.pieces().get(hit[0])) > 0) return null;
                 return Giant.raise(level, pos, pile.pieces().get(hit[0]));
             }
             pile.air();
+            var liquid = com.gigongibus.hungrycows.chop.Vessel.take(pile, pile.pieces().get(hit[0]));
             WoodPiece w = pile.pieces().remove(hit[0]);
             if (pile.pieces().isEmpty()) level.removeBlock(pos, false);
             else pile.changed();
             e = WoodBodyEntity.spawnPiece(level, w, new Vector3d(pos.getX(), pos.getY(), pos.getZ()), new Vector3d(), new Vector3d());
+            com.gigongibus.hungrycows.chop.Ponds.add(e, liquid);
         } else {
             boolean fallen = FallenLogs.get(level).isFallen(level, pos);
             if (!freeLog(level, pos) && (!fallen || !p.getMainHandItem().isEmpty())) return null;

@@ -236,6 +236,12 @@ public final class Physics {
         List<BlockPos> piles = new ArrayList<>();
         for (BlockPos p : logs) if (level.getBlockEntity(p) instanceof com.gigongibus.hungrycows.chop.WoodPileBlockEntity) piles.add(p);
         RigidBody b = bodyOf(level, logs, leaves, o);
+        for (BlockPos p : piles) {                                            // вода — разом із деревом
+            var pile = (com.gigongibus.hungrycows.chop.WoodPileBlockEntity) level.getBlockEntity(p);
+            for (var q : pile.pools) b.ponds.add(new com.gigongibus.hungrycows.chop.Ponds.Pond(new Vector3d(p.getX() - o.getX() + (com.gigongibus.hungrycows.chop.Basin.x(q.cell) + 0.5) / 16,
+                    p.getY() - o.getY() + (com.gigongibus.hungrycows.chop.Basin.y(q.cell) + 0.5) / 16, p.getZ() - o.getZ() + (com.gigongibus.hungrycows.chop.Basin.z(q.cell) + 0.5) / 16), q.kind, q.litres));
+            pile.pools.clear();
+        }
         WholeLogs.join(b);
         boolean whole = false;
         for (Part p : b.parts) whole |= p.kind == Part.BLOCK && !p.leaf;

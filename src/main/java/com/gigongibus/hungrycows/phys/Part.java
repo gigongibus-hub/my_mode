@@ -177,7 +177,7 @@ public final class Part {
 
     public static Part load(CompoundTag t, Level level) {
         byte k = t.getByte("K");
-        BlockState s = t.contains("S") ? NbtUtils.readBlockState(level.holderLookup(Registries.BLOCK), t.getCompound("S")) : null;
+        BlockState s = t.contains("S") ? NbtUtils.readBlockState(level == null ? net.minecraft.core.registries.BuiltInRegistries.BLOCK.asLookup() : level.holderLookup(Registries.BLOCK), t.getCompound("S")) : null;
         WoodPiece p = t.contains("P") ? WoodPiece.load(t.getCompound("P")) : null;
         Part part = new Part(k, s, p, new Vector3d(t.getDouble("X"), t.getDouble("Y"), t.getDouble("Z")),
                 t.getDouble("HX"), t.getDouble("HY"), t.getDouble("HZ"), t.getDouble("M"), t.getBoolean("L"));

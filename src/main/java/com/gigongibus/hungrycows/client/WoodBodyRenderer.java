@@ -55,6 +55,7 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
             WoodMesh.draw(e, shade.stamp, q, pose, (own, b) -> parts(e, q, origin, cells, axes, whole, gl, own, b, shade, new ArrayList<>()));
             seams(e, q, origin, pose, buf, cuts);
         } else parts(e, q, origin, cells, axes, whole, gl, pose, cells.length == 0 ? TreeFall.shape(e, q, pose, buf) : buf, shade, cuts);   // у падінні стовбур гнеться
+        if (cells.length == 0) VesselRenderer.draw(e, q, origin, pose, buf);
         if (cells.length == 0) Flames.draw(e, q, pose, buf);
         pose.popPose();
         for (Runnable r : cuts) r.run();
