@@ -1,31 +1,34 @@
-"""Торець товстого стовбура 2×2 (Fij, 2.01.2027: «не 4 різні стовпи, а один великий»): 32×32, пікселі такі ж дрібні, як у грі; кільця — одні на весь зріз."""
-import math, os, random
+"""Торець товстого стовбура 2×2, 32×32 (Fij, 2.01.2027: «просто копію маленького бревна», без зайвих точок): ті самі рівні квадратні
+кільця й ті самі відтінки, що в торця колоди гри, пікселі такі ж дрібні — лише кілець більше.
+Запуск: python3 tools/make_big_log_textures.py <тека з spruce_log_top.png, stripped_spruce_log_top.png, dark_oak_…>"""
+import os, sys
 from PIL import Image
 OUT = 'src/main/resources/assets/hungrycows/textures/block/big_log'
 os.makedirs(OUT, exist_ok=True)
 N = 32
-# (кора, обтесаний край, світле кільце, темне кільце) — по кілька відтінків
-TREES = {
-    'spruce': ([(85, 58, 31)] * 4 + [(68, 51, 33)] * 2 + [(90, 68, 36)], [(70, 58, 32), (66, 54, 29), (69, 57, 32)],
-               [(122, 90, 52), (130, 97, 58), (130, 97, 58), (136, 101, 57)], [(97, 75, 46), (97, 75, 46), (112, 82, 46), (90, 68, 36)]),
-    'dark_oak': ([(63, 49, 29)] * 3 + [(74, 56, 30)] * 2 + [(51, 39, 21), (41, 32, 17)], [(53, 43, 28), (51, 41, 26), (56, 45, 29)],
-                 [(73, 47, 23), (79, 50, 24), (79, 50, 24), (83, 56, 26)], [(58, 36, 17), (58, 36, 17), (62, 41, 18), (48, 30, 14)]),
-}
-# від кори до серця: 0 — край, 1 — світле, 2 — темне; нерівні проміжки, як у справжнього старого дерева
-RINGS = [0, 1, 1, 2, 1, 1, 2, 1, 2, 1, 1, 2, 1, 2, 1, 2]
-for name, (bark, bare, light, dark) in TREES.items():
-    for kind, edge in (('_top', bark), ('_bare_top', bare)):
-        random.seed(5)
+# котре кільце колоди гри (0 — кора … 7 — серце) стоїть на кожному кільці великого зрізу, від кори до серця
+RINGS = [0, 1, 2, 3, 4, 2, 3, 4, 2, 3, 4, 5, 6, 5, 6, 7]
+
+
+def ring(im, v):
+    """Відтінки кільця v колоди гри, за порядком уздовж чотирьох боків"""
+    a, b = v, 15 - v
+    return [im.getpixel(q) for q in [(x, a) for x in range(a, b)] + [(b, y) for y in range(a, b)] + [(x, b) for x in range(b, a, -1)] + [(a, y) for y in range(b, a, -1)]]
+
+
+for name in ('spruce', 'dark_oak'):
+    for src, kind in ((f'{name}_log_top', '_top'), (f'stripped_{name}_log_top', '_bare_top')):
+        small = Image.open(os.path.join(sys.argv[1], src + '.png')).convert('RGB')
         im = Image.new('RGB', (N, N))
-        for y in range(N):
-            for x in range(N):
-                dx, dy = abs(x - 15.5), abs(y - 15.5)
-                square = max(dx, dy)
-                k = min(1, (15.5 - square) / 5)                     # край квадратний, далі до серця кільця кругліші
-                p = 8 - 5 * k
-                r = (dx ** p + dy ** p) ** (1 / p) if square else 0
-                r = square if square > 14 else min(14.5, r * (1 - 0.06 * k))
-                wob = 0.35 * math.sin(3 * math.atan2(y - 15.5, x - 15.5) + 1) * k
-                ring = RINGS[max(0, min(15, int(15.5 - r + wob + 0.5)))] if square < 15 else 0
-                im.putpixel((x, y), random.choice(edge if ring == 0 else light if ring == 1 else dark))
+        for r, v in enumerate(RINGS):
+            tones = ring(small, v)
+            if v:
+                tones.sort(key=sum)
+                # кільце — його звичайний відтінок; трохи темніші й світліші лежать рисками, а не поодинокими точками
+                mid = max(set(tones), key=tones.count)
+                other = [t for t in tones if t != mid and abs(sum(t) - sum(mid)) < 32] or [mid]
+            a, b = r, N - 1 - r
+            way = [(x, a) for x in range(a, b)] + [(b, y) for y in range(a, b)] + [(x, b) for x in range(b, a, -1)] + [(a, y) for y in range(b, a, -1)]
+            for i, q in enumerate(way):
+                im.putpixel(q, tones[i % len(tones)] if v == 0 else other[(i // 11 + r) % len(other)] if (i + r * 5) % 11 < 4 else mid)
         im.save(f'{OUT}/{name}{kind}.png')
