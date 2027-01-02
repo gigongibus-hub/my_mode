@@ -158,6 +158,8 @@ public final class WoodPlacing {
         Direction.Axis along = player.getDirection().getAxis();
         Vector3d done = inPile(level, p, null, lying, cell, new Vector3d(hit.getLocation().x, hit.getLocation().y, hit.getLocation().z), along, null);
         if (done != null) return done;
+        // у цій клітинці вже стоїть купа й місця немає — не кладеться, як блок у блок (Fij, 2.01: другий горщик ставав фізичним і стирчав із першого)
+        if (level.getBlockEntity(cell) instanceof WoodPileBlockEntity) return null;
         WoodPiece o = anySide(WoodPileBlockEntity.orientations(p, lying, along).get(0), level.random);
         double[] h = { o.sx / 32.0, o.sy / 32.0, o.sz / 32.0 };
         Quaterniond q = new Quaterniond();

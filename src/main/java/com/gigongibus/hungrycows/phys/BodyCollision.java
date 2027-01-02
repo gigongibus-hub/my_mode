@@ -31,6 +31,7 @@ public final class BodyCollision {
     public static final double UP_PREFER = 0.5;       // виштовхує охочіше вгору (на колоду), ніж убік
     public static final int PASSES = 6;               // скільки разів «ковзати» за крок
     public static final double SQUEEZE_NY = 0.3;      // затиснутий між двома деревами: стіна, похила менше, стрибка не спиняє
+    public static final double LOW_HEAD = 0.08;      // усередині видовбаного дерева істота нижча на таку частку зросту: стовбур лежить майже завжди трохи косо, і гравець упирався головою (Fij, 2.01)
     public static final double CARRY_MAX = 1.5;       // тіло зсунулось під ногами більше — не везти (злетів, телепорт)
     public static Entity DEBUG = null;   // налагодження: про цю істоту — кожен крок у журнал
     public static final double RIDE_GAP = 0.12;       // ноги вище бруска на стільки — ще «стоїть на ньому»
@@ -105,6 +106,7 @@ public final class BodyCollision {
         final double[] h = new double[3];
         final WoodBodyEntity owner;
         final int part;
+        boolean hollow;                   // брусок вирізаного зубилом дерева
 
         Box(WoodBodyEntity owner, int part, Part p) { this(owner, owner.body, part, p); }
 
@@ -202,6 +204,7 @@ public final class BodyCollision {
                 int i = p.of;
                 if (p.gone || p.leaf) continue;
                 Box bx = new Box(e, i, p);
+                bx.hollow = p.piece != null && p.piece.dug != null;
                 double r = bx.radius(1, 0, 0), ry = bx.radius(0, 1, 0), rz = bx.radius(0, 0, 1);
                 if (bx.cx + r < area.minX || bx.cx - r > area.maxX || bx.cy + ry < area.minY || bx.cy - ry > area.maxY
                         || bx.cz + rz < area.minZ || bx.cz - rz > area.maxZ) continue;
@@ -292,6 +295,8 @@ public final class BodyCollision {
         AABB area = box.expandTowards(move).inflate(1.0);
         List<Box> boxes = boxes(e.level(), area);
         if (boxes.isEmpty()) { RIDES.remove(e); return move; }
+        AABB full = box;
+        for (Box b : boxes) if (b.hollow) { box = box.setMaxY(box.maxY - box.getYsize() * LOW_HEAD); break; }
         Box[] ground = new Box[1];
         boolean[] wall = new boolean[1];
         double[] r = slide(box, move.x, move.y, move.z, boxes, ground, wall);
@@ -302,7 +307,7 @@ public final class BodyCollision {
             boolean[] w2 = new boolean[1];
             double[] up = slide(box, 0, step, 0, boxes, new Box[1], new boolean[1]);
             AABB raised = box.move(up[0], up[1], up[2]);
-            if (e.level().noCollision(e, raised)) {
+            if (e.level().noCollision(e, full.move(up[0], up[1], up[2]))) {
                 double[] side = slide(raised, move.x, 0, move.z, boxes, new Box[1], w2);
                 AABB moved = raised.move(side[0], side[1], side[2]);
                 double[] down = slide(moved, 0, -(up[1] + 0.05) + Math.min(0, move.y), 0, boxes, g2, new boolean[1]);
@@ -318,7 +323,7 @@ public final class BodyCollision {
         Vec3 out = new Vec3(same(r[0], move.x), same(r[1], move.y), same(r[2], move.z));
         if (out.x == move.x && out.y == move.y && out.z == move.z) out = move;
         // що тіла додали (виштовхнули вгору, підняли по схилу) — ще раз перевірити з блоками
-        if (out != move) out = Entity.collideBoundingBox(e, out, box, e.level(), List.of());
+        if (out != move) out = Entity.collideBoundingBox(e, out, full, e.level(), List.of());
         remember(e, box.move(out), ground[0]);
         if (DEBUG == e)
             org.slf4j.LoggerFactory.getLogger("BodyCollision").info("крок {} → {} (тіла {}) земля {} стіна {}", move, out, new Vec3(r[0], r[1], r[2]), ground[0] != null, wall[0]);

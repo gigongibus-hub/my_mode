@@ -178,4 +178,92 @@ public class HungryCowGardenTests {
             h.assertTrue(WoodPieceItem.piece(e.getItem()).garden == null, "земля подвоїлась");
         h.succeed();
     }
+
+    private static Garden.Bed bed(WoodPileBlockEntity be) { return be.pieces().get(0).garden == null ? null : be.pieces().get(0).garden.beds.get(0); }
+
+    // Fij (2.01): зорав мотикою, полив, висохла — знову земля; лопатою (ЛКМ) зникає земля, а горщик стоїть
+    @GameTest(template = "arena", batch = "garden_till", timeoutTicks = 60)
+    public static void tillWaterDry(GameTestHelper h) {
+        TestWorld.calm(h);
+        BlockPos at = new BlockPos(7, 2, 7), pos = h.absolutePos(at);
+        WoodPileBlockEntity be = HungryCowVesselTests.pile(h, at, HungryCowVesselTests.tub(16, 16, 16));
+        FakePlayer p = HungryCowVesselTests.player(h, ItemStack.EMPTY, Vec3.atCenterOf(pos).add(0, 2, 0.1), Vec3.atCenterOf(pos));
+        p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        put(p, pos, Items.DIRT, 8, 1, 8);
+        put(p, pos, Items.WHEAT_SEEDS, 8, 16, 8);
+        h.assertTrue(plants(be) == 0, "пшениця на незораній");
+        put(p, pos, Items.WATER_BUCKET, 8, 16, 8);
+        h.assertTrue(bed(be) != null && !bed(be).tilled(), "вода на незорану");
+        be.pools.clear();
+        put(p, pos, Items.IRON_HOE, 8, 16, 8);
+        h.assertTrue(bed(be).tilled() && bed(be).moist == 0 && p.getMainHandItem().getDamageValue() == 1, "зорав");
+        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WATER_BUCKET));
+        HungryCowVesselTests.click(p, pos, 8, 16, 8);
+        int left = com.gigongibus.hungrycows.CowWheel.fill(p.getMainHandItem());
+        h.assertTrue(bed(be).moist == Garden.WET && p.getMainHandItem().is(Items.WATER_BUCKET) && Math.abs(left - 100 * (1 - 14 * 14 / 256F)) < 2, "полив: " + bed(be).moist + ", у відрі " + left + "%");
+        put(p, pos, Items.WHEAT_SEEDS, 8, 16, 8);
+        h.assertTrue(plants(be) == 1, "пшениця");
+        h.assertTrue(WoodPiece.load(be.pieces().get(0).save()).garden.beds.get(0).moist == Garden.WET && be.pieces().get(0).rotated(new org.joml.Matrix3d().rotateY(Math.PI / 2)).garden.beds.get(0).moist == Garden.WET, "волога не збереглась");
+        int ticks = 0;
+        while (bed(be).tilled() && ticks < 20) { Garden.dry(h.getLevel(), pos, be); ticks++; }
+        h.assertTrue(ticks == Garden.WET + 1 && bed(be).soil == Blocks.DIRT && plants(be) == 0 && drops(h, pos, Items.WHEAT_SEEDS) == 1, "висохла за " + ticks + ", рослин " + plants(be));
+        // ЛКМ лопатою
+        put(p, pos, Items.POPPY, 8, 16, 8);
+        p.getInventory().clearContent();
+        p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SHOVEL));
+        p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, Vec3.atLowerCornerOf(pos).add(0.3, 1, 0.3));
+        var click = new net.minecraftforge.event.entity.player.PlayerInteractEvent.LeftClickBlock(p, pos, Direction.UP, net.minecraftforge.event.entity.player.PlayerInteractEvent.LeftClickBlock.Action.START);
+        Garden.onLeftClick(click);
+        h.assertTrue(click.isCanceled() && be.pieces().size() == 1 && be.pieces().get(0).garden == null && p.getInventory().countItem(Items.DIRT) == 1 && p.getInventory().countItem(Items.POPPY) == 1, "ЛКМ лопатою");
+        var again = new net.minecraftforge.event.entity.player.PlayerInteractEvent.LeftClickBlock(p, pos, Direction.UP, net.minecraftforge.event.entity.player.PlayerInteractEvent.LeftClickBlock.Action.START);
+        Garden.onLeftClick(again);
+        h.assertTrue(again.isCanceled(), "затиснута кнопка зламала б горщик");
+        h.succeed();
+    }
+
+    // Fij (2.01, фото): другий горщик у ту саму клітинку не ставиться (раніше — фізичним, стирчав із першого); фізичний у творчому ламається; присів + R — у руки й у творчому
+    @GameTest(template = "arena", batch = "garden_second", timeoutTicks = 100)
+    public static void secondPotAndHands(GameTestHelper h) {
+        TestWorld.calm(h);
+        var lvl = h.getLevel();
+        BlockPos pos = h.absolutePos(new BlockPos(7, 2, 7));
+        FakePlayer p = HungryCowVesselTests.player(h, ItemStack.EMPTY, Vec3.atCenterOf(pos).add(0, 2, -1.5), Vec3.atCenterOf(pos));
+        StringBuilder log = new StringBuilder();
+        int bodies = 0;
+        for (int size : new int[]{ 16, 14, 12, 10 }) for (boolean creative : new boolean[]{ false, true }) {
+            p.setGameMode(creative ? net.minecraft.world.level.GameType.CREATIVE : net.minecraft.world.level.GameType.SURVIVAL);
+            p.setItemInHand(InteractionHand.MAIN_HAND, WoodPieceItem.of(HungryCowVesselTests.tub(size, size, size)).copyWithCount(4));
+            double[][] aim = { { 8, 16, 8 }, { 15.9, 16, 15.9 }, { 0.1, 16, 8 }, { 8, 16, 15.9 } };
+            for (double[] a : aim) HungryCowVesselTests.click(p, pos.below(), a[0], a[1], a[2]);      // по землі під горщиком
+            if (lvl.getBlockEntity(pos) instanceof WoodPileBlockEntity)
+                for (double[] a : aim) HungryCowVesselTests.click(p, pos, a[0], size, a[2]);            // по самому горщику
+            int n = lvl.getEntitiesOfClass(com.gigongibus.hungrycows.phys.WoodBodyEntity.class, new AABB(pos).inflate(4)).size();
+            bodies += n;
+            log.append(size).append(creative ? "т" : "").append(": тіл ").append(n).append(", лишилось ").append(p.getMainHandItem().getCount()).append("; ");
+            h.assertTrue(lvl.getBlockEntity(pos) instanceof WoodPileBlockEntity be && be.pieces().size() == 1, size + ": у клітинці не один");
+            lvl.getEntitiesOfClass(com.gigongibus.hungrycows.phys.WoodBodyEntity.class, new AABB(pos).inflate(4)).forEach(net.minecraft.world.entity.Entity::discard);
+            for (BlockPos q : BlockPos.betweenClosed(pos.offset(-2, 0, -2), pos.offset(2, 3, 2))) if (lvl.getBlockEntity(q) instanceof WoodPileBlockEntity) lvl.removeBlock(q, false);
+        }
+        LOG.info("[тест] secondPot: {}", log);
+        h.assertTrue(bodies == 0, "фізичні горщики: " + log);
+        // фізичний — у творчому ламається
+        var e = com.gigongibus.hungrycows.phys.WoodBodyEntity.spawnPiece(lvl, HungryCowVesselTests.tub(14, 14, 14), new org.joml.Vector3d(pos.getX(), pos.getY(), pos.getZ()), new org.joml.Vector3d(), new org.joml.Vector3d());
+        p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, Vec3.atLowerCornerOf(pos).add(0.45, 0.4, 0.45));
+        e.hurt(lvl.damageSources().playerAttack(p), 1);
+        h.assertTrue(e.isRemoved(), "у творчому не ламається");
+        // присів + R
+        for (boolean creative : new boolean[]{ false, true }) {
+            p.setGameMode(creative ? net.minecraft.world.level.GameType.CREATIVE : net.minecraft.world.level.GameType.SURVIVAL);
+            p.getInventory().clearContent();
+            WoodPileBlockEntity be = HungryCowVesselTests.pile(h, new BlockPos(7, 2, 7), HungryCowVesselTests.tub(8, 8, 8));
+            p.setShiftKeyDown(true);
+            p.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, Vec3.atLowerCornerOf(pos).add(0.25, 0.2, 0.25));
+            h.assertTrue(Carrying.take(p, pos) && Carrying.busy(p) && p.getInventory().isEmpty(), "не в руках, творчий " + creative);
+            p.setShiftKeyDown(false);
+            h.assertTrue(Carrying.place(p, new BlockHitResult(Vec3.atLowerCornerOf(pos).add(0.5, 0, 0.5), Direction.UP, pos.below(), false)) && !Carrying.busy(p) && lvl.getBlockEntity(pos) instanceof WoodPileBlockEntity, "не поставив");
+            lvl.removeBlock(pos, false);
+        }
+        h.succeed();
+    }
 }

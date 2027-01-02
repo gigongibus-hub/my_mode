@@ -387,6 +387,11 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         float g = GAP;
         float x0 = w.x + gap(w, Direction.WEST, g), y0 = w.y + gap(w, Direction.DOWN, g), z0 = w.z + gap(w, Direction.NORTH, g);
         float x1 = w.x + w.sx - gap(w, Direction.EAST, g), y1 = w.y + w.sy - gap(w, Direction.UP, g), z1 = w.z + w.sz - gap(w, Direction.SOUTH, g);
+        // на волосинку більша, ніж шматок, а бік, схований між чвертями товстого стовбура, — менша: крізь стик світилась біла риска (Fij, 2.01)
+        float l = w.heartTo(d) && (w.cut >> d.get3DDataValue() & 1) == 0 ? -DugMesh.HIDE : DugMesh.LAP;
+        if (d.getAxis() != Direction.Axis.X) { x0 -= l; x1 += l; }
+        if (d.getAxis() != Direction.Axis.Y) { y0 -= l; y1 += l; }
+        if (d.getAxis() != Direction.Axis.Z) { z0 -= l; z1 += l; }
         float[][] q = switch (d) {
             case DOWN -> new float[][]{ { x0, y0, z0 }, { x1, y0, z0 }, { x1, y0, z1 }, { x0, y0, z1 } };
             case UP -> new float[][]{ { x0, y1, z0 }, { x0, y1, z1 }, { x1, y1, z1 }, { x1, y1, z0 } };
@@ -425,7 +430,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
                 light = lit.light;
             }
             vc.vertex(p.pose(), v[0] / 16F, v[1] / 16F, v[2] / 16F).color(c, c, c, alpha)
-                    .uv(tex.getU(Math.max(0, Math.min(16, uu))), tex.getV(Math.max(0, Math.min(16, vv))))
+                    .uv(tex.getU(Math.max(0.01F, Math.min(15.99F, uu))), tex.getV(Math.max(0.01F, Math.min(15.99F, vv))))
                     .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
                     .normal(p.normal(), nx, ny, nz).endVertex();
         }

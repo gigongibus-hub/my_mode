@@ -439,6 +439,22 @@ public final class Vessel {
         return k == null ? null : new Liquid(k, CowWheel.fill(s) * BUCKET / 100);
     }
 
+    /** Скільки літрів ВОДИ в посуді в руці: відро чи виріб з дерева */
+    static float waterIn(ItemStack s) {
+        Liquid l = s.getItem() instanceof WoodPieceItem ? liquid(s) : inBucket(s);
+        return l != null && water(l.kind) ? l.litres : 0;
+    }
+
+    /** Вилити з посуду в руці до want літрів; скільки вилилось (у творчому посуд лишається повним) */
+    static float pourOut(Player p, InteractionHand hand, float want) {
+        ItemStack s = p.getItemInHand(hand);
+        float had = waterIn(s), got = Math.min(had, want);
+        if (p.getAbilities().instabuild) return got;
+        if (s.getItem() instanceof WoodPieceItem) hold(p, hand, s, new Liquid(WATER, had - got));
+        else p.setItemInHand(hand, bucketOf(new Liquid(WATER, had - got)));
+        return got;
+    }
+
     private static ItemStack bucketOf(Liquid l) {
         int pct = Math.round(l.litres * 100 / BUCKET);
         if (pct <= 0) return new ItemStack(Items.BUCKET);

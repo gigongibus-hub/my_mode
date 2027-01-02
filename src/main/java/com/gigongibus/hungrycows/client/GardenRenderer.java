@@ -93,7 +93,7 @@ public final class GardenRenderer {
     }
 
     private static void soil(WoodPiece w, Garden.Bed b, PoseStack.Pose p, VertexConsumer vc, int light, Level level, BlockPos pos) {
-        BlockState s = b.soil.defaultBlockState();
+        BlockState s = b.state();
         TextureAtlasSprite[] tex = new TextureAtlasSprite[6];
         int[] color = new int[6];
         for (Row r : rows(w, b)) {
@@ -102,6 +102,10 @@ public final class GardenRenderer {
             if (tex[i] == null) {
                 var model = Minecraft.getInstance().getBlockRenderer().getBlockModel(s);
                 List<BakedQuad> q = model.getQuads(s, d, RandomSource.create(42), net.minecraftforge.client.model.data.ModelData.EMPTY, null);
+                if (q.isEmpty()) {                       // зорана земля нижча за блок: її верх — серед граней без сусіда
+                    q = new ArrayList<>(model.getQuads(s, null, RandomSource.create(42), net.minecraftforge.client.model.data.ModelData.EMPTY, null));
+                    q.removeIf(o -> o.getDirection() != d);
+                }
                 tex[i] = q.isEmpty() ? model.getParticleIcon(net.minecraftforge.client.model.data.ModelData.EMPTY) : q.get(0).getSprite();
                 color[i] = !q.isEmpty() && q.get(0).isTinted() ? Minecraft.getInstance().getBlockColors().getColor(s, level, pos, q.get(0).getTintIndex()) : 0xFFFFFF;
             }

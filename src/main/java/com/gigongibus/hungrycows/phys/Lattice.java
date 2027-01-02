@@ -94,7 +94,17 @@ final class Lattice {
             Part p = b.parts.get(i);
             if (p.leaf || free(level, c, p, chips)) cells[i] = c;
         }
-        return new Lattice(turn, cells);
+        Lattice l = new Lattice(turn, cells);
+        // короткий кусок знизу (стовбур стоїть на ньому): у своїй клітинці він висів би над її дном, осідав — і дерево розривалось на дві частини (Fij, 2.01)
+        for (int i = 0; i < n; i++) {
+            Part p = b.parts.get(i);
+            if (cells[i] == null || p.kind != Part.PIECE || p.piece.carve != null) continue;
+            WoodPiece w = l.piece(p.piece);
+            boolean held = w.y == 0;
+            for (int k = 0; k < n && !held; k++) if (k != i && cells[i].equals(cells[k])) held = true;
+            if (!held) cells[i] = null;
+        }
+        return l;
     }
 
     /** Чи всі колоди й шматки мають своє місце */

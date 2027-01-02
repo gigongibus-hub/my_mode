@@ -1230,6 +1230,13 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
             toBlocks();
             return true;
         }
+        if (src.getEntity() instanceof Player pl && pl.getAbilities().instabuild && !Chopping.holdsAxe(pl)) {      // у творчому — ламається, як блок (Fij, 2.01)
+            int[] at = BodyChop.pick(body, pl.getEyePosition(), pl.getLookAngle(), Trunk.REACH + 1);
+            if (at == null) return false;
+            Trunk.fx((ServerLevel) level(), body.parts.get(at[0]), pl.getEyePosition().add(pl.getLookAngle().scale(at[2] / 1000.0)), 12);
+            BodyChop.carved((ServerLevel) level(), this, at[0], java.util.List.of(), Direction.Axis.Y);
+            return true;
+        }
         if (src.getEntity() instanceof Player pl) {
             Vec3 look = pl.getLookAngle();
             Vector3d cw = body.comWorld(new Vector3d());

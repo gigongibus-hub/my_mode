@@ -9,7 +9,7 @@ import java.util.function.Supplier;
 
 /** Гравець → сервер (Fij, 24.12): взяти тіло (entity) чи блок (pos), натиснуті клавіші повороту, випустити — `Turning` */
 public record TurnPacket(byte what, int entity, BlockPos pos, byte keys) {
-    public static final byte BODY = 0, BLOCK = 1, KEYS = 2, STOP = 3, HIT = 4, SWEEP = 5, FIRE = 6;
+    public static final byte BODY = 0, BLOCK = 1, KEYS = 2, STOP = 3, HIT = 4, SWEEP = 5, FIRE = 6, DIG = 7;
 
     public static void encode(TurnPacket m, FriendlyByteBuf buf) {
         buf.writeByte(m.what);
@@ -31,6 +31,7 @@ public record TurnPacket(byte what, int entity, BlockPos pos, byte keys) {
                 case BLOCK -> Turning.hold(p, m.pos);
                 case HIT -> { if (p.level().getEntity(m.entity) instanceof WoodBodyEntity e) Trunk.hit(p, e); }
                 case SWEEP -> SnowOnWood.sweep(p, m.pos);
+                case DIG -> com.gigongibus.hungrycows.chop.Garden.dig(p, m.pos, m.entity, m.keys);
                 case FIRE -> { if (p.level().getEntity(m.entity) instanceof WoodBodyEntity e) Burning.use(p, e, m.pos.getX()); }
                 case KEYS -> Turning.keys(p, m.keys);
                 default -> Turning.release(p);

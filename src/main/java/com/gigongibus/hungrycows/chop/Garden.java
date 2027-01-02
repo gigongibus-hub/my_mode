@@ -15,6 +15,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.level.EmptyBlockGetter;
@@ -27,6 +28,7 @@ import net.minecraft.world.level.block.SimpleWaterloggedBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraftforge.common.IPlantable;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import org.joml.Matrix3d;
 import org.joml.Vector3d;
 
@@ -37,15 +39,19 @@ import java.util.Set;
 
 /**
  * ЗЕМЛЯ Й РОСЛИНИ У ВИДОВБАНОМУ ДЕРЕВІ (Fij, 1.01): ПКМ блоком землі — засипає ямку до країв за її формою; ПКМ рослиною — садить рівно туди, куди клацнув; порожньою
- * рукою по рослині — забрати; лопатою — вибрати землю. Що на чому росте — правила самої гри. Рослини не ростуть далі (як у горщику). Лежить на шматку
+ * рукою по рослині — забрати; лопатою — вибрати землю; мотикою — зорати (і поливати, бо висохне). Що на чому росте — правила самої гри. Рослини не ростуть далі (як у горщику). Лежить на шматку
  * (`WoodPiece.garden`), незмінне: кожна зміна дає нове. Велика діжка на кілька блоків засипається по блоку — у кожному своя земля.
  */
+@net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = com.gigongibus.hungrycows.HungryCowsMod.MODID)
 public final class Garden {
     // ================= ТАБЛИЦЯ ЧИСЕЛ =================
     public static final int SPACING = 5;                  // між рослинами стільки пікселів (Fij: «одна на 5×5»)
     public static final int NUDGE = 4;                    // клацнув заблизько до іншої — садить поруч, не далі стількох пікселів
     public static final int BIG_SIZE = 8, BIG_DEEP = 8;   // великі рослини (саджанці, високі квіти, кактус…): земля щонайменше 8 × 8 і 8 углиб (Fij)
     public static final int PICK = 3;                     // рослину беруть, клацнувши не далі стількох пікселів від стебла
+    public static final float WATER = 10F / 256;          // полити грядку — стільки літрів на піксель її поверхні: блок 16 × 16 — ціле відро, менший горщик — менше
+    public static final int WET = 7;                      // полита; висихає, як у майні: −1 за випадковий тік блока (у середньому раз на ~68 с), суха — наступного разу стає просто землею
+    public static final int CLICK_GAP = 6;                // вибрав землю лопатою — ще стільки тіків затиснута кнопка сам горщик не ламає
     public static final double SOIL_KG = 1.3, SAND_KG = 1.6;      // кілограмів у літрі: земля, пісок
 
     /** Рослина: стебло над клітинкою землі (x, y, z) від нижнього кута шматка */
@@ -56,10 +62,31 @@ public final class Garden {
         public final Block soil;
         final Dig cells;
         public final List<Plant> plants;
+        /** Зорана (FARMLAND): скільки в ній води, 0…WET */
+        public final int moist;
         /** Пораховане для малювання (лише гра гравця) */
         public Object mesh, meshFor;
 
-        Bed(Block soil, Dig cells, List<Plant> plants) { this.soil = soil; this.cells = cells; this.plants = List.copyOf(plants); }
+        Bed(Block soil, Dig cells, List<Plant> plants) { this(soil, cells, plants, 0); }
+
+        Bed(Block soil, Dig cells, List<Plant> plants, int moist) { this.soil = soil; this.cells = cells; this.plants = List.copyOf(plants); this.moist = moist; }
+
+        Bed with(List<Plant> plants) { return new Bed(soil, cells, plants, moist); }
+
+        public boolean tilled() { return soil == Blocks.FARMLAND; }
+
+        /** Як виглядає: зорана — суха чи мокра */
+        public BlockState state() { return tilled() ? soil.defaultBlockState().setValue(net.minecraft.world.level.block.FarmBlock.MOISTURE, moist) : soil.defaultBlockState(); }
+
+        /** Що лишається в руках: зорана — звичайна земля */
+        Block item() { return tilled() ? Blocks.DIRT : soil; }
+
+        /** Скільки літрів треба, щоб полити */
+        float thirst() {
+            int n = 0;
+            for (int z = 0; z < cells.sz; z++) for (int x = 0; x < cells.sx; x++) if (top(x, z) >= 0) n++;
+            return n * WATER * (WET - moist) / WET;
+        }
 
         public boolean at(int x, int y, int z) { return x >= 0 && y >= 0 && z >= 0 && x < cells.sx && y < cells.sy && z < cells.sz && cells.gone(x, y, z); }
 
@@ -121,7 +148,7 @@ public final class Garden {
                 Vector3d v = r.transform(new Vector3d(p.x + 0.5 - b.cells.sx / 2.0, p.y + 0.5 - b.cells.sy / 2.0, p.z + 0.5 - b.cells.sz / 2.0));
                 ps.add(new Plant(p.block, (int) Math.floor(v.x + c.sx / 2.0), (int) Math.floor(v.y + c.sy / 2.0), (int) Math.floor(v.z + c.sz / 2.0)));
             }
-            l.add(new Bed(b.soil, c, ps));
+            l.add(new Bed(b.soil, c, ps, b.moist));
         }
         return of(l);
     }
@@ -226,6 +253,8 @@ public final class Garden {
         Spot at = spot(be, pos, hit);
         if (s.isEmpty()) return at == null || p.isShiftKeyDown() ? null : pick(level, pos, be, p, hand, at);
         if (at != null && s.getItem() instanceof ShovelItem) return dig(level, pos, be, p, hand, at);
+        if (at != null && s.getItem() instanceof HoeItem) return till(level, pos, be, p, hand, at);
+        if (at != null && at.bed.tilled() && Vessel.waterIn(s) > 0) return water(level, pos, be, p, hand, at, hit);
         if (!(s.getItem() instanceof BlockItem i)) return null;
         if (at != null && plant(i.getBlock())) return plant(level, pos, be, p, s, i.getBlock(), at);
         return isSoil(i.getBlock()) && at == null ? fill(level, pos, be, p, s, i.getBlock(), hit) : null;
@@ -268,7 +297,7 @@ public final class Garden {
         if (level.isClientSide) return InteractionResult.SUCCESS;
         List<Plant> l = new ArrayList<>(at.bed.plants);
         l.add(new Plant(plant, best.x, best.y, best.z));
-        at.w.garden = at.w.garden.with(at.bed, new Bed(at.bed.soil, at.bed.cells, l));
+        at.w.garden = at.w.garden.with(at.bed, at.bed.with(l));
         be.changed();
         sound(level, pos, plant.defaultBlockState(), true);
         if (!p.getAbilities().instabuild) s.shrink(1);
@@ -288,11 +317,97 @@ public final class Garden {
         if (level.isClientSide) return InteractionResult.SUCCESS;
         List<Plant> l = new ArrayList<>(at.bed.plants);
         l.remove(got);
-        at.w.garden = at.w.garden.with(at.bed, new Bed(at.bed.soil, at.bed.cells, l));
+        at.w.garden = at.w.garden.with(at.bed, at.bed.with(l));
         be.changed();
         sound(level, pos, got.block.defaultBlockState(), false);
         hand(p, new ItemStack(got.block));
         return InteractionResult.CONSUME;
+    }
+
+    /** Мотикою: як у майні — земля й трава стають зораною, груба й коренева — звичайною землею; де вже щось росте, не зорати */
+    private static InteractionResult till(Level level, BlockPos pos, WoodPileBlockEntity be, Player p, InteractionHand hand, Spot at) {
+        Block b = at.bed.soil, to = b == Blocks.DIRT || b == Blocks.GRASS_BLOCK || b == Blocks.DIRT_PATH ? Blocks.FARMLAND : b == Blocks.COARSE_DIRT || b == Blocks.ROOTED_DIRT ? Blocks.DIRT : null;
+        if (to == null || !at.bed.plants.isEmpty()) return InteractionResult.PASS;
+        if (level.isClientSide) return InteractionResult.SUCCESS;
+        at.w.garden = at.w.garden.with(at.bed, new Bed(to, at.bed.cells, List.of()));
+        be.changed();
+        level.playSound(null, pos, net.minecraft.sounds.SoundEvents.HOE_TILL, SoundSource.BLOCKS, 1F, 1F);
+        if (b == Blocks.ROOTED_DIRT) Block.popResource(level, pos.above(), new ItemStack(net.minecraft.world.item.Items.HANGING_ROOTS));
+        p.getItemInHand(hand).hurtAndBreak(1, p, x -> x.broadcastBreakEvent(hand));
+        return InteractionResult.CONSUME;
+    }
+
+    /** Полити зорану: води не досить — стільки, на скільки вистачило */
+    private static InteractionResult water(Level level, BlockPos pos, WoodPileBlockEntity be, Player p, InteractionHand hand, Spot at, BlockHitResult hit) {
+        float need = at.bed.thirst();
+        if (level.isClientSide) return InteractionResult.SUCCESS;
+        if (need <= 0) return InteractionResult.CONSUME;                 // вже мокра
+        float got = Vessel.pourOut(p, hand, need);
+        int now = Math.min(WET, at.bed.moist + Math.max(1, Math.round((WET - at.bed.moist) * got / need)));
+        at.w.garden = at.w.garden.with(at.bed, new Bed(at.bed.soil, at.bed.cells, at.bed.plants, now));
+        be.sync();
+        Vessel.splash((ServerLevel) level, hit.getLocation(), Vessel.WATER, got);
+        return InteractionResult.CONSUME;
+    }
+
+    /** Щотіку з купи: зорана сохне, як у майні (випадкові тіки), дощ поливає; зовсім суха — просто земля, і те, що на ній не росте, випадає (Fij, 2.01) */
+    static void tick(ServerLevel level, BlockPos pos, WoodPileBlockEntity be) {
+        boolean any = false;
+        for (WoodPiece w : be.pieces()) if (w.garden != null) for (Bed b : w.garden.beds) any |= b.tilled();
+        if (!any) return;
+        for (int i = level.getGameRules().getInt(net.minecraft.world.level.GameRules.RULE_RANDOMTICKING); i > 0; i--) if (level.random.nextInt(4096) == 0) dry(level, pos, be);
+    }
+
+    /** Один випадковий тік блока */
+    public static void dry(ServerLevel level, BlockPos pos, WoodPileBlockEntity be) {
+        boolean rain = level.isRainingAt(pos.above());
+        for (WoodPiece w : be.pieces()) if (w.garden != null) for (Bed b : w.garden.beds) {
+            if (!b.tilled() || rain && b.moist == WET) continue;
+            if (rain || b.moist > 0) w.garden = w.garden.with(b, new Bed(b.soil, b.cells, b.plants, rain ? WET : b.moist - 1));
+            else {
+                List<Plant> stay = new ArrayList<>();
+                for (Plant o : b.plants) if (grows(o.block, Blocks.DIRT)) stay.add(o); else Block.popResource(level, pos.above(), new ItemStack(o.block));
+                w.garden = w.garden.with(b, new Bed(Blocks.DIRT, b.cells, stay));
+            }
+        }
+        be.sync();
+    }
+
+    // ---------- ЛКМ лопатою — вибрати землю ----------
+
+    /** Хто й коли щойно вибрав землю; окремо для гри гравця й сервера (в одиночній грі «гравці» для мапи однакові) */
+    private static final java.util.Map<Player, Long> DUG = new java.util.WeakHashMap<>(), DUG_CLIENT = new java.util.WeakHashMap<>();
+
+    /** Копнув лопатою землю в горщику: зникає земля, а горщик стоїть (Fij, 2.01) */
+    @net.minecraftforge.eventbus.api.SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.HIGH)
+    public static void onLeftClick(PlayerInteractEvent.LeftClickBlock e) {
+        Player p = e.getEntity();
+        Level level = e.getLevel();
+        if (e.isCanceled() || p.isSpectator() || !(p.getMainHandItem().getItem() instanceof ShovelItem) || !(level.getBlockEntity(e.getPos()) instanceof WoodPileBlockEntity be)
+                || com.gigongibus.hungrycows.carry.Carrying.busy(p)) return;
+        var dug = level.isClientSide ? DUG_CLIENT : DUG;
+        Long last = dug.get(p);
+        if (last != null && level.getGameTime() >= last && level.getGameTime() - last < CLICK_GAP) { dug.put(p, level.getGameTime()); e.setCanceled(true); return; }
+        if (e.getAction() != PlayerInteractEvent.LeftClickBlock.Action.START || !level.isClientSide && !(p instanceof net.minecraftforge.common.util.FakePlayer)) return;   // справжній: вирішує його гра, погляд знає вона
+        if (!(p.pick(p.getBlockReach(), 1, false) instanceof BlockHitResult hit) || !hit.getBlockPos().equals(e.getPos())) return;
+        Spot at = spot(be, e.getPos(), hit);
+        if (at == null || be.strings() > 0) return;
+        e.setCanceled(true);
+        dug.put(p, level.getGameTime());
+        int piece = be.pieces().indexOf(at.w), bed = at.w.garden.beds.indexOf(at.bed);
+        if (level.isClientSide) com.gigongibus.hungrycows.ModNetwork.CHANNEL.sendToServer(new com.gigongibus.hungrycows.phys.TurnPacket(com.gigongibus.hungrycows.phys.TurnPacket.DIG, piece, e.getPos().immutable(), (byte) bed));
+        else dig((net.minecraft.server.level.ServerPlayer) p, e.getPos(), piece, bed);
+    }
+
+    /** Сервер: гравець вибирає лопатою ямку bed шматка piece */
+    public static void dig(net.minecraft.server.level.ServerPlayer p, BlockPos pos, int piece, int bed) {
+        Level level = p.level();
+        if (p.isSpectator() || com.gigongibus.hungrycows.carry.Carrying.busy(p) || !(p.getMainHandItem().getItem() instanceof ShovelItem) || !level.isLoaded(pos) || !p.mayInteract(level, pos) || !p.canReach(pos, 1.5)
+                || !(level.getBlockEntity(pos) instanceof WoodPileBlockEntity be) || be.strings() > 0 || piece < 0 || piece >= be.pieces().size()) return;
+        WoodPiece w = be.pieces().get(piece);
+        if (w.garden == null || bed < 0 || bed >= w.garden.beds.size()) return;
+        DUG.put(p, level.getGameTime());                               // саме клацання приходить слідом — горщика не чіпає
+        dig(level, pos, be, p, InteractionHand.MAIN_HAND, new Spot(w, w.garden.beds.get(bed), 0, 0, 0));
     }
 
     private static InteractionResult dig(Level level, BlockPos pos, WoodPileBlockEntity be, Player p, InteractionHand hand, Spot at) {
@@ -300,7 +415,7 @@ public final class Garden {
         at.w.garden = at.w.garden.with(at.bed, null);
         be.changed();
         sound(level, pos, at.bed.soil.defaultBlockState(), false);
-        if (!p.getAbilities().instabuild) hand(p, new ItemStack(at.bed.soil));
+        if (!p.getAbilities().instabuild) hand(p, new ItemStack(at.bed.item()));
         for (Plant o : at.bed.plants) hand(p, new ItemStack(o.block));
         p.getItemInHand(hand).hurtAndBreak(1, p, x -> x.broadcastBreakEvent(hand));
         return InteractionResult.CONSUME;
@@ -323,7 +438,7 @@ public final class Garden {
     static void spill(ServerLevel level, BlockPos pos, Garden g) {
         for (Bed b : g.beds) {
             level.levelEvent(2001, pos, Block.getId(b.soil.defaultBlockState()));
-            Block.popResource(level, pos, new ItemStack(b.soil));
+            Block.popResource(level, pos, new ItemStack(b.item()));
             for (Plant p : b.plants) Block.popResource(level, pos, new ItemStack(p.block));
         }
     }
@@ -345,6 +460,7 @@ public final class Garden {
         for (Bed b : beds) {
             CompoundTag t = new CompoundTag();
             t.putString("Soil", BuiltInRegistries.BLOCK.getKey(b.soil).toString());
+            if (b.moist > 0) t.putInt("Moist", b.moist);
             b.cells.save(t);
             ListTag ps = new ListTag();
             for (Plant p : b.plants) {
@@ -372,7 +488,7 @@ public final class Garden {
                 if (a.length == 3 && b != Blocks.AIR) ps.add(new Plant(b, a[0], a[1], a[2]));
             }
             Block soil = block(t.getString("Soil"));
-            beds.add(new Bed(soil == Blocks.AIR ? Blocks.DIRT : soil, c, ps));
+            beds.add(new Bed(soil == Blocks.AIR ? Blocks.DIRT : soil, c, ps, t.getInt("Moist")));
         }
         return of(beds);
     }

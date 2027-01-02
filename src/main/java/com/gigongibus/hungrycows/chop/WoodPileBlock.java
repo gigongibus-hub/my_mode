@@ -164,6 +164,7 @@ public class WoodPileBlock extends BaseEntityBlock {
         return level.isClientSide ? null : createTickerHelper(type, Chopping.WOOD_PILE_BE.get(),
                 (l, p, s, be) -> {
                     com.gigongibus.hungrycows.phys.SnowOnWood.pile((net.minecraft.server.level.ServerLevel) l, p, be);
+                    Garden.tick((net.minecraft.server.level.ServerLevel) l, p, be);
                     com.gigongibus.hungrycows.phys.Burning.pile((net.minecraft.server.level.ServerLevel) l, p, be);
                 });
     }

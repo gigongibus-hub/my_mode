@@ -334,8 +334,16 @@ public final class Carrying {
         return e != null && haul(p, e);
     }
 
+    /** Виріб з дерева: посудина, хоч порожня, хоч з водою чи землею */
+    private static boolean ware(ItemStack s) {
+        if (!(s.getItem() instanceof WoodPieceItem)) return false;
+        WoodPiece w = WoodPieceItem.piece(s);
+        return w.garden != null || com.gigongibus.hungrycows.chop.Vessel.liquid(s) != null || com.gigongibus.hungrycows.chop.Vessel.product(w);
+    }
+
     private static void took(ServerPlayer p, ItemStack s, BlockPos pos) {
-        give(p, s);                                                    // легке — одразу в інвентар
+        if (ware(s) && !busy(p) && (!tooHeavy(s) || p.getAbilities().instabuild)) set(p, s);      // посудину несе в руках, як колоду, хоч яка легка (Fij, 2.01); в інвентар — ПКМ порожньою рукою
+        else give(p, s);                                               // легке — одразу в інвентар
         p.level().playSound(null, pos, SoundEvents.WOOD_HIT, SoundSource.PLAYERS, 0.8F, 0.7F);
         p.level().playSound(null, pos, SoundEvents.ARMOR_EQUIP_LEATHER, SoundSource.PLAYERS, 0.7F, 0.7F);
     }

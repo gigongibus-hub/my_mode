@@ -52,10 +52,11 @@ public final class DugMesh {
             int n = d.getAxis().ordinal(), u = n == 0 ? 1 : 0, v = n == 2 ? 1 : 2;
             boolean plus = d.getAxisDirection() == Direction.AxisDirection.POSITIVE;
             for (int k = 0; k < s[n]; k++) {
-                boolean[] f = new boolean[s[u] * s[v]];
+                boolean[] f = new boolean[s[u] * s[v]], all;
                 c[n] = k;
                 for (c[v] = 0; c[v] < s[v]; c[v]++) for (c[u] = 0; c[u] < s[u]; c[u]++)
                     f[c[v] * s[u] + c[u]] = w.wood(c[0], c[1], c[2]) && w.slant(c[0], c[1], c[2]) == 0 && w.open(c[0], c[1], c[2], d);
+                all = f.clone();
                 boolean inner = plus ? k < s[n] - 1 : k > 0;
                 float at = plus ? k + 1 : k;
                 for (int j = 0; j < s[v]; j++) for (int i = 0; i < s[u]; i++) {
@@ -68,7 +69,8 @@ public final class DugMesh {
                         b++;
                     }
                     for (int y = 0; y < b; y++) for (int m = 0; m < a; m++) f[(j + y) * s[u] + i + m] = false;
-                    out.add(new Quad(d, corners(d, n, u, v, at, i - LAP, j - LAP, i + a + LAP, j + b + LAP), inner, null));
+                    out.add(new Quad(d, corners(d, n, u, v, at, i - lap(all, s[u], s[v], i - 1, j, 1, b, inner), j - lap(all, s[u], s[v], i, j - 1, a, 1, inner),
+                            i + a + lap(all, s[u], s[v], i + a, j, 1, b, inner), j + b + lap(all, s[u], s[v], i, j + b, a, 1, inner)), inner, null));
                 }
             }
         }
@@ -84,6 +86,12 @@ public final class DugMesh {
         w.dug.mesh = out;
         w.dug.meshFor = w.dug;
         return out;
+    }
+
+    /** На скільки збільшити край зовнішньої грані: смужка за ним (від i, j, розміром a × b) — теж дерево чи вже за шматком. У вирізане не заходить: на стику колод там світились темні цятки торця */
+    private static float lap(boolean[] f, int su, int sv, int i, int j, int a, int b, boolean inner) {
+        if (!inner) for (int y = j; y < j + b; y++) for (int x = i; x < i + a; x++) if (x >= 0 && y >= 0 && x < su && y < sv && !f[y * su + x]) return 0;
+        return LAP;
     }
 
     /** Грані половинки пікселя (x, y, z), зрізаної з боків mask: навскісна, дві рівні й трикутні торці — ті, що open */

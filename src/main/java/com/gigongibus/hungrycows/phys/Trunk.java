@@ -118,7 +118,7 @@ public final class Trunk {
         fx(level, part, at, 3);
     }
 
-    private static void fx(ServerLevel level, Part part, Vec3 at, int n) {
+    static void fx(ServerLevel level, Part part, Vec3 at, int n) {
         BlockState st = part.state != null ? part.state : com.gigongibus.hungrycows.chop.WoodPiece.block(part.piece.wood, false).defaultBlockState();
         level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, st), at.x, at.y, at.z, n, 0.08, 0.08, 0.08, 0.02);
         level.playSound(null, BlockPos.containing(at), SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 0.9F, 0.6F);
