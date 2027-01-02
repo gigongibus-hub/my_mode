@@ -151,10 +151,12 @@ public final class CarryClient {
 
     // ---------- вигляд ----------
 
-    /** Колода серединою в точці, волокнами впоперек погляду */
-    private static void draw(ItemStack s, PoseStack pose, MultiBufferSource buf, int light, LivingEntity who, float size) {
+    /** Колода серединою в точці, волокнами впоперек погляду; посудина — отвором догори (Fij, 2.01: «горщики беруться боком»). flip — у моделі гравця «вгору» донизу */
+    private static void draw(ItemStack s, PoseStack pose, MultiBufferSource buf, int light, LivingEntity who, float size, boolean flip) {
         pose.scale(size, size, size);
-        pose.mulPose(Axis.ZP.rotationDegrees(90));
+        boolean ware = !com.gigongibus.hungrycows.carry.Armful.is(s) && Carrying.ware(s);
+        if (!ware) pose.mulPose(Axis.ZP.rotationDegrees(90));
+        else if (flip) pose.mulPose(Axis.ZP.rotationDegrees(180));
         if (com.gigongibus.hungrycows.carry.Armful.is(s)) {                     // довша за блок: усі частини на своїх місцях
             pose.mulPose(new org.joml.Quaternionf(com.gigongibus.hungrycows.carry.Armful.upright(s)));
             for (var p : com.gigongibus.hungrycows.carry.Armful.parts(s, who.level())) {
@@ -186,7 +188,7 @@ public final class CarryClient {
             pose.pushPose();
             getParentModel().body.translateAndRotate(pose);
             pose.translate(0, TP_Y / 16F, TP_Z / 16F);
-            draw(s, pose, buf, light, p, TP_SIZE);
+            draw(s, pose, buf, light, p, TP_SIZE, true);
             pose.popPose();
         }
     }
@@ -221,7 +223,7 @@ public final class CarryClient {
         pose.translate(0, Math.abs(net.minecraft.util.Mth.cos(walk)) * FP_BOB, 0);
         pose.pushPose();
         pose.translate(0, FP_Y, FP_Z);
-        draw(s, pose, e.getMultiBufferSource(), e.getPackedLight(), mc.player, FP_SIZE);
+        draw(s, pose, e.getMultiBufferSource(), e.getPackedLight(), mc.player, FP_SIZE, false);
         pose.popPose();
         if (!mc.player.isInvisible()) for (int side = -1; side <= 1; side += 2)
             PlayerAnims.arm(pose, e.getMultiBufferSource(), e.getPackedLight(), side > 0, new Vector3f(side * FP_FIST_X, FP_FIST_Y, FP_FIST_Z),

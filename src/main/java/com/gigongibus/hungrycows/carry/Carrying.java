@@ -335,7 +335,7 @@ public final class Carrying {
     }
 
     /** Виріб з дерева: посудина, хоч порожня, хоч з водою чи землею */
-    private static boolean ware(ItemStack s) {
+    public static boolean ware(ItemStack s) {
         if (!(s.getItem() instanceof WoodPieceItem)) return false;
         WoodPiece w = WoodPieceItem.piece(s);
         return w.garden != null || com.gigongibus.hungrycows.chop.Vessel.liquid(s) != null || com.gigongibus.hungrycows.chop.Vessel.product(w);
