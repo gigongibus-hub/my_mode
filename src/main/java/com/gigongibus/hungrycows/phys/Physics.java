@@ -138,6 +138,17 @@ public final class Physics {
 
     /** Колоди поваленого дерева, з'єднані з pos, і листя біля них — знову одне фізичне тіло */
     public static WoodBodyEntity wake(ServerLevel level, BlockPos start, Vec3 impulse, Vec3 at) {
+        WoodBodyEntity ent = raise(level, start);
+        if (ent == null) return null;
+        RigidBody b = ent.body;
+        Vector3d cw = b.comWorld(new Vector3d());
+        b.impulse(new Vector3d(impulse.x, impulse.y, impulse.z), new Vector3d(at.x, at.y, at.z), cw);
+        level.playSound(null, start, SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 1F, 0.6F);
+        return ent;
+    }
+
+    /** …тихо й без поштовху; null — це не повалене дерево */
+    static WoodBodyEntity raise(ServerLevel level, BlockPos start) {
         FallenLogs fallen = FallenLogs.get(level);
         if (!fallen.isFallen(level, start)) return null;
         List<BlockPos> logs = new ArrayList<>(), leaves = new ArrayList<>();
@@ -172,12 +183,7 @@ public final class Physics {
         }
         // листя, якого без цих колод ніщо не тримає, — теж разом із ними, а не в повітрі (Fij, 25.12)
         leaves.addAll(com.gigongibus.hungrycows.fell.TreeShape.hanging(level, logs, new HashSet<>(leaves)));
-        WoodBodyEntity ent = lift(level, logs, leaves, start);
-        RigidBody b = ent.body;
-        Vector3d cw = b.comWorld(new Vector3d());
-        b.impulse(new Vector3d(impulse.x, impulse.y, impulse.z), new Vector3d(at.x, at.y, at.z), cw);
-        level.playSound(null, start, SoundEvents.WOOD_HIT, SoundSource.BLOCKS, 1F, 0.6F);
-        return ent;
+        return lift(level, logs, leaves, start);
     }
 
     /** Тіло з цих колод, куп і листя (світ не міняється) */

@@ -31,6 +31,28 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
                 new ResourceLocation("minecraft", "block/stripped_" + w + "_log_top") });
     }
 
+    /** Торець: звичайний або великий 32×32 — одні кільця на весь товстий стовбур (Fij, 2.01; `tools/make_big_log_textures.py`) */
+    private static TextureAtlasSprite end(WoodPiece w) {
+        var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
+        return w.heart != 0 ? big(w.wood, w.anyBark()) : atlas.apply(tex(w.wood)[w.anyBark() ? 2 : 3]);      // без кори — зріз обтесаної, без темного кільця
+    }
+
+    static TextureAtlasSprite big(String wood, boolean bark) {
+        return Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(new ResourceLocation(com.gigongibus.hungrycows.HungryCowsMod.MODID, "block/big_log/" + wood + (bark ? "_top" : "_bare_top")));
+    }
+
+    static boolean isBig(TextureAtlasSprite t) { return t.contents().width() > 16; }
+
+    /** Місце на торці (пікс. від краю великого перерізу 32×32, уздовж першої й другої осі грані) → u, v (0…16) великого малюнка */
+    static float[] bigUV(float a, float b) { return new float[]{ a / 2, 16 - b / 2 }; }
+
+    private static float[] bigUV(WoodPiece w, float[] v) {
+        float[] r = new float[2];
+        int i = 0;
+        for (Direction.Axis a : Direction.Axis.values()) if (a != w.grain) r[i++] = v[a.ordinal()] - w.pos(a) + w.inBig(a);
+        return bigUV(r[0], r[1]);
+    }
+
     public static final float GAP = 0F;               // щілина між шматками (Fij, 18.11: «дивно, ніби повітря» — було 0,2; тепер чорна лінія)
     public static final float SEAM_OUT = 0.04F;      // лінія стику трохи над поверхнею (пікс.), щоб не ховалась у грані
     public static final float SEAM_DARK = 0.03F;     // колір лінії стику (майже чорний)
@@ -147,6 +169,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
             int n = side.getAxis().ordinal();
             for (Direction d : Direction.values()) {
                 // край між гранями side і d — смужка на side, якщо лінія є хоч на одній з них
+                if (w.heart != 0 && (w.heartTo(side) && (w.cut >> side.get3DDataValue() & 1) == 0 || w.heartTo(d) && (w.cut >> d.get3DDataValue() & 1) == 0)) continue;   // там іде далі той самий товстий стовбур
                 if (d.getAxis() == side.getAxis() || ((seams6 >> d.get3DDataValue() | seams6 >> side.get3DDataValue()) & 1) == 0) continue;
                 int a = d.getAxis().ordinal();
                 boolean pos = d.getAxisDirection() == Direction.AxisDirection.POSITIVE;
@@ -195,7 +218,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         if (w.dug != null) { drawDug(w, vc, p, null, null, null, light, shaded); return; }
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
-        TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[w.anyBark() ? 2 : 3]) };   // без кори — зріз обтесаної, без темного кільця
+        TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), end(w) };   // без кори — зріз обтесаної, без темного кільця
         for (Direction d : Direction.values())
             face(vc, p, d, w, w.isSanded(d) ? atlas.apply(FellingCutRenderer.fresh(w.wood)) : tex[Math.max(0, Math.min(2, w.faces[d.get3DDataValue()]))], shaded ? shade(d) : 1F, light, shaded, null);
     }
@@ -206,7 +229,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         if (w.dug != null) { drawDug(w, vc, p, lit, level, turn, 0, false); return; }
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
-        TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[w.anyBark() ? 2 : 3]) };
+        TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), end(w) };
         for (Direction d : Direction.values()) {
             if (w.inside(d)) {                                       // середина більшого дерева: як стінка вирізаного
                 lit.carved(level, d, turn);
@@ -226,7 +249,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
                                    org.joml.Quaternionf turn, int light, boolean shaded) {
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
-        TextureAtlasSprite[] tex = { atlas.apply(rl[w.anyBark() ? 0 : 1]), atlas.apply(FellingCutRenderer.fresh(w.wood)), atlas.apply(rl[w.anyBark() ? 2 : 3]) };
+        TextureAtlasSprite[] tex = { atlas.apply(rl[w.anyBark() ? 0 : 1]), atlas.apply(FellingCutRenderer.fresh(w.wood)), end(w) };
         for (SnowShape.Cut c : SnowShape.cuts(w)) carved(w, c.of(), c.mesh(), tex, vc, p, lit, level, turn, light, shaded);
     }
 
@@ -236,7 +259,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         var atlas = Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS);
         ResourceLocation[] rl = tex(w.wood);
         TextureAtlasSprite fresh = atlas.apply(FellingCutRenderer.fresh(w.wood));
-        TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), atlas.apply(rl[w.anyBark() ? 2 : 3]) };
+        TextureAtlasSprite[] tex = { atlas.apply(rl[0]), atlas.apply(rl[1]), end(w) };
         for (DugMesh.Quad q : DugMesh.of(w)) {
             Direction d = q.d();
             boolean inner = q.inner() || w.inside(d);
@@ -268,8 +291,9 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
                     l = lit.light;
                 } else if (shaded && dim == 1) c *= shade(d);        // навскісні грані вже затінені за нахилом
                 boolean flat = lit == null && shaded;
+                float[] uv = isBig(t) && d.getAxis() == w.grain ? bigUV(w, v) : new float[]{ CarvedLog.u(d0, o), CarvedLog.v(d0, o) };
                 vc.vertex(p.pose(), v[0] / 16F, v[1] / 16F, v[2] / 16F).color(c, c, c, 1F)
-                        .uv(t.getU(CarvedLog.u(d0, o)), t.getV(CarvedLog.v(d0, o)))
+                        .uv(t.getU(uv[0]), t.getV(uv[1]))
                         .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(l)
                         .normal(p.normal(), flat ? 0 : d.getStepX(), flat ? 1 : d.getStepY(), flat ? 0 : d.getStepZ()).endVertex();
             }
@@ -390,6 +414,7 @@ public class WoodPileRenderer implements BlockEntityRenderer<WoodPileBlockEntity
         int off = ga != na ? w.shift(Direction.Axis.values()[ua]) : 0;   // лише боки: на торці кільця лишаються на місці
         for (float[] v : q) {
             float uu = v[ua] - at[ua] + off, vv = 16 - (v[va] - at[va]);
+            if (ga == na && isBig(tex)) { float[] big = bigUV(w, v); uu = big[0]; vv = big[1]; }
             if (ga != na) {                                          // торець не віддзеркалюється: на ньому кільце кори — з боку кори
                 if ((w.flip & 1) != 0) uu = 16 - uu;
                 if ((w.flip & 2) != 0) vv = 16 - vv;

@@ -64,7 +64,7 @@ public final class BodyChop {
     }
 
     /** Чи торкається частини i інша колода з боку sign уздовж axis (0 — X, 1 — Y, 2 — Z) */
-    private static boolean seam(RigidBody b, int i, int axis, int sign) {
+    static boolean seam(RigidBody b, int i, int axis, int sign) {
         Part p = b.parts.get(i);
         for (Part o : b.parts) {
             if (o == p || o.gone || o.leaf || Math.abs((o.c(axis) - p.c(axis)) * sign - o.h(axis) - p.h(axis)) > 0.02) continue;
@@ -114,7 +114,7 @@ public final class BodyChop {
     }
 
     /** Той самий стик — за місцем, з якої б із двох колод у нього не влучив */
-    private static int seamKey(Part p, int a, int sign) {
+    static int seamKey(Part p, int a, int sign) {
         return java.util.Objects.hash(a, Math.round((p.c(a) + sign * p.h(a)) * 16), Math.round(p.c((a + 1) % 3) * 4), Math.round(p.c((a + 2) % 3) * 4));
     }
 
@@ -149,7 +149,7 @@ public final class BodyChop {
     }
 
     /** Розруб по стику йде крізь увесь товстий стовбур: сусідня колода, зсунута відносно цієї, ділиться на тій самій площині, а не стирчить */
-    private static void through(RigidBody b, Vector3d plane, Direction.Axis axis) {
+    static void through(RigidBody b, Vector3d plane, Direction.Axis axis) {
         int a = axis.ordinal(), u = (a + 1) % 3, v = (a + 2) % 3;
         for (Part q : List.copyOf(b.parts)) {
             WoodPiece n = pieceOf(q);
@@ -169,7 +169,7 @@ public final class BodyChop {
         if (p == null || p.gone || p.leaf) return null;
         if (p.kind == Part.PIECE) return p.piece;
         WoodPiece w = p.state == null ? null : Chopping.pieceOfLog(p.state);
-        if (w != null) { w.moist = p.moist; w.lit = p.lit(); }
+        if (w != null) { w.moist = p.moist; w.lit = p.lit(); if (p.heart != 0) w.heart(p.heart); }
         return w;
     }
 
@@ -240,6 +240,11 @@ public final class BodyChop {
         if (axis != w.grain && held(b, index)) return Chopping.Result.NONE;      // посеред стовбура — лише впоперек
         power = Math.max(0, Math.min(1, power));
         at = stay(e, index, w, axis, at);
+        Chopping.Result big = Giant.chop(level, e, index, w, axis, at, power);        // товстий стовбур — усі чверті однією лінією (Fij, 2.01)
+        if (big != null) {
+            if (big != Chopping.Result.NONE) Chopping.effects(level, new Vec3(mid.x, mid.y, mid.z), w.wood, big, player);
+            return big;
+        }
         if (at == 0 || at == w.size(axis)) {
             Chopping.Result s = chopSeam(level, e, index, w, axis, at, power);
             if (s != Chopping.Result.NONE) Chopping.effects(level, new Vec3(mid.x, mid.y, mid.z), w.wood, s, player);
@@ -316,6 +321,12 @@ public final class BodyChop {
      */
     public static void rebuild(ServerLevel level, WoodBodyEntity e, int index, List<WoodPiece> work, Vector3d cell, Direction.Axis axis,
                         float power, boolean hard) {
+        rebuild(level, e, index, work, cell, axis, power, hard, index < 0 ? BlockSeam.PART_SPEED : 0);
+    }
+
+    /** seam — швидкість, з якою відходить відділене по стику (index −1) */
+    static void rebuild(ServerLevel level, WoodBodyEntity e, int index, List<WoodPiece> work, Vector3d cell, Direction.Axis axis,
+                        float power, boolean hard, double seam) {
         RigidBody old = e.body;
         old.updateWorld();
         if (e.ropeHorse != null) Rope.untie(e, null);                         // мотузку перерубано
@@ -382,7 +393,7 @@ public final class BodyChop {
             if (apart && nb.mass < all.mass * Chopping.STAY_RATIO / (1 + Chopping.STAY_RATIO)) {                                                       // відходить від площини розрубу (значно важча частина — ні)
                 double side = Math.signum(new Vector3d(nc).sub(cutW).dot(axisW));
                 double speed = (APART_SPEED + APART_PER_POWER * power) * (hard ? Chopping.SPLIT_HARD : 1) / Math.sqrt(Math.max(1, nb.mass));
-                nb.v.fma(index < 0 ? side * BlockSeam.PART_SPEED : side * speed, axisW);     // по стику — щоб щілину було видно
+                nb.v.fma(index < 0 ? side * seam : side * speed, axisW);     // по стику — щоб щілину було видно
                 nb.v.y += Chopping.SPLIT_UP * 0.5;
             }
             WoodBodyEntity ne = new WoodBodyEntity(level, nb, logs ? WoodBodyEntity.TREE : WoodBodyEntity.PIECE);

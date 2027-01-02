@@ -315,6 +315,8 @@ public final class Chopping {
         else target.moist = com.gigongibus.hungrycows.weight.Moist.now(target.moist, com.gigongibus.hungrycows.weight.Moist.at(level, pos));
         work.set(index, target);
         if (axis != target.grain && com.gigongibus.hungrycows.phys.BlockSeam.held(level, pos, target)) return Result.NONE;     // посеред стовбура — лише впоперек
+        Result big = com.gigongibus.hungrycows.phys.Giant.chop(level, player, pos, target, axis, at, power);       // товстий стовбур — одна лінія на всю товщину (Fij, 2.01)
+        if (big != null) return big;
         at = com.gigongibus.hungrycows.phys.BlockSeam.stay(level, pos, target, axis, at);
         if (at == 0 || at == target.size(axis)) {                                 // рівно по стику колод (Fij, 25.12)
             Result s = com.gigongibus.hungrycows.phys.BlockSeam.chop(level, pos, target, axis, at, power);

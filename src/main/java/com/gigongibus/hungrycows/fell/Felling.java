@@ -682,8 +682,14 @@ public final class Felling {
 
     /** Колода дерева, що падає: ціла — блоком, із зарубкою чи пень угорі — шматком з тим самим зрубом */
     private static Part logPart(ServerLevel level, BlockPos p, Vector3d corner) {
-        return level.getBlockEntity(p) instanceof FellingCutBlockEntity c ? Part.piece(c.rest(), corner)
-                : Part.log(level.getBlockState(p), corner, null);
+        int heart = com.gigongibus.hungrycows.phys.Giant.heart(level, p);      // велетень: чверть одного товстого стовбура (Fij, 2.01)
+        if (level.getBlockEntity(p) instanceof FellingCutBlockEntity c) {
+            WoodPiece w = c.rest();
+            return Part.piece(w.heart == 0 && heart != 0 ? w.heart(heart) : w, corner);
+        }
+        Part log = Part.log(level.getBlockState(p), corner, null);
+        log.heart = (byte) heart;
+        return log;
     }
 
     /** Гілка перерубана (Fij, 26.12): усе, що трималось лише за неї, падає вільно, без шарніра; на дереві лишається цурпалок */

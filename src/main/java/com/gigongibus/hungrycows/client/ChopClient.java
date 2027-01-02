@@ -336,6 +336,16 @@ public final class ChopClient {
         double[] mn = { p.x, p.y, p.z }, mx = { p.x + p.sx, p.y + p.sy, p.z + p.sz };
         int a = axis.ordinal();
         mn[a] = mx[a] = p.pos(axis) + at;
+        WoodBodyEntity in = body(mc);
+        // товстий стовбур — одна рамка на всю товщину (Fij, 2.01)
+        double[] big = in != null ? com.gigongibus.hungrycows.phys.Giant.bounds(in.body, bodyPart, axis, at) : target == null ? null : com.gigongibus.hungrycows.phys.Giant.bounds(mc.level, target, p, axis, at);
+        if (big != null) {
+            org.joml.Vector3d cell = in == null ? new org.joml.Vector3d() : BodyChop.cellOf(in.body.parts.get(bodyPart));
+            for (int i = 0; i < 3; i++) {
+                mn[i] = in == null ? big[i] : (big[i] - cell.get(i)) * 16;
+                mx[i] = in == null ? big[i + 3] : (big[i + 3] - cell.get(i)) * 16;
+            }
+        }
         double pad = 0.15;
         for (int i = 0; i < 3; i++) if (i != a) { mn[i] -= pad; mx[i] += pad; }
         Vec3 cam = e.getCamera().getPosition();
@@ -386,6 +396,11 @@ public final class ChopClient {
         });
     }
 
+    /** Скільки товстого стовбура ще є за шматком упоперек волокон */
+    private static int thick(Minecraft mc, WoodBodyEntity be, WoodPiece p, int sign) {
+        return be != null ? com.gigongibus.hungrycows.phys.Giant.beyond(be.body, bodyPart, axis, sign) : com.gigongibus.hungrycows.phys.Giant.beyond(mc.level, target, p, axis, sign);
+    }
+
     /**
      * Над шкалою — скільки пікселів лишиться в обох шматках (Fij, 26.12): поруч — лівий і правий, один над одним — дальший і
      * ближчий, тобто так, як вони й лежать перед очима. Стовбур дерева — без цифр.
@@ -395,8 +410,8 @@ public final class ChopClient {
         if (p == null || axis == null) return;
         WoodBodyEntity be = body(mc);
         // упоперек стовбура — від краю до краю всього стовбура, а не одного блока (Fij, 26.12: «дерево — одне ціле»)
-        int before = axis != p.grain ? 0 : be != null ? BodyChop.beyond(be.body, bodyPart, axis, -1) : com.gigongibus.hungrycows.phys.BlockSeam.beyond(mc.level, target, p, axis, -1);
-        int after = axis != p.grain ? 0 : be != null ? BodyChop.beyond(be.body, bodyPart, axis, 1) : com.gigongibus.hungrycows.phys.BlockSeam.beyond(mc.level, target, p, axis, 1);
+        int before = axis != p.grain ? thick(mc, be, p, -1) : be != null ? BodyChop.beyond(be.body, bodyPart, axis, -1) : com.gigongibus.hungrycows.phys.BlockSeam.beyond(mc.level, target, p, axis, -1);
+        int after = axis != p.grain ? thick(mc, be, p, 1) : be != null ? BodyChop.beyond(be.body, bodyPart, axis, 1) : com.gigongibus.hungrycows.phys.BlockSeam.beyond(mc.level, target, p, axis, 1);
         int at = ChopClient.at + before, n = p.size(axis) + before + after;
         if (at <= 0 || at >= n) return;
         Vec3 dir = be != null ? BodyChop.axisWorld(be.body, axis) : Chopping.unit(axis);

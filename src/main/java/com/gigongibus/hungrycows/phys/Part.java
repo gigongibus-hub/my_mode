@@ -30,6 +30,13 @@ public final class Part {
     public boolean gone;                  // відламався / розчавлено
     public byte snow;                     // на яких боках лежить сніг: біт на бік у системі тіла, 0 — немає (`SnowOnWood`)
 
+    /** BLOCK: чверть товстого стовбура — де серцевина (`WoodPiece.heart`; шматок пам'ятає сам) */
+    public byte heart;
+    private WoodPiece look;
+
+    /** Ціла колода-чверть як шматок — намалювати й покласти (лише читати) */
+    public WoodPiece look() { return look == null ? look = BodyChop.pieceOf(this) : look; }
+
     /** Горить (`Burning`): колода й листок — тут, шматок пам'ятає сам */
     private boolean lit;
 
@@ -139,6 +146,7 @@ public final class Part {
         p.snow = snow;
         p.moist = moist;
         p.lit = lit;
+        p.heart = heart;
         return p;
     }
 
@@ -163,6 +171,7 @@ public final class Part {
         if (gone) t.putBoolean("G", true);
         if (snow != 0) t.putByte("Snowy", snow);
         if (piece == null && lit) t.putBoolean("Lit", true);
+        if (heart != 0) t.putByte("Heart", heart);
         return t;
     }
 
@@ -173,6 +182,7 @@ public final class Part {
         Part part = new Part(k, s, p, new Vector3d(t.getDouble("X"), t.getDouble("Y"), t.getDouble("Z")),
                 t.getDouble("HX"), t.getDouble("HY"), t.getDouble("HZ"), t.getDouble("M"), t.getBoolean("L"));
         part.gone = t.getBoolean("G");
+        part.heart = t.getByte("Heart");
         part.snow = t.contains("Snow") ? (byte) (1 << t.getByte("Snow") - 1) : t.getByte("Snowy");      // "Snow" — 1.0.49: один бік
         if (t.contains("Moist")) part.moist = Moist.load(t.getCompound("Moist"));
         if (p == null) part.lit = t.getBoolean("Lit");
@@ -195,6 +205,7 @@ public final class Part {
         buf.writeBoolean(leaf);
         buf.writeByte(snow);
         buf.writeByte(fire());
+        buf.writeByte(heart);
     }
 
     public static Part read(net.minecraft.network.FriendlyByteBuf buf) {
@@ -207,6 +218,7 @@ public final class Part {
         Part part = new Part(k, k == BLOCK ? Block.stateById(sid) : null, p, c, hx, hy, hz, 0, leaf);
         part.snow = buf.readByte();
         part.fire(buf.readByte());
+        part.heart = buf.readByte();
         return part;
     }
 }

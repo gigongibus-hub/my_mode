@@ -89,6 +89,8 @@ public final class BlockSeam {
         double d = coord - w.pos(axis), snap = Math.min(BodyChop.SEAM_SNAP, n / 4.0);
         if (d <= snap && seam(level, pos, w, axis, -1)) return 0;
         if (d >= n - snap && seam(level, pos, w, axis, 1)) return n;
+        if (d <= snap && Giant.beyond(level, pos, w, axis, -1) > 0) return 0;        // посередині товстого стовбура
+        if (d >= n - snap && Giant.beyond(level, pos, w, axis, 1) > 0) return n;
         return Chopping.lineAt(w, axis, coord);
     }
 

@@ -291,6 +291,11 @@ public class WoodBodyRenderer extends EntityRenderer<WoodBodyEntity> {
      */
     private static void block(WoodBodyEntity e, Part p, PoseStack pose, MultiBufferSource buf, BodyLight.Lit lit, Quaternionf turn,
                               double x, double y, double z, java.util.Map<RenderType, List<Runnable>> out) {
+        if (p.heart != 0) {                                            // чверть товстого стовбура: спільні кільця на зрізі
+            PoseStack.Pose own = copy(pose.last());
+            out.computeIfAbsent(RenderType.solid(), t -> new ArrayList<>()).add(() -> WoodPileRenderer.drawPiece(p.look(), buf.getBuffer(RenderType.solid()), own, lit.set(p), e.level(), turn));
+            return;
+        }
         var st = p.state;
         var mc = Minecraft.getInstance();
         var model = mc.getBlockRenderer().getBlockModel(st);

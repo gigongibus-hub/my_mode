@@ -29,6 +29,19 @@ final class WholeLogs {
     /** Скласти цілі колоди, де від цього їх стане більше чи зникне зайва межа; true — щось змінилось (тілу потрібен `recompute`) */
     static boolean join(RigidBody b) {
         boolean any = false;
+        for (int i = 0; i < b.parts.size(); i++) {                       // ціла чверть велетня з купи — знову колода стовбура
+            Part p = b.parts.get(i);
+            if (p.kind != Part.PIECE || p.piece.heart == 0 || p.piece.cut != 0 || !full(p.piece, p.piece.grain) || p.piece.size(p.piece.grain) != FULL) continue;
+            Seg s = p.piece.plain() ? seg(p, p.piece.grain) : null;
+            if (s == null) continue;
+            Part log = Part.log(WoodPiece.block(p.piece.wood, !s.bark).defaultBlockState().setValue(RotatedPillarBlock.AXIS, p.piece.grain), BodyChop.cellOf(p), p.moist());
+            log.heart = p.piece.heart;
+            log.snow = p.snow;
+            log.gone = p.gone;
+            log.lit(p.lit());
+            b.parts.set(i, log);
+            any = true;
+        }
         for (Direction.Axis axis : Direction.Axis.values())
             for (List<Seg> run : runs(b, axis)) any |= join(b, axis, run);
         return any;
@@ -37,20 +50,23 @@ final class WholeLogs {
     private static Seg seg(Part p, Direction.Axis axis) {
         WoodPiece w = p.gone || p.leaf ? null : BodyChop.pieceOf(p);
         if (w == null || w.grain != axis || w.notch > 0 || w.dug != null) return null;
-        int bark = 0;
+        int bark = 0, sides = 0;
         for (Direction d : Direction.values()) {
             byte f = w.faces[d.get3DDataValue()];
             if (d.getAxis() == axis) { if (f != WoodPiece.END) return null; continue; }
             if (w.size(d.getAxis()) != FULL) return null;
+            if (w.heart != 0 && (w.cut >> d.get3DDataValue() & 1) != 0) return null;      // чверть велетня, відколота вздовж, — уже не колода
+            if (w.heartTo(d)) continue;
+            sides++;
             if (f == WoodPiece.BARK) bark++;
         }
-        if (bark != 0 && bark != 4) return null;
+        if (bark != 0 && bark != sides) return null;
         boolean lo = false, hi = false;
         for (Carve c = w.carve; c != null; c = c.other) {
             if (c.lo != null && c.hi != null) return null;               // ще не дорубана зарубка посередині
             if (c.dir(c.hi != null ? Direction.DOWN : Direction.UP).getAxisDirection() == Direction.AxisDirection.POSITIVE) hi = true; else lo = true;
         }
-        return new Seg(p, w, bark == 4, lo, hi);
+        return new Seg(p, w, bark > 0, lo, hi);
     }
 
     private static List<List<Seg>> runs(RigidBody b, Direction.Axis axis) {
@@ -63,7 +79,7 @@ final class WholeLogs {
             List<Seg> to = null;
             for (List<Seg> r : out) {
                 Seg l = r.get(r.size() - 1);
-                if (l.bark == s.bark && l.w.wood.equals(s.w.wood) && !l.carvedHi && !s.carvedLo && !cut(l.w, axis, 1) && !cut(s.w, axis, -1) && Math.abs(l.part.c(u) - s.part.c(u)) < EPS && Math.abs(l.part.c(v) - s.part.c(v)) < EPS
+                if (l.bark == s.bark && l.w.heart == s.w.heart && l.w.wood.equals(s.w.wood) && !l.carvedHi && !s.carvedLo && !cut(l.w, axis, 1) && !cut(s.w, axis, -1) && Math.abs(l.part.c(u) - s.part.c(u)) < EPS && Math.abs(l.part.c(v) - s.part.c(v)) < EPS
                         && Math.abs(s.part.c(g) - s.part.h(g) - l.part.c(g) - l.part.h(g)) < EPS) to = r;
             }
             if (to == null) out.add(to = new ArrayList<>());
@@ -93,7 +109,7 @@ final class WholeLogs {
         for (int at = 0; at < length; ) {
             boolean small = rest > 0 && (restLast ? length - at == rest : at == 0);
             int n = small ? rest : FULL;
-            WoodPiece w = WoodPiece.whole(axis, first.bark, false, first.w.wood);
+            WoodPiece w = WoodPiece.whole(axis, first.bark, false, first.w.wood).heart(first.w.heart);
             int pos = small && !restLast ? FULL - rest : 0;
             if (axis == Direction.Axis.X) { w.x = pos; w.sx = n; } else if (axis == Direction.Axis.Y) { w.y = pos; w.sy = n; } else { w.z = pos; w.sz = n; }
             for (Direction.AxisDirection side : Direction.AxisDirection.values()) {
@@ -110,6 +126,7 @@ final class WholeLogs {
                     ? Part.log(WoodPiece.block(w.wood, !first.bark).defaultBlockState().setValue(RotatedPillarBlock.AXIS, axis), corner, moist)
                     : Part.piece(w, corner);
             made.lit(lit);
+            if (made.piece == null) made.heart = first.w.heart;
             b.parts.add(made);
             at += n;
         }

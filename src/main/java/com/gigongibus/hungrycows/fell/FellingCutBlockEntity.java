@@ -494,6 +494,7 @@ public class FellingCutBlockEntity extends BlockEntity {
             if (one != null) w.carve = w.carve == null ? one : w.carve.with(one);
         }
         if (dug != null) w.dug = dug.part(0, y0, 0, 16, y1 - y0, 16);
+        if (axis == Direction.Axis.Y && quadrant() >= 0) w.heart(com.gigongibus.hungrycows.phys.Giant.heart(quadrant()));
         return w;
     }
 

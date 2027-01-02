@@ -980,6 +980,13 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         java.util.List<BlockPos> laid = new java.util.ArrayList<>();
         java.util.Map<Part, BlockPos> placedAt = new java.util.HashMap<>();
         Lattice whole = kind == TREE ? Lattice.of(level, b, c -> chips(level, c)) : null;
+        for (int i = 0; i < b.parts.size(); i++) {                       // чверть товстого стовбура лягає шматком: блок гри не пам'ятає, де серцевина
+            Part p = b.parts.get(i);
+            if (p.heart == 0 || p.gone) continue;
+            Part q = Part.piece(BodyChop.pieceOf(p), BodyChop.cellOf(p));
+            q.snow = p.snow;
+            b.parts.set(i, q);
+        }
         for (int pass = 0; pass < 3; pass++)
             for (int i = 0; i < b.parts.size(); i++) {
                 Part p = b.parts.get(i);
@@ -1192,6 +1199,11 @@ public class WoodBodyEntity extends Entity implements IEntityAdditionalSpawnData
         // у руці шматок — покласти поруч чи зверху (Fij, 24.12), а не забрати цей
         if (player.getItemInHand(hand).getItem() instanceof WoodPieceItem)
             return WoodPlacing.place(player, player.getItemInHand(hand), WoodPlacing.blockUnderLook(player)) ? InteractionResult.CONSUME : InteractionResult.FAIL;
+        // товстий кругляк чи половина — одне дерево: чвертями в інвентар не розбирається (Fij, 2.01)
+        for (int i = 0; i < body.parts.size(); i++) if (!body.parts.get(i).gone && Giant.members(body, i).size() > 1) {
+            com.gigongibus.hungrycows.carry.Carrying.creak((ServerLevel) level(), blockPosition());
+            return InteractionResult.CONSUME;
+        }
         // більше половини блока в інвентар не влазить (Fij, 24.12) — у руки: присів + R
         if (!player.getAbilities().instabuild) for (Part p : body.parts) if (!p.gone && p.kind == Part.PIECE && com.gigongibus.hungrycows.carry.Carrying.heavy(p.piece.fraction())) {
             com.gigongibus.hungrycows.carry.Carrying.creak((ServerLevel) level(), blockPosition());

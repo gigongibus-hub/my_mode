@@ -42,7 +42,8 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
         String w = be.wood(), log = (be.stripped() ? "block/stripped_" : "block/") + w;
         TextureAtlasSprite[] tex = { atlas.apply(new ResourceLocation("minecraft", log + "_log")),
                 atlas.apply(fresh(w)),
-                atlas.apply(new ResourceLocation("minecraft", log + "_log_top")) };
+                be.quadrant() >= 0 ? WoodPileRenderer.big(w, !be.stripped()) : atlas.apply(new ResourceLocation("minecraft", log + "_log_top")) };
+        int quad = Math.max(0, be.quadrant());
         TextureAtlasSprite[] cut = freshAll(w);
         VertexConsumer vc = buf.getBuffer(RenderType.solid());
         PoseStack.Pose p = pose.last();
@@ -65,8 +66,9 @@ public class FellingCutRenderer implements BlockEntityRenderer<FellingCutBlockEn
                 Vec3 at = lies ? be.fromLog(new Vec3(v[0], v[1], v[2])) : null;
                 lit.at(lies ? (float) at.x / 16F : v[0] / 16F, lies ? (float) at.y / 16F : v[1] / 16F, lies ? (float) at.z / 16F : v[2] / 16F);
                 float c = dim * lit.bright;
+                float[] uv = WoodPileRenderer.isBig(t) ? WoodPileRenderer.bigUV(v[0] + (quad & 1) * 16, v[2] + (quad >> 1) * 16) : new float[]{ CarvedLog.u(d0, v), CarvedLog.v(d0, v) };
                 vc.vertex(p.pose(), lies ? (float) at.x / 16F : v[0] / 16F, lies ? (float) at.y / 16F : v[1] / 16F, lies ? (float) at.z / 16F : v[2] / 16F).color(c, c, c, 1F)
-                        .uv(t.getU(CarvedLog.u(d0, v)), t.getV(CarvedLog.v(d0, v))).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(lit.light)
+                        .uv(t.getU(uv[0]), t.getV(uv[1])).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(lit.light)
                         .normal(p.normal(), d.getStepX(), d.getStepY(), d.getStepZ()).endVertex();
             }
         };

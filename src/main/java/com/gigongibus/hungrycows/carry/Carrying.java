@@ -132,7 +132,7 @@ public final class Carrying {
 
     /** Предмет зі шматка; цілий і недоторканий — сама колода */
     public static ItemStack stackOf(WoodPiece w) {
-        if (w.volume() == WoodPiece.FULL * WoodPiece.FULL * WoodPiece.FULL && w.notch <= 0 && w.plain())
+        if (w.volume() == WoodPiece.FULL * WoodPiece.FULL * WoodPiece.FULL && w.notch <= 0 && w.plain() && w.heart == 0)
             for (String id : new String[] { "%s_log", "stripped_%s_log", "%s_wood", "stripped_%s_wood" }) {
                 Block b = net.minecraftforge.registries.ForgeRegistries.BLOCKS.getValue(new net.minecraft.resources.ResourceLocation("minecraft", id.formatted(w.wood)));
                 WoodPiece whole = b == null ? null : Chopping.pieceOfLog(b.defaultBlockState());
@@ -249,6 +249,7 @@ public final class Carrying {
         // відрубане трохи довше за блок — колода й короткий кінець: береться разом, до 20 пікселів (Fij, 28.12); довше — уже стовбур
         if (solid > 1 && !Armful.fits(e.body)) return haul(p, e);
         ItemStack s = only.kind == Part.PIECE ? stackOf(only.piece) : WoodWeight.wet(new ItemStack(only.state.getBlock()), only.moist());
+        if (only.heart != 0) s = stackOf(BodyChop.pieceOf(only));
         if (fraction(s) <= 0) return false;
         if (solid > 1) s = Armful.write(s, e.body);
         if (tooHeavy(s) && !p.getAbilities().instabuild) return haul(p, e);
@@ -287,6 +288,11 @@ public final class Carrying {
                 int[] hit = Chopping.pick(pile.pieces(), pos, p.getEyePosition(), p.getLookAngle());
                 if (hit == null) return false;
                 WoodPiece lifted = pile.pieces().get(hit[0]);
+                if (com.gigongibus.hungrycows.phys.Giant.joined(level, pos, lifted)) {                  // товстий стовбур: чверть з нього не витягти, лише волочити весь
+                    if (haul(p, pos)) return true;
+                    creak(level, pos);
+                    return false;
+                }
                 float water = com.gigongibus.hungrycows.chop.Vessel.resting(pile, lifted);
                 if ((water > 0 || lifted.garden != null) && WoodWeight.kg(lifted) + water > LIFT_MAX && !p.getAbilities().instabuild) { creak(level, pos); return false; }      // повну не зрушити
                 if (heavy(pile.pieces().get(hit[0]).fraction()) && WoodWeight.kg(pile.pieces().get(hit[0])) > LIFT_MAX && !p.getAbilities().instabuild) return haul(p, pos);

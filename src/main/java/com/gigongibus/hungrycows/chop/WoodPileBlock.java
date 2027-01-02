@@ -125,7 +125,7 @@ public class WoodPileBlock extends BaseEntityBlock {
             if (i < 0) return InteractionResult.PASS;
             if (com.gigongibus.hungrycows.phys.Burning.tooHot(player, be)) return InteractionResult.CONSUME;
             // більше половини блока в інвентар не влазить (Fij, 24.12) — у руки: присів + R
-            if (com.gigongibus.hungrycows.carry.Carrying.heavy(Vessel.bulk(be, be.pieces().get(i))) && !player.getAbilities().instabuild) {
+            if (com.gigongibus.hungrycows.carry.Carrying.heavy(Vessel.bulk(be, be.pieces().get(i))) && !player.getAbilities().instabuild || com.gigongibus.hungrycows.phys.Giant.joined(level, pos, be.pieces().get(i))) {
                 com.gigongibus.hungrycows.carry.Carrying.creak((net.minecraft.server.level.ServerLevel) level, pos);
                 return InteractionResult.CONSUME;
             }
